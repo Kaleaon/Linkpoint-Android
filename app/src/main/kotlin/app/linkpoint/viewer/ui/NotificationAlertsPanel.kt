@@ -74,14 +74,18 @@ import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
+import app.linkpoint.viewer.setLindenSalesMinThreshold
+import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -628,6 +632,8 @@ internal fun NotificationAlertsAndTonesPanel(
     val notifyVipFriendIm by host.notifyVipFriendIm.collectAsStateWithLifecycle()
     val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
+    val notifyLindenSales by host.notifyLindenSales.collectAsStateWithLifecycle()
+    val lindenSalesMinThreshold by host.lindenSalesMinThreshold.collectAsStateWithLifecycle()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
     val notifyLocalChat by host.notifyLocalChat.collectAsStateWithLifecycle()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
@@ -955,6 +961,13 @@ internal fun NotificationAlertsAndTonesPanel(
             onEnabledChange = host::setNotifyInventoryOffers,
         ),
         NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.LINDEN_SALES,
+            titleRes = R.string.notif_channel_linden_sales_name,
+            descRes = R.string.notif_channel_linden_sales_desc,
+            enabled = notifyLindenSales,
+            onEnabledChange = host::setNotifyLindenSales,
+        ),
+        NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.WORLD_ALERTS,
             titleRes = R.string.sound_notif_channel_world_alerts_title,
             descRes = R.string.sound_notif_channel_world_alerts_desc,
@@ -1140,6 +1153,12 @@ internal fun NotificationAlertsAndTonesPanel(
                     null
                 },
             )
+            if (spec.channel == BackgroundNotificationChannel.LINDEN_SALES && spec.enabled) {
+                LindenSalesMinThresholdRow(
+                    thresholdLinden = lindenSalesMinThreshold,
+                    onThresholdSelected = host::setLindenSalesMinThreshold,
+                )
+            }
         }
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
@@ -1489,4 +1508,46 @@ internal fun resolveNotificationToneTitle(
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
     }.getOrNull() ?: defaultLabel
+}
+
+private val LINDEN_SALES_THRESHOLD_PRESETS = listOf(0, 10, 50, 100, 500)
+
+@Composable
+private fun LindenSalesMinThresholdRow(
+    thresholdLinden: Int,
+    onThresholdSelected: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
+            .testTag("sound_notif_linden_sales_threshold_row"),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.sound_notif_linden_sales_min_threshold_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = density.compactSpacing,
+            verticalSpacing = density.compactSpacing,
+        ) {
+            LINDEN_SALES_THRESHOLD_PRESETS.forEach { preset ->
+                val label = if (preset == 0) {
+                    stringResource(R.string.sound_notif_linden_sales_min_threshold_any)
+                } else {
+                    LocaleFormatters.formatLinden(preset)
+                }
+                ThemedChip(
+                    selected = thresholdLinden == preset,
+                    onClick = { onThresholdSelected(preset) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("sound_notif_linden_sales_threshold_$preset"),
+                )
+            }
+        }
+    }
 }

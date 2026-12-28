@@ -7,6 +7,45 @@
     <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>
     <string name="action_undo">撤销</string>
+    <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
+    <string name="alpha_body_map_channel_eyes">眼部透明</string>
+    <string name="alpha_body_map_channel_hair">头发透明</string>
+    <string name="alpha_body_map_channel_head">头部透明</string>
+    <string name="alpha_body_map_channel_lower">下身透明</string>
+    <string name="alpha_body_map_channel_upper">上身透明</string>
+    <string name="alpha_body_map_close_cd">关闭透明遮罩身体图</string>
+    <string name="alpha_body_map_confirm_title">保存并穿戴透明遮罩</string>
+    <string name="alpha_body_map_confirm_upload_action">上传并穿戴</string>
+    <string name="alpha_body_map_default_name">自定义透明遮罩</string>
+    <string name="alpha_body_map_disconnected_hint">请先连接到网格再上传并穿戴透明遮罩。</string>
+    <string name="alpha_body_map_mirror_lr">左右对称</string>
+    <string name="alpha_body_map_no_channels">未隐藏区域</string>
+    <string name="alpha_body_map_preset_clear_all">全部清除</string>
+    <string name="alpha_body_map_preset_hide_arms">隐藏手臂</string>
+    <string name="alpha_body_map_preset_hide_feet">隐藏脚部</string>
+    <string name="alpha_body_map_preset_hide_legs">隐藏腿部</string>
+    <string name="alpha_body_map_preset_hide_torso">隐藏躯干</string>
+    <string name="alpha_body_map_preview_active">已在化身启用实时预览</string>
+    <string name="alpha_body_map_preview_idle">点击身体区域以预览透明遮罩</string>
+    <string name="alpha_body_map_preview_updating">正在更新实时预览…</string>
+    <string name="alpha_body_map_redo_cd">重做</string>
+    <string name="alpha_body_map_reset">重置</string>
+    <string name="alpha_body_map_save_mode_new_copy">另存为新透明层并穿戴</string>
+    <string name="alpha_body_map_save_mode_overwrite">覆盖当前穿戴的透明层（%1$s）</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="other">保存并穿戴透明层（%1$d 个通道）</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">保存并穿戴透明层</string>
+    <string name="alpha_body_map_saved_status">已保存并穿戴“%1$s”</string>
+    <string name="alpha_body_map_title">透明遮罩身体图</string>
+    <string name="alpha_body_map_undo_cd">撤销</string>
+    <string name="alpha_body_map_upload_channels_label">待上传通道：%1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">正在查询上传费用…</string>
+    <string name="alpha_body_map_upload_cost_summary">上传费用：L$%1$d（%2$s）</string>
+    <string name="alpha_body_map_uploading_status">正在上传透明遮罩…</string>
+    <string name="alpha_body_map_view_back">背面</string>
+    <string name="alpha_body_map_view_front">正面</string>
+    <string name="alpha_body_map_wearable_name_label">透明穿戴物名称</string>
     <string name="alt_monitor_accept">接受</string>
     <string name="alt_monitor_close_cd">关闭小号监控</string>
     <string name="alt_monitor_decline">拒绝</string>
@@ -112,6 +151,18 @@
     <string name="async_state_empty_default">暂无可显示内容。</string>
     <string name="async_state_error_default">发生错误，请重试。</string>
     <string name="async_state_timeout_default">此请求已超时，请重试。</string>
+    <plurals name="attach_picker_confirm_replace_items">
+        <item quantity="other">替换 %1$d 项</item>
+    </plurals>
+    <string name="attach_picker_displacement_preview">在 %1$s 上替换将卸下：%2$s</string>
+    <string name="attach_picker_filter_all">全部</string>
+    <string name="attach_picker_filter_free">仅空闲</string>
+    <string name="attach_picker_filter_hud">HUD</string>
+    <string name="attach_picker_filter_occupied">已占用</string>
+    <string name="attach_picker_no_matching_points">没有与此筛选条件匹配的附着点。</string>
+    <string name="attach_picker_point_free">空闲</string>
+    <string name="attach_picker_point_occupied_multiple">%1$dx: %2$s</string>
+    <string name="attach_picker_point_occupied_single">已占用：%1$s</string>
     <string name="auto_media_commute_briefing">语音简报</string>
     <string name="auto_media_commute_briefing_empty">没有未读摘要</string>
     <string name="auto_media_commute_briefing_no_updates">已全部查看。目前没有未读聊天摘要。</string>
@@ -419,6 +470,7 @@
     <string name="bom_layer_active_stacks_filtered">已激活的穿戴堆叠 (%1$d) · %2$s</string>
     <string name="bom_layer_add_layer">添加图层</string>
     <string name="bom_layer_add_unoccupied_slot">添加到空闲槽位</string>
+    <string name="bom_layer_alpha_body_map">透明遮罩身体图</string>
     <string name="bom_layer_attach_mesh">附着网格</string>
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">%1$d 个附着物</item>
@@ -1532,6 +1584,87 @@
     <plurals name="commerce_upload_verts_count">
         <item quantity="other">%1$d 个顶点</item>
     </plurals>
+    <string name="commerce_wishlist_all_category">全部 (%1$d)</string>
+    <string name="commerce_wishlist_buy_tour_started">已启动包含 %1$d 站的购买路线</string>
+    <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_chip">心愿单</string>
+    <string name="commerce_wishlist_close_cd">关闭购物心愿单</string>
+    <string name="commerce_wishlist_compare_heading">%1$s — 试穿对比</string>
+    <string name="commerce_wishlist_daily_cap_hard_block_hint">结账时已启用每日消费上限强制拦截。</string>
+    <string name="commerce_wishlist_daily_cap_left">每日上限 %2$s 剩余 %1$s</string>
+    <string name="commerce_wishlist_daily_cap_over">超出每日上限 %2$s 达 %1$s</string>
+    <string name="commerce_wishlist_decision_buy">购买</string>
+    <string name="commerce_wishlist_decision_considering">考虑中</string>
+    <string name="commerce_wishlist_decision_purchased">已购买</string>
+    <string name="commerce_wishlist_decision_skip">跳过</string>
+    <string name="commerce_wishlist_demo_picker_all">全部试穿文件夹</string>
+    <string name="commerce_wishlist_demo_picker_empty">物品栏中未找到试穿文件夹。</string>
+    <string name="commerce_wishlist_demo_picker_suggested">推荐匹配</string>
+    <string name="commerce_wishlist_demo_picker_title">关联试穿文件夹</string>
+    <string name="commerce_wishlist_demo_picker_unlink">取消关联试穿</string>
+    <string name="commerce_wishlist_empty_body">在世界或区域搜索中固定售货机，即可对比试穿、跟踪计划预算并启动购买路线。</string>
+    <string name="commerce_wishlist_empty_title">暂无固定的售货机</string>
+    <string name="commerce_wishlist_launch_buy_tour">启动购买路线 (%1$d)</string>
+    <string name="commerce_wishlist_link_demo">关联试穿</string>
+    <string name="commerce_wishlist_mark_purchased_body">您刚购买了“%1$s”。是否在购物心愿单中标记为已购买？</string>
+    <string name="commerce_wishlist_mark_purchased_confirm">标记为已购买</string>
+    <string name="commerce_wishlist_mark_purchased_title">标记为已购买？</string>
+    <string name="commerce_wishlist_no_daily_cap">未设置每日消费上限</string>
+    <string name="commerce_wishlist_pin_action">加入心愿单</string>
+    <string name="commerce_wishlist_pinned_feedback">已将 %1$s (%2$s) 加入心愿单</string>
+    <string name="commerce_wishlist_planned_total">计划 %1$s</string>
+    <string name="commerce_wishlist_price_less">省 %1$s</string>
+    <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remove_item_cd">从心愿单移除 %1$s</string>
+    <string name="commerce_wishlist_teleport_cd">传送到 %1$s</string>
+    <string name="commerce_wishlist_title">购物心愿单</string>
+    <string name="commerce_wishlist_today_spent">今日：%1$s</string>
+    <string name="commerce_wishlist_trash_complete">已将 %1$d 个跳过的试穿移至回收站</string>
+    <string name="commerce_wishlist_trash_nothing_eligible">没有可移至回收站的未穿戴跳过试穿。</string>
+    <string name="commerce_wishlist_trash_skipped">清理跳过 (%1$d)</string>
+    <string name="commerce_wishlist_wear_demo">试穿演示</string>
+    <string name="commerce_wishlist_wear_demo_started">正在试穿：%1$s</string>
+    <string name="conflict_resolver_action_add_stack">添加（叠加）· %1$d/%2$d</string>
+    <string name="conflict_resolver_action_pick_free_slot">选择空闲槽位</string>
+    <plurals name="conflict_resolver_action_replace_items">
+        <item quantity="other">替换 %1$d 项</item>
+    </plurals>
+    <string name="conflict_resolver_action_replace_on_point">在 %1$s 上替换 (%2$d/%3$d)</string>
+    <string name="conflict_resolver_action_retry_attach">立即附着“%1$s”</string>
+    <string name="conflict_resolver_cap_ready_subtitle">你当前已穿戴 %1$d / %2$d 个附着物。现在可以附着“%3$s”。</string>
+    <string name="conflict_resolver_cap_subtitle">Second Life 最多允许穿戴 %1$d 个附着物。请先在下方卸下一项以为“%2$s”腾出空间。</string>
+    <string name="conflict_resolver_cap_title">已达到附着物上限 (%1$d / %2$d)</string>
+    <string name="conflict_resolver_rlva_locked">已被 RLVa 锁定</string>
+    <plurals name="conflict_resolver_slot_subtitle">
+        <item quantity="other">穿戴“%1$s”将替换 %3$s 上的 %2$d 项</item>
+    </plurals>
+    <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
+    <string name="contact_sheet_action_confirm_upload_sl">确认上传 (L$%1$d)</string>
+    <string name="contact_sheet_action_save_all_frames">保存全部 %1$d 帧</string>
+    <string name="contact_sheet_action_save_sheet">保存样片表</string>
+    <string name="contact_sheet_action_saving_frames">正在保存各帧…</string>
+    <string name="contact_sheet_action_saving_sheet">正在保存…</string>
+    <string name="contact_sheet_action_upload_sl">上传到 SL</string>
+    <string name="contact_sheet_close_cd">关闭样片表</string>
+    <string name="contact_sheet_empty_slot">空位</string>
+    <string name="contact_sheet_grid_2x2">2×2 网格</string>
+    <string name="contact_sheet_grid_3x2">3×2 商品展示</string>
+    <string name="contact_sheet_grid_4x2">4×2 360° 网格</string>
+    <string name="contact_sheet_retake_angle">重拍角度</string>
+    <string name="contact_sheet_retaking_angle">正在重拍…</string>
+    <string name="contact_sheet_status_save_failed">无法保存样片表。</string>
+    <string name="contact_sheet_status_saved_frames">已将 %1$d 帧保存到 Pictures/Linkpoint</string>
+    <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
+    <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的网格，以将其上传到 SL 相册。</string>
+    <string name="contact_sheet_status_uploaded_sl">已将样片表上传到 SL 相册。</string>
+    <string name="contact_sheet_subtitle">%1$s · %2$s</string>
+    <string name="contact_sheet_swap_angle">交换</string>
+    <string name="contact_sheet_swap_pick_prompt">点击另一格以与 %1$s 交换位置</string>
+    <string name="contact_sheet_switch_angle_labels">角度标签</string>
+    <string name="contact_sheet_switch_postcard_footer">明信片页脚</string>
+    <string name="contact_sheet_switch_transparent_cutout">透明抠图</string>
+    <string name="contact_sheet_switch_transparent_cutout_hint">需要色度绿幕背景</string>
+    <string name="contact_sheet_title">样片表</string>
     <string name="contacts_open_link_failed">没有可用于打开此链接的应用。</string>
     <string name="core_appearance_bake_in_progress">正在烘焙外观…</string>
     <string name="core_appearance_bake_requesting">正在请求网格外观烘焙…</string>
@@ -1648,6 +1781,7 @@
     <string name="core_notice_ancestor_contains_worn_item_delete">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法删除。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法清空。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">文件夹 %1$s 包含正在穿戴的不可复制物品 %2$s，无法分享。请先脱下或卸下。</string>
+    <string name="core_notice_attachment_limit_reached">已达到附着物上限 (%1$d / %2$d)。请先卸下一项后再添加。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -1799,6 +1933,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">附加对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_attach_point_restricted">附加到 %1$s 已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">附加共享文件夹 %1$s 已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_buy_restricted">购买对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_detach_locked_restricted">此附件已被 RLVa 限制锁定，无法卸下。</string>
     <string name="core_notice_rlva_detach_point_restricted">从 %1$s 卸下已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_detach_restricted">卸下对象已被 RLVa 限制阻止。</string>
@@ -1809,7 +1944,9 @@
     <string name="core_notice_rlva_gesture_restricted">播放手势已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_im_restricted">RLVa 限制生效中：即时消息已被阻止</string>
+    <string name="core_notice_rlva_interact_restricted">世界交互已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_pay_restricted">向对象或居民付款已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_remove_wearable_restricted">移除 %1$s 已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">重新排列 %1$s 图层已被 RLVa 限制阻止。</string>
@@ -1830,6 +1967,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewnote_restricted">查看或编辑记事卡已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewscript_restricted">查看或编辑脚本已被 RLVa 限制阻止。</string>
     <string name="core_notice_save_new_shape_failed">无法保存新体型。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">无法保存服装 %1$s：全部 %2$d 个链接均失败。</item>
@@ -3812,6 +3951,114 @@
     <string name="inventory_folder_meta_folder">文件夹 · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">资料库（只读） · %1$s</string>
     <string name="inventory_folder_meta_system">系统文件夹 · %1$s</string>
+    <string name="inventory_hygiene_action_failed">部分整理操作失败，请在同步后重试。</string>
+    <string name="inventory_hygiene_badge_folder_protected">受保护文件夹</string>
+    <string name="inventory_hygiene_badge_keep">保留</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">不可复制 · 受保护</string>
+    <string name="inventory_hygiene_badge_worn_protected">已穿戴 · 受保护</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">暂无可排行的非空个人文件夹。</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">循环链接</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="other">已移除 %1$d 个失效链接。</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">未发现失效的库存链接。</string>
+    <string name="inventory_hygiene_broken_links_caption">失效链接将被直接移除</string>
+    <string name="inventory_hygiene_broken_null_target">缺少目标 ID</string>
+    <string name="inventory_hygiene_broken_target_missing">目标丢失</string>
+    <string name="inventory_hygiene_clean_badge">整洁</string>
+    <string name="inventory_hygiene_confirm_action">确认</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="other">永久删除 %1$d 个失效链接？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="other">将 %1$d 个试用版项目移至回收站？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="other">将 %1$d 个重复副本移至回收站？您可以从回收站还原或撤销。</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="other">将 %1$d 个空文件夹移至回收站？</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">确认整理操作</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="other">%1$d 个副本</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="other">%1$d 个链接 · 可复制</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">已扫描 %1$d/%2$d 个个人文件夹，扫描剩余文件夹以获取完整结果。</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="other">删除 %1$d 个失效链接</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">未发现试用版项目或文件夹。</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">已加载文件夹中未发现重复资产。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">请先扫描剩余文件夹，以免未加载的分支被误判为空文件夹。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">空文件夹扫描已暂停</string>
+    <string name="inventory_hygiene_empty_folders_none">未发现空用户文件夹。</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="other">%1$d 项发现</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="other">已扫描全部 %1$d 个个人文件夹</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="other">%1$d 个项目</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">在库存中打开文件夹</string>
+    <string name="inventory_hygiene_jump_to_item_cd">跳转到库存中的项目</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="other">保留 · %1$d 个链接</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="other">保留 · %1$d 个套装链接</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">受保护项目</string>
+    <string name="inventory_hygiene_menu_item">库存整理…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="other">将 %1$d 个副本移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="other">将 %1$d 个试用版移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="other">将 %1$d 个文件夹移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="other">包含 %1$d 个嵌套空子文件夹</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">打开完整库存整理</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="other">移至回收站前将 %1$d 个链接重新指向保留的副本</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">可撤销 — 项目将移至回收站</string>
+    <string name="inventory_hygiene_scanning">正在扫描库存…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="other">%1$d 个子文件夹</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="other">已选 %1$d 个多余副本</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">臃肿</string>
+    <string name="inventory_hygiene_tab_broken">失效链接</string>
+    <string name="inventory_hygiene_tab_demos">试用版</string>
+    <string name="inventory_hygiene_tab_duplicates">重复项</string>
+    <string name="inventory_hygiene_tab_empty">空文件夹</string>
+    <string name="inventory_hygiene_title">库存整理</string>
+    <string name="inventory_hygiene_type_animation">动画</string>
+    <string name="inventory_hygiene_type_body_part">身体部位</string>
+    <string name="inventory_hygiene_type_clothing">服装</string>
+    <string name="inventory_hygiene_type_gesture">手势</string>
+    <string name="inventory_hygiene_type_item">项目</string>
+    <string name="inventory_hygiene_type_landmark">地标</string>
+    <string name="inventory_hygiene_type_mesh">网格</string>
+    <string name="inventory_hygiene_type_notecard">记事卡</string>
+    <string name="inventory_hygiene_type_object">对象</string>
+    <string name="inventory_hygiene_type_script">脚本</string>
+    <string name="inventory_hygiene_type_sound">声音</string>
+    <string name="inventory_hygiene_type_texture">纹理</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
@@ -4655,6 +4902,8 @@
     <string name="notif_channel_inventory_offers_name">物品栏赠送</string>
     <string name="notif_channel_keyword_alerts_desc">当 Linkpoint 在后台运行时，受监控的聊天频道出现自定义关键词时发送高优先级提醒</string>
     <string name="notif_channel_keyword_alerts_name">关键词提醒</string>
+    <string name="notif_channel_linden_sales_desc">Linkpoint 在后台运行时收到的 L$ 销售、打赏与收款提醒</string>
+    <string name="notif_channel_linden_sales_name">L$ 销售与打赏</string>
     <string name="notif_channel_local_chat_desc">Linkpoint 在后台运行时的附近本地聊天消息</string>
     <string name="notif_channel_local_chat_name">本地聊天</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
@@ -5232,6 +5481,11 @@
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
     <string name="outfits_attachment_actions_cd">附件选项</string>
+    <string name="outfits_attachment_budget_count">%1$d / %2$d 附着物</string>
+    <string name="outfits_attachment_budget_full">已达上限</string>
+    <string name="outfits_attachment_budget_percent">已用 %1$d%%</string>
+    <string name="outfits_attachments_view_list">列表</string>
+    <string name="outfits_attachments_view_slots">槽位</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
     <string name="outfits_choose_starter_avatar">选择初始形象</string>
@@ -5280,6 +5534,19 @@
     <string name="outfits_folder_tree_empty_folder">此文件夹中还没有套装。</string>
     <string name="outfits_folder_tree_folders_section">文件夹 (%1$d)</string>
     <string name="outfits_folder_tree_root">我的套装</string>
+    <string name="outfits_hud_anchor_count">(%1$d)</string>
+    <string name="outfits_hud_anchor_free">空闲</string>
+    <string name="outfits_hud_anchor_stacked">(%1$dx)</string>
+    <string name="outfits_hud_anchors_screen_label">屏幕</string>
+    <string name="outfits_hud_anchors_title">HUD 锚点（已用 %1$d / %2$d）</string>
+    <string name="outfits_hud_short_bottom">底部</string>
+    <string name="outfits_hud_short_bottom_left">左下</string>
+    <string name="outfits_hud_short_bottom_right">右下</string>
+    <string name="outfits_hud_short_center">居中</string>
+    <string name="outfits_hud_short_center_2">居中 2</string>
+    <string name="outfits_hud_short_top">顶部</string>
+    <string name="outfits_hud_short_top_left">左上</string>
+    <string name="outfits_hud_short_top_right">右上</string>
     <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
@@ -5363,6 +5630,17 @@
     <string name="outfits_save_thumbnail_unavailable">没有可用的视口快照</string>
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
+    <string name="outfits_slot_empty_region_hint">该区域的所有槽位均空闲。</string>
+    <string name="outfits_slot_free_badge">空闲</string>
+    <string name="outfits_slot_move_to_free">移至空闲槽位</string>
+    <string name="outfits_slot_occupied_count">已用 %1$d / %2$d</string>
+    <string name="outfits_slot_region_arms_hands">手臂与手部</string>
+    <string name="outfits_slot_region_extra">其他</string>
+    <string name="outfits_slot_region_head">头部</string>
+    <string name="outfits_slot_region_legs_feet">腿部与脚部</string>
+    <string name="outfits_slot_region_other">未分配</string>
+    <string name="outfits_slot_region_torso">躯干</string>
+    <string name="outfits_slot_stacked_badge">叠加 %1$dx</string>
     <string name="outfits_starter_banner_body">浏览网格库中可直接穿戴的形象，轻点即可换上。</string>
     <string name="outfits_starter_banner_dismiss_cd">关闭初始形象横幅</string>
     <string name="outfits_starter_banner_title">挑选初始形象</string>
@@ -5636,6 +5914,7 @@
     <string name="phototools_lens_capture">框选并扫描视口</string>
     <string name="phototools_mode_lens">镜头</string>
     <string name="phototools_mode_photo">拍照模式</string>
+    <string name="phototools_mode_turnaround">环绕多角度</string>
     <string name="phototools_mode_video">录像模式</string>
     <string name="phototools_offscreen_disabled_battery_saver">彩色分级和bokeh在启用电池保护器时被暂停。 Studio背景、avatar隔离和动态天气仍然活跃 。</string>
     <string name="phototools_offscreen_disabled_es2">彩色分级和bokeh需要OpenGL ES 3.0+. 工作室背景,相声隔离,动态天气仍然活跃.</string>
@@ -5657,8 +5936,27 @@
     <string name="phototools_split_fallback_thermal">降温保护期间已暂停实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_status_capturing_2d">抓取 2D 快照…</string>
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
+    <string name="phototools_status_saved_2d_clamped">已保存 %1$s（%2$d×%3$d，已按设备上限调整）</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
+    <string name="phototools_turnaround_action_cancel">取消样片</string>
+    <string name="phototools_turnaround_action_capture">拍摄样片</string>
+    <string name="phototools_turnaround_backdrop_title">影棚背景</string>
+    <string name="phototools_turnaround_preset_4">4 角度造型表 (2×2)</string>
+    <string name="phototools_turnaround_preset_6">6 角度商品表 (3×2)</string>
+    <string name="phototools_turnaround_preset_8">8 角度 360° (4×2)</string>
+    <string name="phototools_turnaround_preset_title">角度组合与网格</string>
+    <string name="phototools_turnaround_retake_done">已更新 %1$s 格。</string>
+    <string name="phototools_turnaround_retake_failed">无法重拍 %1$s 角度。</string>
+    <string name="phototools_turnaround_retake_step">正在重拍 %1$s…</string>
+    <string name="phototools_turnaround_rlva_blocked">环绕拍摄已被 RLVa 相机锁定阻止（@camunlock=n 或强制第一人称视角）。</string>
+    <string name="phototools_turnaround_status_cancelled">已取消环绕拍摄；相机和背景已恢复。</string>
+    <string name="phototools_turnaround_status_composing">正在合成样片表…</string>
+    <string name="phototools_turnaround_status_failed">环绕拍摄失败；相机和背景已恢复。</string>
+    <string name="phototools_turnaround_status_ready">样片表已就绪（%1$d 个角度）</string>
+    <string name="phototools_turnaround_status_step">正在拍摄 %1$s (%2$d/%3$d)…</string>
+    <string name="phototools_turnaround_status_timeout">环绕拍摄超时；相机和背景已恢复。</string>
+    <string name="phototools_turnaround_thermal_fallback">省电模式或温控保护已启用 — 改用较低单格分辨率的 4 角度造型表。</string>
     <string name="phototools_video_audio_mute">静音</string>
     <string name="phototools_video_audio_world">世界音频</string>
     <string name="phototools_video_block_battery_saver">开启省电模式时已禁用视频录制</string>
@@ -7983,6 +8281,7 @@
         <item quantity="other">已显示 %1$d / %2$d · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">导航布局</string>
+    <string name="settings_nav_layout_pivot_preview_title">枢轴栏预览</string>
     <string name="settings_nav_layout_preset_builder">建造者</string>
     <string name="settings_nav_layout_preset_custom">自定义</string>
     <string name="settings_nav_layout_preset_default">默认</string>
@@ -7996,12 +8295,16 @@
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
+    <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">宽侧边栏预览</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_notifications_allow_button">允许通知</string>
@@ -9670,7 +9973,6 @@
     <string name="shell_notification_center_send_teleport">发送传送</string>
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
-    <string name="shell_notification_center_teleport_now">立即传送</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
     <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>
@@ -11108,6 +11410,9 @@
     <string name="social_rlva_desc_tploc">阻止位置传送</string>
     <string name="social_rlva_desc_tplure">阻止传送邀请</string>
     <string name="social_rlva_desc_unsit">禁止站起</string>
+    <string name="social_rlva_desc_viewnote">禁止阅读或编辑记事卡</string>
+    <string name="social_rlva_desc_viewscript">禁止查看或编辑脚本</string>
+    <string name="social_rlva_desc_viewtexture">禁止预览纹理</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
     <string name="social_rlva_flag_always_run_locked">持续奔跑已锁定</string>
@@ -11125,6 +11430,8 @@
     <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
     <string name="social_rlva_flag_unsit_locked">禁止站起</string>
+    <string name="social_rlva_flag_viewnote_locked">记事卡已锁定</string>
+    <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
@@ -11396,6 +11703,8 @@
     <string name="sound_notif_dnd_rotation_guard_continue">仍然更改铃声</string>
     <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
     <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">不限</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">最低 L$ 提醒阈值</string>
     <string name="sound_notif_os_settings">系统设置</string>
     <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
@@ -11986,8 +12295,10 @@
     <string name="thumbnail_upload_source_viewport">捕获 3D 视口</string>
     <string name="thumbnail_upload_uploading">正在上传并同步缩略图…</string>
     <string name="transactions_30d_inflow">30日收入</string>
+    <string name="transactions_30d_net">30日净额</string>
     <string name="transactions_30d_outflow">30日支出</string>
     <string name="transactions_7d_inflow">7日收入</string>
+    <string name="transactions_7d_net">7日净额</string>
     <string name="transactions_7d_outflow">7日支出</string>
     <string name="transactions_action_profile">个人资料</string>
     <string name="transactions_action_view_profile">查看资料</string>
@@ -12012,6 +12323,7 @@
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
     <string name="transactions_clear_history_message">这将永久删除此设备上当前账号保存的本地 L$ 收据。</string>
     <string name="transactions_clear_history_title">清除 L$ 账本记录？</string>
+    <string name="transactions_copy_summary_button">复制摘要</string>
     <string name="transactions_daily_budget_over">已达每日上限（超出 L$ %1$d）</string>
     <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">每日 L$ 预算</string>
@@ -12043,6 +12355,9 @@
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
     <string name="transactions_hero_approx_usd_format">约 $%1$s USD（估算，~%2$s L$/USD）</string>
+    <string name="transactions_insights_mode_inflow">收入</string>
+    <string name="transactions_insights_mode_net">净现金流</string>
+    <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析与支出限制</string>
     <string name="transactions_net_flow">净流量</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>
@@ -12066,8 +12381,17 @@
     <string name="transactions_send_linden">发送 L$</string>
     <string name="transactions_session_inflow">本次会话收入</string>
     <string name="transactions_session_outflow">本次会话支出</string>
+    <string name="transactions_summary_copied">摘要已复制到剪贴板</string>
+    <string name="transactions_summary_export_30d">30日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
+    <string name="transactions_summary_export_7d">7日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
+    <string name="transactions_summary_export_heading">L$ 收支摘要</string>
+    <string name="transactions_summary_export_today">今日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s)：%3$s</string>
+    <string name="transactions_summary_export_top_payers">主要付款方：</string>
     <string name="transactions_today_inflow">今日收入</string>
+    <string name="transactions_today_net">今日净额</string>
     <string name="transactions_today_outflow">今日支出</string>
+    <string name="transactions_top_payers_title">主要付款方</string>
     <string name="transactions_top_recipients_title">主要收款方</string>
     <string name="transactions_window_30d">30天</string>
     <string name="transactions_window_7d">7天</string>
@@ -13733,6 +14057,16 @@
     <string name="world_build_studio_offset_v">偏移 V</string>
     <string name="world_build_studio_opacity">不透明度</string>
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
+    <string name="world_build_studio_outliner_clear_search_cd">清除搜索</string>
+    <string name="world_build_studio_outliner_delink_cd">取消链接 %1$s</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">要将 %1$s 从此链接组中取消链接吗？</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">取消链接子图元？</string>
+    <string name="world_build_studio_outliner_empty_filtered">没有匹配的部件</string>
+    <string name="world_build_studio_outliner_focus_cd">将镜头聚焦到 %1$s</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">折叠链接组 %1$s</string>
+    <string name="world_build_studio_outliner_group_expand_cd">展开链接组 %1$s</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d 个图元</string>
+    <string name="world_build_studio_outliner_search_placeholder">按名称或 # 筛选 %1$d 个部件</string>
     <string name="world_build_studio_part_child_badge">子部件 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">根部件 (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">粘贴面</string>
@@ -14618,6 +14952,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">%1$s 次传送邀请/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 闪烁</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
     <string name="world_grief_guard_incidents_header">暂存事件 (%1$d)</string>
@@ -14636,6 +14971,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">脚本弹窗刷屏</string>
     <string name="world_grief_guard_reason_sound_spam">音频刷屏</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">传送邀请刷屏</string>
+    <string name="world_grief_guard_reason_visual_strobe">视觉频闪</string>
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>
@@ -14962,6 +15298,7 @@
     <string name="world_local_mesh_unnamed_attachment">附着物 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">图元 #%1$s</string>
     <string name="world_local_mesh_upload_action">上传</string>
+    <string name="world_lsl_console_title">脚本与 LSL 控制台</string>
     <string name="world_lsl_preproc_button">预处理器</string>
     <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
     <string name="world_lsl_preproc_chip_optimizer">优化器</string>
@@ -16289,6 +16626,7 @@
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_rlva_texture_view_locked_message">当前有效的 RLVa 会话限制了纹理预览。</string>
     <string name="world_rlva_world_map_locked_message">当前有效的 RLVa 会话限制了世界地图访问。</string>
     <string name="world_rlva_world_map_locked_title">世界地图</string>
     <string name="world_screen_banner_focused_on">已聚焦于 %1$s</string>
@@ -16313,16 +16651,54 @@
     <string name="world_script_debug_action_mute">静音</string>
     <string name="world_script_debug_all_tab">全部 (%1$d)</string>
     <string name="world_script_debug_badge_cd">%1$s 脚本错误 (%2$d)</string>
+    <string name="world_script_debug_channel_dialog_apply">应用</string>
+    <string name="world_script_debug_channel_dialog_cancel">取消</string>
+    <string name="world_script_debug_channel_dialog_hint">32 位有符号整数（例如 99 或 -420）</string>
+    <string name="world_script_debug_channel_dialog_title">设置 LSL 频道</string>
+    <string name="world_script_debug_channel_pill">频道 %1$d</string>
+    <string name="world_script_debug_channel_pill_cd">编辑 LSL 频道 (%1$d)</string>
+    <string name="world_script_debug_chat_type_cd">聊天范围：%1$s</string>
+    <string name="world_script_debug_chat_type_say">普通</string>
+    <string name="world_script_debug_chat_type_shout">大喊</string>
+    <string name="world_script_debug_chat_type_whisper">耳语</string>
     <string name="world_script_debug_clear_on_close">关闭时清除</string>
+    <string name="world_script_debug_command_input_cd">LSL 频道命令输入</string>
+    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令...</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
     <string name="world_script_debug_copy_line_cd">复制错误行</string>
     <string name="world_script_debug_empty_body">LSL 运行时错误和 DEBUG_CHANNEL 警告将显示在此处，而不是本地聊天中。</string>
+    <string name="world_script_debug_empty_filtered_body">没有符合当前筛选条件的消息。</string>
     <string name="world_script_debug_empty_title">无脚本错误</string>
+    <string name="world_script_debug_filter_all">全部</string>
+    <string name="world_script_debug_filter_errors">错误</string>
+    <string name="world_script_debug_filter_objects">物体</string>
+    <string name="world_script_debug_filter_owner_say">所有者消息</string>
+    <string name="world_script_debug_filter_sent">已发送</string>
+    <string name="world_script_debug_history_next_cd">下一条频道命令</string>
+    <string name="world_script_debug_history_prev_cd">上一条频道命令</string>
     <string name="world_script_debug_hud_chip">脚本调试</string>
     <string name="world_script_debug_hud_chip_cd">脚本调试 (%1$d)</string>
+    <plurals name="world_script_debug_line_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="world_script_debug_macro_delete_action">删除宏</string>
+    <string name="world_script_debug_macro_deleted_feedback">已删除宏</string>
+    <string name="world_script_debug_macro_dialog_title">保存 LSL 宏</string>
+    <string name="world_script_debug_macro_label_hint">标签（可选）</string>
+    <string name="world_script_debug_macro_payload_hint">命令内容</string>
+    <string name="world_script_debug_macro_save">+ 保存</string>
+    <string name="world_script_debug_macro_save_cd">保存 LSL 命令宏</string>
+    <string name="world_script_debug_macro_save_confirm">保存</string>
+    <string name="world_script_debug_macro_send_action">发送宏</string>
     <string name="world_script_debug_mirror_local_chat">同步到本地聊天</string>
+    <string name="world_script_debug_mirror_object_chat">将物体聊天同步到本地聊天</string>
     <string name="world_script_debug_out_of_scene_hint">对象已不在当前活动场景中</string>
+    <string name="world_script_debug_outbound_prefix">你 -&gt; /%1$d</string>
+    <string name="world_script_debug_send_cd">发送频道命令</string>
+    <string name="world_script_debug_tag_error">[错误]</string>
+    <string name="world_script_debug_tag_object">[物体]</string>
+    <string name="world_script_debug_tag_owner_say">[所有者]</string>
     <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
@@ -16679,6 +17055,8 @@
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
+    <string name="world_tools_visual_comfort">视觉舒适</string>
+    <string name="world_tools_visual_comfort_active">视觉舒适 · %1$s</string>
     <string name="world_tools_world_map">世界地图</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
@@ -16759,6 +17137,24 @@
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">自动隔离闪烁超过 3 Hz 的物体</string>
+    <string name="world_visual_comfort_auto_quarantine_title">自动隔离频闪</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">柔化 OLED 上的 HDR 自发光眩光</string>
+    <string name="world_visual_comfort_glare_ceiling_title">眩光与泛光上限</string>
+    <string name="world_visual_comfort_open_quarantine_tray">打开隔离托盘</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">打开隔离托盘 (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">紧急护盾</string>
+    <string name="world_visual_comfort_panic_shield_on">紧急护盾已开启</string>
+    <string name="world_visual_comfort_preset_comfort">舒适</string>
+    <string name="world_visual_comfort_preset_off">关闭</string>
+    <string name="world_visual_comfort_preset_strict">严格</string>
+    <string name="world_visual_comfort_smooth_sky_summary">缓和天空突变与雷暴闪光</string>
+    <string name="world_visual_comfort_smooth_sky_title">平滑天空与闪电</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">冻结离散闪烁纹理动画</string>
+    <string name="world_visual_comfort_strobe_cap_summary">将闪烁纹理限制在 2 Hz 以内</string>
+    <string name="world_visual_comfort_strobe_cap_title">频闪频率上限</string>
+    <string name="world_visual_comfort_subtitle">防护 3D 频闪、HDR 眩光和突发天空亮度骤变</string>
+    <string name="world_visual_comfort_title">视觉舒适护盾</string>
     <string name="world_wireframe_mode_summary">绘制网格和基础体的三角形边线</string>
     <string name="world_wireframe_mode_title">线框模式</string>
     <string name="world_world_action_beacon">灯塔</string>

@@ -7,6 +7,45 @@
     <string name="action_close">閉じる</string>
     <string name="action_retry">再試行</string>
     <string name="action_undo">元に戻す</string>
+    <string name="alpha_body_map_canvas_cd">インタラクティブな2Dアバター部位マップ</string>
+    <string name="alpha_body_map_channel_eyes">目アルファ</string>
+    <string name="alpha_body_map_channel_hair">髪アルファ</string>
+    <string name="alpha_body_map_channel_head">頭アルファ</string>
+    <string name="alpha_body_map_channel_lower">下半身アルファ</string>
+    <string name="alpha_body_map_channel_upper">上半身アルファ</string>
+    <string name="alpha_body_map_close_cd">アルファボディマップを閉じる</string>
+    <string name="alpha_body_map_confirm_title">アルファマスクを保存して着用</string>
+    <string name="alpha_body_map_confirm_upload_action">アップロードして着用</string>
+    <string name="alpha_body_map_default_name">カスタムアルファマスク</string>
+    <string name="alpha_body_map_disconnected_hint">グリッドに接続してアルファマスクをアップロード・着用してください。</string>
+    <string name="alpha_body_map_mirror_lr">左右対称</string>
+    <string name="alpha_body_map_no_channels">非表示の部位なし</string>
+    <string name="alpha_body_map_preset_clear_all">すべて解除</string>
+    <string name="alpha_body_map_preset_hide_arms">腕を隠す</string>
+    <string name="alpha_body_map_preset_hide_feet">足を隠す</string>
+    <string name="alpha_body_map_preset_hide_legs">脚を隠す</string>
+    <string name="alpha_body_map_preset_hide_torso">胴体を隠す</string>
+    <string name="alpha_body_map_preview_active">アバターでライブプレビュー中</string>
+    <string name="alpha_body_map_preview_idle">部位をタップしてプレビュー</string>
+    <string name="alpha_body_map_preview_updating">プレビューを更新中…</string>
+    <string name="alpha_body_map_redo_cd">やり直す</string>
+    <string name="alpha_body_map_reset">リセット</string>
+    <string name="alpha_body_map_save_mode_new_copy">新規アルファとして保存して着用</string>
+    <string name="alpha_body_map_save_mode_overwrite">着用中のアルファを上書き (%1$s)</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="other">アルファを保存して着用（%1$d チャンネル）</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">アルファを保存して着用</string>
+    <string name="alpha_body_map_saved_status">「%1$s」を保存して着用しました</string>
+    <string name="alpha_body_map_title">アルファボディマップ</string>
+    <string name="alpha_body_map_undo_cd">元に戻す</string>
+    <string name="alpha_body_map_upload_channels_label">アップロード対象: %1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">アップロード料金を確認中…</string>
+    <string name="alpha_body_map_upload_cost_summary">アップロード料金: L$%1$d (%2$s)</string>
+    <string name="alpha_body_map_uploading_status">アルファマスクをアップロード中…</string>
+    <string name="alpha_body_map_view_back">背面</string>
+    <string name="alpha_body_map_view_front">前面</string>
+    <string name="alpha_body_map_wearable_name_label">アルファウェアラブル名</string>
     <string name="alt_monitor_accept">承諾</string>
     <string name="alt_monitor_close_cd">アルトモニターを閉じる</string>
     <string name="alt_monitor_decline">辞退</string>
@@ -112,6 +151,18 @@
     <string name="async_state_empty_default">表示する項目はまだありません。</string>
     <string name="async_state_error_default">問題が発生しました。もう一度お試しください。</string>
     <string name="async_state_timeout_default">リクエストがタイムアウトしました。もう一度お試しください。</string>
+    <plurals name="attach_picker_confirm_replace_items">
+        <item quantity="other">%1$d 件のアイテムを置き換え</item>
+    </plurals>
+    <string name="attach_picker_displacement_preview">%1$s で置き換えると次が取り外されます: %2$s</string>
+    <string name="attach_picker_filter_all">すべて</string>
+    <string name="attach_picker_filter_free">空きのみ</string>
+    <string name="attach_picker_filter_hud">HUD</string>
+    <string name="attach_picker_filter_occupied">使用中</string>
+    <string name="attach_picker_no_matching_points">このフィルターに一致する装着ポイントがありません。</string>
+    <string name="attach_picker_point_free">空き</string>
+    <string name="attach_picker_point_occupied_multiple">%1$dx: %2$s</string>
+    <string name="attach_picker_point_occupied_single">使用中: %1$s</string>
     <string name="auto_media_commute_briefing">音声ブリーフィング</string>
     <string name="auto_media_commute_briefing_empty">未読の要約はありません</string>
     <string name="auto_media_commute_briefing_no_updates">すべて確認済みです。現在、未読のチャット要約はありません。</string>
@@ -419,6 +470,7 @@
     <string name="bom_layer_active_stacks_filtered">装着中のウェアラブルスタック (%1$d) · %2$s</string>
     <string name="bom_layer_add_layer">レイヤーを追加</string>
     <string name="bom_layer_add_unoccupied_slot">空きスロットに追加</string>
+    <string name="bom_layer_alpha_body_map">アルファボディマップ</string>
     <string name="bom_layer_attach_mesh">メッシュを装着</string>
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">装着物 %1$d</item>
@@ -1532,6 +1584,87 @@
     <plurals name="commerce_upload_verts_count">
         <item quantity="other">%1$d 頂点</item>
     </plurals>
+    <string name="commerce_wishlist_all_category">すべて (%1$d)</string>
+    <string name="commerce_wishlist_buy_tour_started">%1$dか所の購入ツアーを開始しました</string>
+    <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_chip">ほしい物</string>
+    <string name="commerce_wishlist_close_cd">ショッピングほしい物リストを閉じる</string>
+    <string name="commerce_wishlist_compare_heading">%1$s — デモ比較</string>
+    <string name="commerce_wishlist_daily_cap_hard_block_hint">チェックアウト時に1日の上限による完全ブロックが有効です。</string>
+    <string name="commerce_wishlist_daily_cap_left">1日の上限 %2$s まで残り %1$s</string>
+    <string name="commerce_wishlist_daily_cap_over">1日の上限 %2$s を %1$s 超過</string>
+    <string name="commerce_wishlist_decision_buy">購入</string>
+    <string name="commerce_wishlist_decision_considering">検討中</string>
+    <string name="commerce_wishlist_decision_purchased">購入済み</string>
+    <string name="commerce_wishlist_decision_skip">スキップ</string>
+    <string name="commerce_wishlist_demo_picker_all">すべてのデモフォルダ</string>
+    <string name="commerce_wishlist_demo_picker_empty">インベントリにデモフォルダが見つかりません。</string>
+    <string name="commerce_wishlist_demo_picker_suggested">候補の一致</string>
+    <string name="commerce_wishlist_demo_picker_title">デモフォルダをリンク</string>
+    <string name="commerce_wishlist_demo_picker_unlink">デモのリンク解除</string>
+    <string name="commerce_wishlist_empty_body">ワールドやエリア検索からベンダーをピン留めして、デモを比較し、予定予算を確認して購入ツアーを開始できます。</string>
+    <string name="commerce_wishlist_empty_title">ピン留めされたベンダーはまだありません</string>
+    <string name="commerce_wishlist_launch_buy_tour">購入ツアー開始 (%1$d)</string>
+    <string name="commerce_wishlist_link_demo">デモをリンク</string>
+    <string name="commerce_wishlist_mark_purchased_body">「%1$s」を購入しました。ほしい物リストで購入済みにしますか？</string>
+    <string name="commerce_wishlist_mark_purchased_confirm">購入済みにする</string>
+    <string name="commerce_wishlist_mark_purchased_title">購入済みにしますか？</string>
+    <string name="commerce_wishlist_no_daily_cap">1日の支出上限は未設定です</string>
+    <string name="commerce_wishlist_pin_action">リストに保存</string>
+    <string name="commerce_wishlist_pinned_feedback">%1$s (%2$s) をリストに保存しました</string>
+    <string name="commerce_wishlist_planned_total">予定 %1$s</string>
+    <string name="commerce_wishlist_price_less">%1$s お得</string>
+    <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remove_item_cd">%1$s をリストから削除</string>
+    <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
+    <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
+    <string name="commerce_wishlist_today_spent">本日: %1$s</string>
+    <string name="commerce_wishlist_trash_complete">スキップしたデモ %1$d 件をゴミ箱へ移動しました</string>
+    <string name="commerce_wishlist_trash_nothing_eligible">ゴミ箱へ移動できる未装着のスキップ済みデモはありません。</string>
+    <string name="commerce_wishlist_trash_skipped">スキップを削除 (%1$d)</string>
+    <string name="commerce_wishlist_wear_demo">デモを着用</string>
+    <string name="commerce_wishlist_wear_demo_started">デモを着用中: %1$s</string>
+    <string name="conflict_resolver_action_add_stack">追加（重ね着） · %1$d/%2$d</string>
+    <string name="conflict_resolver_action_pick_free_slot">空きスロットを選択</string>
+    <plurals name="conflict_resolver_action_replace_items">
+        <item quantity="other">%1$d 件のアイテムを置き換え</item>
+    </plurals>
+    <string name="conflict_resolver_action_replace_on_point">%1$s で置き換え (%2$d/%3$d)</string>
+    <string name="conflict_resolver_action_retry_attach">「%1$s」を今すぐ装着</string>
+    <string name="conflict_resolver_cap_ready_subtitle">現在 %1$d / %2$d 個のアタッチメントを装着中です。「%3$s」を装着できます。</string>
+    <string name="conflict_resolver_cap_subtitle">Second Life では最大 %1$d 個までアタッチメントを装着できます。「%2$s」を装着するために下からアイテムを取り外してください。</string>
+    <string name="conflict_resolver_cap_title">装着上限に達しました (%1$d / %2$d)</string>
+    <string name="conflict_resolver_rlva_locked">RLVa でロック済み</string>
+    <plurals name="conflict_resolver_slot_subtitle">
+        <item quantity="other">「%1$s」を装着すると %3$s の %2$d 件のアイテムが置き換わります</item>
+    </plurals>
+    <string name="conflict_resolver_slot_title">スロット競合: %1$s</string>
+    <string name="contact_sheet_action_confirm_upload_sl">アップロード確定 (L$%1$d)</string>
+    <string name="contact_sheet_action_save_all_frames">全%1$d枚を保存</string>
+    <string name="contact_sheet_action_save_sheet">シートを保存</string>
+    <string name="contact_sheet_action_saving_frames">各フレームを保存中…</string>
+    <string name="contact_sheet_action_saving_sheet">保存中…</string>
+    <string name="contact_sheet_action_upload_sl">SLにアップロード</string>
+    <string name="contact_sheet_close_cd">コンタクトシートを閉じる</string>
+    <string name="contact_sheet_empty_slot">空き</string>
+    <string name="contact_sheet_grid_2x2">2×2 グリッド</string>
+    <string name="contact_sheet_grid_3x2">3×2 ベンダー</string>
+    <string name="contact_sheet_grid_4x2">4×2 360°表示</string>
+    <string name="contact_sheet_retake_angle">アングル撮り直し</string>
+    <string name="contact_sheet_retaking_angle">撮り直し中…</string>
+    <string name="contact_sheet_status_save_failed">コンタクトシートを保存できませんでした。</string>
+    <string name="contact_sheet_status_saved_frames">%1$d枚をPictures/Linkpointに保存しました</string>
+    <string name="contact_sheet_status_saved_sheet">コンタクトシートを保存しました: %1$s</string>
+    <string name="contact_sheet_status_upload_unavailable">SLフォトアルバムへアップロードするには、アップロード対応グリッドに接続してください。</string>
+    <string name="contact_sheet_status_uploaded_sl">コンタクトシートをSLフォトアルバムにアップロードしました。</string>
+    <string name="contact_sheet_subtitle">%1$s · %2$s</string>
+    <string name="contact_sheet_swap_angle">入れ替え</string>
+    <string name="contact_sheet_swap_pick_prompt">%1$sと入れ替える別のタイルをタップ</string>
+    <string name="contact_sheet_switch_angle_labels">アングルラベル</string>
+    <string name="contact_sheet_switch_postcard_footer">ポストカードフッター</string>
+    <string name="contact_sheet_switch_transparent_cutout">透過切り抜き</string>
+    <string name="contact_sheet_switch_transparent_cutout_hint">クロマグリーン背景が必要です</string>
+    <string name="contact_sheet_title">コンタクトシート</string>
     <string name="contacts_open_link_failed">このリンクを開けるアプリがありません。</string>
     <string name="core_appearance_bake_in_progress">アピアランスをベイク中…</string>
     <string name="core_appearance_bake_requesting">グリッドのアピアランスベイクを要求中…</string>
@@ -1648,6 +1781,7 @@
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
+    <string name="core_notice_attachment_limit_reached">装着上限に達しました (%1$d / %2$d)。別のアイテムを追加する前に1つ取り外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -1799,6 +1933,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">オブジェクトの装着は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_attach_point_restricted">%1$s への装着は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">共有フォルダ %1$s の装着は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_buy_restricted">オブジェクトの購入は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_detach_locked_restricted">この装着物は RLVa 制限でロックされているため取り外せません。</string>
     <string name="core_notice_rlva_detach_point_restricted">%1$s からの取り外しは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_detach_restricted">オブジェクトの取り外しは RLVa 制限によりブロックされています。</string>
@@ -1809,7 +1944,9 @@
     <string name="core_notice_rlva_gesture_restricted">ジェスチャーの再生は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">地面に座る操作は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_im_restricted">RLVa 制限が有効です：IM はブロックされています</string>
+    <string name="core_notice_rlva_interact_restricted">ワールドとの操作は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_outfit_restricted">アウトフィットの変更は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_pay_restricted">オブジェクトや住人への支払いは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 制限が有効です：パブリックチャットはブロックされています</string>
     <string name="core_notice_rlva_remove_wearable_restricted">%1$s の取り外しは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s のレイヤー並べ替えは RLVa 制限によりブロックされています。</string>
@@ -1830,6 +1967,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
     <string name="core_notice_rlva_touch_restricted">このオブジェクトへのタッチは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_viewnote_restricted">ノートカードの閲覧および編集は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_viewscript_restricted">スクリプトの閲覧および編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_save_new_shape_failed">新しいシェイプを保存できませんでした。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">アウトフィット %1$s を保存できませんでした: %2$d 件すべてのリンクに失敗しました。</item>
@@ -3812,6 +3951,114 @@
     <string name="inventory_folder_meta_folder">フォルダ · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">ライブラリ（読み取り専用） · %1$s</string>
     <string name="inventory_folder_meta_system">システムフォルダ · %1$s</string>
+    <string name="inventory_hygiene_action_failed">一部の整理処理に失敗しました。同期後にもう一度お試しください。</string>
+    <string name="inventory_hygiene_badge_folder_protected">保護フォルダ</string>
+    <string name="inventory_hygiene_badge_keep">保持</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">コピー不可 · 保護済み</string>
+    <string name="inventory_hygiene_badge_worn_protected">装着中 · 保護済み</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">ランク付けできるアイテム入りフォルダがありません。</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">循環リンク</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="other">リンク切れを %1$d 件削除しました。</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">壊れたインベントリリンクはありません。</string>
+    <string name="inventory_hygiene_broken_links_caption">リンク切れは直接削除されます</string>
+    <string name="inventory_hygiene_broken_null_target">リンク先IDがありません</string>
+    <string name="inventory_hygiene_broken_target_missing">リンク先が見つかりません</string>
+    <string name="inventory_hygiene_clean_badge">クリーン</string>
+    <string name="inventory_hygiene_confirm_action">確認</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="other">リンク切れ %1$d 件を完全に削除しますか？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="other">デモ項目 %1$d 件をゴミ箱へ移動しますか？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="other">重複コピー %1$d 件をゴミ箱へ移動しますか？ゴミ箱または元に戻すで復元できます。</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="other">空のフォルダ %1$d 件をゴミ箱へ移動しますか？</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">整理の確認</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="other">%1$d 件のコピー</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="other">リンク %1$d 件 · コピー可</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">個人フォルダ %2$d 件中 %1$d 件をスキャン済み。完全な結果を得るには残りをスキャンしてください。</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="other">リンク切れ %1$d 件を削除</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">デモアイテムやフォルダは見つかりませんでした。</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">読み込み済みフォルダに重複アセットはありません。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">未読み込みのフォルダを誤って空と判定しないよう、残りのフォルダをスキャンしてください。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">空フォルダの検出を一時停止中</string>
+    <string name="inventory_hygiene_empty_folders_none">空のユーザーフォルダはありません。</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="other">%1$d 件の検出</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="other">個人フォルダ %1$d 件すべてをスキャン済み</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="other">%1$d 件のアイテム</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">インベントリでフォルダを開く</string>
+    <string name="inventory_hygiene_jump_to_item_cd">インベントリでアイテムへ移動</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="other">保持 · リンク %1$d 件</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="other">保持 · アウトフィットリンク %1$d 件</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">保護されたアイテム</string>
+    <string name="inventory_hygiene_menu_item">インベントリ整理…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="other">%1$d 件のコピーをゴミ箱へ移動</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="other">デモ %1$d 件をゴミ箱へ移動</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="other">%1$d 件のフォルダをゴミ箱へ移動</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="other">空のサブフォルダ %1$d 件を含む</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">全体のインベントリ整理を開く</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="other">移動前に %1$d 件のリンクを保持するコピーへ付け替える</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">元に戻せます — ゴミ箱へ移動します</string>
+    <string name="inventory_hygiene_scanning">インベントリをスキャン中…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="other">サブフォルダ %1$d 件</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="other">余剰 %1$d 件を選択中</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">肥大化</string>
+    <string name="inventory_hygiene_tab_broken">リンク切れ</string>
+    <string name="inventory_hygiene_tab_demos">デモ</string>
+    <string name="inventory_hygiene_tab_duplicates">重複</string>
+    <string name="inventory_hygiene_tab_empty">空フォルダ</string>
+    <string name="inventory_hygiene_title">インベントリ整理</string>
+    <string name="inventory_hygiene_type_animation">アニメーション</string>
+    <string name="inventory_hygiene_type_body_part">ボディパーツ</string>
+    <string name="inventory_hygiene_type_clothing">服装</string>
+    <string name="inventory_hygiene_type_gesture">ジェスチャー</string>
+    <string name="inventory_hygiene_type_item">アイテム</string>
+    <string name="inventory_hygiene_type_landmark">ランドマーク</string>
+    <string name="inventory_hygiene_type_mesh">メッシュ</string>
+    <string name="inventory_hygiene_type_notecard">ノートカード</string>
+    <string name="inventory_hygiene_type_object">オブジェクト</string>
+    <string name="inventory_hygiene_type_script">スクリプト</string>
+    <string name="inventory_hygiene_type_sound">サウンド</string>
+    <string name="inventory_hygiene_type_texture">テクスチャ</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d アイテムのインデックス</item>
     </plurals>
@@ -4655,6 +4902,8 @@
     <string name="notif_channel_inventory_offers_name">インベントリ提供</string>
     <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
     <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
+    <string name="notif_channel_linden_sales_desc">Linkpoint がバックグラウンド実行中の L$ 売上・チップ・受取通知</string>
+    <string name="notif_channel_linden_sales_name">L$ 売上・チップ</string>
     <string name="notif_channel_local_chat_desc">Linkpointがバックグラウンドにある間の周辺のローカルチャット</string>
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpointがバックグラウンドまたはピクチャーインピクチャーモードのときに、保留中のMCPエージェントツール要求を承認・拒否・延長するための高優先度通知</string>
@@ -5232,6 +5481,11 @@
     <string name="outfits_arc_unlimited">無制限</string>
     <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_attachment_actions_cd">アタッチメントのオプション</string>
+    <string name="outfits_attachment_budget_count">%1$d / %2$d アタッチメント</string>
+    <string name="outfits_attachment_budget_full">上限到達</string>
+    <string name="outfits_attachment_budget_percent">%1$d%% 使用中</string>
+    <string name="outfits_attachments_view_list">リスト</string>
+    <string name="outfits_attachments_view_slots">スロット</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
     <string name="outfits_avatar_health_open_button">開く</string>
     <string name="outfits_choose_starter_avatar">スターターアバターを選択</string>
@@ -5280,6 +5534,19 @@
     <string name="outfits_folder_tree_empty_folder">このフォルダにはまだアウトフィットがありません。</string>
     <string name="outfits_folder_tree_folders_section">フォルダ (%1$d)</string>
     <string name="outfits_folder_tree_root">マイアウトフィット</string>
+    <string name="outfits_hud_anchor_count">(%1$d)</string>
+    <string name="outfits_hud_anchor_free">空き</string>
+    <string name="outfits_hud_anchor_stacked">(%1$dx)</string>
+    <string name="outfits_hud_anchors_screen_label">画面</string>
+    <string name="outfits_hud_anchors_title">HUD アンカー (%1$d / %2$d 使用中)</string>
+    <string name="outfits_hud_short_bottom">下</string>
+    <string name="outfits_hud_short_bottom_left">左下</string>
+    <string name="outfits_hud_short_bottom_right">右下</string>
+    <string name="outfits_hud_short_center">中央</string>
+    <string name="outfits_hud_short_center_2">中央 2</string>
+    <string name="outfits_hud_short_top">上</string>
+    <string name="outfits_hud_short_top_left">左上</string>
+    <string name="outfits_hud_short_top_right">右上</string>
     <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
@@ -5363,6 +5630,17 @@
     <string name="outfits_save_thumbnail_unavailable">ビューポートのスナップショットがありません</string>
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
+    <string name="outfits_slot_empty_region_hint">この部位のスロットはすべて空いています。</string>
+    <string name="outfits_slot_free_badge">空き</string>
+    <string name="outfits_slot_move_to_free">空きスロットへ移動</string>
+    <string name="outfits_slot_occupied_count">%1$d / %2$d 使用中</string>
+    <string name="outfits_slot_region_arms_hands">腕・手</string>
+    <string name="outfits_slot_region_extra">その他</string>
+    <string name="outfits_slot_region_head">頭</string>
+    <string name="outfits_slot_region_legs_feet">脚・足</string>
+    <string name="outfits_slot_region_other">未割り当て</string>
+    <string name="outfits_slot_region_torso">胴体</string>
+    <string name="outfits_slot_stacked_badge">%1$dx 重ね着</string>
     <string name="outfits_starter_banner_body">グリッドのライブラリからすぐ使えるアバターを探し、タップひとつで装着できます。</string>
     <string name="outfits_starter_banner_dismiss_cd">スターターアバターのバナーを閉じる</string>
     <string name="outfits_starter_banner_title">スターターアバターを選ぶ</string>
@@ -5636,6 +5914,7 @@
     <string name="phototools_lens_capture">ビューポートを枠指定してスキャン</string>
     <string name="phototools_mode_lens">レンズ</string>
     <string name="phototools_mode_photo">写真モード</string>
+    <string name="phototools_mode_turnaround">ターンアラウンド</string>
     <string name="phototools_mode_video">動画モード</string>
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
@@ -5657,8 +5936,27 @@
     <string name="phototools_split_fallback_thermal">冷却中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">%1$s を保存しました（%2$d×%3$d、端末上限に調整）</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
     <string name="phototools_status_upload_failed">アップロード失敗: %1$s</string>
+    <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
+    <string name="phototools_turnaround_action_capture">シートを撮影</string>
+    <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
+    <string name="phototools_turnaround_preset_4">4アングル・ルックブック (2×2)</string>
+    <string name="phototools_turnaround_preset_6">6アングル・ベンダー (3×2)</string>
+    <string name="phototools_turnaround_preset_8">8アングル 360° (4×2)</string>
+    <string name="phototools_turnaround_preset_title">アングル構成とグリッド</string>
+    <string name="phototools_turnaround_retake_done">%1$sタイルを更新しました。</string>
+    <string name="phototools_turnaround_retake_failed">%1$sアングルの撮り直しに失敗しました。</string>
+    <string name="phototools_turnaround_retake_step">%1$sを撮り直し中…</string>
+    <string name="phototools_turnaround_rlva_blocked">RLVaカメラロック（@camunlock=n または強制マウスルック）によりターンアラウンド回転撮影がブロックされています。</string>
+    <string name="phototools_turnaround_status_cancelled">ターンアラウンド撮影を中止しました。カメラと背景を復元しました。</string>
+    <string name="phototools_turnaround_status_composing">コンタクトシートを合成中…</string>
+    <string name="phototools_turnaround_status_failed">ターンアラウンド撮影に失敗しました。カメラと背景を復元しました。</string>
+    <string name="phototools_turnaround_status_ready">コンタクトシート準備完了（%1$dアングル）</string>
+    <string name="phototools_turnaround_status_step">%1$sを撮影中 (%2$d/%3$d)…</string>
+    <string name="phototools_turnaround_status_timeout">ターンアラウンド撮影がタイムアウトしました。カメラと背景を復元しました。</string>
+    <string name="phototools_turnaround_thermal_fallback">バッテリーセーバーまたは発熱保護が有効です — 低解像度の4アングル・ルックブックを使用します。</string>
     <string name="phototools_video_audio_mute">ミュート</string>
     <string name="phototools_video_audio_world">ワールド音声</string>
     <string name="phototools_video_block_battery_saver">バッテリーセーバー有効時は動画の録画が無効になります</string>
@@ -7983,6 +8281,7 @@
         <item quantity="other">%2$d件中%1$d件表示 · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">ナビゲーションレイアウト</string>
+    <string name="settings_nav_layout_pivot_preview_title">ピボットのプレビュー</string>
     <string name="settings_nav_layout_preset_builder">ビルダー</string>
     <string name="settings_nav_layout_preset_custom">カスタム</string>
     <string name="settings_nav_layout_preset_default">デフォルト</string>
@@ -7996,12 +8295,16 @@
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
+    <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
+    <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
+    <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>
     <string name="settings_nav_layout_swap_start_cd">%1$sを別の移動先と入れ替える</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">ワイドレールのプレビュー</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_notifications_allow_button">通知を許可</string>
@@ -9670,7 +9973,6 @@
     <string name="shell_notification_center_send_teleport">テレポートを送信</string>
     <string name="shell_notification_center_show_all">すべて表示</string>
     <string name="shell_notification_center_submit">参加申し込み</string>
-    <string name="shell_notification_center_teleport_now">今すぐテレポート</string>
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">通知画面を全画面で開く</string>
     <string name="shell_notification_hub_empty_im">ソーシャルまたは対応が必要な通知はありません</string>
@@ -11108,6 +11410,9 @@
     <string name="social_rlva_desc_tploc">位置指定テレポートをブロック</string>
     <string name="social_rlva_desc_tplure">テレポート招待をブロック</string>
     <string name="social_rlva_desc_unsit">立ち上がりを禁止</string>
+    <string name="social_rlva_desc_viewnote">ノートカードの閲覧や編集をブロック</string>
+    <string name="social_rlva_desc_viewscript">スクリプトの閲覧や編集をブロック</string>
+    <string name="social_rlva_desc_viewtexture">テクスチャのプレビューを制限</string>
     <string name="social_rlva_disable">RLVa を無効化</string>
     <string name="social_rlva_emergency_clear_all">緊急: すべての制限を解除</string>
     <string name="social_rlva_flag_always_run_locked">常時走行ロック中</string>
@@ -11125,6 +11430,8 @@
     <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>
     <string name="social_rlva_flag_unsit_locked">立ち上がりロック</string>
+    <string name="social_rlva_flag_viewnote_locked">ノートカードロック中</string>
+    <string name="social_rlva_flag_viewscript_locked">スクリプトロック中</string>
     <string name="social_rlva_flag_vision_sphere">視界スフィア</string>
     <string name="social_rlva_flag_world_map_locked">ワールドマップロック中</string>
     <string name="social_rlva_guard_cam_max">カメラ ≤ %1$s</string>
@@ -11396,6 +11703,8 @@
     <string name="sound_notif_dnd_rotation_guard_continue">このまま音を変更</string>
     <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
     <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">すべて</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">L$ 通知の最小しきい値</string>
     <string name="sound_notif_os_settings">OS設定</string>
     <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
@@ -11986,8 +12295,10 @@
     <string name="thumbnail_upload_source_viewport">3D ビューポートを撮影</string>
     <string name="thumbnail_upload_uploading">サムネイルをアップロードして同期中…</string>
     <string name="transactions_30d_inflow">30日間の収入</string>
+    <string name="transactions_30d_net">30日間の純収支</string>
     <string name="transactions_30d_outflow">30日間の支出</string>
     <string name="transactions_7d_inflow">7日間の収入</string>
+    <string name="transactions_7d_net">7日間の純収支</string>
     <string name="transactions_7d_outflow">7日間の支出</string>
     <string name="transactions_action_profile">プロフィール</string>
     <string name="transactions_action_view_profile">プロフィールを表示</string>
@@ -12012,6 +12323,7 @@
     <string name="transactions_clear_history_done">ローカルのL$履歴を削除しました。</string>
     <string name="transactions_clear_history_message">この端末に保存されている現在のアカウントのローカルL$履歴を完全に削除します。</string>
     <string name="transactions_clear_history_title">L$取引履歴を削除しますか？</string>
+    <string name="transactions_copy_summary_button">サマリーをコピー</string>
     <string name="transactions_daily_budget_over">1日の上限に到達（+L$ %1$d 超過）</string>
     <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
     <string name="transactions_daily_budget_title">1日のL$予算</string>
@@ -12043,6 +12355,9 @@
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
     <string name="transactions_hero_approx_usd_format">約 $%1$s USD（目安、~%2$s L$/USD）</string>
+    <string name="transactions_insights_mode_inflow">収入</string>
+    <string name="transactions_insights_mode_net">純収支</string>
+    <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析と支出ガード</string>
     <string name="transactions_net_flow">純収支</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
@@ -12066,8 +12381,17 @@
     <string name="transactions_send_linden">L$を送金</string>
     <string name="transactions_session_inflow">セッション収入</string>
     <string name="transactions_session_outflow">セッション支出</string>
+    <string name="transactions_summary_copied">サマリーをクリップボードにコピーしました</string>
+    <string name="transactions_summary_export_30d">30日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
+    <string name="transactions_summary_export_7d">7日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
+    <string name="transactions_summary_export_heading">L$ 収支サマリー</string>
+    <string name="transactions_summary_export_today">今日: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">主な支払元:</string>
     <string name="transactions_today_inflow">今日の収入</string>
+    <string name="transactions_today_net">今日の純収支</string>
     <string name="transactions_today_outflow">今日の支出</string>
+    <string name="transactions_top_payers_title">主な支払元</string>
     <string name="transactions_top_recipients_title">主な送金先</string>
     <string name="transactions_window_30d">30日間</string>
     <string name="transactions_window_7d">7日間</string>
@@ -13733,6 +14057,16 @@
     <string name="world_build_studio_offset_v">オフセット V</string>
     <string name="world_build_studio_opacity">不透明度</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
+    <string name="world_build_studio_outliner_clear_search_cd">検索をクリア</string>
+    <string name="world_build_studio_outliner_delink_cd">%1$s のリンクを解除</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">このリンクセットから %1$s のリンクを解除しますか？</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">子プリムのリンクを解除しますか？</string>
+    <string name="world_build_studio_outliner_empty_filtered">一致するパーツがありません</string>
+    <string name="world_build_studio_outliner_focus_cd">%1$s にカメラをフォーカス</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">リンクセット %1$s を折りたたむ</string>
+    <string name="world_build_studio_outliner_group_expand_cd">リンクセット %1$s を展開</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d プリム</string>
+    <string name="world_build_studio_outliner_search_placeholder">%1$d パーツを名前または # で絞り込む</string>
     <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">面を貼り付け</string>
@@ -14618,6 +14952,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">%1$s件の招待/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 点滅</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
@@ -14636,6 +14971,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">スクリプトダイアログ連投</string>
     <string name="world_grief_guard_reason_sound_spam">サウンドスパム</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">テレポート招待連投</string>
+    <string name="world_grief_guard_reason_visual_strobe">視覚ストロボ</string>
     <string name="world_grief_guard_status_permanent">永久ブラックリスト登録済み</string>
     <string name="world_grief_guard_status_restored">復元済み (セッション除外)</string>
     <string name="world_grief_guard_status_temporary">一時隔離中</string>
@@ -14962,6 +15298,7 @@
     <string name="world_local_mesh_unnamed_attachment">装着品 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">プリム #%1$s</string>
     <string name="world_local_mesh_upload_action">アップロード</string>
+    <string name="world_lsl_console_title">スクリプト＆LSLコンソール</string>
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
     <string name="world_lsl_preproc_chip_lazy_lists">遅延リスト</string>
     <string name="world_lsl_preproc_chip_optimizer">最適化</string>
@@ -16289,6 +16626,7 @@
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_rlva_texture_view_locked_message">現在、有効なRLVaセッションによりテクスチャのプレビューが制限されています。</string>
     <string name="world_rlva_world_map_locked_message">現在、有効なRLVaセッションによりワールドマップへのアクセスが制限されています。</string>
     <string name="world_rlva_world_map_locked_title">ワールドマップ</string>
     <string name="world_screen_banner_focused_on">%1$sにフォーカスしました</string>
@@ -16313,16 +16651,54 @@
     <string name="world_script_debug_action_mute">ミュート</string>
     <string name="world_script_debug_all_tab">すべて (%1$d)</string>
     <string name="world_script_debug_badge_cd">%1$s のスクリプトエラー (%2$d)</string>
+    <string name="world_script_debug_channel_dialog_apply">適用</string>
+    <string name="world_script_debug_channel_dialog_cancel">キャンセル</string>
+    <string name="world_script_debug_channel_dialog_hint">符号付き32ビット整数（例: 99 または -420）</string>
+    <string name="world_script_debug_channel_dialog_title">LSLチャンネルを設定</string>
+    <string name="world_script_debug_channel_pill">チャンネル %1$d</string>
+    <string name="world_script_debug_channel_pill_cd">LSLチャンネルを編集 (%1$d)</string>
+    <string name="world_script_debug_chat_type_cd">チャット範囲: %1$s</string>
+    <string name="world_script_debug_chat_type_say">発言</string>
+    <string name="world_script_debug_chat_type_shout">叫ぶ</string>
+    <string name="world_script_debug_chat_type_whisper">ささやく</string>
     <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
+    <string name="world_script_debug_command_input_cd">LSLチャンネルコマンド入力</string>
+    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド...</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
     <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
     <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
+    <string name="world_script_debug_empty_filtered_body">選択したフィルターに一致するメッセージはありません。</string>
     <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
+    <string name="world_script_debug_filter_all">すべて</string>
+    <string name="world_script_debug_filter_errors">エラー</string>
+    <string name="world_script_debug_filter_objects">オブジェクト</string>
+    <string name="world_script_debug_filter_owner_say">オーナー発言</string>
+    <string name="world_script_debug_filter_sent">送信済み</string>
+    <string name="world_script_debug_history_next_cd">次のチャンネルコマンド</string>
+    <string name="world_script_debug_history_prev_cd">前のチャンネルコマンド</string>
     <string name="world_script_debug_hud_chip">スクリプトデバッグ</string>
     <string name="world_script_debug_hud_chip_cd">スクリプトデバッグ (%1$d)</string>
+    <plurals name="world_script_debug_line_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="world_script_debug_macro_delete_action">マクロを削除</string>
+    <string name="world_script_debug_macro_deleted_feedback">マクロを削除しました</string>
+    <string name="world_script_debug_macro_dialog_title">LSLマクロを保存</string>
+    <string name="world_script_debug_macro_label_hint">ラベル（任意）</string>
+    <string name="world_script_debug_macro_payload_hint">コマンド内容</string>
+    <string name="world_script_debug_macro_save">+ 保存</string>
+    <string name="world_script_debug_macro_save_cd">LSLコマンドマクロを保存</string>
+    <string name="world_script_debug_macro_save_confirm">保存</string>
+    <string name="world_script_debug_macro_send_action">マクロを送信</string>
     <string name="world_script_debug_mirror_local_chat">ローカルチャットにも表示</string>
+    <string name="world_script_debug_mirror_object_chat">オブジェクトチャットをローカルチャットに表示</string>
     <string name="world_script_debug_out_of_scene_hint">オブジェクトはアクティブなシーンにありません</string>
+    <string name="world_script_debug_outbound_prefix">自分 -&gt; /%1$d</string>
+    <string name="world_script_debug_send_cd">チャンネルコマンドを送信</string>
+    <string name="world_script_debug_tag_error">[エラー]</string>
+    <string name="world_script_debug_tag_object">[オブジェクト]</string>
+    <string name="world_script_debug_tag_owner_say">[オーナー]</string>
     <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
@@ -16679,6 +17055,8 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
+    <string name="world_tools_visual_comfort">視覚保護</string>
+    <string name="world_tools_visual_comfort_active">視覚保護 · %1$s</string>
     <string name="world_tools_world_map">ワールドマップ</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
@@ -16759,6 +17137,24 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">3 Hz超で点滅するオブジェクトを隔離</string>
+    <string name="world_visual_comfort_auto_quarantine_title">ストロボ自動隔離</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">OLED画面のHDR発光を和らげる</string>
+    <string name="world_visual_comfort_glare_ceiling_title">眩しさ・ブルーム上限</string>
+    <string name="world_visual_comfort_open_quarantine_tray">隔離トレイを開く</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">隔離トレイを開く (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">パニックシールド</string>
+    <string name="world_visual_comfort_panic_shield_on">パニックシールド有効</string>
+    <string name="world_visual_comfort_preset_comfort">快適</string>
+    <string name="world_visual_comfort_preset_off">オフ</string>
+    <string name="world_visual_comfort_preset_strict">厳格</string>
+    <string name="world_visual_comfort_smooth_sky_summary">急な空の変化と雷の閃光を緩やかにする</string>
+    <string name="world_visual_comfort_smooth_sky_title">空と雷の緩和</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">点滅するコマ送りテクスチャを停止</string>
+    <string name="world_visual_comfort_strobe_cap_summary">点滅テクスチャを 2 Hz に制限</string>
+    <string name="world_visual_comfort_strobe_cap_title">ストロボ速度上限</string>
+    <string name="world_visual_comfort_subtitle">3Dの点滅、HDRの眩しさ、急な空の輝度変化から保護します</string>
+    <string name="world_visual_comfort_title">ビジュアルコンフォートシールド</string>
     <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
     <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>

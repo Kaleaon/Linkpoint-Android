@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
@@ -443,6 +445,8 @@ internal class WorldScreenState(
     var savedCustomSnap by mutableStateOf(host.savedCustomCameraSnap())
     var capturingPhoto by mutableStateOf(false)
     var capturing360 by mutableStateOf(false)
+    var capturingTurnaround by mutableStateOf(false)
+    var selectedTurnaroundPreset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
     var captureStatus by mutableStateOf<String?>(null)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
@@ -452,6 +456,14 @@ internal class WorldScreenState(
     var snapshotPreviewIs360 by mutableStateOf(false)
     var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var snapshotPreviewCanDismiss by mutableStateOf(true)
+    var showContactSheetStudio by mutableStateOf(false)
+    var contactSheetTiles by mutableStateOf<List<ContactSheetTile>>(emptyList())
+    var contactSheetPreset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
+    var contactSheetStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
+    var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
+    var contactSheetCanDismiss by mutableStateOf(true)
+    var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
+    internal var turnaroundCaptureJob: Job? = null
 
     fun clearSnapshotPreview() {
         showSnapshotPreview = false
@@ -804,7 +816,9 @@ internal class WorldScreenState(
         chatMiniFeedExpanded ||
         cameraPassthroughState.active ||
         showSnapshotPreview ||
+        showContactSheetStudio ||
         capturing360 ||
+        capturingTurnaround ||
         pendingMacroDraftHit != null ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
@@ -1330,6 +1344,7 @@ internal class WorldScreenState(
                 if (suppressHuds || suppressSplitForCapture || captureViewerUi) {
                     delay(80)
                 }
+                var clampedDimensions: Pair<Int, Int>? = null
                 runPhototools2dSnapshot(
                     format = format,
                     resolution = resolution,
@@ -1358,13 +1373,45 @@ internal class WorldScreenState(
                             thermalProtectionActive = thermalProtectionActive,
                             showUiInSnapshot = captureViewerUi,
                             hostWindowView = hostWindowView,
+                            offscreenCaptureProvider = if (
+                                !captureViewerUi &&
+                                renderer.isOffscreenSnapshotEligible()
+                            ) {
+                                { width, height ->
+                                    renderer.captureOffscreenSnapshotBitmap(
+                                        width = width,
+                                        height = height,
+                                        preferredColorSpace = preferredColorSpace,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            maxOffscreenDimensionPx = renderer.resolveMaxOffscreenSnapshotDimensionPx()
+                                .takeIf { it > 0 }
+                                ?: SnapshotCapture.MAX_CUSTOM_DIMENSION_STANDARD_PX,
+                            onResolutionClamped = { _, _, actualW, actualH ->
+                                clampedDimensions = actualW to actualH
+                            },
                         )
                     },
                     onCapturingChanged = { capturingPhoto = it },
                     onHaptic = performHaptic,
                     onStatus = { captureStatus = it },
                     statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
-                    statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
+                    statusSaved = { saved ->
+                        val clamped = clampedDimensions
+                        if (clamped != null) {
+                            ctx.getString(
+                                R.string.phototools_status_saved_2d_clamped,
+                                saved,
+                                clamped.first,
+                                clamped.second,
+                            )
+                        } else {
+                            ctx.getString(R.string.phototools_status_saved_2d, saved)
+                        }
+                    },
                     statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
                     onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
                 )

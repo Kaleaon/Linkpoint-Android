@@ -323,6 +323,10 @@ class CameraRig {
         private set
     var maxZoomFactorLimit: Float? = null
         private set
+    var minFovRadiansLimit: Float? = null
+        private set
+    var maxFovRadiansLimit: Float? = null
+        private set
     var fovDegrees: Float = 60f
         set(value) {
             field = rlvaFovBounds.clamp(value)
@@ -485,6 +489,35 @@ class CameraRig {
             focusTarget = pose.focusTarget,
             freeOffset = pose.freeOffset,
         )
+    }
+
+    /**
+     * Apply one stepped [TurnaroundAnglePose] in decoupled [CameraMode.FOCUS] mode while strictly
+     * enforcing RLVa `@camunlock=n` and forced-mouselook restrictions.
+     *
+     * Returns `false` without mutating the camera when turnaround orbiting is blocked by RLVa.
+     */
+    fun applyTurnaroundPose(pose: TurnaroundAnglePose): Boolean {
+        if (!TurnaroundCapture.canRunTurnaround(cameraUnlockAllowed = cameraUnlockAllowed, mouselookForced = isMouselookForced())) {
+            return false
+        }
+        cancelCameraRail()
+        applyRailPose(
+            mode = CameraMode.FOCUS,
+            yaw = pose.yawRad,
+            pitch = pose.pitchRad,
+            distance = pose.distanceMeters,
+            fovDegrees = pose.fovDegrees,
+            rollDegrees = pose.rollDegrees,
+            focusTarget = pose.focusTarget,
+            freeOffset = pose.freeOffset,
+        )
+        return true
+    }
+
+    /** Restore a pre-turnaround [CameraRailAnchorPose] captured via [captureRailAnchorPose]. */
+    fun restoreTurnaroundAnchorPose(anchor: CameraRailAnchorPose) {
+        restoreRailAnchorPose(anchor)
     }
 
     /** Start playing a multi-keyframe [CameraRail] on this rig. */
@@ -996,29 +1029,45 @@ class CameraRig {
     /** Effective maximum vertical FOV in degrees respecting active RLVa `@camzoommin` bounds. */
     fun effectiveMaxFovDegrees(): Float = rlvaFovBounds.maxFovDegrees
 
-    /** Update active RLVa camera FOV zoom bounds (`@camzoommin` / `@camzoommax`) and clamp [fovDegrees]. */
+    /** Update active RLVa camera FOV zoom and radian bounds (`@camzoom*` / `@setcam_fov*`) and clamp [fovDegrees]. */
     fun applyZoomLimits(
         minZoomFactor: Float?,
         maxZoomFactor: Float?,
+        minFovRadians: Float? = minFovRadiansLimit,
+        maxFovRadians: Float? = maxFovRadiansLimit,
     ) {
         minZoomFactorLimit = minZoomFactor
         maxZoomFactorLimit = maxZoomFactor
-        rlvaFovBounds = resolveRlvaFovBounds(minZoomFactor, maxZoomFactor)
+        minFovRadiansLimit = minFovRadians
+        maxFovRadiansLimit = maxFovRadians
+        rlvaFovBounds = resolveRlvaFovBounds(
+            minZoomFactor = minZoomFactor,
+            maxZoomFactor = maxZoomFactor,
+            minFovRadians = minFovRadians,
+            maxFovRadians = maxFovRadians,
+        )
         fovDegrees = fovDegrees
     }
 
-    /** Update active RLVa camera distance bounds, optional FOV zoom bounds, and unlock state, reconcile [mode], and immediately clamp [distance] and [fovDegrees]. */
+    /** Update active RLVa camera distance bounds, optional FOV zoom/radian bounds, and unlock state, reconcile [mode], and immediately clamp [distance] and [fovDegrees]. */
     fun applyDistanceLimits(
         minMeters: Float?,
         maxMeters: Float?,
         allowCameraUnlock: Boolean = true,
         minZoomFactor: Float? = minZoomFactorLimit,
         maxZoomFactor: Float? = maxZoomFactorLimit,
+        minFovRadians: Float? = minFovRadiansLimit,
+        maxFovRadians: Float? = maxFovRadiansLimit,
     ) {
         minDistanceLimit = minMeters
         maxDistanceLimit = maxMeters
         cameraUnlockAllowed = allowCameraUnlock
-        applyZoomLimits(minZoomFactor = minZoomFactor, maxZoomFactor = maxZoomFactor)
+        applyZoomLimits(
+            minZoomFactor = minZoomFactor,
+            maxZoomFactor = maxZoomFactor,
+            minFovRadians = minFovRadians,
+            maxFovRadians = maxFovRadians,
+        )
         reconcileModeWithDistanceLimits()
         if (isMouselookForced()) {
             cancelCameraRail()
@@ -1078,6 +1127,8 @@ class CameraRig {
         maxDistanceLimit = other.maxDistanceLimit
         minZoomFactorLimit = other.minZoomFactorLimit
         maxZoomFactorLimit = other.maxZoomFactorLimit
+        minFovRadiansLimit = other.minFovRadiansLimit
+        maxFovRadiansLimit = other.maxFovRadiansLimit
         rlvaFovBounds = other.rlvaFovBounds
         fovDegrees = other.fovDegrees
         cameraUnlockAllowed = other.cameraUnlockAllowed

@@ -170,6 +170,36 @@ internal class AsyncSplitPackCache<K, V>(
         for (job in staleJobs) job.cancel()
     }
 
+    /**
+     * Evicts all cached entries whose key matches [predicate] and cancels any matching in-flight
+     * packing jobs. Returns the number of cached entries removed.
+     */
+    fun evictWhere(predicate: (K) -> Boolean): Int {
+        var evictedCount = 0
+        val canceledJobs = ArrayList<Job>()
+        synchronized(lock) {
+            val lruIter = lru.entries.iterator()
+            while (lruIter.hasNext()) {
+                val entry = lruIter.next()
+                if (predicate(entry.key)) {
+                    currentBytes = (currentBytes - estimatedBytesOf(entry.value)).coerceAtLeast(0L)
+                    lruIter.remove()
+                    evictedCount++
+                }
+            }
+            val jobIter = inFlight.entries.iterator()
+            while (jobIter.hasNext()) {
+                val entry = jobIter.next()
+                if (predicate(entry.key)) {
+                    canceledJobs += entry.value
+                    jobIter.remove()
+                }
+            }
+        }
+        for (job in canceledJobs) job.cancel()
+        return evictedCount
+    }
+
     fun close() {
         clear()
         if (ownsScope) {

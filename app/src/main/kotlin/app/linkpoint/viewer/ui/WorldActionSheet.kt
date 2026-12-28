@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,32 +27,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.ObjectPermissionsLogic
-import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectCostData
-import app.linkpoint.core.scene.ObjectMediaPlayback
-import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
@@ -64,277 +52,17 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.refreshEntityTextures
-import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
-import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
-
-/** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
-internal const val MAX_PRIMARY_ACTIONS = 6
-
-/**
- * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
- * clickable tiles from [look].
- * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
- * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
- * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
- */
-internal fun resolveWorldActionTileBorder(
-    look: ResolvedLook,
-    borderColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
-    null
-} else {
-    look.borderStroke(color = borderColor)
-}
-
-@Composable
-private fun WorldActionSharedMediaBanner(
-    mediaFace: SharedMediaLogic.ResolvedMediaFace,
-    mediaImpl: ObjectMediaPlayback.MediaImplState?,
-    onOpen: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
-    val stateLabel = stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state))
-    ThemedClickableSurface(
-        onClick = onOpen,
-        color = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        border = resolveWorldActionTileBorder(
-            look = LocalLinkpointLook.current,
-            borderColor = cs.primary,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("world_action_media_url_badge"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.World.PublicGlobe,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = SharedMediaLogic.formatDisplayUrl(activeMediaUrl),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_shared_media_badge_status,
-                    mediaFace.faceIndex,
-                    stateLabel,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun WorldActionAccordionSection(
-    title: String,
-    icon: ImageVector,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    count: Int? = null,
-    isDanger: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    app.linkpoint.viewer.ui.components.ThemedAccordionSection(
-        title = title,
-        expanded = expanded,
-        onToggle = onToggle,
-        modifier = modifier,
-        icon = icon,
-        count = count,
-        isDanger = isDanger,
-        content = content,
-    )
-}
-
-internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
-    is UnpackProgressState.Working -> progress.stepLabel
-    is UnpackProgressState.Done -> progress.summary
-    is UnpackProgressState.Unconfirmed -> progress.reason
-    is UnpackProgressState.Error -> progress.reason
-    UnpackProgressState.Idle -> null
-}
-
-/**
- * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
- * hover text, or a plain localized fallback.
- */
-internal fun resolveObjectDisplayName(
-    obj: SimObject,
-    props: ObjectPropertiesInfo?,
-    knownNames: Map<UUID, String>,
-    fallbackLabel: String = "Unnamed object",
-): String {
-    val fullId = obj.fullId
-    return props?.name?.takeIf { it.isNotBlank() }
-        ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-        ?: obj.text
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.take(42)
-            ?.takeIf { it.isNotBlank() }
-        ?: fallbackLabel
-}
-
-/**
- * Resolve an object's owner name strictly per FAKE_DATA_POLICY: unknown owners render as "—".
- */
-internal fun resolveObjectOwnerName(
-    obj: SimObject,
-    props: ObjectPropertiesInfo?,
-    knownNames: Map<UUID, String>,
-): String {
-    val ownerId = props?.ownerId ?: obj.ownerId ?: return "—"
-    if (ownerId.mostSignificantBits == 0L && ownerId.leastSignificantBits == 0L) return "—"
-    return knownNames[ownerId]?.takeIf { it.isNotBlank() } ?: "—"
-}
-
-internal fun objectGeometryKindLabel(
-    obj: SimObject,
-    genericLabel: String = "Object",
-    treeLabel: String = "Tree",
-    grassLabel: String = "Grass",
-    meshLabel: String = "Mesh",
-    sculptLabel: String = "Sculpt",
-    primLabel: String = "Prim",
-): String = when {
-    obj.isTree -> treeLabel
-    obj.isGrass -> grassLabel
-    obj.sculpt?.kind == SculptKind.MESH -> meshLabel
-    obj.sculpt != null -> sculptLabel
-    obj.pcode == PCode.PRIM -> primLabel
-    else -> genericLabel
-}
-
-/** True when [obj] is a non-avatar world object that the local resident can attach directly. */
-internal fun canAttachWorldObject(
-    obj: SimObject,
-    attachRoot: SimObject?,
-    ownerId: UUID?,
-    selfId: UUID?,
-): Boolean {
-    if (obj.isAvatar || attachRoot != null) return false
-    if (selfId == null) return false
-    val resolvedOwner = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-    return resolvedOwner == null || resolvedOwner == selfId
-}
-
-/** True when [attachRoot] is currently worn by the local avatar. */
-internal fun isLocalWornAttachment(
-    attachRoot: SimObject?,
-    selfAvatarLocalId: Long?,
-): Boolean = attachRoot != null && selfAvatarLocalId != null && attachRoot.parentId == selfAvatarLocalId
-
-/** True when [obj] is a non-avatar, non-attachment world object eligible for world derez/delete/unpack actions. */
-internal fun canPerformWorldObjectInventoryActions(
-    obj: SimObject,
-    attachRoot: SimObject?,
-): Boolean = !obj.isAvatar && attachRoot == null
-
-/**
- * True when [obj] is a non-avatar, non-attachment world object whose known ownership/group
- * permissions allow the local resident to bulk-unpack its contents.
- *
- * Remains `true` while [objectProperties] and [ownerId] are still null during initial property
- * fetch so owned objects are never blocked before metadata arrives.
- */
-internal fun canUnpackWorldObject(
-    obj: SimObject,
-    attachRoot: SimObject?,
-    objectProperties: ObjectPropertiesInfo?,
-    ownerId: UUID?,
-    selfId: UUID?,
-    activeGroupId: UUID? = null,
-): Boolean {
-    if (!canPerformWorldObjectInventoryActions(obj, attachRoot)) return false
-    return ObjectPermissionsLogic.canUnpackObject(
-        objectProperties = objectProperties,
-        objectOwnerId = ownerId,
-        agentId = selfId,
-        activeGroupId = activeGroupId,
-    )
-}
-
-/**
- * Resolves a non-avatar [PickHit] to its linkset root in [scene], keeping [hit] unchanged when
- * it is an avatar, already the root, or missing its parent chain in [scene].
- */
-internal fun resolveLinksetRootHit(
-    scene: app.linkpoint.core.scene.SceneStore,
-    hit: PickHit,
-    liveObj: SimObject = hit.obj,
-): PickHit {
-    if (hit.isAvatar) return hit
-    val resolvedObj = scene.linksetRoot(liveObj) ?: liveObj
-    return if (resolvedObj.localId == hit.obj.localId) {
-        hit
-    } else {
-        hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
-    }
-}
-
-private fun resolveEffectiveBuyProps(
-    buyHit: PickHit,
-    tappedLocalId: Long,
-    tappedProps: ObjectPropertiesInfo?,
-    propsMap: Map<UUID, ObjectPropertiesInfo>,
-    session: ViewerSession,
-): ObjectPropertiesInfo? {
-    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
-    val rootProps =
-        if (buyHit.obj.localId != tappedLocalId) {
-            (buyTargetId?.let { propsMap[it] })
-                ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
-        } else {
-            tappedProps
-        }
-    return rootProps?.takeIf { it.isForSale } ?: tappedProps?.takeIf { it.isForSale }
-}
 
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
@@ -1074,6 +802,18 @@ fun WorldActionSheet(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_buy"),
                             )
                         }
+                        add {
+                            WorldActionPinWishlistChip(
+                                host,
+                                displayName,
+                                ownerName.takeUnless { it == "—" }.orEmpty(),
+                                buyProps.salePrice,
+                                hit.worldPoint.x,
+                                hit.worldPoint.y,
+                                hit.worldPoint.z,
+                                targetId?.toString(),
+                            ) { statusMsg = it }
+                        }
                     }
                     if (targetId != null) {
                         add {
@@ -1728,128 +1468,34 @@ fun WorldActionSheet(
 
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                ThemedSurface(
-                    containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            stringResource(R.string.world_world_action_delete_title, displayName),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = cs.onErrorContainer,
-                        )
-                        Text(
-                            stringResource(R.string.world_world_action_delete_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            ThemedButton(
-                                enabled = rlvaAllowsEdit,
-                                onClick = {
-                                    showDeleteConfirm = false
-                                    var ok = false
-                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            ok = session.trashObject(worldActionRoot.localId)
-                                        }
-                                    ) {
-                                        if (ok) {
-                                            statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
-                                            onDismiss()
-                                        } else {
-                                            statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
-                                        }
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("world_delete_move_to_trash"),
-                            ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
-                            ThemedButton(
-                                enabled = rlvaAllowsEdit,
-                                onClick = {
-                                    showDeleteConfirm = false
-                                    showPermanentDeleteDialog = true
-                                },
-                                colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = cs.error,
-                                    contentColor = cs.onError,
-                                ),
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("world_delete_permanently"),
-                            ) { Text(stringResource(R.string.world_world_action_delete_permanently)) }
-                            ThemedButton(
-                                onClick = { showDeleteConfirm = false },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_delete_cancel"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.world_world_action_cancel)) }
-                        }
-                    }
-                }
+                WorldActionInlineDeleteConfirmDrawer(
+                    session = session,
+                    worldActionRoot = worldActionRoot,
+                    displayName = displayName,
+                    rlvaAllowsEdit = rlvaAllowsEdit,
+                    disconnectedMsg = disconnectedMsg,
+                    onStatus = { statusMsg = it },
+                    onCancel = { showDeleteConfirm = false },
+                    onRequestPermanentDelete = { showPermanentDeleteDialog = true },
+                    onDismissSheet = onDismiss,
+                )
             }
 
             // Inline Object Name & Description edit section
             if (showEdit && !hit.isAvatar) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                ThemedSectionTitle(stringResource(R.string.world_action_section_name_description))
-                ThemedTextField(
-                    value = editName,
-                    onValueChange = { editName = it.take(63) },
-                    label = { Text(stringResource(R.string.world_world_action_object_name)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("world_edit_name_input"),
+                WorldActionInlineNameDescEditor(
+                    host = host,
+                    session = session,
+                    obj = obj,
+                    editName = editName,
+                    onEditNameChange = { editName = it },
+                    editDesc = editDesc,
+                    onEditDescChange = { editDesc = it },
+                    rlvaAllowsEdit = rlvaAllowsEdit,
+                    disconnectedMsg = disconnectedMsg,
+                    onStatus = { statusMsg = it },
+                    onSaved = { showEdit = false },
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = editDesc,
-                        onValueChange = { editDesc = it.take(127) },
-                        label = { Text(stringResource(R.string.world_build_studio_description)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("world_edit_desc_input"),
-                    )
-                    ThemedButton(
-                        enabled = rlvaAllowsEdit,
-                        onClick = {
-                            if (!rlvaAllowsEdit) {
-                                statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
-                            } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    session.renameObject(obj.localId, editName, editDesc)
-                                }
-                            ) {
-                                statusMsg = context.getString(R.string.world_action_status_updated_name_desc)
-                                showEdit = false
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_world_action_save_info)) }
-                }
             }
 
             statusMsg?.let {
@@ -1867,123 +1513,26 @@ fun WorldActionSheet(
         }
     }
 
-    pendingFreezeTarget?.let { (freezeTargetId, freezeTargetName) ->
-        ParcelFreezeConfirmDialog(
-            residentName = freezeTargetName,
-            isConnected = isConnected,
-            testTagPrefix = "world_action_freeze",
-            onFreeze = {
-                pendingFreezeTarget = null
-                var sent = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        sent = session.freezeParcelUser(freezeTargetId, unfreeze = false)
-                    } && sent
-                ) {
-                    statusMsg = context.getString(
-                        R.string.world_action_status_resident_frozen,
-                        LocaleFormatters.isolateBidi(freezeTargetName),
-                    )
-                }
-            },
-            onUnfreeze = {
-                pendingFreezeTarget = null
-                var sent = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        sent = session.freezeParcelUser(freezeTargetId, unfreeze = true)
-                    } && sent
-                ) {
-                    statusMsg = context.getString(
-                        R.string.world_action_status_resident_unfrozen,
-                        LocaleFormatters.isolateBidi(freezeTargetName),
-                    )
-                }
-            },
-            onDismiss = { pendingFreezeTarget = null },
-        )
-    }
-
-    pendingEjectTarget?.let { (ejectTargetId, ejectTargetName) ->
-        ParcelEjectConfirmDialog(
-            residentName = ejectTargetName,
-            isConnected = isConnected,
-            testTagPrefix = "world_action_eject",
-            onEjectAndBan = {
-                pendingEjectTarget = null
-                var sent = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        sent = session.ejectParcelUser(ejectTargetId, banFromParcel = true)
-                    } && sent
-                ) {
-                    statusMsg = context.getString(
-                        R.string.world_action_status_resident_ejected_banned,
-                        LocaleFormatters.isolateBidi(ejectTargetName),
-                    )
-                }
-            },
-            onEjectOnly = {
-                pendingEjectTarget = null
-                var sent = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        sent = session.ejectParcelUser(ejectTargetId, banFromParcel = false)
-                    } && sent
-                ) {
-                    statusMsg = context.getString(
-                        R.string.world_action_status_resident_ejected,
-                        LocaleFormatters.isolateBidi(ejectTargetName),
-                    )
-                }
-            },
-            onDismiss = { pendingEjectTarget = null },
-        )
-    }
-
-    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_delete_object_title),
-            message = stringResource(R.string.world_confirm_delete_object_message, displayName),
-            confirmLabel = stringResource(R.string.world_confirm_delete_action),
-            onConfirm = {
-                showPermanentDeleteDialog = false
-                var ok = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        ok = session.deleteObject(worldActionRoot.localId)
-                    }
-                ) {
-                    if (ok) {
-                        onDismiss()
-                    } else {
-                        statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
-                    }
-                }
-            },
-            onDismiss = { showPermanentDeleteDialog = false },
-            confirmTestTag = "world_action_delete_confirm",
-        )
-    }
-
-    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_return_object_title),
-            message = stringResource(R.string.world_confirm_return_object_message, displayName),
-            confirmLabel = stringResource(R.string.world_confirm_return_action),
-            onConfirm = {
-                showReturnConfirmDialog = false
-                var ok = false
-                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        ok = session.returnObject(worldActionRoot.localId)
-                    }
-                ) {
-                    statusMsg = if (ok) {
-                        context.getString(R.string.world_action_status_return_sent)
-                    } else {
-                        context.getString(R.string.core_notice_rlva_edit_restricted)
-                    }
-                }
-            },
-            onDismiss = { showReturnConfirmDialog = false },
-            confirmTestTag = "world_action_return_confirm",
-        )
-    }
+    WorldActionConfirmationDialogs(
+        session = session,
+        worldActionRoot = worldActionRoot,
+        isAvatar = hit.isAvatar,
+        showWorldInventoryActions = showWorldInventoryActions,
+        rlvaAllowsEdit = rlvaAllowsEdit,
+        isConnected = isConnected,
+        displayName = displayName,
+        disconnectedMsg = disconnectedMsg,
+        pendingFreezeTarget = pendingFreezeTarget,
+        onDismissFreezeTarget = { pendingFreezeTarget = null },
+        pendingEjectTarget = pendingEjectTarget,
+        onDismissEjectTarget = { pendingEjectTarget = null },
+        showPermanentDeleteDialog = showPermanentDeleteDialog,
+        onDismissPermanentDeleteDialog = { showPermanentDeleteDialog = false },
+        showReturnConfirmDialog = showReturnConfirmDialog,
+        onDismissReturnConfirmDialog = { showReturnConfirmDialog = false },
+        onStatus = { statusMsg = it },
+        onDismissSheet = onDismiss,
+    )
 
     if (showDropHudConfirm && attachRoot != null) {
         val canConfirmDropHud = remember(
@@ -2028,721 +1577,4 @@ fun WorldActionSheet(
     )
 
     WorldActionTeleportPromptHost(host, pendingTeleportPrompt, disconnectedMsg, { statusMsg = it }) { pendingTeleportPrompt = null }
-}
-
-@Composable
-private fun WorldActionTextureRefreshChip(
-    host: ViewerHost,
-    target: SimObject,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onStatus: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    ThemedChip(
-        label = stringResource(R.string.world_action_texture_refresh),
-        icon = LinkpointIcons.Action.Refresh,
-        onClick = {
-            if (!isConnected) {
-                onStatus(disconnectedMsg)
-            } else {
-                val count = host.refreshEntityTextures(target)
-                onStatus(
-                    if (count > 0) {
-                        context.resources.getQuantityString(R.plurals.world_action_status_textures_refreshed, count, count)
-                    } else {
-                        context.getString(R.string.world_action_status_no_textures_to_refresh)
-                    },
-                )
-            }
-        },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_texture_refresh"),
-    )
-}
-
-@Composable
-private fun WorldActionTeleportPromptHost(
-    host: ViewerHost,
-    prompt: PendingTeleportPrompt?,
-    disconnectedMsg: String,
-    onStatus: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    prompt?.let { active ->
-        HostTeleportMessageDialog(
-            host = host,
-            prompt = active,
-            onConfirm = { msg ->
-                onDismiss()
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.offerTeleport(active.targetId, msg)
-                    }
-                ) {
-                    onStatus(context.getString(R.string.world_action_status_tp_offer_sent))
-                }
-            },
-            onDismiss = onDismiss,
-        )
-    }
-}
-
-@Composable
-private fun WorldActionDerenderConfirmDialog(
-    pendingDerenderPermTarget: Pair<UUID, AssetBlacklistType>?,
-    displayName: String,
-    onConfirm: (UUID, AssetBlacklistType) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    pendingDerenderPermTarget?.let { (derenderId, blacklistType) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_confirm_derender_perm_title),
-            message = stringResource(R.string.world_confirm_derender_perm_message, displayName),
-            confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
-            onConfirm = { onConfirm(derenderId, blacklistType) },
-            onDismiss = onDismiss,
-            confirmTestTag = "world_action_derender_perm_confirm",
-        )
-    }
-}
-
-@Composable
-internal fun rememberLinksetInspectorParts(
-    session: ViewerSession,
-    liveObj: SimObject,
-    isAvatar: Boolean,
-    propsMap: Map<UUID, ObjectPropertiesInfo>,
-    knownNames: Map<UUID, String>,
-    knownGroupNames: Map<UUID, String> = emptyMap(),
-    unnamedLabel: String,
-): List<LinksetPartInspectorItem> = remember(liveObj, isAvatar, propsMap, knownNames, knownGroupNames, unnamedLabel) {
-    if (isAvatar || liveObj.isAvatar) {
-        emptyList()
-    } else {
-        val members = session.scene.linksetMembers(liveObj)
-        if (members.size <= 1) {
-            emptyList()
-        } else {
-            buildLinksetPartInspectorItems(
-                members = members,
-                propsMap = propsMap,
-                propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
-                knownNames = knownNames,
-                knownGroupNames = knownGroupNames,
-                unnamedLabel = unnamedLabel,
-            )
-        }
-    }
-}
-
-/** Reject a delayed batch's stale local-ID mapping before selecting the simulator object. */
-internal fun currentLinksetPartRequestIdentity(
-    part: LinksetPartInspectorItem,
-    currentFullId: UUID?,
-): Pair<Long, UUID>? {
-    val expected = part.fullId ?: return null
-    if (expected != currentFullId || expected == UUID(0L, 0L)) return null
-    return part.localId to expected
-}
-
-@Composable
-internal fun rememberLinksetPartsPropertyLoader(
-    session: ViewerSession,
-    isConnected: Boolean,
-    objectKey: Any,
-): suspend (List<LinksetPartInspectorItem>) -> Unit {
-    val requestedParts = remember(session, isConnected, objectKey) { mutableSetOf<Pair<Long, UUID>>() }
-    val requestedAgentIds = remember(session, isConnected, objectKey) { mutableSetOf<UUID>() }
-    return remember(session, isConnected, objectKey) {
-        { parts ->
-            if (isConnected) {
-                val pending = parts.filter { part ->
-                    val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
-                    (!part.propertiesLoaded || part.creationDate == 0L) && identity != null && identity !in requestedParts
-                }
-                val batches = pending.chunked(LINKSET_PARTS_PROPS_BATCH_SIZE)
-                for ((batchIndex, batch) in batches.withIndex()) {
-                    for (part in batch) {
-                        // A child can disappear or recycle its local ID during the inter-batch delay.
-                        val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
-                            ?: continue
-                        if (identity in requestedParts) continue
-                        val sent = runConnectedSessionAction(session) {
-                            session.requestObjectProperties(identity.first, identity.second, force = true)
-                        }
-                        if (sent) {
-                            val _ = requestedParts.add(identity)
-                        }
-                    }
-                    if (batchIndex < batches.lastIndex) {
-                        delay(LINKSET_PARTS_PROPS_BATCH_DELAY_MS)
-                    }
-                }
-                for (part in parts) {
-                    if (currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId) == null) continue
-                    val cid = part.creatorId
-                    if (cid != null && part.creatorName == "—" && requestedAgentIds.add(cid)) {
-                        val _ = runConnectedSessionAction(session) {
-                            session.requestAgentName(cid)
-                        }
-                    }
-                    val oid = part.ownerId
-                    if (oid != null && part.ownerName == "—" && requestedAgentIds.add(oid)) {
-                        val _ = runConnectedSessionAction(session) {
-                            session.requestAgentName(oid)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ObjectDetailsSummary(
-    hit: PickHit,
-    props: ObjectPropertiesInfo?,
-    ownerName: String,
-    creatorName: String = "—",
-    mediaFace: SharedMediaLogic.ResolvedMediaFace? = null,
-    mediaImpl: ObjectMediaPlayback.MediaImplState? = null,
-    costState: ResourceLoadState<ObjectCostData>? = null,
-    onRefreshCost: (() -> Unit)? = null,
-    onEditPermissions: (() -> Unit)? = null,
-    compactSingleColumn: Boolean = true,
-    primCount: Int? = null,
-    scriptCount: Int? = null,
-    groupName: String? = null,
-    onViewInAr: (() -> Unit)? = null,
-    linksetParts: List<LinksetPartInspectorItem> = emptyList(),
-    onOpenProfile: ((UUID, String) -> Unit)? = null,
-    onRequestLinksetPartProperties: (suspend (List<LinksetPartInspectorItem>) -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val obj = hit.obj
-    val targetId = hit.fullId ?: obj.fullId
-    var showWeightsBreakdown by remember(obj.localId, targetId) { mutableStateOf(false) }
-    val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
-    val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
-    val kind =
-        objectGeometryKindLabel(
-            obj,
-            genericLabel = stringResource(R.string.world_object_kind_object),
-            treeLabel = stringResource(R.string.world_object_kind_tree),
-            grassLabel = stringResource(R.string.world_object_kind_grass),
-            meshLabel = stringResource(R.string.world_object_kind_mesh),
-            sculptLabel = stringResource(R.string.world_object_kind_sculpt),
-            primLabel = stringResource(R.string.world_object_kind_prim),
-        )
-    val traitChildOf = stringResource(R.string.world_object_trait_child_of, obj.parentId)
-    val traitRoot = stringResource(R.string.world_object_trait_root)
-    val traitParticles = stringResource(R.string.world_object_trait_particles)
-    val traitLight = stringResource(R.string.world_object_trait_light)
-    val traitAnimesh = stringResource(R.string.world_object_trait_animesh)
-    val traitSharedMedia = stringResource(R.string.world_object_trait_shared_media)
-    val traitForSale =
-        if (props?.isForSale == true) {
-            stringResource(
-                R.string.world_object_trait_for_sale,
-                LocaleFormatters.isolateLtr("L$${props.salePrice}"),
-                stringResource(formatSaleTypeLabel(props.saleType)),
-            )
-        } else {
-            null
-        }
-    val traits =
-        buildList {
-            if (obj.parentId != 0L) add(traitChildOf) else add(traitRoot)
-            if (obj.particles != null) add(traitParticles)
-            if (obj.light != null) add(traitLight)
-            if (obj.isAnimesh) add(traitAnimesh)
-            if (resolvedMedia != null) add(traitSharedMedia)
-            if (traitForSale != null) add(traitForSale)
-        }.joinToString(" · ")
-    val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
-    val mediaDetailsContent: (@Composable () -> Unit)? = if (resolvedMedia != null) {
-        {
-            val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
-            DetailRow(stringResource(R.string.world_shared_media_detail_face), stringResource(R.string.world_shared_media_face_chip, resolvedMedia.faceIndex))
-            DetailRow(stringResource(R.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
-            DetailRow(stringResource(R.string.world_shared_media_detail_home_url), resolvedMedia.entry.homeUrl.ifBlank { "—" })
-            DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
-        }
-    } else {
-        null
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ObjectInspectorCategorizedGrid(
-            hit = hit,
-            props = props,
-            ownerName = ownerName,
-            creatorName = creatorName,
-            groupName = groupName,
-            description = description,
-            kind = kind,
-            traits = traits,
-            effectiveCostState = effectiveCostState,
-            showWeightsBreakdown = showWeightsBreakdown,
-            onToggleWeightsBreakdown = { showWeightsBreakdown = !showWeightsBreakdown },
-            onRefreshCost = onRefreshCost,
-            onEditPermissions = onEditPermissions,
-            compactSingleColumn = compactSingleColumn,
-            primCount = primCount,
-            scriptCount = scriptCount,
-            mediaDetailsContent = mediaDetailsContent,
-            onViewInAr = onViewInAr,
-            linksetParts = linksetParts,
-            onOpenProfile = onOpenProfile,
-            onRequestLinksetPartProperties = onRequestLinksetPartProperties,
-        )
-        if (compactSingleColumn) {
-            Text(
-                text = stringResource(R.string.world_world_action_uuid, targetId?.toString() ?: "—"),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun DetailRow(
-    label: String,
-    value: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.weight(0.34f),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurface,
-            modifier = Modifier.weight(0.66f),
-        )
-    }
-}
-
-/**
- * Accessible modal Object Details dialog shared with the nearby Objects screen.
- */
-@Composable
-fun ObjectDetailsDialog(
-    host: ViewerHost,
-    hit: PickHit,
-    onDismiss: () -> Unit,
-) {
-    val session = host.session
-    val scope = rememberCoroutineScope()
-    val sessionState by session.state.collectAsStateWithLifecycle()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val capabilities by session.capabilities.collectAsStateWithLifecycle()
-    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
-    val isSeated by session.isSeated.collectAsStateWithLifecycle()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
-    val obj = hit.obj
-    val targetId = hit.fullId ?: obj.fullId
-    val touchReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
-            session.queryRlvaTouchReach(
-                localId = obj.localId,
-                position = hit.worldPoint,
-                rlvaEnabled = rlvaEnabled,
-            )
-        }
-    val touchBlockedByRlva = touchReach.blockedByRlva
-    val canUnsitByRlva = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canUnsit() }
-    val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
-            session.queryRlvaSitReach(
-                targetId = targetId,
-                rlvaEnabled = rlvaEnabled,
-            )
-        }
-    val maxSitDist = sitReach.maxDistanceMeters
-    val sitTooFarByRlva = sitReach.blockedByDistance
-    val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
-    val sitBlockedByRlva = sitReach.blockedByRlva
-    val unsitBlockedByRlva = !canUnsitByRlva
-    val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
-    val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
-    val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
-    val dialogMediaImpl =
-        if (targetId != null && dialogMediaFace != null) {
-            session.mediaImplFor(targetId, dialogMediaFace.faceIndex)
-        } else {
-            null
-        }
-    val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
-    val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-    val buyProps = resolveEffectiveBuyProps(
-        buyHit = buyHit,
-        tappedLocalId = obj.localId,
-        tappedProps = props,
-        propsMap = propsMap,
-        session = session,
-    )
-    val ownerId = props?.ownerId ?: obj.ownerId
-    val creatorId = props?.creatorId
-
-    LaunchedEffect(obj.localId, targetId, buyHit.obj.localId, buyHit.fullId, isConnected) {
-        if (!isConnected) return@LaunchedEffect
-        val _ = runConnectedSessionAction(session) {
-            session.requestObjectProperties(obj.localId, targetId)
-            if (buyHit.obj.localId != obj.localId) {
-                session.requestObjectProperties(buyHit.obj.localId, buyHit.fullId)
-            }
-        }
-    }
-    LaunchedEffect(ownerId, creatorId, isConnected) {
-        if (!isConnected) return@LaunchedEffect
-        if (ownerId != null) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestAgentName(ownerId)
-            }
-        }
-        if (creatorId != null) {
-            val _ = runConnectedSessionAction(session) {
-                session.requestAgentName(creatorId)
-            }
-        }
-    }
-
-    val dialogContext = LocalContext.current
-    val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
-    val displayName = resolveObjectDisplayName(
-        obj,
-        props,
-        knownNames,
-        fallbackLabel = stringResource(R.string.world_unnamed_object),
-    )
-    val ownerName = resolveObjectOwnerName(obj, props, knownNames)
-    val creatorName =
-        creatorId?.let { id ->
-            if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-                "—"
-            } else {
-                knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
-            }
-        } ?: "—"
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    var feedback by remember(hit) { mutableStateOf<String?>(null) }
-    var showBuySheet by remember(hit) { mutableStateOf(false) }
-    var dialogCostState by remember(obj.localId, targetId) {
-        mutableStateOf<ResourceLoadState<ObjectCostData>>(
-            liveObj.costData?.let { ResourceLoadState.Loaded(it) }
-                ?: if (!isConnected || !hasObjectCostCap) {
-                    ResourceLoadState.Unavailable
-                } else {
-                    ResourceLoadState.Idle
-                },
-        )
-    }
-
-    fun refreshDialogCost() {
-        if (!isConnected || !hasObjectCostCap || targetId == null) {
-            dialogCostState = liveObj.costData?.let { ResourceLoadState.Loaded(it) }
-                ?: ResourceLoadState.Unavailable
-            return
-        }
-        dialogCostState = ResourceLoadState.Loading
-        scope.launch {
-            dialogCostState = try {
-                session.requestObjectCostResult(targetId).toResourceLoadState(dialogContext)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ResourceLoadState.Error(e.toUserFacingError(dialogContext))
-            }
-        }
-    }
-
-    LaunchedEffect(obj.localId, targetId, isConnected, hasObjectCostCap) {
-        val cached = liveObj.costData
-        if (cached != null) {
-            dialogCostState = ResourceLoadState.Loaded(cached)
-            return@LaunchedEffect
-        }
-        if (!isConnected || !hasObjectCostCap || targetId == null) {
-            dialogCostState = ResourceLoadState.Unavailable
-            return@LaunchedEffect
-        }
-        dialogCostState = ResourceLoadState.Loading
-        dialogCostState = try {
-            session.requestObjectCostResult(targetId).toResourceLoadState(dialogContext)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ResourceLoadState.Error(e.toUserFacingError(dialogContext))
-        }
-    }
-
-    ThemedDialog(
-        title = displayName,
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                variant = ThemedButtonVariant.TEXT,
-            ) { Text(stringResource(R.string.world_build_studio_close)) }
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            val dialogLinksetParts = rememberLinksetInspectorParts(
-                session = session,
-                liveObj = liveObj,
-                isAvatar = hit.isAvatar,
-                propsMap = propsMap,
-                knownNames = knownNames,
-                knownGroupNames = knownGroupNames,
-                unnamedLabel = unnamedObjectLabel,
-            )
-            val dialogLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
-                session = session,
-                isConnected = isConnected,
-                objectKey = obj.localId to targetId,
-            )
-            ObjectDetailsSummary(
-                hit = hit,
-                props = props,
-                ownerName = ownerName,
-                creatorName = creatorName,
-                mediaFace = dialogMediaFace,
-                mediaImpl = dialogMediaImpl,
-                costState = dialogCostState,
-                onRefreshCost = ::refreshDialogCost,
-                linksetParts = dialogLinksetParts,
-                onOpenProfile = { id, name -> host.openProfile(id, name) },
-                onRequestLinksetPartProperties = dialogLinksetPropsLoader,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val detailsContext = LocalContext.current
-                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
-                val dialogTouchNotice = rlvaTouchBlockedNotice(touchReach)
-                val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
-                    stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
-                } ?: stringResource(dialogTouchNotice.resId)
-                val dialogSitNotice = rlvaSitBlockedNotice(maxSitDist)
-                val dialogSitBlockedMaxMsg = dialogSitNotice.maxDistanceMeters?.let { limit ->
-                    stringResource(dialogSitNotice.resId, LocaleFormatters.formatMeters(limit))
-                } ?: stringResource(dialogSitNotice.resId)
-                ThemedButton(
-                    enabled = !touchBlockedByRlva,
-                    onClick = {
-                        if (touchBlockedByRlva) {
-                            feedback = dialogTouchBlockedMaxMsg
-                        } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
-                            }
-                        ) {
-                            feedback = detailsContext.getString(R.string.world_action_status_touched_object, displayName)
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics {
-                            if (touchBlockedByRlva) {
-                                stateDescription = rlvaLockedState
-                            }
-                        }
-                        .testTag("object_dialog_touch"),
-                ) {
-                    Text(
-                        props?.touchName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_area_search_action_touch),
-                    )
-                }
-
-                val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
-                if (isSeated) {
-                    ThemedButton(
-                        enabled = !unsitBlockedByRlva,
-                        onClick = {
-                            var ok = false
-                            if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                    ok = session.standUp()
-                                }
-                            ) {
-                                feedback = if (ok) dialogContext.getString(R.string.world_action_standing_up) else dialogStandBlockedMsg
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (unsitBlockedByRlva) {
-                                    stateDescription = rlvaLockedState
-                                }
-                            }
-                            .testTag("object_dialog_stand"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_world_action_stand)) }
-                }
-                if (targetId != null && canSitTarget) {
-                    ThemedButton(
-                        enabled = !sitBlockedByRlva,
-                        onClick = {
-                            if (sitBlockedByRlva) {
-                                feedback = when {
-                                    sitTooFarByRlva -> dialogSitBlockedMaxMsg
-                                    sitBlockedByUnsitRlva -> dialogStandBlockedMsg
-                                    else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
-                                }
-                            } else {
-                                var ok = false
-                                if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                        ok = session.sitOn(targetId, sitOffset)
-                                    }
-                                ) {
-                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (sitBlockedByRlva) {
-                                    stateDescription = rlvaLockedState
-                                }
-                            }
-                            .testTag("object_dialog_sit"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
-                }
-
-                if (buyProps != null) {
-                    ThemedButton(
-                        onClick = { showBuySheet = true },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
-                }
-
-                if (targetId != null) {
-                    ThemedButton(
-                        onClick = {
-                            host.openPaymentModal(
-                                PaymentTarget.InWorldObject(
-                                    id = targetId,
-                                    name = displayName,
-                                    localId = obj.localId,
-                                    ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                ),
-                            )
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.social_people_pay_l)) }
-                }
-
-                ThemedButton(
-                    onClick = {
-                        host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                        feedback = detailsContext.getString(R.string.world_action_status_beacon_set)
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.world_world_action_beacon)) }
-            }
-            feedback?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-        }
-    }
-
-    if (showBuySheet && buyProps != null) {
-        val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
-            displayName
-        } else {
-            resolveObjectDisplayName(buyHit.obj, buyProps, knownNames, fallbackLabel = unnamedObjectLabel)
-        }
-        ObjectBuySheet(
-            host = host,
-            hit = buyHit,
-            props = buyProps,
-            displayName = buyDisplayName,
-            onDismiss = { showBuySheet = false },
-            onPurchased = { msg ->
-                feedback = msg
-                showBuySheet = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun WorldDetailsProfileButtons(
-    host: ViewerHost,
-    validOwnerId: UUID?,
-    ownerName: String,
-    validCreatorId: UUID?,
-    creatorName: String,
-) {
-    ThemedFlowActionRow(
-        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-    ) {
-        if (validOwnerId != null) {
-            val ownerProfileFallback = stringResource(R.string.world_action_owner_fallback)
-            ThemedButton(
-                onClick = {
-                    host.openProfile(
-                        validOwnerId,
-                        ownerName.takeUnless { it == "—" } ?: ownerProfileFallback,
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_details_owner_profile"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(R.string.world_world_action_owner_profile))
-            }
-        }
-        if (validCreatorId != null && validCreatorId != validOwnerId) {
-            val creatorProfileFallback = stringResource(R.string.world_action_creator_fallback)
-            ThemedButton(
-                onClick = {
-                    host.openProfile(
-                        validCreatorId,
-                        creatorName.takeUnless { it == "—" } ?: creatorProfileFallback,
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("world_details_creator_profile"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(R.string.world_world_action_creator_profile))
-            }
-        }
-    }
 }

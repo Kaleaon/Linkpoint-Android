@@ -21,6 +21,7 @@ data class BackgroundNotificationStrings(
     val fallbackMember: String = "Member",
     val fallbackConference: String = "Conference",
     val inventoryOffersTitle: String = "Inventory Offers",
+    val lindenSalesTitle: String = "L\$ Sales & Tips",
     val worldAlertsTitle: String = "World Alerts",
     val radarAlertsTitle: String = "Radar Presence",
     val groupNoticeSubject: (subject: String) -> String = { subject -> "[Notice] $subject" },
@@ -70,6 +71,7 @@ data class BackgroundNotificationStrings(
                 fallbackMember = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_MEMBER)),
                 fallbackConference = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
                 inventoryOffersTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME)),
+                lindenSalesTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME)),
                 worldAlertsTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME)),
                 radarAlertsTitle = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME)),
                 groupNoticeSubject = { subject ->

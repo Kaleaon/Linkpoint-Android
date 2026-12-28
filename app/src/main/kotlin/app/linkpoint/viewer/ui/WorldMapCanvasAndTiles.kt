@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,7 +23,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -34,7 +32,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -74,9 +71,11 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -88,7 +87,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -175,19 +173,8 @@ internal fun WorldMapCanvasPanel(
         val mapContext = LocalContext.current
         val mapScope = rememberCoroutineScope()
         val mapDisconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-        val accessibilityEnabled = remember(mapContext) {
-            val am = mapContext.getSystemService(AccessibilityManager::class.java)
-            am != null && (am.isEnabled || am.isTouchExplorationEnabled)
-        }
-        val inputModeManager = LocalInputModeManager.current
-        var canvasHasKeyboardFocus by remember { mutableStateOf(false) }
         var canvasDirectlyFocused by remember { mutableStateOf(false) }
         var mapNavigationActive by remember { mutableStateOf(false) }
-        val showDirectionalPanBar = MapScreenAccessibility.shouldShowDirectionalPanBar(
-            accessibilityEnabled = accessibilityEnabled,
-            keyboardNavigationActive = inputModeManager.inputMode == InputMode.Keyboard || canvasHasKeyboardFocus,
-            panPadToggleEnabled = showPanPad,
-        )
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
         val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(effectiveViewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
@@ -261,7 +248,6 @@ internal fun WorldMapCanvasPanel(
                 .background(pipBoyMapBackdropColor(isPipBoy = isPipBoyMap, background = cs.background))
                 .clipToBounds()
                 .onFocusChanged { focusState ->
-                    canvasHasKeyboardFocus = focusState.hasFocus
                     canvasDirectlyFocused = focusState.isFocused
                 }
                 .linkpointDpadCapture(
@@ -570,7 +556,7 @@ internal fun WorldMapCanvasPanel(
                 availableHeight = maxHeight,
             )
 
-            // 2.5. Floating Top-Left Search Overlay (compact portrait) + Grid Coordinate HUD
+            // 2.5. Floating Top-Left Search Overlay (compact portrait) + compact Grid Coordinate Readout
             val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
                 ThemedSurface(
                     modifier = chipModifier.testTag("map_grid_hud"),
@@ -579,79 +565,31 @@ internal fun WorldMapCanvasPanel(
                     containerColor = cs.hudOverlaySurface(mapLook),
                     borderColor = cs.outlineVariant,
                 ) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        itemVerticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .minimumInteractiveComponentSize()
-                                .audioClickable(role = Role.Button) {
-                                    onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
-                                    onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
-                                    showJumpGridDialog = true
-                                }
-                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
-                                .testTag("map_jump_grid_button"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.world_map_hud_coords,
-                                    floor(viewport.centerGridX).toInt(),
-                                    floor(viewport.centerGridY).toInt(),
-                                    worldZoomLevel,
-                                ),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = stringResource(
+                                R.string.world_map_hud_coords,
+                                floor(viewport.centerGridX).toInt(),
+                                floor(viewport.centerGridY).toInt(),
+                                worldZoomLevel,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (mapBlocksLoading) {
                             CrystalLoader(
-                                size = 24.dp,
+                                size = 18.dp,
                                 variant = CrystalLoaderVariant.Inline,
                                 bounded = false,
-                            )
-                        } else {
-                            ThemedIconButton(
-                                onClick = {
-                                    val _ = host.session.requestMapBlocksForViewport(
-                                        minX = visibleBounds.minX,
-                                        maxX = visibleBounds.maxX,
-                                        minY = visibleBounds.minY,
-                                        maxY = visibleBounds.maxY,
-                                        centerX = viewport.centerGridX,
-                                        centerY = viewport.centerGridY,
-                                        forceRefresh = true,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("map_refresh_blocks_button"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Refresh,
-                                    contentDescription = stringResource(R.string.world_map_refresh),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                        ThemedIconButton(
-                            onClick = { showPanPad = !showPanPad },
-                            checked = showPanPad,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("map_pan_pad_toggle"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.MoveObject,
-                                contentDescription = stringResource(R.string.enum_movement_control_style_dpad),
-                                tint = if (showPanPad) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -764,10 +702,10 @@ internal fun WorldMapCanvasPanel(
                 }
             }
 
-            // 3. Adaptive Top-Right Zoom, Recenter & Layers Pill (48.dp touch targets)
+            // 3. Adaptive Top-Right Zoom, Recenter & Map Controls Pill (at most 4 floating controls, 48.dp targets)
             WorldMapAdaptiveZoomStack(
                 layout = zoomStackLayout,
-                showLegendSheet = showLegendSheet,
+                showControlsSheet = showMapControlsSheet || showLegendSheet,
                 onZoomIn = { applyWorldZoom(1.25f) },
                 onZoomOut = { applyWorldZoom(0.8f) },
                 onRecenter = {
@@ -779,11 +717,43 @@ internal fun WorldMapCanvasPanel(
                     )
                     selectedTarget = null
                 },
-                onToggleLegend = { showLegendSheet = true },
+                onOpenControls = { showMapControlsSheet = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(if (isCompactPortrait) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.listSpacing),
             )
+
+            if (showMapControlsSheet) {
+                WorldMapControlsSheet(
+                    mapBlocksLoading = mapBlocksLoading,
+                    onRefresh = {
+                        val _ = host.session.requestMapBlocksForViewport(
+                            minX = visibleBounds.minX,
+                            maxX = visibleBounds.maxX,
+                            minY = visibleBounds.minY,
+                            maxY = visibleBounds.maxY,
+                            centerX = viewport.centerGridX,
+                            centerY = viewport.centerGridY,
+                            forceRefresh = true,
+                        )
+                    },
+                    onJumpToGrid = {
+                        onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
+                        onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
+                        showMapControlsSheet = false
+                        showJumpGridDialog = true
+                    },
+                    onOpenLegend = {
+                        showMapControlsSheet = false
+                        showLegendSheet = true
+                    },
+                    onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
+                    onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
+                    onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
+                    onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
+                    onDismiss = { showMapControlsSheet = false },
+                )
+            }
 
             if (showLegendSheet) {
                 WorldMapLegendSheet(
@@ -830,24 +800,6 @@ internal fun WorldMapCanvasPanel(
                         }
                     },
                     onDismiss = { selectedPhotoMemoryPin = null },
-                )
-            }
-
-            // 4. Accessible Directional Pan Step Controls (shown only for TalkBack, keyboard, or pan-pad toggle)
-            if (showDirectionalPanBar) {
-                WorldMapDirectionalPanBar(
-                    onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
-                    onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
-                    onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
-                    onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(
-                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                            bottom = if (reservedBottomDp > 0f) (reservedBottomDp + 8f).dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                        ),
                 )
             }
 
@@ -1187,11 +1139,11 @@ internal fun WorldMapFloatingSearchResultsOverlay(
 @Composable
 internal fun WorldMapAdaptiveZoomStack(
     layout: MapScreenAccessibility.MapZoomStackLayout,
-    showLegendSheet: Boolean,
+    showControlsSheet: Boolean = false,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
     onRecenter: () -> Unit,
-    onToggleLegend: () -> Unit,
+    onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1225,18 +1177,18 @@ internal fun WorldMapAdaptiveZoomStack(
             Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = stringResource(R.string.world_map_recenter_cd), tint = cs.primary)
         }
     }
-    val legendButton: @Composable () -> Unit = {
+    val controlsButton: @Composable () -> Unit = {
         ThemedIconButton(
-            onClick = onToggleLegend,
-            checked = showLegendSheet,
+            onClick = onOpenControls,
+            checked = showControlsSheet,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("map_legend_button"),
+                .testTag("map_controls_button"),
         ) {
             Icon(
-                imageVector = LinkpointIcons.Layout.Layers,
-                contentDescription = stringResource(R.string.world_map_legend_button_cd),
-                tint = if (showLegendSheet) cs.primary else cs.onSurface,
+                imageVector = LinkpointIcons.System.SlidersHorizontal,
+                contentDescription = stringResource(R.string.world_map_controls_button_cd),
+                tint = if (showControlsSheet) cs.primary else cs.onSurface,
             )
         }
     }
@@ -1258,7 +1210,7 @@ internal fun WorldMapAdaptiveZoomStack(
                     ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
                     recenterButton()
                     ThemedHorizontalDivider(modifier = Modifier.width(36.dp))
-                    legendButton()
+                    controlsButton()
                 }
             }
 
@@ -1271,7 +1223,7 @@ internal fun WorldMapAdaptiveZoomStack(
                     ThemedHorizontalDivider(modifier = Modifier.width(84.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         recenterButton()
-                        legendButton()
+                        controlsButton()
                     }
                 }
             }
@@ -1281,9 +1233,112 @@ internal fun WorldMapAdaptiveZoomStack(
                     zoomInButton()
                     zoomOutButton()
                     recenterButton()
-                    legendButton()
+                    controlsButton()
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorldMapControlsSheet(
+    mapBlocksLoading: Boolean,
+    onRefresh: () -> Unit,
+    onJumpToGrid: () -> Unit,
+    onOpenLegend: () -> Unit,
+    onPanWest: () -> Unit,
+    onPanNorth: () -> Unit,
+    onPanSouth: () -> Unit,
+    onPanEast: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        paneTitleText = stringResource(R.string.world_map_controls_title),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.listSpacing)
+                .padding(bottom = density.sectionSpacing)
+                .testTag("map_controls_sheet"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.world_map_controls_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                ThemedButton(
+                    onClick = onRefresh,
+                    enabled = !mapBlocksLoading,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("map_refresh_blocks_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Text(stringResource(R.string.world_map_refresh))
+                }
+                ThemedButton(
+                    onClick = onJumpToGrid,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("map_jump_grid_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.Compass,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Text(stringResource(R.string.world_map_jump_dialog_title))
+                }
+                ThemedButton(
+                    onClick = onOpenLegend,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("map_legend_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Layout.Layers,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Text(stringResource(R.string.world_map_legend_title))
+                }
+            }
+            ThemedHorizontalDivider()
+            Text(
+                text = stringResource(R.string.enum_movement_control_style_dpad),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            WorldMapDirectionalPanBar(
+                onPanWest = onPanWest,
+                onPanNorth = onPanNorth,
+                onPanSouth = onPanSouth,
+                onPanEast = onPanEast,
+            )
         }
     }
 }
@@ -1363,7 +1418,7 @@ internal fun MapDestinationBar(
     destinationError: String?,
     isConnected: Boolean,
     isSearching: Boolean,
-    onCopySlurl: () -> Unit,
+    onCopySlurl: (() -> Unit)? = null,
     onFind: () -> Unit,
     onTeleport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1400,16 +1455,18 @@ internal fun MapDestinationBar(
                 onGo = { if (destination.isNotBlank()) onTeleport() },
             ),
             singleLine = true,
-            trailingIcon = {
-                ThemedIconButton(
-                    onClick = onCopySlurl,
-                    modifier = Modifier.testTag("map_copy_slurl"),
-                ) {
-                    Icon(
-                        LinkpointIcons.Action.Copy,
-                        contentDescription = stringResource(R.string.world_places_action_copy_slurl),
-                        modifier = Modifier.size(18.dp),
-                    )
+            trailingIcon = onCopySlurl?.let { copyAction ->
+                {
+                    ThemedIconButton(
+                        onClick = copyAction,
+                        modifier = Modifier.testTag("map_copy_slurl"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Copy,
+                            contentDescription = stringResource(R.string.world_places_action_copy_slurl),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             },
         )

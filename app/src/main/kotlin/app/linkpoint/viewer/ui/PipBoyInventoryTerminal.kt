@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
+import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
@@ -1025,6 +1026,8 @@ internal class InventoryUiState(
     val createMenuStateHolder = mutableStateOf<InventoryCreateMenuState?>(null)
     var addToAoItem by mutableStateOf<InventoryItem?>(null)
     var attachPickerItem by mutableStateOf<InventoryItem?>(null)
+    var attachPickerInitialFilter by mutableStateOf(AttachmentPointFilter.ALL)
+    var pendingAttachConflict by mutableStateOf<AttachConflictPreview?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
     var showAssetUpload by mutableStateOf(false)
     var launchBulkPickerOnOpen by mutableStateOf(false)
@@ -1042,6 +1045,7 @@ internal class InventoryUiState(
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
     var showProtectedFoldersSheet by mutableStateOf(false)
+    var showInventoryHygieneSheet by mutableStateOf(false)
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)

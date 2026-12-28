@@ -373,14 +373,15 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
- * thermal throttling, and Picture-in-Picture state, returning `1.0f` on [DeviceTier.STANDARD]
- * and [DeviceTier.HIGH_END] when no power, thermal, or PiP cap is active.
+ * thermal throttling, Picture-in-Picture, and the mandatory frame-governor ceiling.
+ * Returns native scale on STANDARD/HIGH_END when none of those caps is active.
  */
 internal fun resolveGlesSurfaceScale(
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    governorMaxScale: Float = 1.0f,
 ): Float {
     val policy = RenderTierPolicy.forTier(deviceTier)
     val modeCap = when {
@@ -391,7 +392,10 @@ internal fun resolveGlesSurfaceScale(
 
         else -> policy.dynamicResMaxScale
     }
-    return minOf(policy.dynamicResMaxScale, modeCap)
+    // The same protective ceiling governs the offscreen ES3 path. Falling back to a
+    // fixed buffer must not silently discard that relief when GPU/CPU load is sustained.
+    val governorCap = if (governorMaxScale.isFinite()) governorMaxScale.coerceIn(0.50f, 1.0f) else 1.0f
+    return minOf(policy.dynamicResMaxScale, modeCap, governorCap)
 }
 
 /**
@@ -470,6 +474,7 @@ internal fun resolveGlesWorldSurfaceScaleAction(
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    governorMaxScale: Float = 1.0f,
 ): GlesSurfaceScaleAction {
     if (isHealthyEs3Fbo && deviceTier != DeviceTier.CONSTRAINED) {
         if (!surfaceScaleState.fixedSizeApplied) return GlesSurfaceScaleAction.NO_OP
@@ -481,6 +486,7 @@ internal fun resolveGlesWorldSurfaceScaleAction(
         batterySaverEnabled = batterySaverEnabled,
         pictureInPictureMode = pictureInPictureMode,
         thermalTier = thermalTier,
+        governorMaxScale = governorMaxScale,
     )
 }
 

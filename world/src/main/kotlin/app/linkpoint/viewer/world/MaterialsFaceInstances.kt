@@ -651,20 +651,24 @@ internal fun Materials.resolveLitFaceInstance(
             validSheen != null ||
             validAnisotropy != null
         )
-    val twoPassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && useTwoPass) {
-        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = true)
-    } else {
-        null
-    }
-    val singlePassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && twoPassExtendedProjMaterial == null) {
-        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = false)
-    } else {
-        null
-    }
-    val extendedProjMaterial = twoPassExtendedProjMaterial ?: singlePassExtendedProjMaterial
-    val useExtendedPbrProj = extendedProjMaterial != null
-    val useExtendedPbrProbe = wantsExtendedPbr && !useExtendedPbrProj && validAnisotropy == null && extendedProbeMaterial != null
-    val useExtendedPbr = useExtendedPbrProj || useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
+    val extRouting = resolveExtendedPbrRouting(
+        wantsExtendedPbr = wantsExtendedPbr,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        hasAnisotropyMap = validAnisotropy != null,
+        hasActiveProjector = hasActiveProjector,
+        localProbeId = localProbeId,
+        useTwoPass = useTwoPass,
+        resolveFl2Material = { twoPass -> resolveExtendedFl2Material(cacheKind, useTwoPass = twoPass) },
+        resolveProjMaterial = { twoPass -> resolveExtendedProjectorMaterial(cacheKind, useTwoPass = twoPass) },
+        extendedProbeMaterial = extendedProbeMaterial,
+        extendedProbeIsTwoPass = extendedProbeMaterial === primLitExtProbeBlend2Pass,
+        extendedMaterial = extendedMaterial,
+        extendedIsTwoPass = extendedMaterial === primLitExtBlend2Pass,
+    )
+    val useExtendedPbrFl2 = extRouting.useExtendedPbrFl2
+    val useExtendedPbrProj = extRouting.useExtendedPbrProj
+    val useExtendedPbrProbe = extRouting.useExtendedPbrProbe
+    val useExtendedPbr = extRouting.useExtendedPbr
     val instancedSelection = resolveLitInstancedTintSelection(
         cacheKind = cacheKind,
         useExtendedPbr = useExtendedPbr,
@@ -674,24 +678,21 @@ internal fun Materials.resolveLitFaceInstance(
         stripTint = stripTint,
         deviceTier = activeDeviceTier,
         loadInstancedTintMaterial = ::ensureInstancedTintMaterial,
+        useExtendedPbrFl2 = useExtendedPbrFl2,
     )
     val instancedTintMaterial = instancedSelection.instancedTintMaterial
     val useInstancedTint = instancedSelection.useInstancedTint
     val effectiveStripTint = instancedSelection.effectiveStripTint
     val activeMaterial = when {
         useInstancedTint -> checkNotNull(instancedTintMaterial)
-        useExtendedPbrProj -> checkNotNull(extendedProjMaterial)
-        useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
-        useExtendedPbr -> checkNotNull(extendedMaterial)
+        useExtendedPbr -> checkNotNull(extRouting.selectedMaterial)
         else -> material
     }
-    val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId
+    val effectiveLocalProbeId = extRouting.effectiveLocalProbeId
     val effectiveTwoPass = when {
         !useTwoPass -> false
         useInstancedTint -> true
-        useExtendedPbrProj -> twoPassExtendedProjMaterial != null
-        useExtendedPbrProbe -> extendedProbeMaterial === primLitExtProbeBlend2Pass
-        useExtendedPbr -> extendedMaterial === primLitExtBlend2Pass
+        useExtendedPbr -> extRouting.selectedTwoPass
         else -> true
     }
     val k = khr ?: TextureTransform()
@@ -756,6 +757,7 @@ internal fun Materials.resolveLitFaceInstance(
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
             useExtendedPbrProjector = useExtendedPbrProj,
+            useExtendedPbrFl2 = useExtendedPbrFl2,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -800,6 +802,7 @@ internal fun Materials.resolveLitFaceInstance(
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
             useExtendedPbrProjector = useExtendedPbrProj,
+            useExtendedPbrFl2 = useExtendedPbrFl2,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -844,6 +847,7 @@ internal fun Materials.resolveLitFaceInstance(
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
             useExtendedPbrProjector = useExtendedPbrProj,
+            useExtendedPbrFl2 = useExtendedPbrFl2,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -977,6 +981,7 @@ internal fun Materials.resolveLitFaceInstance(
                 useExtendedPbr = useExtendedPbr,
                 useExtendedPbrProbe = useExtendedPbrProbe,
                 useExtendedPbrProj = useExtendedPbrProj,
+                useExtendedPbrFl2 = useExtendedPbrFl2,
                 clearcoatTexture = if (useExtendedPbr) validClearcoat else null,
                 kcc = kcc,
                 clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -1064,6 +1069,7 @@ internal fun Materials.applyLitParams(
     useExtendedPbr: Boolean = false,
     useExtendedPbrProbe: Boolean = false,
     useExtendedPbrProj: Boolean = false,
+    useExtendedPbrFl2: Boolean = false,
     clearcoatTexture: Texture? = null,
     kcc: TextureTransform = TextureTransform(),
     clearcoatChannelMask: Float = 0f,
@@ -1236,7 +1242,19 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uUseProjector", 0f)
         mi.setParameter("uUseProjector1", 0f)
         mi.setParameter("uProjShadow", 1f)
-        if (useExtendedPbrProj) {
+        if (useExtendedPbrFl2) {
+            mi.setParameter("uProjMap", white, sampler)
+            mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+            mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+            applyLocalBoxProbeToInstance(mi, null, null)
+            applyIblDiffuseShToInstance(mi)
+            val boundAnisotropy = if (legacySpec != null) null else anisotropyTexture
+            mi.setParameter("uUseAnisotropyMap", if (boundAnisotropy != null) 1f else 0f)
+            mi.setParameter("uKhrAnisotropyXform", kan.offsetU, kan.offsetV, kan.scaleU, kan.scaleV)
+            mi.setParameter("uKhrAnisotropyRotation", kan.rotation)
+            mi.setParameter("uAnisotropyMap", boundAnisotropy ?: white, sampler)
+            trackTextureBinding(boundAnisotropy, mi, cacheKind, cacheKey, "uAnisotropyMap", "uUseAnisotropyMap")
+        } else if (useExtendedPbrProj) {
             mi.setParameter("uProjMap", white, sampler)
             mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
             mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
