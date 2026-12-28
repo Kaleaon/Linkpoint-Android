@@ -1067,12 +1067,15 @@ internal fun VoiceLiveCaptionOverlayContent(
                                 VoiceCaptionError.UNAVAILABLE ->
                                     R.string.social_voice_captions_error_unavailable
                             }
-                            Text(
-                                text = stringResource(errorRes),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            // Mirror c1202: captions overlay error ->
+                            // ThemedInline ERROR assertive (mixer sibling
+                            // c1192), incumbent bodySmall explicit,
+                            // existing strings/tag kept, no bottom action.
+                            ThemedInlineStatusBanner(
+                                message = stringResource(errorRes),
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Assertive,
                                 modifier = Modifier.testTag("voice_captions_error"),
                             )
                         }
