@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -413,9 +410,9 @@ internal fun GroupRosterPanel(
                                             ) {
                                                 Icon(
                                                     imageVector = if (effectiveTextMuted) {
-                                                        Icons.Filled.CommentsDisabled
+                                                        LinkpointIcons.Comms.NotificationsMuted
                                                     } else {
-                                                        Icons.Filled.ChatBubbleOutline
+                                                        LinkpointIcons.Comms.Chat
                                                     },
                                                     contentDescription = textMuteCd,
                                                     modifier = Modifier.size(20.dp),
