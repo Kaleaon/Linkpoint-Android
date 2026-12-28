@@ -218,6 +218,7 @@ internal fun SavedOutfitLookbookCard(
                 onTogglePin = onTogglePin,
                 pinButtonTestTag = "outfit_pin_${folder.id}",
                 activeBadgeTestTag = "outfit_active_badge_${folder.id}",
+                invSnapshot = inv,
             )
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),

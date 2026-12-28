@@ -18,9 +18,6 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -226,7 +223,7 @@ class LegacyMaterialAndAlphaResolverTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(respEntries))
         }
 
-        val scope = CoroutineScope(Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -268,7 +265,7 @@ class LegacyMaterialAndAlphaResolverTest {
             calls.incrementAndGet()
             HttpResponse(200, ByteArray(0))
         }
-        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { null })
+        val fetcher = LegacyMaterialFetcher(http, liveIoTestScope(), { null })
         val id = UUID.randomUUID()
         fetcher.request(id)
         assertNull(fetcher.peek(id))
@@ -339,7 +336,7 @@ class LegacyMaterialAndAlphaResolverTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val fetcher = LegacyMaterialFetcher(
                     http = http,
@@ -432,7 +429,7 @@ class LegacyMaterialAndAlphaResolverTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -480,7 +477,7 @@ class LegacyMaterialAndAlphaResolverTest {
         val http = FakeHttp { _, _ ->
             HttpResponse(200, buildZippedRenderMaterialsXml(listOf(id to mapOf("DiffuseAlphaMode" to 0, "AlphaMaskCutoff" to 0))))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -599,7 +596,7 @@ class LegacyMaterialAndAlphaResolverTest {
             )
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,

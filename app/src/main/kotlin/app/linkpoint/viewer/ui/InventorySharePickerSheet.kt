@@ -1399,14 +1399,38 @@ internal fun InventoryPickerBrowserContent(
 
         val activeFolderLoadError = folderLoadError?.takeIf { !visible.isGlobalSearch && !loadingFolder }
         if (activeFolderLoadError != null) {
-            LinkpointInlineStatusBanner(
-                feedback = AsyncActionFeedback.Error(activeFolderLoadError),
-                onRetry = if (isConnected) {
-                    { refreshNonce++ }
+            // Mirror c1180: share folder-load error migrates
+            // from legacy LinkpointInlineStatusBanner to
+            // ThemedInline banner (guard c1178 / feedback
+            // c1176 arms already migrated) -- error assertive,
+            // explicit bodySmall, folder_error_banner testTag
+            // kept. Retry stays a trailing 48dp text button,
+            // shown only when connected (legacy onRetry
+            // semantics, action_retry label).
+            ThemedInlineStatusBanner(
+                message = activeFolderLoadError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag(
+                    "${testTagPrefix}_folder_error_banner",
+                ),
+                trailingAction = if (isConnected) {
+                    {
+                        ThemedButton(
+                            onClick = { refreshNonce++ },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = 48.dp,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
                 } else {
                     null
                 },
-                testTag = "${testTagPrefix}_folder_error_banner",
             )
         }
 

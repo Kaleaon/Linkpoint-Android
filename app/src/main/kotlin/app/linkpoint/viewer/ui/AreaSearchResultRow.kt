@@ -382,8 +382,15 @@ internal fun AreaSearchInlineInspectContent(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val obj = inspectHit.obj
     val targetId = inspectHit.fullId ?: obj.fullId
+    val rlvaAllowsEdit = if (!inspectHit.isAvatar) {
+        rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    } else {
+        true
+    }
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
     val linksetMembers = remember(obj.localId, liveObj, inspectHit.isAvatar) {
         if (inspectHit.isAvatar || liveObj.isAvatar) {
@@ -539,12 +546,16 @@ internal fun AreaSearchInlineInspectContent(
             }
         }
 
+        if (!inspectHit.isAvatar && !rlvaAllowsEdit) {
+            BuildStudioRlvaEditBlockedBanner()
+        }
+
         ObjectInspectorHeroCard(
             displayName = inspectDisplayName,
             objectId = targetId,
             touchLabel = touchLabel,
             payEnabled = targetId != null && !isInspectSelfAvatar,
-            resetScriptsEnabled = targetId != null && !inspectHit.isAvatar,
+            resetScriptsEnabled = targetId != null && !inspectHit.isAvatar && rlvaAllowsEdit,
             derenderEnabled = targetId != null && !isInspectSelfAvatar,
             canTeleport = !isInspectSelfAvatar,
             canOpenOwnerProfile = ownerId != null,
