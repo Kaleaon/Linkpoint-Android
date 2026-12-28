@@ -190,6 +190,11 @@ internal object CameraInsideAlphaPolicy {
         WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
     )
 
     fun shouldHide(

@@ -267,6 +267,61 @@ internal object ContactSetIdentityReducer {
         return state.copy(altGroups = next)
     }
 
+    fun restoreAltGroup(
+        state: ContactSetState,
+        priorGroup: AltIdentityGroup,
+        unlinkedResidentId: UUID,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState {
+        val unlinkedKey = ContactSets.normalizeUuid(unlinkedResidentId) ?: return state
+        if (priorGroup.memberIds.size < 2 ||
+            unlinkedKey !in priorGroup.memberIds ||
+            priorGroup.primaryResidentId !in priorGroup.memberIds
+        ) {
+            return state
+        }
+        // Abort if the unlinked resident has already been linked into any alt group during the undo window.
+        if (state.altGroups.any { unlinkedKey in it.memberIds }) {
+            return state
+        }
+
+        val expectedRemaining = priorGroup.memberIds.filterNot { it == unlinkedKey }
+        val restored = priorGroup.copy(updatedAt = now)
+        if (expectedRemaining.size < 2) {
+            // Prior 2-member group was deleted on unlink; restore only if none of its members or id were reused.
+            if (state.altGroups.size >= MAX_ALT_GROUPS) return state
+            if (state.altGroups.any { it.id == priorGroup.id }) return state
+            val memberSet = priorGroup.memberIds.toHashSet()
+            if (state.altGroups.any { group -> group.memberIds.any { it in memberSet } }) {
+                return state
+            }
+            return state.copy(altGroups = state.altGroups + restored)
+        }
+
+        // Prior 3+-member group remained after unlink; restore only if that group was not otherwise modified.
+        val idx = state.altGroups.indexOfFirst { it.id == priorGroup.id }
+        if (idx < 0) return state
+        val current = state.altGroups[idx]
+        val expectedPrimaryAfterUnlink = if (priorGroup.primaryResidentId == unlinkedKey) {
+            expectedRemaining.first()
+        } else {
+            priorGroup.primaryResidentId
+        }
+        if (current.memberIds != expectedRemaining ||
+            current.label != priorGroup.label ||
+            current.primaryResidentId != expectedPrimaryAfterUnlink
+        ) {
+            return state
+        }
+        val memberSet = priorGroup.memberIds.toHashSet()
+        val hasConflictInOtherGroup = state.altGroups.withIndex().any { (otherIdx, group) ->
+            otherIdx != idx && group.memberIds.any { it in memberSet }
+        }
+        if (hasConflictInOtherGroup) return state
+        val next = state.altGroups.toMutableList().apply { this[idx] = restored }
+        return state.copy(altGroups = next)
+    }
+
     fun setAltGroupPrimary(
         state: ContactSetState,
         groupId: String,

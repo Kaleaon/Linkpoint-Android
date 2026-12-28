@@ -1080,14 +1080,6 @@
         <item quantity="other">عرض أعلى %1$d من أصل %2$d نسيج</item>
     </plurals>
     <string name="texture_console_vram_summary">ذاكرة الفيديو %1$s / %2$s ميجابايت (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="zero">تم القبول من %1$s (%2$d عنصر)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-        <item quantity="one">تم القبول من %1$s (عنصر واحد: %2$d)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-        <item quantity="two">تم القبول من %1$s (عنصران: %2$d)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-        <item quantity="few">تم القبول من %1$s (%2$d عناصر)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-        <item quantity="many">تم القبول من %1$s (%2$d عنصرًا)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-        <item quantity="other">تم القبول من %1$s (%2$d عنصر)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
-    </plurals>
     <string name="unpack_banner_done_title">تم تفريغ %1$s</string>
     <string name="unpack_banner_error_title">تعذر تفريغ %1$s</string>
     <string name="unpack_banner_unconfirmed_title">النسخ غير مؤكد — بقي الصندوق في العالم</string>
@@ -1133,14 +1125,6 @@
         <item quantity="few">جارٍ إنشاء المجلد ونسخ %1$d عناصر…</item>
         <item quantity="many">جارٍ إنشاء المجلد ونسخ %1$d عنصرًا…</item>
         <item quantity="other">جارٍ إنشاء المجلد ونسخ %1$d عنصر…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="zero">تم التسليم من %1$s (%2$d عنصر).</item>
-        <item quantity="one">تم التسليم من %1$s (عنصر واحد: %2$d).</item>
-        <item quantity="two">تم التسليم من %1$s (عنصران: %2$d).</item>
-        <item quantity="few">تم التسليم من %1$s (%2$d عناصر).</item>
-        <item quantity="many">تم التسليم من %1$s (%2$d عنصرًا).</item>
-        <item quantity="other">تم التسليم من %1$s (%2$d عنصر).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s تمت إعادة الصندوق إلى المخزون.</string>
     <string name="unpack_fallback_item">عنصر مُفرَّغ</string>

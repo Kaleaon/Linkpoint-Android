@@ -1,6 +1,8 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.liveIoTestScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -78,7 +80,14 @@ class Socks5UdpTransportTest {
         assertEquals(ProxyValidationResult.Valid, ProxyConfig.DISABLED.validate())
 
         val badHost = ProxyConfig(socks5Enabled = true, socks5Host = "http://bad/host", socks5Port = 1080)
-        assertTrue(badHost.validate() is ProxyValidationResult.Invalid)
+        val badHostValidation = badHost.validate() as ProxyValidationResult.Invalid
+        assertEquals(ProxyValidationError.SOCKS5_HOST_INVALID, badHostValidation.error)
+        assertEquals("http://bad/host", badHostValidation.invalidHost)
+
+        val badHttpHost = ProxyConfig(httpEnabled = true, httpHost = "bad host/path", httpPort = 8080)
+        val badHttpHostValidation = badHttpHost.validate() as ProxyValidationResult.Invalid
+        assertEquals(ProxyValidationError.HTTP_HOST_INVALID, badHttpHostValidation.error)
+        assertEquals("bad host/path", badHttpHostValidation.invalidHost)
 
         val badPort = ProxyConfig(httpEnabled = true, httpHost = "proxy.example.com", httpPort = 70000)
         assertTrue(badPort.validate() is ProxyValidationResult.Invalid)
@@ -175,9 +184,12 @@ class Socks5UdpTransportTest {
         )
         try {
             circuit.start()
+            val firstReplyDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000L) { circuit.messages.first() }
+            }
             circuit.send(Outgoing(id = 0xFFFF0050.toInt(), body = byteArrayOf(1, 2, 3), reliable = false))
 
-            val firstReply = withTimeout(5_000L) { circuit.messages.first() }
+            val firstReply = firstReplyDeferred.await()
             assertEquals(0xFFFF0050.toInt(), firstReply.id)
             assertArrayEquals(byteArrayOf(0x7A, 0x7B, 0x7C), firstReply.body)
             assertEquals(1, proxy.associationsCreated.get())
@@ -186,8 +198,11 @@ class Socks5UdpTransportTest {
             assertTrue("Circuit.rebind() should re-associate SOCKS5 UDP relay", circuit.rebind())
             assertEquals(2, proxy.associationsCreated.get())
 
+            val secondReplyDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000L) { circuit.messages.first() }
+            }
             circuit.send(Outgoing(id = 0xFFFF0051.toInt(), body = byteArrayOf(4, 5, 6), reliable = false))
-            val secondReply = withTimeout(5_000L) { circuit.messages.first() }
+            val secondReply = secondReplyDeferred.await()
             assertEquals(0xFFFF0051.toInt(), secondReply.id)
             assertArrayEquals(byteArrayOf(0x7A, 0x7B, 0x7C), secondReply.body)
 
@@ -203,6 +218,11 @@ class Socks5UdpTransportTest {
                 ),
             )
             assertTrue("Expected success, got $okResult", okResult is ProxyTestResult.Success)
+            val okSuccess = okResult as ProxyTestResult.Success
+            assertFalse(okSuccess.directConnection)
+            assertTrue(okSuccess.socks5Verified)
+            assertFalse(okSuccess.httpReachable)
+            assertTrue(okSuccess.latencyMs > 0L)
 
             val badAuthResult = ProxyReachabilityTester.testProxy(
                 ProxyConfig(
@@ -215,12 +235,90 @@ class Socks5UdpTransportTest {
                 ),
             )
             assertTrue("Expected failure on bad password, got $badAuthResult", badAuthResult is ProxyTestResult.Failure)
+            val badAuthFailure = badAuthResult as ProxyTestResult.Failure
+            assertEquals(ProxyTestFailureKind.SOCKS5_FAILED, badAuthFailure.kind)
+            assertNull(badAuthFailure.validationError)
+            assertEquals("127.0.0.1", badAuthFailure.host)
+            assertEquals(proxy.tcpPort, badAuthFailure.port)
+            assertNotNull(badAuthFailure.cause)
         } finally {
             circuit.close()
             scope.cancel()
             simRunning.set(0)
             simulatorSocket.close()
             simThread.join(1_000L)
+            proxy.close()
+        }
+    }
+
+    @Test
+    fun proxyReachabilityTesterPopulatesTypedMetadataForDirectCombinedAndFailureCases() {
+        // Direct mode
+        val directResult = ProxyReachabilityTester.testProxy(ProxyConfig.DISABLED) as ProxyTestResult.Success
+        assertTrue(directResult.directConnection)
+        assertFalse(directResult.socks5Verified)
+        assertFalse(directResult.httpReachable)
+        assertEquals(0L, directResult.latencyMs)
+
+        // Invalid config
+        val invalidResult = ProxyReachabilityTester.testProxy(
+            ProxyConfig(httpEnabled = true, httpHost = "http://invalid/proxy", httpPort = 8080),
+        ) as ProxyTestResult.Failure
+        assertEquals(ProxyTestFailureKind.INVALID_CONFIG, invalidResult.kind)
+        assertEquals(ProxyValidationError.HTTP_HOST_INVALID, invalidResult.validationError?.error)
+        assertEquals("http://invalid/proxy", invalidResult.validationError?.invalidHost)
+        assertNull(invalidResult.cause)
+
+        // HTTP-only + combined SOCKS5 & HTTP reachability
+        val proxy = FakeSocks5UdpRelayServer(expectedUser = "resident", expectedPass = "pass123")
+        val httpListener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val closedPort = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        try {
+            val httpOnly = ProxyReachabilityTester.testProxy(
+                ProxyConfig(
+                    httpEnabled = true,
+                    httpHost = "127.0.0.1",
+                    httpPort = httpListener.localPort,
+                ),
+            ) as ProxyTestResult.Success
+            assertFalse(httpOnly.directConnection)
+            assertFalse(httpOnly.socks5Verified)
+            assertTrue(httpOnly.httpReachable)
+            assertTrue(httpOnly.latencyMs > 0L)
+
+            val combined = ProxyReachabilityTester.testProxy(
+                ProxyConfig(
+                    socks5Enabled = true,
+                    socks5Host = "127.0.0.1",
+                    socks5Port = proxy.tcpPort,
+                    socks5AuthMode = Socks5AuthMode.USERNAME_PASSWORD,
+                    socks5Username = "resident",
+                    socks5Password = "pass123",
+                    httpEnabled = true,
+                    httpHost = "127.0.0.1",
+                    httpPort = httpListener.localPort,
+                ),
+            ) as ProxyTestResult.Success
+            assertFalse(combined.directConnection)
+            assertTrue(combined.socks5Verified)
+            assertTrue(combined.httpReachable)
+            assertTrue(combined.latencyMs > 0L)
+
+            val httpFailure = ProxyReachabilityTester.testProxy(
+                ProxyConfig(
+                    httpEnabled = true,
+                    httpHost = "127.0.0.1",
+                    httpPort = closedPort,
+                ),
+                timeoutMs = 1_500,
+            ) as ProxyTestResult.Failure
+            assertEquals(ProxyTestFailureKind.HTTP_UNREACHABLE, httpFailure.kind)
+            assertNull(httpFailure.validationError)
+            assertEquals("127.0.0.1", httpFailure.host)
+            assertEquals(closedPort, httpFailure.port)
+            assertNotNull(httpFailure.cause)
+        } finally {
+            httpListener.close()
             proxy.close()
         }
     }

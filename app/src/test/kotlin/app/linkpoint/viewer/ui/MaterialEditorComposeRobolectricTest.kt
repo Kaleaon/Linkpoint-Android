@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -40,11 +43,14 @@ import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
@@ -61,7 +67,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.PI
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -826,5 +834,114 @@ class MaterialEditorComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun uvTransformInputsFormatAndParseLocalizedDecimalsInGermanyAndUsLocales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val initialTransform = TextureTransform(
+            scaleU = 1.5f,
+            scaleV = 2.25f,
+            offsetU = 0.25f,
+            offsetV = -0.5f,
+            rotation = 0f,
+        )
+        var draft by mutableStateOf(
+            MaterialEditorDraft().withTransform(TextureSlot.BASE_COLOR, initialTransform),
+        )
+        var activeConfig by mutableStateOf(
+            Configuration(app.resources.configuration).apply { setLocale(Locale.GERMANY) },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MaterialEditorContent(
+                        mode = MaterialEditMode.Edit(materialItem),
+                        materialName = materialItem.name,
+                        onMaterialNameChange = {},
+                        draft = draft,
+                        baselineDraft = draft,
+                        onDraftChange = { draft = it },
+                        readOnlyReason = null,
+                        canSaveAs = true,
+                        loading = false,
+                        loadError = null,
+                        onRetryLoad = {},
+                        saving = false,
+                        saveError = null,
+                        textureNames = emptyMap(),
+                        onBrowseTexture = {},
+                        onSave = {},
+                        onSaveAs = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand UV Transforms section.
+        val _ = composeRule.onNodeWithTag("material_editor_uv_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // German locale initializes fractional UV fields with commas.
+        val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_u")
+            .performScrollTo()
+            .assertTextContains("1,5", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_v")
+            .performScrollTo()
+            .assertTextContains("2,25", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_offset_u")
+            .performScrollTo()
+            .assertTextContains("0,25", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_offset_v")
+            .performScrollTo()
+            .assertTextContains("-0,5", substring = true)
+
+        // Comma-decimal edits immediately update the material draft across all five UV inputs.
+        composeRule.onNodeWithTag("material_editor_uv_repeat_u").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_repeat_u").performTextInput("2,5")
+        composeRule.onNodeWithTag("material_editor_uv_repeat_v").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_repeat_v").performTextInput("1,75")
+        composeRule.onNodeWithTag("material_editor_uv_offset_u").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_offset_u").performTextInput("0,5")
+        composeRule.onNodeWithTag("material_editor_uv_offset_v").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_offset_v").performTextInput("-0,25")
+        composeRule.onNodeWithTag("material_editor_uv_rotation").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_rotation").performTextInput("45,5")
+        composeRule.waitForIdle()
+
+        val updatedDe = draft.transformFor(TextureSlot.BASE_COLOR)
+        assertEquals(2.5f, updatedDe.scaleU, 1e-4f)
+        assertEquals(1.75f, updatedDe.scaleV, 1e-4f)
+        assertEquals(0.5f, updatedDe.offsetU, 1e-4f)
+        assertEquals(-0.25f, updatedDe.offsetV, 1e-4f)
+        assertEquals((45.5 * PI / 180.0).toFloat(), updatedDe.rotation, 1e-4f)
+
+        // Switching to US English formats with periods and accepts period-decimal edits.
+        activeConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.US) }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_u")
+            .performScrollTo()
+            .assertTextContains("2.5", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_v")
+            .performScrollTo()
+            .assertTextContains("1.75", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_offset_u")
+            .performScrollTo()
+            .assertTextContains("0.5", substring = true)
+        val _ = composeRule.onNodeWithTag("material_editor_uv_offset_v")
+            .performScrollTo()
+            .assertTextContains("-0.25", substring = true)
+
+        composeRule.onNodeWithTag("material_editor_uv_repeat_u").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("material_editor_uv_repeat_u").performTextInput("3.25")
+        composeRule.waitForIdle()
+
+        assertEquals(3.25f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
     }
 }

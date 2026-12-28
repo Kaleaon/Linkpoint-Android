@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -378,7 +379,7 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         var compactObserved by mutableStateOf(false)
         var tallObserved by mutableStateOf(true)
         var optOutObserved by mutableStateOf(true)
-        var showMode by mutableStateOf(0)
+        var showMode by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

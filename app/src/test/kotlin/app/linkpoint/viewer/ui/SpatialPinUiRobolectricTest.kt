@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -754,7 +755,7 @@ class SpatialPinUiRobolectricTest {
     @Test
     @Config(qualifiers = "w320dp-h533dp")
     fun spatialPinSheetsStackButtonsAndAdaptHeaderAt320dpAnd2xFontScale() {
-        var activeSheet by mutableStateOf(0)
+        var activeSheet by mutableIntStateOf(0)
         val pin = SpatialPin(
             id = UUID.fromString("33333333-4444-5555-6666-777777777777"),
             gridScope = "agni",

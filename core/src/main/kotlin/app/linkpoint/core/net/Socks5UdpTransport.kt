@@ -20,15 +20,30 @@ class Socks5UdpDatagram(
     val payloadLength: Int,
 )
 
+/** Typed failure category for [ProxyTestResult.Failure]. */
+enum class ProxyTestFailureKind {
+    INVALID_CONFIG,
+    SOCKS5_FAILED,
+    HTTP_UNREACHABLE,
+}
+
 /** Result of running [ProxyReachabilityTester.testProxy]. */
 sealed class ProxyTestResult {
     data class Success(
         val summary: String,
         val latencyMs: Long,
+        val directConnection: Boolean = false,
+        val socks5Verified: Boolean = false,
+        val httpReachable: Boolean = false,
     ) : ProxyTestResult()
 
     data class Failure(
         val message: String,
+        val kind: ProxyTestFailureKind = ProxyTestFailureKind.INVALID_CONFIG,
+        val validationError: ProxyValidationResult.Invalid? = null,
+        val host: String? = null,
+        val port: Int? = null,
+        val cause: IOException? = null,
     ) : ProxyTestResult()
 }
 
@@ -432,18 +447,26 @@ object ProxyReachabilityTester {
         timeoutMs: Int = DEFAULT_TIMEOUT_MS,
     ): ProxyTestResult {
         when (val validation = config.validate()) {
-            is ProxyValidationResult.Invalid -> return ProxyTestResult.Failure(validation.message)
+            is ProxyValidationResult.Invalid -> return ProxyTestResult.Failure(
+                message = validation.message,
+                kind = ProxyTestFailureKind.INVALID_CONFIG,
+                validationError = validation,
+            )
+
             ProxyValidationResult.Valid -> Unit
         }
         if (!config.isAnyProxyEnabled) {
             return ProxyTestResult.Success(
                 summary = "Direct connection active (no proxy enabled)",
                 latencyMs = 0L,
+                directConnection = true,
             )
         }
 
         val startNs = System.nanoTime()
         val verifiedParts = mutableListOf<String>()
+        var socks5Verified = false
+        var httpReachable = false
 
         val socks5 = config.activeSocks5UdpProxy()
         if (socks5 != null) {
@@ -455,10 +478,15 @@ object ProxyReachabilityTester {
                 ).use {
                     // Handshake + UDP ASSOCIATE succeeded.
                 }
+                socks5Verified = true
                 val _ = verifiedParts.add("SOCKS5 handshake verified")
             } catch (e: IOException) {
                 return ProxyTestResult.Failure(
-                    "SOCKS5 proxy (${socks5.host}:${socks5.port}) failed: ${e.message ?: e::class.simpleName}",
+                    message = "SOCKS5 proxy (${socks5.host}:${socks5.port}) failed: ${e.message ?: e::class.simpleName}",
+                    kind = ProxyTestFailureKind.SOCKS5_FAILED,
+                    host = socks5.host,
+                    port = socks5.port,
+                    cause = e,
                 )
             }
         }
@@ -470,10 +498,15 @@ object ProxyReachabilityTester {
                 Socket().use { socket ->
                     socket.connect(InetSocketAddress(host, port), timeoutMs)
                 }
+                httpReachable = true
                 val _ = verifiedParts.add("HTTP proxy reachable")
             } catch (e: IOException) {
                 return ProxyTestResult.Failure(
-                    "HTTP proxy ($host:$port) unreachable: ${e.message ?: e::class.simpleName}",
+                    message = "HTTP proxy ($host:$port) unreachable: ${e.message ?: e::class.simpleName}",
+                    kind = ProxyTestFailureKind.HTTP_UNREACHABLE,
+                    host = host,
+                    port = port,
+                    cause = e,
                 )
             }
         }
@@ -482,6 +515,8 @@ object ProxyReachabilityTester {
         return ProxyTestResult.Success(
             summary = verifiedParts.joinToString(" · "),
             latencyMs = elapsedMs,
+            socks5Verified = socks5Verified,
+            httpReachable = httpReachable,
         )
     }
 }

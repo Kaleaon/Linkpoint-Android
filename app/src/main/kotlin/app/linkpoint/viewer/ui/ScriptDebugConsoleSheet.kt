@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -411,10 +412,20 @@ fun ScriptDebugConsoleSheet(
         }
 
         // Scrollable Monospace Log List + Subtle Footer Preference Toggles
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = true)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier.adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 240.dp,
+                        )
+                    } else {
+                        Modifier.weight(1f, fill = true)
+                    },
+                )
                 .testTag("script_debug_log_list"),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
