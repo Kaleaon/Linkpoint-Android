@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.BulkContentAssetType
 import app.linkpoint.core.model.BulkContentPermissionScope
@@ -54,10 +58,14 @@ import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Payload emitted when the resident taps Apply in [BuildStudioBulkContentPermissionsSheet].
@@ -107,9 +115,12 @@ internal fun BuildStudioBulkContentPermissionsHost(
     var progress by remember(selectedObject.localId) { mutableStateOf<BulkContentPermissionsProgress?>(null) }
     var result by remember(selectedObject.localId) { mutableStateOf<BulkContentPermissionsResult?>(null) }
     var activeJob by remember(selectedObject.localId) { mutableStateOf<Job?>(null) }
+    val disposed = remember(selectedObject.localId) { AtomicBoolean(false) }
 
     DisposableEffect(selectedObject.localId) {
+        disposed.set(false)
         onDispose {
+            disposed.set(true)
             activeJob?.cancel()
             activeJob = null
         }
@@ -170,7 +181,7 @@ internal fun BuildStudioBulkContentPermissionsHost(
                     }
                 } catch (e: CancellationException) {
                     val snap = progress
-                    result = BulkContentPermissionsResult(
+                    val cancelledResult = BulkContentPermissionsResult(
                         traversedPrims = snap?.processedPrims ?: 0,
                         skippedPrims = 0,
                         updatedItems = snap?.updatedItems ?: 0,
@@ -178,6 +189,18 @@ internal fun BuildStudioBulkContentPermissionsHost(
                         failedItems = snap?.failedItems ?: 0,
                         cancelled = true,
                     )
+                    result = cancelledResult
+                    if (!disposed.get()) {
+                        onStatus(
+                            context.getString(
+                                R.string.world_build_studio_bulk_content_perms_summary_cancelled,
+                                cancelledResult.updatedItems,
+                                cancelledResult.skippedItems,
+                                cancelledResult.failedItems,
+                            ),
+                            cancelledResult.failedItems > 0,
+                        )
+                    }
                     throw e
                 } finally {
                     applying = false
@@ -275,6 +298,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("bulk_content_progress"),
                     verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                 ) {
@@ -323,12 +347,38 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     result.skippedItems,
                     result.failedItems,
                 )
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (result.failedItems > 0) cs.error else cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("bulk_content_result_summary"),
-                )
+                val summaryColor = if (result.failedItems > 0) cs.error else cs.onSurfaceVariant
+                val summaryIcon = when {
+                    result.failedItems > 0 -> LinkpointIcons.Status.Warning
+                    result.cancelled -> LinkpointIcons.Status.Info
+                    else -> LinkpointIcons.Status.Confirm
+                }
+                val summaryLiveModifier = if (result.failedItems > 0) {
+                    Modifier.linkpointAssertiveAlert(mergeDescendants = true)
+                } else {
+                    Modifier.linkpointPoliteStatus(mergeDescendants = true)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(summaryLiveModifier)
+                        .testTag("bulk_content_result_summary"),
+                    horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = summaryIcon,
+                        contentDescription = null,
+                        tint = summaryColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = summaryColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             ThemedFlowActionRow(
@@ -386,17 +436,32 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     useDefaultBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("bulk_content_readonly_banner"),
                 ) {
-                    Text(
-                        text = readOnlyMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.padding(
-                            horizontal = density.screenPadding,
-                            vertical = density.rowVerticalPadding,
-                        ),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = density.screenPadding,
+                                vertical = density.rowVerticalPadding,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(lookDensity.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = cs.onErrorContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = readOnlyMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -406,8 +471,10 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     text = stringResource(R.string.world_build_studio_bulk_content_perms_scope_label),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.onSurface,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 FlowRow(
+                    modifier = Modifier.selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                 ) {
@@ -415,6 +482,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     ThemedChip(
                         selected = selectedPrimActive,
                         enabled = controlsInteractive,
+                        role = Role.RadioButton,
                         onClick = { scope = BulkContentPermissionScope.SELECTED_PRIM },
                         leadingIcon = if (selectedPrimActive) {
                             {
@@ -438,6 +506,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     ThemedChip(
                         selected = linksetActive,
                         enabled = controlsInteractive,
+                        role = Role.RadioButton,
                         onClick = { scope = BulkContentPermissionScope.ENTIRE_LINKSET },
                         leadingIcon = if (linksetActive) {
                             {
@@ -462,43 +531,45 @@ internal fun BuildStudioBulkContentPermissionsSheet(
 
             // Section 1: Asset Types
             Column(verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_build_studio_bulk_content_perms_asset_types),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
-                    )
-                    ThemedFlowActionRow(
-                        horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
-                        verticalSpacing = lookDensity.microSpacing,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = { selectedAssetTypes = BulkContentAssetType.entries.toSet() },
-                            enabled = controlsInteractive,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("bulk_content_asset_all"),
+                AdaptiveCompactEntityHeader(
+                    trailingSpacing = lookDensity.microSpacing,
+                    title = {
+                        Text(
+                            text = stringResource(R.string.world_build_studio_bulk_content_perms_asset_types),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurface,
+                            modifier = Modifier.linkpointHeading(),
+                        )
+                    },
+                    trailing = {
+                        ThemedFlowActionRow(
+                            horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                            verticalSpacing = lookDensity.microSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.world_build_studio_bulk_content_perms_all))
+                            ThemedButton(
+                                onClick = { selectedAssetTypes = BulkContentAssetType.entries.toSet() },
+                                enabled = controlsInteractive,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("bulk_content_asset_all"),
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_bulk_content_perms_all))
+                            }
+                            ThemedButton(
+                                onClick = { selectedAssetTypes = emptySet() },
+                                enabled = controlsInteractive,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("bulk_content_asset_clear"),
+                            ) {
+                                Text(stringResource(R.string.world_build_studio_bulk_content_perms_clear))
+                            }
                         }
-                        ThemedButton(
-                            onClick = { selectedAssetTypes = emptySet() },
-                            enabled = controlsInteractive,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("bulk_content_asset_clear"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_bulk_content_perms_clear))
-                        }
-                    }
-                }
+                    },
+                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
@@ -506,7 +577,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     BulkContentAssetType.entries.forEach { assetType ->
                         val isSelected = assetType in selectedAssetTypes
                         ThemedChip(
-                            selected = isSelected,
+                            checked = isSelected,
                             enabled = controlsInteractive,
                             onClick = {
                                 selectedAssetTypes = if (isSelected) {
@@ -533,6 +604,29 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                         )
                     }
                 }
+                if (controlsInteractive && selectedAssetTypes.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointAssertiveAlert(mergeDescendants = true)
+                            .testTag("bulk_content_asset_error"),
+                        horizontalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = cs.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.world_build_studio_bulk_content_perms_select_asset_type_error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
 
             // Section 2: Permissions
@@ -541,6 +635,7 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                     text = stringResource(R.string.world_build_studio_bulk_content_perms_permissions),
                     style = MaterialTheme.typography.titleMedium,
                     color = cs.onSurface,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
@@ -573,48 +668,56 @@ internal fun BuildStudioBulkContentPermissionsSheet(
                                 vertical = lookDensity.microSpacing,
                             ),
                         )
-                        Text(
-                            text = stringResource(R.string.world_build_studio_perms_next_owner),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                horizontal = density.controlHorizontalPadding,
-                                vertical = lookDensity.microSpacing,
-                            ),
-                        )
-                        val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
-                            val desired = if (checked) {
-                                nextOwnerMask or bit
-                            } else {
-                                nextOwnerMask and bit.inv()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { isTraversalGroup = true },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.world_build_studio_perms_next_owner),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(
+                                        horizontal = density.controlHorizontalPadding,
+                                        vertical = lookDensity.microSpacing,
+                                    )
+                                    .linkpointHeading(),
+                            )
+                            val updateNextOwner: (Long, Boolean) -> Unit = { bit, checked ->
+                                val desired = if (checked) {
+                                    nextOwnerMask or bit
+                                } else {
+                                    nextOwnerMask and bit.inv()
+                                }
+                                nextOwnerMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                                    desiredNextOwnerMask = desired,
+                                    toggledBit = bit,
+                                )
                             }
-                            nextOwnerMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
-                                desiredNextOwnerMask = desired,
-                                toggledBit = bit,
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_build_studio_perm_modify),
+                                checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+                                enabled = controlsInteractive,
+                                onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) },
+                                modifier = Modifier.testTag("bulk_content_perm_next_modify"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_build_studio_perm_copy),
+                                checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
+                                enabled = controlsInteractive,
+                                onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) },
+                                modifier = Modifier.testTag("bulk_content_perm_next_copy"),
+                            )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.world_build_studio_perm_transfer),
+                                checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+                                enabled = controlsInteractive,
+                                onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) },
+                                modifier = Modifier.testTag("bulk_content_perm_next_transfer"),
                             )
                         }
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.world_build_studio_perm_modify),
-                            checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
-                            enabled = controlsInteractive,
-                            onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_MODIFY, it) },
-                            modifier = Modifier.testTag("bulk_content_perm_next_modify"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.world_build_studio_perm_copy),
-                            checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
-                            enabled = controlsInteractive,
-                            onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_COPY, it) },
-                            modifier = Modifier.testTag("bulk_content_perm_next_copy"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.world_build_studio_perm_transfer),
-                            checked = (nextOwnerMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
-                            enabled = controlsInteractive,
-                            onCheckedChange = { updateNextOwner(ObjectPermissionsLogic.PERM_TRANSFER, it) },
-                            modifier = Modifier.testTag("bulk_content_perm_next_transfer"),
-                        )
                     }
                 }
                 Text(

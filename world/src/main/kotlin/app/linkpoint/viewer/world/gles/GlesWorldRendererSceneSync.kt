@@ -125,6 +125,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         fallbackParentLocalId = selfAv?.parentId ?: 0L,
         nowNanos = nowNanos,
     )
+    cameraRig.updateSeatedAvatarRotation(if (seatTransform != null) selfTransform?.second else null)
     cameraRig.updateFocusTargetPosition(session.scene, nowNanos)
     val avatarPos = Vec3(targetX, targetY, targetZ)
     val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
@@ -134,6 +135,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     } else {
         session.bodyYawRadians
     }
+    cameraRig.updateSeatedHeading(if (seatTransform != null) avatarHeadingRad else null)
     cameraRig.stepFollowCam(
         dtSeconds = dt,
         avatarPos = avatarPos,

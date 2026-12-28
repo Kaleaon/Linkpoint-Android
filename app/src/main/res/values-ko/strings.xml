@@ -1944,6 +1944,14 @@
     <string name="outfits_diagnostics_section_title">외형 진단</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">의상 %1$d개</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">전체</string>
+    <string name="outfits_folder_tree_back_cd">%1$s(으)로 돌아가기</string>
+    <string name="outfits_folder_tree_empty_folder">이 폴더에 아직 의상이 없습니다.</string>
+    <string name="outfits_folder_tree_folders_section">폴더 (%1$d)</string>
+    <string name="outfits_folder_tree_root">내 의상</string>
     <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
     <string name="outfits_hygiene_button">정리</string>
     <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
@@ -2952,10 +2960,10 @@
     <string name="uri_object_im_owner_label">소유자</string>
     <string name="uri_object_im_teleport_cta">텔레포트</string>
     <string name="uri_object_im_view_owner">프로필</string>
-    <string name="uri_parcel_inspector_loading">선적 소포 세부사항…</string>
+    <string name="uri_parcel_inspector_loading">구획 세부 정보 불러오는 중…</string>
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
-    <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="uri_parcel_inspector_unavailable">구획 세부 정보를 불러올 수 없습니다.</string>
     <string name="uri_routine_confirm_body">%1$s에서 시작된 이 루틴을 실행하기 전에 확인하세요:</string>
     <string name="uri_routine_confirm_run">루틴 실행</string>
     <string name="uri_routine_confirm_steps_header">단계 (%1$d)</string>

@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -34,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.PI
 
 class MouselookBehaviorTest {
 
@@ -716,6 +718,54 @@ class MouselookBehaviorTest {
             collectorScope.cancel()
             sessionScope.cancel()
         }
+    }
+
+    @Test
+    fun seatedBankedMouselookRotatesEyeOffsetAndUpAcrossMonoAndStereo() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val bankRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (PI / 4.0).toFloat())
+        val avatar = SimObject(
+            localId = 43L,
+            fullId = avatarId,
+            parentId = 0L,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = bankRot,
+            scale = Vec3(0.45f, 0.6f, 2.09f),
+        )
+        scene.putForTest(avatar)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val seatedEyeHeight = coordinator.eyeOffsetZ(avatar, scene, isSeated = true)
+
+        val rig = CameraRig()
+        rig.updateSitFrame(avatar.position, Quat.IDENTITY)
+        rig.updateSeatedAvatarRotation(Quat.IDENTITY)
+        rig.toggleMouselook(avatarYaw = 0f)
+        rig.pitch = 0f
+
+        rig.updateSitFrame(avatar.position, bankRot)
+        rig.updateSeatedAvatarRotation(bankRot)
+
+        val mono = rig.resolveMono(avatar.position, avatarEyeHeight = seatedEyeHeight)
+        val (left, right) = rig.resolveStereoEyes(avatar.position, avatarEyeHeight = seatedEyeHeight)
+
+        val expectedEye = avatar.position + bankRot.rotate(Vec3(0f, 0f, seatedEyeHeight))
+        val expectedUp = bankRot.rotate(Vec3(0f, 0f, 1f))
+
+        assertEquals(expectedEye.x, mono.eye.x, 1e-4f)
+        assertEquals(expectedEye.y, mono.eye.y, 1e-4f)
+        assertEquals(expectedEye.z, mono.eye.z, 1e-4f)
+        assertEquals(expectedUp.x, mono.up.x, 1e-4f)
+        assertEquals(expectedUp.y, mono.up.y, 1e-4f)
+        assertEquals(expectedUp.z, mono.up.z, 1e-4f)
+        assertEquals(expectedUp.x, left.up.x, 1e-4f)
+        assertEquals(expectedUp.y, left.up.y, 1e-4f)
+        assertEquals(expectedUp.z, left.up.z, 1e-4f)
+        assertEquals(expectedUp.x, right.up.x, 1e-4f)
+        assertEquals(expectedUp.y, right.up.y, 1e-4f)
+        assertEquals(expectedUp.z, right.up.z, 1e-4f)
     }
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(

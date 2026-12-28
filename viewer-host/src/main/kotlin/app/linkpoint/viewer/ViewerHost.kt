@@ -1478,8 +1478,6 @@ class ViewerHost(
     val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
     val cacheOverviewLock = Any()
 
-    fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
-
     internal fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
         cacheTopologyEpoch.incrementAndGet()
     }
@@ -2669,6 +2667,9 @@ class ViewerHost(
         val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
         val transitionEpoch = worldTransitionEpoch.incrementAndGet()
         retainedGrid = null
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
+        invalidateSessionPersistenceScope()
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearRetainedChat()
@@ -2697,6 +2698,8 @@ class ViewerHost(
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
         syncActiveGridSelection()
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
@@ -3265,6 +3268,7 @@ class ViewerHost(
     internal val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val aoLock = Any()
     internal val aoController = ClientAoController()
+    internal val pendingExternalAoAnimDecodes: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     internal val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
@@ -4333,14 +4337,6 @@ class ViewerHost(
         }
     }
 
-    fun toggleExternalDisplayShowWornHuds() {
-        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
-    }
-
-    fun selectExternalPresentationDisplay(displayId: Int) {
-        setTheaterModeEnabled(enabled = true, displayId = displayId)
-    }
-
     fun updateExternalPresentationSurfaceReady(
         ready: Boolean,
         widthPx: Int = 0,
@@ -4530,7 +4526,7 @@ class ViewerHost(
     /** Manages up to two concurrent headless companion alt sessions alongside the primary 3D [session]. */
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
-        activePrimaryAccountScope = ::activeAccountKey,
+        activePrimaryAccountScope = ::activePrimaryCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -5101,6 +5097,12 @@ class ViewerHost(
         _activeGrid.value = effectiveGrid
         if (sessionActive) {
             return effectiveGrid
+        }
+        if (activeSessionGridKey.isNotBlank() &&
+            !activeSessionGridKey.trim().equals(effectiveGrid.key.trim(), ignoreCase = true)
+        ) {
+            activeSessionGridKey = ""
+            activeSessionResidentName = ""
         }
         val targetKey = GridCacheKey.fromGrid(effectiveGrid)
         prefs.activeGridCacheKey = targetKey
@@ -5855,9 +5857,7 @@ class ViewerHost(
     // Declared before mcpApprovalNotifications and init {} because mcpApprovalNotifications.start()
     // runs inside init {} and synchronously reads toneRotationDispatcher via channelRegistrationContextProvider.
     var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-    private val toneRotationLock = Any()
-    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
-    private val toneRequestSeq = HashMap<String, Long>()
+    internal val toneRequestCoordinator = NotificationToneRequestCoordinator(this)
 
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpApprovalNotifications = McpApprovalNotificationController(
@@ -6244,10 +6244,6 @@ class ViewerHost(
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
-        val targetScope = prefs.canonicalAccountScope(grid.key, name)
-        if (companionSessionManager.isMonitoring(targetScope)) {
-            val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
-        }
         // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
         // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -6346,6 +6342,10 @@ class ViewerHost(
                     )
                     effectiveGrid = target.grid
                     effectivePassword = target.password
+                }
+                val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
+                if (companionSessionManager.isMonitoring(targetCompanionScope)) {
+                    companionSessionManager.disconnectCompanion(targetCompanionScope)
                 }
                 val handoff = _pendingHandoffSession.value
                 if (!isLocalGrid &&
@@ -6806,20 +6806,12 @@ class ViewerHost(
     }
 
     internal fun resolveActiveAccountScopeOrNull(): String? {
-        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        val (gridKey, residentName) = resolveEffectiveGridAndResidentOrNull() ?: return null
         return prefs.canonicalAccountScope(gridKey, residentName)
     }
 
     internal fun resolveActiveLookbookScopeOrNull(): Pair<String, String>? {
-        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        val (gridKey, residentName) = resolveEffectiveGridAndResidentOrNull() ?: return null
         val customGrids = prefs.loadCustomGrids()
         val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
         val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
@@ -7217,6 +7209,7 @@ class ViewerHost(
         if (added) {
             _digestReadNoticeIds.update { it + noticeId }
         }
+        if (session.state.value != ConnectionState.CONNECTED) return
         val accountScope = resolveActiveAccountScopeOrNull() ?: return
         val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
     }
@@ -7224,6 +7217,7 @@ class ViewerHost(
     fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState) {
         if (state == NoticeAttachmentState.AVAILABLE) return
         _digestAttachmentStates.update { it + (noticeId to state) }
+        if (session.state.value != ConnectionState.CONNECTED) return
         val accountScope = resolveActiveAccountScopeOrNull() ?: return
         val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
     }
@@ -7251,10 +7245,10 @@ class ViewerHost(
         return trackGroupNoticeDigestWriteJob(normalizedScope, capturedEpoch) { epoch ->
             if (delayMs > 0L) {
                 delay(delayMs)
-                if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
-                if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
-                if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
             }
+            if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
+            if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+            if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
             if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
                 return@trackGroupNoticeDigestWriteJob
             }
@@ -7341,6 +7335,8 @@ class ViewerHost(
      * profile, and its session caches without disturbing active caches or media otherwise.
      */
     fun clearGridCache(gridKey: String) = clearGridCacheImpl(gridKey)
+
+    fun clearCachesAndRelog(clearAllGrids: Boolean, targetGridKey: String? = null) = clearCachesAndRelogImpl(clearAllGrids = clearAllGrids, targetGridKey = targetGridKey)
 
     /**
      * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
@@ -7624,6 +7620,8 @@ class ViewerHost(
         prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
+        activeSessionGridKey = ""
+        activeSessionResidentName = ""
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
@@ -7659,35 +7657,7 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Triggers graceful [logout] for an authenticated local-network handoff release request and
-     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
-     * [timeoutMs] elapses.
-     */
-    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
-        if (session.state.value == ConnectionState.DISCONNECTED) return true
-        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        val existingJob = logoutJob
-        val job = when {
-            existingJob?.isActive == true -> existingJob
-
-            session.state.value == ConnectionState.LOGGING_OUT -> null
-
-            else -> {
-                logout()
-                logoutJob
-            }
-        }
-        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            if (job != null) {
-                job.join()
-            } else {
-                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
-            }
-            true
-        } ?: false
-        return completed && session.state.value == ConnectionState.DISCONNECTED
-    }
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean = logoutForHandoffImpl(timeoutMs)
 
     fun openPaymentModal(target: PaymentTarget) {
         paymentTarget.value = target
@@ -9302,43 +9272,10 @@ class ViewerHost(
     fun setAudio(change: (AudioSettings) -> AudioSettings) {
         val prev = audioSettings.value
         val n = change(prev)
-        prefs.masterMuted = n.masterMuted
-        prefs.masterVolume = n.masterVolume
-        prefs.soundOn = n.soundOn
-        prefs.soundVolume = n.soundVolume
-        prefs.musicOn = n.musicOn
-        prefs.musicVolume = n.musicVolume
-        prefs.mediaOn = n.mediaOn
-        prefs.mediaVolume = n.mediaVolume
-        prefs.mediaFilterEnabled = n.mediaFilterEnabled
-        prefs.uiSoundsOn = n.uiSoundsOn
-        prefs.uiSoundsVolume = n.uiSoundsVolume
-        prefs.uiSoundsChatOn = n.chatSoundsOn
-        prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
-        prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
-        prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
-        prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
-        prefs.uiSoundMutedEventNames = n.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
-        prefs.uiSoundCustomUuids = n.customUiSoundUuids.entries.associate { (effect, id) -> effect.name to id.toString() }
-        prefs.uiSoundMoneyThreshold = n.moneyChangeSoundThreshold
-        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
-        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
-        prefs.earsAtCamera = n.earsAtCamera
-        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
-        prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
-        prefs.soundRadarMode = n.soundRadarMode
+        persistAudioSettingsToPrefs(prefs, n)
         if (_hudClusterVisibility.value.soundRadarMode != n.soundRadarMode) {
             _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
         }
-        prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
-        prefs.spokenReadoutVolume = n.spokenReadoutVolume
-        prefs.spokenReadoutRate = n.spokenReadoutRate
-        prefs.spokenReadoutHeadsetOnly = n.spokenReadoutHeadsetOnly
-        prefs.spokenReadoutLocalChat = n.spokenReadoutLocalChat
-        prefs.spokenReadoutPrivateIm = n.spokenReadoutPrivateIm
-        prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
-        prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
-        prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         uiSounds.onSettingsChanged(n)
         if (prev.customUiSoundUuids != n.customUiSoundUuids) {
@@ -10463,10 +10400,6 @@ class ViewerHost(
 
     suspend fun restoreCrowdDietOutfit(): app.linkpoint.core.TryOnRevertResult = crowdDietController.restoreOutfit()
 
-    fun clearCrowdDietNotice() {
-        crowdDietController.clearNotice()
-    }
-
     fun confirmPreTeleportNormal() {
         preTeleportReadinessCoordinator.confirmNormalTeleport()
     }
@@ -10701,9 +10634,7 @@ class ViewerHost(
         val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
         val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-        val gridKey = activeSessionGridKey.takeIf { it.isNotBlank() }
-            ?: retainedGrid?.key
-            ?: prefs.gridKey.takeIf { it.isNotBlank() }
+        val gridKey = resolveHandoffGridKey()
         val token = if (includeLocalRelease &&
             localHandoffReleaseEnabled.value &&
             session.state.value == ConnectionState.CONNECTED
@@ -11152,67 +11083,20 @@ class ViewerHost(
         setChatAutoReplaceLists(merged)
     }
 
-    fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
-        val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
-        val _ = toneRequestSeq.put(channelKey, next)
-        next
-    }
+    fun nextToneRequestSeq(channelKey: String): Long = toneRequestCoordinator.nextToneRequestSeq(channelKey)
 
-    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
-        toneRequestSeq[channelKey] == seq
-    }
+    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = toneRequestCoordinator.isLatestToneRequest(channelKey, seq)
 
-    fun advanceAllToneRequestSeqs() {
-        synchronized(toneRotationLock) {
-            for (channel in BackgroundNotificationChannel.entries) {
-                val key = channel.channelId
-                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
-            }
-            for (
-            key in listOf(
-                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-            )
-            ) {
-                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
-            }
-        }
-    }
+    fun advanceAllToneRequestSeqs() = toneRequestCoordinator.advanceAllToneRequestSeqs()
 
-    fun <T> withToneRotationLock(block: () -> T): T = synchronized(toneRotationLock, block)
+    fun <T> withToneRotationLock(block: () -> T): T = toneRequestCoordinator.withToneRotationLock(block)
 
     fun enqueueToneRotation(
         channelKey: String,
         block: suspend () -> Unit,
-    ) {
-        val _ = synchronized(toneRotationLock) {
-            val previous = toneRotationJobs[channelKey]
-            val job = scope.launch(toneRotationDispatcher) {
-                previous?.join()
-                block()
-            }
-            val _ = toneRotationJobs.put(channelKey, job)
-            val _ = job.invokeOnCompletion {
-                synchronized(toneRotationLock) {
-                    if (toneRotationJobs[channelKey] === job) {
-                        val _ = toneRotationJobs.remove(channelKey)
-                    }
-                }
-            }
-            job
-        }
-    }
+    ) = toneRequestCoordinator.enqueueToneRotation(channelKey, block)
 
-    suspend fun awaitPendingToneRotations() {
-        while (true) {
-            val snapshot = synchronized(toneRotationLock) { toneRotationJobs.values.toList() }
-            if (snapshot.isEmpty()) return
-            for (job in snapshot) {
-                job.join()
-            }
-        }
-    }
+    suspend fun awaitPendingToneRotations() = toneRequestCoordinator.awaitPendingToneRotations()
 
     fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(
         context = app,
@@ -11221,7 +11105,7 @@ class ViewerHost(
 
     internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) {
         if (newlyLostChannelIds.isEmpty()) return
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             val merged = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
                 prefs = prefs,
                 newlyLostChannelIds = newlyLostChannelIds,
@@ -11324,9 +11208,9 @@ class ViewerHost(
 
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
-        val initialPersisted = synchronized(toneRotationLock) { prefs.dndOverrideLostChannelIds() }
+        val initialPersisted = withToneRotationLock { prefs.dndOverrideLostChannelIds() }
         if (initialPersisted.isEmpty()) {
-            synchronized(toneRotationLock) {
+            withToneRotationLock {
                 dndOverrideLostChannelIds.value = emptySet()
             }
             return
@@ -11334,7 +11218,7 @@ class ViewerHost(
         val reEnabled = initialPersisted.filterTo(LinkedHashSet()) { channelKey ->
             activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             val currentPersisted = prefs.dndOverrideLostChannelIds()
             val remaining = if (reEnabled.isEmpty()) {
                 currentPersisted
@@ -11350,7 +11234,7 @@ class ViewerHost(
 
     /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
     fun dismissDndOverrideLostNotice() {
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             prefs.setDndOverrideLostChannelIds(emptySet())
             dndOverrideLostChannelIds.value = emptySet()
         }
@@ -11359,267 +11243,37 @@ class ViewerHost(
     /**
      * Updates UI state immediately for [channel] and asynchronously persists [toneUri], increments
      * its Android notification channel revision counter, creates the new versioned channel
-     * preserving OS customizations, and deletes the prior channel ID on [Dispatchers.IO] in strict
-     * per-channel order. Returns early without rotating when the normalized tone matches the
-     * currently active tone and the OS channel sound has not been overridden.
+     * preserving OS customizations, and deletes the prior channel ID on [toneRotationDispatcher] in
+     * strict per-channel order with latest-wins coalescing. Returns early without rotating when
+     * superseded or when the live OS channel sound already matches [toneUri].
      */
-    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val channelKey = channel.channelId
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        notificationToneUris.update { it + (channel to optimisticUri) }
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.notificationToneUri(channel.channelId),
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = (
-                notificationChannelRevisions.value[channel]
-                    ?: prefs.notificationChannelRevision(channel.channelId)
-                ).coerceAtLeast(1)
-            if (
-                cleanUri == currentUri &&
-                backgroundNotifications.currentChannelSoundMatches(
-                    channel = channel,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    notificationToneUris.update { it + (channel to cleanUri) }
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.setNotificationToneUri(channel.channelId, cleanUri)
-                    notificationToneUris.update { it + (channel to cleanUri) }
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
-                context = app,
-                prefs = prefs,
-                channel = channel,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                rotateChannel = backgroundNotifications::rotateChannelTone,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            notificationChannelRevisions.update { it + (channel to result.newRevision) }
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) = toneRequestCoordinator.setBackgroundTone(channel, toneUri)
 
     /**
      * Updates incoming voice call ringtone UI state immediately and asynchronously persists
      * [toneUri], increments the device-local incoming call channel revision counter, creates the
      * new `voice_incoming_call_v<revision>` channel with `USAGE_NOTIFICATION_RINGTONE`, and
-     * deletes the superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * deletes the superseded channel ID on [toneRotationDispatcher] in strict revision order with
+     * latest-wins coalescing.
      */
-    fun setIncomingVoiceCallRingtone(toneUri: String?) {
-        val channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_RINGTONE_URI?.toString(),
-        )
-        incomingVoiceCallRingtoneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultRingtoneUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultRingtoneUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.incomingVoiceCallRingtoneUri,
-                systemDefaultUri = defaultRingtoneUri,
-            )
-            val previousRevision = incomingVoiceCallChannelRevision.value
-                .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    incomingVoiceCallRingtoneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.incomingVoiceCallRingtoneUri = cleanUri
-                    incomingVoiceCallRingtoneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            incomingVoiceCallChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setIncomingVoiceCallRingtone(toneUri: String?) = toneRequestCoordinator.setIncomingVoiceCallRingtone(toneUri)
 
     /**
      * Updates missed voice call tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local missed call channel revision counter, creates the new
      * `voice_missed_call_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the
-     * superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * superseded channel ID on [toneRotationDispatcher] in strict revision order with latest-wins
+     * coalescing.
      */
-    fun setMissedVoiceCallTone(toneUri: String?) {
-        val channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        missedVoiceCallToneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.missedVoiceCallToneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = missedVoiceCallChannelRevision.value
-                .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                VoiceCallNotifications.currentMissedCallChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    missedVoiceCallToneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.missedVoiceCallToneUri = cleanUri
-                    missedVoiceCallToneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            missedVoiceCallChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setMissedVoiceCallTone(toneUri: String?) = toneRequestCoordinator.setMissedVoiceCallTone(toneUri)
 
     /**
      * Updates app updates tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local app updates channel revision counter, creates the new
      * `app_updates_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the superseded
-     * channel ID on [Dispatchers.IO] in strict revision order.
+     * channel ID on [toneRotationDispatcher] in strict revision order with latest-wins coalescing.
      */
-    fun setAppUpdatesTone(toneUri: String?) {
-        val channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        appUpdatesToneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.appUpdatesToneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = appUpdatesChannelRevision.value
-                .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                UpdateNotifications.currentChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    appUpdatesToneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.appUpdatesToneUri = cleanUri
-                    appUpdatesToneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            appUpdatesChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
@@ -11805,22 +11459,11 @@ class ViewerHost(
         miniMapState.update { it.copy(activeWaypoint = null) }
     }
 
-    fun activeSpatialPinGridKey(): String {
-        val current = activeGridCacheKey.value.trim()
-        return if (current.isNotEmpty()) current else prefs.canonicalGridCacheKey(prefs.gridKey, prefs.loadCustomGrids())
-    }
+    fun activeSpatialPinGridKey(): String = resolveActiveSpatialPinGridKey()
 
     fun activeScriptDialogAccountScope(): String = activeSpatialPinAccountScope()
 
-    fun activeSpatialPinAccountScope(): String {
-        resolveActiveAccountScopeOrNull()?.let { return it }
-        val gridKey = prefs.gridKey.trim().ifEmpty { Grid.AGNI.key }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-            .ifEmpty { "Resident" }
-        return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
-    }
+    fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
 
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
@@ -13122,6 +12765,12 @@ class ViewerHost(
             val currentRetained = retainedGrid
             val retainedMatchesKey = currentRetained != null &&
                 currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey
+            val currentSessionGridKey = activeSessionGridKey.trim().lowercase(Locale.US)
+            val sessionMatchesKey = currentSessionGridKey.isNotEmpty() && currentSessionGridKey == cleanKey
+            val sessionMatchesDeleted = currentSessionGridKey.isNotEmpty() && (
+                sessionMatchesKey ||
+                    prefs.canonicalGridCacheKey(currentSessionGridKey, existingCustomGrids) == removedCacheKey
+                )
             val retainedMatchesDeleted = currentRetained != null && (
                 retainedMatchesKey ||
                     GridCacheKey.fromGrid(currentRetained) == removedCacheKey
@@ -13163,6 +12812,10 @@ class ViewerHost(
             }
             if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
                 retainedGrid = null
+            }
+            if (sessionMatchesKey || (!removedCacheKeyInUse && sessionMatchesDeleted)) {
+                activeSessionGridKey = ""
+                activeSessionResidentName = ""
             }
             cancelGridRemindersForDeletion(removedCacheKeyInUse, removedCacheKey, cleanKey)
             customGrids.value = updated
@@ -14464,6 +14117,8 @@ class ViewerHost(
 
     fun activeAccountKey(): String = activeAccountKeyImpl()
 
+    internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
+
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()
 
@@ -14846,13 +14501,9 @@ class ViewerHost(
 
     fun startPerformanceSet() = performanceDeckController.startSet()
 
-    fun endPerformanceSet() = performanceDeckController.endSet()
-
     fun togglePerformanceSetActive() = performanceDeckController.toggleSetActive()
 
     fun resetPerformanceTipJar() = performanceDeckController.resetTipJar()
-
-    fun clearPerformanceDeckFeedback() = performanceDeckController.clearFeedback()
 
     fun setPerformanceAutoAnnounce(enabled: Boolean) = performanceDeckController.setAutoAnnounceEnabled(enabled)
 
@@ -15159,18 +14810,6 @@ class ViewerHost(
         obj: SimObject,
         item: TaskInventoryItem,
     ): TaskItemCopyResult = copyTaskItemToInventoryImpl(obj, item)
-
-    /**
-     * Record an accepted inventory offer in the shopping-tools banner.
-     * Delivery into inventory is not confirmed by the accept itself, so the
-     * summary says exactly that instead of claiming the item arrived.
-     */
-    fun recordInventoryDelivery(
-        itemName: String,
-        source: String,
-        itemCount: Int = 1,
-        confirmed: Boolean = true,
-    ) = recordInventoryDeliveryImpl(itemName, source, itemCount, confirmed)
 }
 
 /**

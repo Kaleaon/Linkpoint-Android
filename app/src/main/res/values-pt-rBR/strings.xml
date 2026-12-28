@@ -2092,6 +2092,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
@@ -3170,10 +3180,10 @@
     <string name="uri_object_im_owner_label">Proprietário</string>
     <string name="uri_object_im_teleport_cta">Teleportar</string>
     <string name="uri_object_im_view_owner">Perfil</string>
-    <string name="uri_parcel_inspector_loading">Carregando detalhes de encomendas…</string>
+    <string name="uri_parcel_inspector_loading">Carregando detalhes da parcela…</string>
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
-    <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_parcel_inspector_unavailable">Não foi possível carregar os detalhes da parcela.</string>
     <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
     <string name="uri_routine_confirm_run">Executar rotina</string>
     <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>

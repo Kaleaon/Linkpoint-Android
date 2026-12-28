@@ -22,8 +22,8 @@ Switching from Default Setup to Advanced Setup stops `dynamic/github-code-scanni
 
 ### Option A — GitHub Web UI
 
-1. Open **Settings → Code security** (or **Settings → Code security and analysis**) in `Kaleaon/Linkpoint-Android`.
-2. Under **Code scanning → CodeQL analysis**, click the **`...`** menu and select **Switch to advanced** (or **Disable** Default Setup if already prompted).
+1. Open **Settings → Code security → Code scanning → CodeQL analysis** (on older GitHub navigation layouts: **Settings → Code security and analysis → Code scanning → CodeQL analysis**) in `Kaleaon/Linkpoint-Android`.
+2. Click the **`...`** menu next to **CodeQL analysis** and select **Switch to advanced** (or **Disable** Default Setup if already prompted).
 3. Confirm that Default Setup shows as **Not configured** / **Advanced** and that `.github/workflows/codeql.yml` is listed as the active CodeQL workflow.
 
 ### Option B — GitHub REST API (`gh api`)
@@ -51,8 +51,8 @@ Disabling Automatic Dependency Submission stops `dynamic/dependency-graph/auto-s
 
 > **Note:** GitHub does not currently expose a separate public REST endpoint to toggle **Automatic dependency submission** independently of the web UI, so this toggle must be changed in GitHub Settings.
 
-1. Open **Settings → Code security** (or **Settings → Code security and analysis**) in `Kaleaon/Linkpoint-Android`.
-2. Under **Dependency graph**, locate **Automatic dependency submission** and click **Disable**.
+1. Open **Settings → Code security → Dependency graph → Automatic dependency submission** (on older GitHub navigation layouts: **Settings → Code security and analysis → Dependency graph → Automatic dependency submission**) in `Kaleaon/Linkpoint-Android`.
+2. Click **Disable** next to **Automatic dependency submission**.
 3. Keep **Dependency graph** and **Dependabot alerts / security updates** **Enabled** so snapshots uploaded by `.github/workflows/dependency-submission.yml` continue powering vulnerability alerts.
 
 ---
@@ -60,6 +60,34 @@ Disabling Automatic Dependency Submission stops `dynamic/dependency-graph/auto-s
 ## Step 3: Drain Stale Queued and In-Progress `dynamic/*` Runs
 
 After toggling both settings off, existing queued `dynamic/*` runs remain in the Actions queue until cancelled. Drain them immediately so `ci.yml`, `pr-audit.yml`, `prune-actions-caches.yml`, `publish.yml`, and `branch-hygiene.yml` recover right away.
+
+### Option A — Manual `workflow_dispatch` Queue-Drain Workflow (Recommended)
+
+Use `.github/workflows/drain-dynamic-runs.yml` (backed by `tools/ci/drain_dynamic_runs.py`). It triggers **only** on `workflow_dispatch`, defaults to `dry_run: true`, and cancels **only** queued runs whose path starts with `dynamic/` (never cancelling repository workflows under `.github/workflows/`):
+
+1. **Preview matching queued `dynamic/*` run IDs (`dry_run: true`):**
+   - **GitHub Web UI:** Open **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, leave `dry_run` checked (`true`), set `min_queued_threshold` to `0` (to preview all queued `dynamic/*` runs) or keep `10`, and click **Run workflow**. Inspect `GITHUB_STEP_SUMMARY` for the run-ID preview.
+   - **GitHub CLI (`gh`):**
+     ```sh
+     gh workflow run drain-dynamic-runs.yml \
+       --repo Kaleaon/Linkpoint-Android \
+       --ref main \
+       -f dry_run=true \
+       -f min_queued_threshold=0
+     ```
+2. **Execute queue cancellation (`dry_run: false`):**
+   - **GitHub Web UI:** Re-run **Actions → Drain Dynamic Workflow Runs → Run workflow** on `main`, uncheck `dry_run` (`false`), set `min_queued_threshold` to `0` (or your desired minimum threshold), and click **Run workflow**.
+   - **GitHub CLI (`gh`):**
+     ```sh
+     gh workflow run drain-dynamic-runs.yml \
+       --repo Kaleaon/Linkpoint-Android \
+       --ref main \
+       -f dry_run=false \
+       -f min_queued_threshold=0
+     ```
+   - Optional: pass `-f workflow_path=dynamic/dependency-graph/auto-submission` or `-f workflow_path=dynamic/github-code-scanning/codeql` to target a single dynamic workflow.
+
+### Option B — Direct GitHub CLI (`gh api`) Fallback (Queued & In-Progress)
 
 ```sh
 # 1. Inspect current queued and in-progress dynamic runs (read-only preview):
@@ -137,10 +165,11 @@ python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --chec
    gh api "repos/Kaleaon/Linkpoint-Android/actions/cache/usage" --jq '{active_caches_count, active_caches_size_mib: ((.active_caches_size_in_bytes / 1048576) | floor)}'
    ```
 
-4. **Confirm core & scheduled workflows are completing (including hourly drift monitoring):**
+4. **Confirm core & scheduled workflows are completing (including dual-workflow & queue-saturation telemetry):**
    - `.github/workflows/ci.yml` completes on `main` pushes and ready pull requests instead of cancelling in a backlog.
    - `.github/workflows/pr-audit.yml`, `.github/workflows/prune-actions-caches.yml`, `.github/workflows/publish.yml`, and `.github/workflows/branch-hygiene.yml` start within 15 minutes of schedule.
-   - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports `dynamic/dependency-graph/auto-submission` as disabled/not found with `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If Automatic Dependency Submission is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
+   - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports **both** `dynamic/dependency-graph/auto-submission` and `dynamic/github-code-scanning/codeql` as disabled/not found, `0` queued `dynamic/*` runs, and `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If either Default Setup workflow is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
+   - `.github/workflows/pr-audit.yml` reports `OK` in its **Actions Queue Health (`dynamic/*` Workflows)** `GITHUB_STEP_SUMMARY` section (and surfaces a non-blocking `WARNING` banner linking back to this runbook whenever queued `dynamic/*` runs exceed the warning threshold, default `10`).
 
 ---
 

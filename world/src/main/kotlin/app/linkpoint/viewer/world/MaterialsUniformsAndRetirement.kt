@@ -921,17 +921,26 @@ internal fun Materials.applyCachedLitGlobals(
     if (includeFog && underwaterCausticsStateCache.strength > 0f) {
         applyUnderwaterCausticsParams(mi)
     }
-    if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
+    val bucketDiffuseSh = if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
         applyLocalBoxProbeToInstance(
             mi,
             localBoxProbeBuckets.currentTexture(localProbeId),
             localBoxProbeBuckets.currentUniforms(localProbeId),
         )
-    } else if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
-        applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        localBoxProbeBuckets.currentDiffuseSh(localProbeId)
+    } else {
+        if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
+            applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        }
+        null
     }
-    if (iblDiffuseShState.ready) {
-        applyIblDiffuseShToInstance(mi)
+    val initialDiffuseSh = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+        localProbeId = localProbeId,
+        bucketDiffuseSh = bucketDiffuseSh,
+        globalState = iblDiffuseShState,
+    )
+    if (initialDiffuseSh != null) {
+        applyIblDiffuseShToInstance(mi, initialDiffuseSh)
     }
 }
 
@@ -1403,6 +1412,7 @@ internal fun Materials.applyLocalBoxProbeToInstance(
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
+    diffuseSh12: FloatArray? = null,
 ) {
     val caps = localBoxProbeCapsFor(mi.material)
     LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -1416,6 +1426,12 @@ internal fun Materials.applyLocalBoxProbeToInstance(
         setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
         setCubemap = { name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
     )
+    if (delta.writeDiffuseSh) {
+        val coeffs = diffuseSh12 ?: if (iblDiffuseShState.ready) iblDiffuseShState.coeffs else null
+        if (coeffs != null) {
+            applyIblDiffuseShToInstance(mi, coeffs)
+        }
+    }
 }
 
 internal fun Materials.bindLocalBoxProbeImpl(
@@ -1444,6 +1460,7 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
     probeLocalId: Long,
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1461,8 +1478,17 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
         probeLocalId = probeLocalId,
         texture = validTex,
         uniforms = uniforms,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
@@ -1482,6 +1508,7 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
     maxMipLevel: Float,
     iblIntensity: Float,
     weight: Float,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1511,12 +1538,22 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
         maxMipLevel = maxMipLevel,
         iblIntensity = iblIntensity,
         weight = weight,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
 internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
+    val hadDiffuseSh = localBoxProbeState.hasBoundDiffuseSh || localBoxProbeBuckets.hasAnyBoundDiffuseSh()
     val _ = localBoxProbeState.clear()
     localBoxProbeBuckets.clearStates()
     val _ = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
@@ -1542,6 +1579,11 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (hadDiffuseSh && iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1565,6 +1607,11 @@ internal fun Materials.unbindLocalBoxProbeIfRetiringImpl(retiringTextures: Colle
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1748,17 +1795,19 @@ internal fun Materials.reamblitImpl(grey: Float, lightDir: FloatArray, weight: F
 }
 
 internal fun Materials.rebindIblDiffuseShImpl(sh12: FloatArray) {
-    if (!iblDiffuseShState.updateIfChanged(sh12)) return
-    forEachActiveLitPrimInstance { mi ->
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
-    for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
+    val _ = IblDiffuseShBindingLogic.broadcastGlobalDiffuseSh(
+        sh12 = sh12,
+        globalState = iblDiffuseShState,
+        forEachActiveLitPrim = { action -> forEachActiveLitPrimInstance(action) },
+        forEachMirror = { action ->
+            for (mi in mirrorInstances.values) {
+                action(mi)
+            }
+        },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasPerProbeDiffuseSh = { mi -> localBoxProbeBuckets.hasBoundDiffuseShForInstance(mi) },
+        applyGlobalToInstance = { mi -> applyIblDiffuseShToInstance(mi) },
+    )
 }
 
 internal fun Materials.createAvatarSilhouetteInstanceImpl(

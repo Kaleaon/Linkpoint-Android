@@ -496,9 +496,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL -> R.string.settings_cache_operation_already_external
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL -> R.string.settings_cache_operation_already_internal
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED -> R.string.settings_cache_operation_clear_all_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING -> R.string.settings_cache_operation_clear_all_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_all_relog_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING -> R.string.settings_cache_operation_clear_all_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS -> R.string.settings_cache_operation_clear_all_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED -> R.string.settings_cache_operation_clear_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING -> R.string.settings_cache_operation_clear_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED -> R.string.settings_cache_operation_clear_relog_sign_in_required
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_relog_success
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT -> R.string.settings_cache_operation_clear_relog_timeout
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING -> R.string.settings_cache_operation_clear_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED -> R.string.settings_cache_operation_clear_skipped
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS -> R.string.settings_cache_operation_clear_success
@@ -1251,12 +1257,10 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_FAILED -> R.plurals.social_inventory_bulk_failed
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL -> R.plurals.social_inventory_bulk_partial
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_SUCCEEDED -> R.plurals.social_inventory_bulk_succeeded
-        ViewerHostPluralKey.UNPACK_ACCEPTED_UNCONFIRMED_FROM -> R.plurals.unpack_accepted_unconfirmed_from
         ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED -> R.plurals.unpack_copied_and_returned
         ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER -> R.plurals.unpack_copied_into_folder
         ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY -> R.plurals.unpack_copying_to_inventory
         ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING -> R.plurals.unpack_creating_folder_and_copying
-        ViewerHostPluralKey.UNPACK_DELIVERED_FROM -> R.plurals.unpack_delivered_from
         ViewerHostPluralKey.UNPACK_ITEM_COUNT -> R.plurals.unpack_item_count
         ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED -> R.plurals.unpack_moved_and_returned
         ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER -> R.plurals.unpack_moved_into_folder
