@@ -847,6 +847,10 @@ class WorldRenderer(
         if (destroyed) return@Runnable
         val _ = firstFrameGate.onBackendFrameCompleted()
     }
+    internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
+        if (destroyed) return@Runnable
+        val _ = gpuCompletionTracker.onFrameScheduled(System.nanoTime())
+    }
     internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
@@ -855,8 +859,12 @@ class WorldRenderer(
         }
     }
     internal val firstFrameCallbackTracker = FirstFrameSwapChainCallbackTracker<SwapChain>(
-        attachCallback = { sc -> sc.setFrameCompletedCallback(directCallbackExecutor, swapChainFrameCompletedRunnable) },
+        attachCallback = { sc ->
+            sc.setFrameScheduledCallback(directCallbackExecutor, swapChainFrameScheduledRunnable)
+            sc.setFrameCompletedCallback(directCallbackExecutor, swapChainFrameCompletedRunnable)
+        },
         detachCallback = { sc ->
+            sc.setFrameScheduledCallback(null, null)
             sc.setFrameCompletedCallback(null, null)
             gpuCompletionTracker.reset()
         },

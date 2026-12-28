@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
@@ -8,11 +9,8 @@ import app.linkpoint.viewer.ConnectionNotificationInfo
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,7 +111,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundControllerStereoPanTestIsSilentWhenEffectiveSoundIsOff() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val invocations = AtomicInteger(0)
             val mutedWorld = AudioSettings(masterMuted = true, soundOn = true, soundVolume = 0.8f)
@@ -135,7 +133,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundControllerStereoPanTestPlaysLeftToRightSweepOnMediaUsageWhenSoundIsOn() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val latch = CountDownLatch(1)
             val captured = AtomicReference<ShortArray?>()
@@ -270,7 +268,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundControllerStereoPanTestIsSingleFlightOnRapidCalls() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val activeJob = AtomicReference<Job?>(null)
         val cfg = AudioSettings(masterMuted = false, masterVolume = 1.0f, soundOn = true, soundVolume = 0.8f)
         try {
@@ -311,7 +309,7 @@ class AudioBusDecouplingTest {
         val cfg = AudioSettings(masterMuted = false, masterVolume = 1.0f, soundOn = true, soundVolume = 0.8f)
 
         // 1. Release cancellation stops active playback and clears the tracked job.
-        val releaseScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val releaseScope = liveIoTestScope()
         val releaseActiveJob = AtomicReference<Job?>(null)
         try {
             val started = CountDownLatch(1)
