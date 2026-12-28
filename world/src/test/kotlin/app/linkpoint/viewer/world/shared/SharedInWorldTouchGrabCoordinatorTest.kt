@@ -462,4 +462,46 @@ class SharedInWorldTouchGrabCoordinatorTest {
         coordinator.onWorldGrabCancel()
         assertEquals(0, endCount)
     }
+
+    @Test
+    fun rejectsStalePickedIdentityAndDoesNotStreamToRecycledLocalId() {
+        val original = touchablePrim()
+        val replacement = original.copy(fullId = UUID(1L, original.localId))
+        var live: SimObject? = replacement
+        var picked = original
+        var begins = 0
+        var updates = 0
+        var ends = 0
+        val coordinator = SharedInWorldTouchGrabCoordinator(
+            isDestroyed = { false },
+            isDiagnosticPickMode = { false },
+            pickAtScreen = { _, _, _, _ -> pickHitFor(picked) },
+            sceneObjectProvider = { live },
+            performHaptic = { _, _ -> },
+            beginTouchObject = { _, _, _, _, _, _, _ ->
+                begins++
+                true
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ ->
+                updates++
+                true
+            },
+            endTouchObject = { _, _, _, _, _, _, _ -> ends++ },
+        )
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 300f, 300f))
+        live = null
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 300f, 300f))
+        assertEquals(0, begins)
+
+        live = original
+        assertTrue(coordinator.onWorldGrabHold(1080, 1920, 300f, 300f))
+        live = replacement
+        picked = replacement
+        coordinator.onWorldGrabMove(1080, 1920, 350f, 300f)
+        assertFalse(coordinator.hasActiveGrab)
+        assertEquals(0, updates)
+        assertEquals(1, ends)
+        coordinator.onWorldGrabUp(1080, 1920, 350f, 300f)
+        assertEquals(1, ends)
+    }
 }

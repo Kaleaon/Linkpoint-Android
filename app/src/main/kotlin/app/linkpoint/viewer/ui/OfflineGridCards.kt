@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1507,7 +1505,7 @@ internal fun OfflineGridPfsProjectPanel(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_pfs_open_button"),
             ) {
-                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
                 Text(stringResource(R.string.offline_grid_pfs_open_btn))
             }
@@ -1586,7 +1584,7 @@ internal fun OfflineGridOarPanel(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_oar_import_button"),
             ) {
-                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
                 Text(stringResource(R.string.offline_grid_oar_import_btn))
             }
