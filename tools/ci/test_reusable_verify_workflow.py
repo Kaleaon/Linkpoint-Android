@@ -969,7 +969,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(
             " ".join(str(ci_concurrency.get("group") or "").split()),
             (
-                "${{ (github.event_name == 'pull_request' && "
+                "${{ github.event_name == 'workflow_dispatch' && "
+                "format('ci-dispatch-{0}', github.run_id) || "
+                "(github.event_name == 'pull_request' && "
                 "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
                 "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
                 "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
