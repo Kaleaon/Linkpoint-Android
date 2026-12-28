@@ -635,32 +635,34 @@ data class BodyShapeEditorState(
                 val activeNormalized = active.readSliderNormalizedOrNull(spec) ?: VisualParams.readSlider(settled.params, spec)
                 val baseByte = (baseNormalized * 255f).roundToInt().coerceIn(0, 255)
                 val activeByte = (activeNormalized * 255f).roundToInt().coerceIn(0, 255)
-                if (activeByte == baseByte) return settled.copy(comparingBaseline = false)
-
                 val savedParamFloat = saved.parameters[spec.wearableParamId]
+                if (activeByte == baseByte && active.parameters[spec.wearableParamId] == savedParamFloat) {
+                    return settled.copy(comparingBaseline = false)
+                }
+
                 val nextWearable = if (savedParamFloat != null) {
                     active.withParameter(spec.wearableParamId, savedParamFloat)
                 } else {
-                    active.withSliderNormalized(spec, baseNormalized)
+                    active.copy(parameters = active.parameters - spec.wearableParamId)
                 }
                 val nextDraftWearables = settled.draftWearables.putCanonical(slot, key, nextWearable)
                 val nextLayerOrder = withLayerOrder(settled.wornLayerOrder, slot, key.second)
-                val nextParams = projectStackableParams(
-                    slot = slot,
-                    currentParams = settled.params,
-                    slotBaseParams = base,
-                    savedMap = settled.savedWearables,
-                    draftMap = nextDraftWearables,
-                    dirtyKeys = if (nextWearable != saved) settled.dirtySlots.addCanonical(slot, key) else settled.dirtySlots.removeSlotKey(slot, key),
-                    orderMap = nextLayerOrder,
-                    preferredActiveKey = key,
-                )
                 val layerStillDirty = nextWearable != saved
                 val nextDirtySlots = if (layerStillDirty) {
                     settled.dirtySlots.addCanonical(slot, key)
                 } else {
                     settled.dirtySlots.removeSlotKey(slot, key)
                 }
+                val nextParams = projectStackableParams(
+                    slot = slot,
+                    currentParams = settled.params,
+                    slotBaseParams = base,
+                    savedMap = settled.savedWearables,
+                    draftMap = nextDraftWearables,
+                    dirtyKeys = nextDirtySlots,
+                    orderMap = nextLayerOrder,
+                    preferredActiveKey = key,
+                )
                 return settled.copy(
                     params = nextParams,
                     dirty = nextDirtySlots.isNotEmpty(),
