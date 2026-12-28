@@ -1031,7 +1031,11 @@ def detect_conflicting_files_git(
         return error_result
     context = f"PR #{pr_number}"
     try:
-        if ensure_unshallow and not _ensure_unshallow_git(repo_root, context=context):
+        if ensure_unshallow and not _ensure_unshallow_git(
+            repo_root,
+            context=context,
+            base_ref=normalized_base_ref or None,
+        ):
             return error_result
 
         target_base_sha = resolved_base_sha
@@ -1053,6 +1057,7 @@ def detect_conflicting_files_git(
         has_head = subprocess.run(
             ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
             capture_output=True,
             text=True,
             check=False,
@@ -1062,7 +1067,14 @@ def detect_conflicting_files_git(
             target_head_ref = head_sha
         else:
             fetch_pr = subprocess.run(
-                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                [
+                    "git",
+                    "fetch",
+                    "--filter=blob:none",
+                    "--no-tags",
+                    "origin",
+                    f"pull/{pr_number}/head",
+                ],
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -1110,8 +1122,14 @@ def detect_conflicting_files_git(
         return error_result
 
 
-def _ensure_unshallow_git(repo_root: str, *, context: str) -> bool:
-    """Ensure ``repo_root`` is a non-shallow git repository, unshallowing if needed."""
+def _ensure_unshallow_git(
+    repo_root: str,
+    *,
+    context: str,
+    base_ref: str | None = None,
+) -> bool:
+    """Ensure ``repo_root`` is a non-shallow git repository, unshallowing only the target base branch if needed."""
+    normalized_base_ref = (base_ref or "").strip().removeprefix("refs/heads/")
     try:
         shallow_check = subprocess.run(
             ["git", "rev-parse", "--is-shallow-repository"],
@@ -1129,8 +1147,20 @@ def _ensure_unshallow_git(repo_root: str, *, context: str) -> bool:
             )
             return False
         if shallow_check.stdout.strip() == "true":
+            unshallow_cmd = [
+                "git",
+                "fetch",
+                "--unshallow",
+                "--filter=blob:none",
+                "--no-tags",
+                "origin",
+            ]
+            if normalized_base_ref:
+                unshallow_cmd.append(
+                    f"+refs/heads/{normalized_base_ref}:refs/remotes/origin/{normalized_base_ref}"
+                )
             unshallow = subprocess.run(
-                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
+                unshallow_cmd,
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -1171,6 +1201,7 @@ def _resolve_base_sha_git(
                 [
                     "git",
                     "fetch",
+                    "--filter=blob:none",
                     "--no-tags",
                     "origin",
                     f"+refs/heads/{normalized_base_ref}:{remote_ref}",
@@ -1200,6 +1231,7 @@ def _resolve_base_sha_git(
             has_base = subprocess.run(
                 ["git", "cat-file", "-e", f"{target_base_sha}^{{commit}}"],
                 cwd=repo_root,
+                env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
                 capture_output=True,
                 text=True,
                 check=False,
@@ -1207,7 +1239,14 @@ def _resolve_base_sha_git(
             )
             if has_base.returncode != 0:
                 fetch_sha = subprocess.run(
-                    ["git", "fetch", "--no-tags", "origin", target_base_sha],
+                    [
+                        "git",
+                        "fetch",
+                        "--filter=blob:none",
+                        "--no-tags",
+                        "origin",
+                        target_base_sha,
+                    ],
                     cwd=repo_root,
                     capture_output=True,
                     text=True,
@@ -1252,7 +1291,11 @@ def count_first_parent_behind_by_git(
         return None
     context = f"PR #{pr_number}"
     try:
-        if ensure_unshallow and not _ensure_unshallow_git(repo_root, context=context):
+        if ensure_unshallow and not _ensure_unshallow_git(
+            repo_root,
+            context=context,
+            base_ref=normalized_base_ref or None,
+        ):
             return None
 
         target_base_sha = resolved_base_sha
@@ -1274,6 +1317,7 @@ def count_first_parent_behind_by_git(
         has_head = subprocess.run(
             ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
+            env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
             capture_output=True,
             text=True,
             check=False,
@@ -1283,7 +1327,14 @@ def count_first_parent_behind_by_git(
             target_head_ref = head_sha
         else:
             fetch_pr = subprocess.run(
-                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                [
+                    "git",
+                    "fetch",
+                    "--filter=blob:none",
+                    "--no-tags",
+                    "origin",
+                    f"pull/{pr_number}/head",
+                ],
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -4321,11 +4372,15 @@ def audit_pull_requests(
         nonlocal git_unshallowed
         if not repo_root:
             return False, None
+        normalized_base_ref = (base_ref_name or "").strip().removeprefix("refs/heads/")
         if git_unshallowed is None:
-            git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
+            git_unshallowed = _ensure_unshallow_git(
+                repo_root,
+                context="sweep",
+                base_ref=normalized_base_ref or None,
+            )
         if not git_unshallowed:
             return False, None
-        normalized_base_ref = (base_ref_name or "").strip().removeprefix("refs/heads/")
         if not normalized_base_ref:
             return True, None
         if normalized_base_ref not in prepared_base_shas:
@@ -4941,7 +4996,7 @@ def format_refresh_credential_readiness(
                 "  1. Create or install a repository-scoped GitHub App with **Contents: Read and write** and **Pull requests: Read and write**.",
                 "  2. Configure repository variable/secret `PR_AUDIT_APP_ID` and repository secret `PR_AUDIT_APP_PRIVATE_KEY` (or PAT fallback `BRANCH_UPDATE_TOKEN` / `PR_AUTOMATION_TOKEN`).",
                 "  3. Run **Actions → PR Conflict & Merge Queue Audit → Run workflow** on `main` with `dry_run: true` to verify `--verify-refresh-token`.",
-                "  4. Optionally set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true` once verified.",
+                "  4. Strict enforcement is enabled by default on scheduled and `workflow_dispatch` runs; set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false` only to temporarily opt out while provisioning credentials.",
             ]
         )
     lines.append("")

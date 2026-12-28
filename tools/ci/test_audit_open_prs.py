@@ -3670,8 +3670,8 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
             calls.append(cmd)
             if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
                 return subprocess.CompletedProcess(cmd, 0, stdout="false\n", stderr="")
-            if cmd[:4] == ["git", "fetch", "--no-tags", "origin"] and len(cmd) == 5:
-                if cmd[4].startswith("+refs/heads/"):
+            if cmd[:5] == ["git", "fetch", "--filter=blob:none", "--no-tags", "origin"] and len(cmd) == 6:
+                if cmd[5].startswith("+refs/heads/"):
                     return subprocess.CompletedProcess(
                         cmd,
                         128,
@@ -3709,6 +3709,7 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 cmd == [
                     "git",
                     "fetch",
+                    "--filter=blob:none",
                     "--no-tags",
                     "origin",
                     "+refs/heads/missing-branch:refs/remotes/origin/missing-branch",
@@ -3912,16 +3913,16 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
             base_fetches = [
                 cmd
                 for cmd in recorded_git_cmds
-                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
-                and len(cmd) == 5
-                and cmd[4].startswith("+refs/heads/main:")
+                if cmd[:5] == ["git", "fetch", "--filter=blob:none", "--no-tags", "origin"]
+                and len(cmd) == 6
+                and cmd[5].startswith("+refs/heads/main:")
             ]
             self.assertEqual(len(base_fetches), 1)
             # PR #5561 head fetched once (for behind-by) and reused by detect_conflicting_files_git.
             pr_5561_fetches = [
                 cmd
                 for cmd in recorded_git_cmds
-                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/5561/head"]
+                if cmd == ["git", "fetch", "--filter=blob:none", "--no-tags", "origin", "pull/5561/head"]
             ]
             self.assertEqual(len(pr_5561_fetches), 1)
 
@@ -4234,14 +4235,14 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
             base_fetches = [
                 cmd
                 for cmd in observed_cmds
-                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
-                and len(cmd) == 5
-                and cmd[4] == "+refs/heads/main:refs/remotes/origin/main"
+                if cmd[:5] == ["git", "fetch", "--filter=blob:none", "--no-tags", "origin"]
+                and len(cmd) == 6
+                and cmd[5] == "+refs/heads/main:refs/remotes/origin/main"
             ]
             pr_3529_fetches = [
                 cmd
                 for cmd in observed_cmds
-                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/3529/head"]
+                if cmd == ["git", "fetch", "--filter=blob:none", "--no-tags", "origin", "pull/3529/head"]
             ]
             self.assertEqual(len(shallow_checks), 1)
             self.assertEqual(len(base_fetches), 1)
@@ -4464,11 +4465,12 @@ class WorkflowConfigTest(unittest.TestCase):
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
 
-        # Header comment reflects 15-minute cadence.
-        self.assertIn("every 15 minutes", workflow_text)
+        # Header comment reflects 30-minute cadence.
+        self.assertIn("every 30 minutes", workflow_text)
+        self.assertNotIn("every 15 minutes", workflow_text)
         self.assertNotIn("requests hourly", workflow_text)
 
-        # Schedule block under `on:` runs every 15 minutes.
+        # Schedule block under `on:` runs every 30 minutes.
         on_block = self._extract_top_level_block(workflow_text, "on")
         self.assertTrue(on_block, "Expected top-level `on:` block in pr-audit.yml")
         schedule_lines: list[str] = []
@@ -4483,7 +4485,8 @@ class WorkflowConfigTest(unittest.TestCase):
                 break
             schedule_lines.append(stripped)
 
-        self.assertIn("- cron: '*/15 * * * *'", schedule_lines)
+        self.assertIn("- cron: '*/30 * * * *'", schedule_lines)
+        self.assertNotIn("- cron: '*/15 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
 
         # Concurrency block partitions by trigger scope/PR and does not cancel in-progress runs.
@@ -4666,8 +4669,8 @@ class WorkflowConfigTest(unittest.TestCase):
             "pr-audit-noop-1007",
         )
 
-        # Checkout pins to default_branch, disables persisted credentials, and fetches full commit history
-        # (fetch-depth: 0) for accurate first-parent drift calculation.
+        # Checkout pins to default_branch, disables persisted credentials, and uses a shallow
+        # blobless partial checkout (fetch-depth: 1, filter: blob:none).
         audit_steps = workflow["jobs"]["audit-open-prs"]["steps"]
         checkout_steps = [
             step for step in audit_steps if str(step.get("uses") or "").startswith("actions/checkout@")
@@ -4675,7 +4678,8 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in pr-audit.yml")
         checkout_with = checkout_steps[0].get("with", {})
         self.assertEqual(checkout_with.get("ref"), "${{ github.event.repository.default_branch }}")
-        self.assertEqual(checkout_with.get("fetch-depth"), 0)
+        self.assertEqual(checkout_with.get("fetch-depth"), 1)
+        self.assertEqual(checkout_with.get("filter"), "blob:none")
         self.assertIs(checkout_with.get("persist-credentials"), False)
 
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
@@ -9266,24 +9270,28 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 summary_text = summary_file.read_text(encoding="utf-8") if summary_file.is_file() else ""
                 return proc, invocations, summary_text
 
-        # 1. Scheduled run with unset or explicit false variable omits --require-branch-update-token (opt-in).
-        for opt_out in ("", "false", "FALSE", " false "):
+        # 1. Scheduled run with unset or explicit true variable passes --require-branch-update-token (default-strict).
+        for strict_val in ("", "true", "TRUE", " true "):
+            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=strict_val)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("--require-branch-update-token", calls[0]["argv"])
+            self.assertEqual(calls[0]["branch_token"], "")
+            self.assertEqual(calls[0]["branch_source"], "unset")
+
+        # 2. Scheduled run with explicit false opt-out (case-insensitive) omits --require-branch-update-token.
+        for opt_out in ("false", "FALSE", " false "):
             proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_out)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(len(calls), 1)
             self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
-            self.assertEqual(calls[0]["branch_token"], "")
-            self.assertEqual(calls[0]["branch_source"], "unset")
 
-        # 2. Scheduled run with explicit true opt-in (case-insensitive) passes --require-branch-update-token.
-        for opt_in in ("true", "TRUE", " true "):
-            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_in)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(len(calls), 1)
-            self.assertIn("--require-branch-update-token", calls[0]["argv"])
-
-        # 3. pull_request_review is non-blocking when unset, blocking when var is true.
+        # 3. pull_request_review is non-blocking when unset or false, blocking when var is true.
         proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="false")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
 
@@ -9291,20 +9299,20 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--require-branch-update-token", calls[0]["argv"])
 
-        # 4. workflow_dispatch with dry_run=true is non-blocking when unset, blocking when var is true.
+        # 4. workflow_dispatch is strict by default when unset, non-blocking when explicitly opted out with false.
         proc, calls, _ = execute_workflow_script(
             event_name="workflow_dispatch", var_require="", dry_run="true"
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--dry-run", calls[0]["argv"])
-        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
 
         proc, calls, _ = execute_workflow_script(
-            event_name="workflow_dispatch", var_require="true", dry_run="true"
+            event_name="workflow_dispatch", var_require="false", dry_run="true"
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--dry-run", calls[0]["argv"])
-        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
 
         # 5. workflow_dispatch with recover_stalled=true still fails closed when no token is configured.
         proc, calls, summary = execute_workflow_script(
@@ -9325,20 +9333,20 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(calls[0]["argv"][calls[0]["argv"].index("--branch-update-token-source") + 1], "github-app")
         self.assertNotIn("--verify-refresh-token", calls[1]["argv"])
         self.assertEqual(calls[1]["branch_token"], "ghs_app_token_123")
-        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
 
         proc, calls, _ = execute_workflow_script(
             event_name="schedule",
-            var_require="true",
+            var_require="false",
             app_token="ghs_app_token_123",
             verify_exit_code=0,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(len(calls), 2)
-        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
 
         # 7. If --verify-refresh-token fails, token is cleared (fail closed, never falls back to GH_TOKEN)
-        # and audit still runs for triage, honoring opt-in strict mode.
+        # and audit still runs for triage, enforcing strict mode by default unless opted out with false.
         proc, calls, _ = execute_workflow_script(
             event_name="schedule", app_token="ghs_expired_token", verify_exit_code=1
         )
@@ -9347,11 +9355,11 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertIn("--verify-refresh-token", calls[0]["argv"])
         self.assertEqual(calls[1]["branch_token"], "")
         self.assertEqual(calls[1]["branch_source"], "unset")
-        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
 
         proc, calls, _ = execute_workflow_script(
             event_name="schedule",
-            var_require="true",
+            var_require="false",
             app_token="ghs_expired_token",
             verify_exit_code=1,
         )
@@ -9359,7 +9367,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1]["branch_token"], "")
         self.assertEqual(calls[1]["branch_source"], "unset")
-        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
 
     def test_verify_refresh_token_mode_read_only_and_fail_closed(self) -> None:
         recorded_requests: list[tuple[str, str, str]] = []
@@ -10255,11 +10263,126 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             recorded_cmds,
             [
                 ["git", "cat-file", "-e", f"{'b' * 40}^{{commit}}"],
-                ["git", "fetch", "--no-tags", "origin", "pull/4202/head"],
+                ["git", "fetch", "--filter=blob:none", "--no-tags", "origin", "pull/4202/head"],
                 ["git", "merge-base", "a" * 40, "FETCH_HEAD"],
                 ["git", "rev-list", "--first-parent", "--count", f"{'c' * 40}..{'a' * 40}"],
             ],
         )
+
+    def test_shallow_blobless_partial_checkout_skips_unrelated_branches_and_computes_drift_and_conflicts(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            shallow = tmp / "shallow"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(bare_origin, "config", "uploadpack.allowFilter", "true")
+            git(bare_origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt")
+            git(work, "commit", "-m", "base")
+
+            # Push an unrelated remote branch that must never be fetched during shallow partial audit.
+            git(work, "checkout", "-b", "unrelated-branch")
+            (work / "unrelated.txt").write_text("unrelated\n", encoding="utf-8")
+            git(work, "add", "unrelated.txt")
+            git(work, "commit", "-m", "unrelated branch commit")
+            git(work, "push", "origin", "unrelated-branch")
+
+            # Branch PR #501 off base with a conflicting change.
+            git(work, "checkout", "main")
+            git(work, "checkout", "-b", "pr-501")
+            (work / "shared.txt").write_text("pr 501 edit\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 501 edit")
+            pr_head_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/501/head")
+
+            # Advance main by 2 first-parent commits including a conflicting edit.
+            git(work, "checkout", "main")
+            (work / "other.txt").write_text("commit 1\n", encoding="utf-8")
+            git(work, "add", "other.txt")
+            git(work, "commit", "-m", "main commit 1")
+            (work / "shared.txt").write_text("main conflict edit\n", encoding="utf-8")
+            git(work, "commit", "-am", "main commit 2")
+            main_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+
+            # Create a true shallow blobless single-branch clone matching pr-audit.yml checkout.
+            git(
+                tmp,
+                "clone",
+                "--depth=1",
+                "--filter=blob:none",
+                "--single-branch",
+                bare_origin.as_uri(),
+                str(shallow),
+            )
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+
+            observed_fetches: list[list[str]] = []
+            real_run = subprocess.run
+
+            def spy_run(cmd: Any, *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+                if isinstance(cmd, list) and len(cmd) >= 2 and cmd[0] == "git" and cmd[1] == "fetch":
+                    observed_fetches.append(list(cmd))
+                return real_run(cmd, *args, **kwargs)
+
+            with mock.patch.object(audit.subprocess, "run", side_effect=spy_run):
+                behind = audit.count_first_parent_behind_by_git(
+                    repo_root=str(shallow),
+                    base_sha=main_sha,
+                    pr_number=501,
+                    head_sha=pr_head_sha,
+                    base_ref="main",
+                )
+                conflicts = audit.detect_conflicting_files_git(
+                    repo_root=str(shallow),
+                    base_sha=main_sha,
+                    pr_number=501,
+                    head_sha=pr_head_sha,
+                    base_ref="main",
+                    ensure_unshallow=False,
+                    resolved_base_sha=main_sha,
+                    fetch_base_ref=False,
+                    return_none_on_error=True,
+                )
+
+            self.assertEqual(behind, 2)
+            self.assertEqual(conflicts, ("shared.txt",))
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "false")
+            remote_refs = git(shallow, "for-each-ref", "--format=%(refname)", "refs/remotes/origin")
+            self.assertIn("refs/remotes/origin/main", remote_refs)
+            self.assertNotIn("unrelated-branch", remote_refs)
+            self.assertTrue(observed_fetches, "Expected at least one git fetch during shallow partial audit")
+            for fetch_cmd in observed_fetches:
+                self.assertIn("--filter=blob:none", fetch_cmd)
+                self.assertIn("--no-tags", fetch_cmd)
+            self.assertTrue(
+                any(
+                    "--unshallow" in cmd and "+refs/heads/main:refs/remotes/origin/main" in cmd
+                    for cmd in observed_fetches
+                ),
+                f"Expected targeted base-branch unshallow fetch, got: {observed_fetches}",
+            )
 
     def test_fetch_open_pull_requests_skip_compare_skips_non_draft_and_keeps_draft(self) -> None:
         client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
