@@ -52,9 +52,9 @@ import androidx.core.graphics.scale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.TranscodedAudioResult
-import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.PromotionDispatchKind
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
@@ -272,10 +272,10 @@ private fun inspectRawJ2cForUpload(
     j2cBytes: ByteArray,
     fileName: String,
 ): Pair<AssetInspection.Image, Bitmap?> {
-    val decoded = runCatching { J2kDecoder.decode(j2cBytes) }.getOrNull()
-    val w = decoded?.width ?: 0
-    val h = decoded?.height ?: 0
-    val hasAlpha = (decoded?.components ?: 0) == 4
+    val metadata = J2kHeader.probe(j2cBytes)
+    val w = metadata?.width ?: 0
+    val h = metadata?.height ?: 0
+    val hasAlpha = (metadata?.components ?: 0) == 4
     return AssetUploadLogic.inspectImage(
         bytes = j2cBytes,
         fileName = fileName,
