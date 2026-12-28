@@ -259,10 +259,10 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.Avatar.Outfit,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
-    TELEPORT(
-        labelRes = R.string.more_teleport_label,
+    PLACES(
+        labelRes = R.string.world_tools_places,
         subtitleRes = R.string.more_teleport_subtitle,
-        icon = LinkpointIcons.World.Compass,
+        icon = LinkpointIcons.World.LocationPlace,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     AREA_SEARCH(
@@ -299,12 +299,6 @@ internal enum class MoreScreen(
         labelRes = R.string.more_controls_label,
         subtitleRes = R.string.more_controls_subtitle,
         icon = LinkpointIcons.System.Gamepad,
-        section = MoreSection.WORLD_AND_ASSETS,
-    ),
-    DESTINATIONS(
-        labelRes = R.string.more_destinations_label,
-        subtitleRes = R.string.more_destinations_subtitle,
-        icon = LinkpointIcons.World.PublicGlobe,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     SOUND(
@@ -505,12 +499,18 @@ fun MoreScreen(
         } else if (targetName.equals("PLACES", ignoreCase = true)) {
             backStack = emptyList()
             host.openPlacesDrawer(PlacesTab.FAVORITES)
+        } else if (targetName.equals("TELEPORT", ignoreCase = true)) {
+            backStack = emptyList()
+            host.openPlacesDrawer(PlacesTab.HISTORY)
+        } else if (targetName.equals("DESTINATIONS", ignoreCase = true)) {
+            backStack = emptyList()
+            host.openPlacesDrawer(PlacesTab.DESTINATIONS)
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.DESTINATIONS -> {
+                    MoreScreen.PLACES -> {
                         backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                        host.openPlacesDrawer(PlacesTab.FAVORITES)
                     }
 
                     else -> {
@@ -605,7 +605,7 @@ fun MoreScreen(
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
-                MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
 
                 MoreScreen.PROFILE -> {
                     if (host.session.selfId != null) {
@@ -1249,14 +1249,9 @@ private fun MoreSubscreenContent(
 
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-        MoreScreen.TELEPORT -> TeleportScreen(
-            host = host,
-            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
-        )
-
-        MoreScreen.DESTINATIONS -> {
+        MoreScreen.PLACES -> {
             LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                host.openPlacesDrawer(PlacesTab.FAVORITES)
                 navigateBack()
             }
         }
@@ -1356,7 +1351,7 @@ internal fun buildMetroMoreTileModel(
     val inventoryItemCount = inventory.totalLoadedItemCount()
     val subtitle =
         when (screen) {
-            MoreScreen.TELEPORT -> regionName?.takeIf { it.isNotBlank() } ?: defaultSubtitle
+            MoreScreen.PLACES -> regionName?.takeIf { it.isNotBlank() } ?: defaultSubtitle
 
             MoreScreen.TRANSACTIONS -> formattedBalance
 

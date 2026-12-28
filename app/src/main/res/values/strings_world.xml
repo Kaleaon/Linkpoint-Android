@@ -3810,6 +3810,8 @@
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
     <string name="world_map_center_badge_you">YOU</string>
     <string name="world_map_clear_search_cd">Clear search</string>
+    <string name="world_map_controls_button_cd">Map controls</string>
+    <string name="world_map_controls_title">Map Controls</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

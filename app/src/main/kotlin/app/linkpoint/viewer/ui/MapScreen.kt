@@ -272,6 +272,7 @@ internal class MapUiState(
     var isMutatingLandmark by mutableStateOf(false)
     var overlayLayers by mutableStateOf(initialOverlayLayers)
     var showLegendSheet by mutableStateOf(false)
+    var showMapControlsSheet by mutableStateOf(false)
     var showPanPad by mutableStateOf(false)
     var userTypedSearchQuery by mutableStateOf<String?>(null)
 }

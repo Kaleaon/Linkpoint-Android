@@ -47,7 +47,7 @@ class MoreHubTaxonomyContractTest {
          */
         private val TAXONOMY_ID_TO_MORE_SCREEN: Map<String, MoreScreen> = linkedMapOf(
             "Inventory" to MoreScreen.INVENTORY,
-            "Teleport" to MoreScreen.TELEPORT,
+            "Places" to MoreScreen.PLACES,
             "Outfits" to MoreScreen.OUTFITS,
             "Objects" to MoreScreen.AREA_SEARCH,
             "Parcel" to MoreScreen.PARCEL,
@@ -65,7 +65,6 @@ class MoreHubTaxonomyContractTest {
             "GESTURES" to MoreScreen.GESTURES,
             "ASSET_UPLOAD" to MoreScreen.ASSET_UPLOAD,
             "CONTROLS" to MoreScreen.CONTROLS,
-            "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
             "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,

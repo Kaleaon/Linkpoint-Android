@@ -99,7 +99,6 @@ class WorldToolsMenuRobolectricTest {
         for (tag in listOf(
             "world_places_chip",
             "world_map_chip",
-            "world_teleports_chip",
             "world_minimap_chip",
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
