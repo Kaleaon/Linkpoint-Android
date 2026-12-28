@@ -404,10 +404,15 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 ),
                 softwareRendererCaps.maxTerrainChunksPerFrame,
             )
+        val terrainThermalThrottling =
+            displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
+                appliedThermalTier != ThermalHeadroomTier.NORMAL
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
             pbrMaterialsEnabled = pbrMaterialsEnabled,
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = terrainThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val activePreset = currentGraphicsPreset()
         val terrainTriplanar = es3Pipeline &&
