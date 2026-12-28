@@ -50,11 +50,11 @@ object MeshUploadEncoder {
         val normals: FloatArray,
         val uvs: FloatArray,
         val indices: IntArray,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
-        val skinJoints: IntArray? = null,
-        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -541,15 +541,6 @@ object MeshUploadEncoder {
                     }
                 }
             }
-            val srcJoints = sm.skinJoints
-            val srcWeights = sm.skinWeights
-            if (outSkinJoints != null && outSkinWeights != null &&
-                srcJoints != null && srcWeights != null &&
-                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
-            ) {
-                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
@@ -562,11 +553,11 @@ object MeshUploadEncoder {
             normals = outNormals,
             uvs = outUvs,
             indices = outIndices,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
-            skinJoints = outSkinJoints,
-            skinWeights = outSkinWeights,
         )
     }
 
@@ -1286,10 +1277,6 @@ object MeshUploadEncoder {
                     fallbackZ = 1f,
                 )
             }
-            val matInfo = materialTable.resolveMaterial(prim.materialSymbol)
-            val materialKey = matInfo?.name ?: prim.materialSymbol
-            val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
-            val textureIndex = matInfo?.textureIndex ?: -1
             val primSkin = prim.skin
             if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
                 val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
@@ -1305,6 +1292,10 @@ object MeshUploadEncoder {
                     unitScale = unitScale,
                 )
             }
+            val matInfo = materialTable.resolveMaterial(prim.materialSymbol)
+            val materialKey = matInfo?.name ?: prim.materialSymbol
+            val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
+            val textureIndex = matInfo?.textureIndex ?: -1
             SubmeshInput(
                 name = prim.name,
                 positions = positions,
