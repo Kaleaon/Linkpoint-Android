@@ -660,6 +660,7 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (hudControls.isHudEditActive() || viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return false
+        val gen = pickGeneration.incrementAndGet()
         val hudHit = hudControls.pickVisibleHudAt(tapX, tapY, viewWidth, viewHeight)
         if (hudHit != null) {
             val hudObj = scene.get(hudHit.pick.localId) ?: scene.get(hudHit.hudRootId)
@@ -680,7 +681,7 @@ class SharedViewportPickCoordinator(
                     screenY = tapY,
                 )
                 postToMainThread {
-                    if (!isDestroyed()) {
+                    if (!isDestroyed() && !hudControls.isHudEditActive() && pickGeneration.get() == gen) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }
@@ -700,7 +701,6 @@ class SharedViewportPickCoordinator(
             stereoEyes = stereoEyes,
         )
         val activePose = eyeMap.pose
-        val gen = pickGeneration.incrementAndGet()
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
@@ -730,7 +730,7 @@ class SharedViewportPickCoordinator(
             if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
                 val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY)) ?: return@execute
                 postToMainThread {
-                    if (!isDestroyed() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
+                    if (!isDestroyed() && !hudControls.isHudEditActive() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }
@@ -762,7 +762,7 @@ class SharedViewportPickCoordinator(
         viewHeight: Int,
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
-        if (hudControls.isHudEditActive() || cameraRig.isMouselookForced()) return false
+        if (isDestroyed() || hudControls.isHudEditActive() || cameraRig.isMouselookForced()) return false
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         cameraRig.enterCameraOnlyOrbit()
@@ -816,7 +816,7 @@ class SharedViewportPickCoordinator(
                     fullId = hit.fullId ?: hit.obj.fullId,
                 )
                 postToMainThread {
-                    if (!isDestroyed() && focusGeneration.get() == gen) {
+                    if (!isDestroyed() && !hudControls.isHudEditActive() && !cameraRig.isMouselookForced() && focusGeneration.get() == gen) {
                         cameraRig.focusOn(target, focusDistance = focusDist)
                     }
                 }

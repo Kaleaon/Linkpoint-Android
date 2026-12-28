@@ -26,7 +26,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -174,11 +173,12 @@ internal fun WearCommandFeedbackBanner(
     modifier: Modifier = Modifier,
     transformation: SurfaceTransformation? = null,
 ) {
+    val palette = LocalWearStatusColors.current
     when (feedback) {
         is WearCommandFeedback.Sending -> {
             Text(
                 text = stringResource(R.string.wear_command_sending),
-                color = WearStatusPalette.TextSecondary,
+                color = palette.textSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -191,7 +191,7 @@ internal fun WearCommandFeedbackBanner(
         is WearCommandFeedback.Sent -> {
             Text(
                 text = stringResource(R.string.wear_command_sent),
-                color = WearStatusPalette.Online,
+                color = palette.online,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -213,9 +213,9 @@ internal fun WearCommandFeedbackBanner(
             WearAudioButton(
                 onClick = { onRetry(feedback.command) },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WearStatusPalette.Danger,
-                    contentColor = WearStatusPalette.TextPrimary,
-                    secondaryContentColor = WearStatusPalette.TextPrimary,
+                    containerColor = palette.danger,
+                    contentColor = palette.onDanger,
+                    secondaryContentColor = palette.onDanger,
                 ),
                 transformation = transformation,
                 label = {
@@ -352,7 +352,8 @@ fun WearCompanionScreen(
         val _ = navController.popBackStack()
     }
 
-    MaterialTheme {
+    LinkpointWearTheme(paletteKey = norm.paletteKey) {
+        val palette = LocalWearStatusColors.current
         AppScaffold(
             modifier = modifier.fillMaxSize(),
             timeText = { TimeText() },
@@ -517,8 +518,8 @@ fun WearCompanionScreen(
                             dispatchCommand(WearCommand.TeleportHome)
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = WearStatusPalette.Danger,
-                            contentColor = WearStatusPalette.TextPrimary,
+                            containerColor = palette.danger,
+                            contentColor = palette.onDanger,
                         ),
                         label = {
                             Text(

@@ -1950,4 +1950,29 @@ class WearDataLayerBridgeTest {
         assertNull(WearCompanionPublisher.pendingOffersProvider)
         assertNull(WearCompanionPublisher.savedOutfitsProvider)
     }
+
+    @Test
+    fun `publishPaletteUpdate immediately dispatches active paletteKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 2,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "dracula" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishPaletteUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("dracula", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
+    }
 }
