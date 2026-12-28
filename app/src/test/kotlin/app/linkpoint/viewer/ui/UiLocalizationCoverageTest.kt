@@ -1593,7 +1593,13 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-ar",
             category = "glossary_jargon_mistranslation",
             basePattern = Regex("""\bbug\s+reports?\b""", RegexOption.IGNORE_CASE),
-            bannedPattern = Regex("""تقارير حشرية"""),
+            bannedPattern = Regex("""حشر"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_jargon_mistranslation",
+            basePattern = Regex("""\bjoysticks?\b""", RegexOption.IGNORE_CASE),
+            bannedPattern = Regex("""حشر"""),
         ),
         GlossaryRule(
             localeDirName = "values-ar",
@@ -2046,6 +2052,21 @@ class UiLocalizationCoverageTest {
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
+    internal fun hasBalancedParentheses(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return depth == 0
+    }
+
     private fun isValidTime12To24Conversion(baseText: String, localizedText: String): Boolean = time12HourRegex.find(baseText) != null && time24HourRegex.find(localizedText) != null
 
     private fun checkSemanticQualityForEntry(
@@ -2184,6 +2205,11 @@ class UiLocalizationCoverageTest {
             if (rule.bannedPattern.find(localizedText) != null) {
                 violations += "$localeDirName/$fileName:$resourceLabel [${rule.category}] (\"$localizedText\")"
             }
+        }
+
+        // 14. Parenthesis balance when base English is balanced
+        if (hasBalancedParentheses(baseText) && !hasBalancedParentheses(localizedText)) {
+            violations += "$localeDirName/$fileName:$resourceLabel [unbalanced_parentheses] (\"$localizedText\")"
         }
     }
 
@@ -2966,6 +2992,113 @@ class UiLocalizationCoverageTest {
             allowlist = emptyMap(),
         )
         assertEquals(emptyList<String>(), arGoodViolations)
+
+        // Broadened Arabic insect-stem (حشر) guardrails for bug reports and joysticks.
+        val arInsectBad = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "insect_bugs_plural" to "تقرير حشرات",
+                "insect_bugs_def" to "تقارير التشخيص عن الحشرات",
+                "insect_joystick" to "حشرة فرح الحركة الافتراضية",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "insect_bugs_plural" to "Send bug report",
+                "insect_bugs_def" to "Diagnostics & bug reports",
+                "insect_joystick" to "Virtual movement joystick",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_shell.xml:string:insect_bugs_plural [glossary_jargon_mistranslation] ("تقرير حشرات")""",
+                """values-ar/strings_shell.xml:string:insect_bugs_def [glossary_jargon_mistranslation] ("تقارير التشخيص عن الحشرات")""",
+                """values-ar/strings_shell.xml:string:insect_joystick [glossary_jargon_mistranslation] ("حشرة فرح الحركة الافتراضية")""",
+            ),
+            arInsectBad.toSet(),
+        )
+
+        // Unbalanced or inverted parentheses must fail across strings and plurals while valid clarifications pass.
+        val parenBadAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_commerce.xml",
+            localizedStrings = mapOf(
+                "inverted_parens" to "المحتويات )غير متاحة(",
+                "unclosed_parens" to "(أضف (غريد",
+            ),
+            localizedPlurals = mapOf(
+                "broken_plural" to mapOf(
+                    "zero" to "%1\$d عنصر",
+                    "one" to "عنصر واحد (%1\$d",
+                    "two" to "عنصران (%1\$d)",
+                    "few" to "%1\$d عناصر",
+                    "many" to "%1\$d عنصرًا",
+                    "other" to "%1\$d عنصر",
+                ),
+            ),
+            baseStrings = mapOf(
+                "inverted_parens" to "Contents (unavailable)",
+                "unclosed_parens" to "Add Grid",
+            ),
+            basePlurals = mapOf(
+                "broken_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_commerce.xml:string:inverted_parens [unbalanced_parentheses] ("المحتويات )غير متاحة(")""",
+                """values-ar/strings_commerce.xml:string:unclosed_parens [unbalanced_parentheses] ("(أضف (غريد")""",
+                """values-ar/strings_commerce.xml:plurals:broken_plural[one] [unbalanced_parentheses] ("عنصر واحد (%1${'$'}d")""",
+            ),
+            parenBadAr.toSet(),
+        )
+
+        val parenBadEs = findSemanticQualityViolations(
+            localeDirName = "values-es",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_section" to "Tamaño m)",
+                "inverted_es" to ")text(",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_section" to "Size (m)",
+                "inverted_es" to "Preview (draft)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-es/strings_world.xml:string:size_section [unbalanced_parentheses] ("Tamaño m)")""",
+                """values-es/strings_world.xml:string:inverted_es [unbalanced_parentheses] (")text(")""",
+            ),
+            parenBadEs.toSet(),
+        )
+
+        val parenGoodAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "valid_lod" to "عامل تفاصيل الشبكة (LOD)",
+                "valid_pack_size" to "حزمة غير متصلة (~30 ميغابايت)",
+                "valid_joystick" to "عصا التحكم الافتراضية للحركة",
+                "valid_bug_report" to "إرسال تقرير خطأ",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "valid_lod" to "Mesh LOD Factor",
+                "valid_pack_size" to "~30 MB offline pack",
+                "valid_joystick" to "Virtual movement joystick",
+                "valid_bug_report" to "Send bug report",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), parenGoodAr)
 
         val zhBadViolations = findSemanticQualityViolations(
             localeDirName = "values-zh-rCN",

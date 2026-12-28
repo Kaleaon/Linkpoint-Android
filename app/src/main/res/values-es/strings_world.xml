@@ -2731,7 +2731,7 @@
     <string name="world_build_studio_size_ratio_locked_hint">Escalado proporcional bloqueado</string>
     <string name="world_build_studio_size_ratio_locked_status">Relación de aspecto del tamaño bloqueada</string>
     <string name="world_build_studio_size_ratio_unlocked_status">Relación de aspecto del tamaño desbloqueada</string>
-    <string name="world_build_studio_size_section">Tamaño m)</string>
+    <string name="world_build_studio_size_section">Tamaño (m)</string>
     <string name="world_build_studio_size_stretch_both_sides">Ambos lados</string>
     <string name="world_build_studio_size_stretch_textures">Estirar texturas</string>
     <string name="world_build_studio_size_unlock_ratio_cd">Desbloquear relación de aspecto del tamaño</string>

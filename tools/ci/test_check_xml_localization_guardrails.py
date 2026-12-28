@@ -571,6 +571,98 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_unbalanced_or_inverted_parentheses_and_allows_valid_clarifications(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_ar_inverted", "Contents (unavailable)", "values-ar", "المحتويات )غير متاحة("),
+                ("bad_ar_unclosed", "Add Grid", "values-ar", "(أضف (غريد"),
+                ("bad_es_missing_open", "Size (m)", "values-es", "Tamaño m)"),
+                ("bad_es_inverted", "Preview (draft)", "values-es", ")text("),
+            ]
+            for name, base_text, target_locale, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="one">لدى %1$s عنصر (%2$d</item>',
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[unbalanced_parentheses]", result.stderr)
+            for name, _, target_locale, _ in bad_cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[one]", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            good_cases = [
+                ("ok_ar_lod", "Mesh LOD Factor", "values-ar", "عامل تفاصيل الشبكة (LOD)"),
+                ("ok_ar_pack", "~30 MB offline pack", "values-ar", "حزمة غير متصلة (~30 ميغابايت)"),
+                ("ok_es_size", "Size (m)", "values-es", "Tamaño (m)"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_rejects_arabic_insect_stem_for_bug_reports_and_joysticks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            bad_cases = [
+                ("bad_bug_1", "Send bug report", "تقرير حشرات"),
+                ("bad_bug_2", "Diagnostics &amp; bug reports", "تقارير التشخيص عن الحشرات"),
+                ("bad_bug_3", "No bug reports yet", "لا توجد تقارير حشرية بعد"),
+                ("bad_joystick", "Virtual movement joystick", "حشرة فرح الحركة الافتراضية"),
+            ]
+            for name, base_text, bad_text in bad_cases:
+                append_string("values", name, base_text)
+                append_string("values-ar", name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[glossary_jargon_mistranslation]", result.stderr)
+            for name, _, _ in bad_cases:
+                self.assertIn(f"values-ar/strings.xml:string:{name}", result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
