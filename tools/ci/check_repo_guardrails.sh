@@ -4764,17 +4764,17 @@ ci_jobs.each do |job_id, job|
     errors << "ci.yml (job #{job_id}): must not request actions permission (got #{job_perms.inspect})"
   end
 end
-unless ci_group.include?("format('ci-noop-{0}', github.run_id)") &&
-       ci_group.include?("github.event.action == 'labeled'") &&
-       ci_group.include?("github.event.action == 'unlabeled'") &&
-       ci_group.include?("github.event.label.name != 'duplicate-pr'")
-  errors << "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('ci-noop-{0}', github.run_id) (got #{ci_group.inspect})"
+ci_on = ci_wf.is_a?(Hash) ? (ci_wf["on"] || ci_wf[true]) : nil
+ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pull_request"]["types"] : nil
+unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
+  errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
+end
+unless ci_group.strip == "${{ format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+  errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events (got #{ci_group.inspect})"
 end
 ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
-unless ci_verify_if.include?("github.event.action != 'labeled'") &&
-       ci_verify_if.include?("github.event.action != 'unlabeled'") &&
-       ci_verify_if.include?("github.event.label.name == 'duplicate-pr'")
-  errors << "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{ci_verify_if.inspect})"
+unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
+  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
 end
 
 prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")

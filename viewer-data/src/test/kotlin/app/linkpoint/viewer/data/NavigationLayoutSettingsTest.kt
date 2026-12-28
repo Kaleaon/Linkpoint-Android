@@ -70,7 +70,7 @@ class NavigationLayoutSettingsTest {
     }
 
     @Test
-    fun defaultCompactDestinationOrderMatchesNavDestinationCompactItemsAndExcludesRadarAndGroups() {
+    fun defaultCompactDestinationOrderMatchesNavDestinationCompactItemsAndExcludesInventoryAndGroups() {
         val defaultSettings = NavigationLayoutSettings.DEFAULT
         assertEquals(13, defaultSettings.destinationOrder.size)
         assertTrue(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.destinationOrder)
@@ -78,15 +78,153 @@ class NavigationLayoutSettingsTest {
             listOf(
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_RADAR,
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
-                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             defaultSettings.compactDestinationOrder(),
         )
-        assertFalse(NavigationLayoutSettings.KEY_RADAR in defaultSettings.compactDestinationOrder())
+        assertTrue(NavigationLayoutSettings.KEY_RADAR in defaultSettings.compactDestinationOrder())
+        assertFalse(NavigationLayoutSettings.KEY_INVENTORY in defaultSettings.compactDestinationOrder())
         assertFalse(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.compactDestinationOrder())
+    }
+
+    @Test
+    fun compactDestinationOrderPreservesRelativeOrderForFourAndFiveSlotPresets() {
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.DEFAULT.toSettings().withCompactPrimarySlots(4).compactDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.DEFAULT.toSettings().withCompactPrimarySlots(5).compactDestinationOrder(),
+        )
+
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.SOCIAL.toSettings().withCompactPrimarySlots(4).compactDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.SOCIAL.toSettings().withCompactPrimarySlots(5).compactDestinationOrder(),
+        )
+
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_OBJECTS,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.BUILDER.toSettings().withCompactPrimarySlots(4).compactDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_OBJECTS,
+                NavigationLayoutSettings.KEY_PARCEL,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.BUILDER.toSettings().withCompactPrimarySlots(5).compactDestinationOrder(),
+        )
+
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.EXPLORER.toSettings().withCompactPrimarySlots(4).compactDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            NavigationLayoutPreset.EXPLORER.toSettings().withCompactPrimarySlots(5).compactDestinationOrder(),
+        )
+    }
+
+    @Test
+    fun compactDestinationOrderPreservesCustomOrderWhenMorePrecedesWorld() {
+        val bothPastSlots = NavigationLayoutSettings(
+            destinationOrder = listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_RADAR,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            compactPrimarySlots = 4,
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            bothPastSlots.compactDestinationOrder(),
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            bothPastSlots.withCompactPrimarySlots(5).compactDestinationOrder(),
+        )
+
+        val splitAcrossBoundary = NavigationLayoutSettings(
+            destinationOrder = listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            compactPrimarySlots = 4,
+        )
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            splitAcrossBoundary.compactDestinationOrder(),
+        )
     }
 
     @Test
@@ -96,8 +234,8 @@ class NavigationLayoutSettingsTest {
         assertEquals(NavigationLayoutPreset.DEFAULT, start.matchingPreset())
 
         val moved = start.moveUp(NavigationLayoutSettings.KEY_INVENTORY)
-        assertEquals(3, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_INVENTORY))
-        assertEquals(4, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_WORLD))
+        assertEquals(4, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_INVENTORY))
+        assertEquals(5, moved.destinationOrder.indexOf(NavigationLayoutSettings.KEY_WORLD))
         assertNull(moved.matchingPreset())
 
         val movedBack = moved.moveDown(NavigationLayoutSettings.KEY_INVENTORY)
@@ -130,10 +268,10 @@ class NavigationLayoutSettingsTest {
     @Test
     fun firstReadMigratesLegacyCompactGroupsSlotAndClearsLegacyKey() {
         val cases = listOf(
-            "MAP" to listOf("chat", "friends", "groups", "world", "inventory", "more"),
-            "FRIENDS" to listOf("chat", "groups", "map", "world", "inventory", "more"),
-            "INVENTORY" to listOf("chat", "friends", "map", "world", "groups", "more"),
-            "CHAT" to listOf("groups", "friends", "map", "world", "inventory", "more"),
+            "MAP" to listOf("chat", "friends", "radar", "groups", "world", "more"),
+            "FRIENDS" to listOf("chat", "groups", "radar", "map", "world", "more"),
+            "RADAR" to listOf("chat", "friends", "groups", "map", "world", "more"),
+            "CHAT" to listOf("groups", "friends", "radar", "map", "world", "more"),
         )
         for ((legacySlot, expectedCompact) in cases) {
             val sp = NavTestSharedPreferences()
@@ -178,7 +316,7 @@ class NavigationLayoutSettingsTest {
 
         val migrated = targetPrefs.navigationLayoutSettings
         assertEquals(
-            listOf("chat", "groups", "map", "world", "inventory", "more"),
+            listOf("chat", "groups", "radar", "map", "world", "more"),
             migrated.compactDestinationOrder(),
         )
         assertEquals("", targetPrefs.compactGroupsSlot)

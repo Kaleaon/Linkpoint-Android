@@ -229,6 +229,7 @@
     <string name="crowd_diet_card_description">Shed heavy non-HUD items before crowded venues. Restore anytime.</string>
     <string name="crowd_diet_card_title">Crowd Diet</string>
     <string name="crowd_diet_notice_already_light">Already within the selected Crowd Diet target.</string>
+    <string name="crowd_diet_notice_no_reversible_items">No more attachments can be safely shed and restored. Keep the remaining items attached.</string>
     <string name="crowd_diet_notice_not_connected">Connect to Second Life before using Crowd Diet.</string>
     <string name="crowd_diet_notice_restored">Outfit restored from Crowd Diet.</string>
     <string name="crowd_diet_notice_rlva_blocked_restore">RLVa blocked restoring: %1$s</string>
@@ -1069,6 +1070,10 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">No-copy items: %1$d. They will be removed from the object and moved to your Inventory.</string>
+    <string name="unpack_move_confirm_cancelled">Unpack stopped before any items were transferred.</string>
+    <string name="unpack_move_confirm_cta">Move items</string>
+    <string name="unpack_move_confirm_title">Move no-copy items?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>
@@ -2470,11 +2475,11 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Fix eligible item permissions?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Updated next-owner permissions on %1$d item in %2$s</item>
-        <item quantity="other">Updated next-owner permissions on %1$d items in %2$s</item>
+        <item quantity="one">Requested next-owner permission update for %1$d item in %2$s; verify after contents refresh.</item>
+        <item quantity="other">Requested next-owner permission update for %1$d items in %2$s; verify after contents refresh.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Fix</string>
-    <string name="world_build_studio_preflight_fix_item_status">Updated next-owner permissions for %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Requested next-owner permission update for %1$s; verify after contents refresh.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Copy+Transfer leak</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Preset mismatch</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Read-only</string>
@@ -4328,6 +4333,8 @@
     </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
+    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_unit_combined">%1$s×</string>
     <string name="world_parcel_budget_unit_kb">%1$s KB</string>
@@ -4798,6 +4805,7 @@
     <string name="world_quick_prefs_always_run">Always Run</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
+    <string name="world_quick_prefs_audio_chimes_radar_section">Audio Chimes &amp; Radar</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
     <string name="world_quick_prefs_audio_master_mute">Mute World Audio</string>
     <string name="world_quick_prefs_audio_offers">Offers</string>
@@ -4824,6 +4832,7 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Disable Camera Constraints</string>
     <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
     <string name="world_quick_prefs_double_tap_land_summary">Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally</string>
+    <string name="world_quick_prefs_graphics_advanced_section">Quality, Complexity &amp; Power</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>
     <string name="world_quick_prefs_gyro_look_title">Gyroscope Look</string>
@@ -4840,6 +4849,7 @@
     <string name="world_quick_prefs_lookat_hide_others_title">Hide LookAt from others</string>
     <string name="world_quick_prefs_lookat_hide_own_summary">Exclude your own camera reticle</string>
     <string name="world_quick_prefs_lookat_hide_own_title">Hide own crosshair</string>
+    <string name="world_quick_prefs_lookat_privacy_section">LookAt Privacy</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_summary">Project nearby avatar focus markers</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_title">Show LookAt crosshairs</string>
     <string name="world_quick_prefs_lookat_show_lines_summary">Draw dashed sightlines from nearby avatars</string>
@@ -5003,6 +5013,7 @@
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>
     <string name="world_sound_bookmark_label_placeholder">Club Neon DJ Radio</string>
+    <string name="world_sound_bookmark_more_cd">More actions for %1$s</string>
     <string name="world_sound_bookmark_play_cd">Play %1$s</string>
     <string name="world_sound_bookmark_rename_cd">Rename %1$s</string>
     <string name="world_sound_bookmark_save_action">Save</string>
@@ -5147,6 +5158,7 @@
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_track_copy">Copy Track</string>
     <string name="world_sound_track_copy_cd">Copy %1$s</string>
+    <string name="world_sound_track_more_cd">More actions for %1$s</string>
     <string name="world_sound_track_search">Search Track</string>
     <string name="world_sound_track_search_cd">Search %1$s</string>
     <string name="world_sound_track_share">Share Track</string>
@@ -5456,10 +5468,10 @@
     <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
-    <string name="world_world_chat_bar_dictate_start">Dictate local chat</string>
+    <string name="world_world_chat_bar_dictate_start">Speech-to-text dictation</string>
     <string name="world_world_chat_bar_dictate_state_idle">Idle</string>
     <string name="world_world_chat_bar_dictate_state_listening">Listening</string>
-    <string name="world_world_chat_bar_dictate_stop">Stop voice dictation</string>
+    <string name="world_world_chat_bar_dictate_stop">Stop speech-to-text dictation</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
