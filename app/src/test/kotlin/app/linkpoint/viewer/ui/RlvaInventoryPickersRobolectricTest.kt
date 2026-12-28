@@ -25,6 +25,7 @@ import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -451,7 +452,7 @@ class RlvaInventoryPickersRobolectricTest {
         // 1. NotecardAttachmentPickerSheet renders a single editorial title and ThemedToolPanel close button.
         val notecardTitle = app.getString(R.string.notecard_attach_picker_title)
         assertEquals(1, composeRule.onAllNodesWithText(notecardTitle).fetchSemanticsNodes().size)
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("notecard_attach_picker_close")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(app.getString(R.string.notecard_close_cd))
             .performClick()
@@ -462,7 +463,7 @@ class RlvaInventoryPickersRobolectricTest {
         composeRule.waitForIdle()
         val shareTitle = app.getString(R.string.inventory_share_picker_title, "Alex")
         assertEquals(1, composeRule.onAllNodesWithText(shareTitle).fetchSemanticsNodes().size)
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_close")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(app.getString(R.string.inventory_share_picker_close_cd))
             .performClick()
@@ -473,7 +474,7 @@ class RlvaInventoryPickersRobolectricTest {
         composeRule.waitForIdle()
         val groupTitle = app.getString(R.string.group_notice_attachment_picker_title)
         assertEquals(1, composeRule.onAllNodesWithText(groupTitle).fetchSemanticsNodes().size)
-        val _ = composeRule.onNodeWithTag("tool_panel_close")
+        val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_close")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(app.getString(R.string.group_notice_attachment_picker_close_cd))
             .performClick()

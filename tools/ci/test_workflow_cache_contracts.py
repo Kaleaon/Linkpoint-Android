@@ -11,6 +11,16 @@ Verifies across all files in ``.github/workflows/`` that:
 3. Every ``always()`` ccache ``actions/cache/save`` step is preceded by a
    ``check-ccache`` step and gated on
    ``steps.check-ccache.outputs.has_entries == 'true'``.
+4. Every non-Spotless ``./gradlew`` invocation that runs with Gradle
+   configuration cache enabled passes ``-Plinkpoint.enableSpotless=false``
+   (excluding intentional exemptions: ``spotlessCheck``, ``spotlessApply``,
+   ``--no-configuration-cache``, ``--stop``, and ``import-build``).
+5. Every ``actions/cache/save`` step targeting ``opensim-big-oar-*`` requires
+   ``github.ref == 'refs/heads/main'`` in its ``if:`` guard.
+6. Every ``actions/cache/save`` step in a scheduled + ``workflow_dispatch``
+   workflow (without ``push`` triggers) requires
+   ``github.ref == 'refs/heads/main'`` as a top-level ``&&`` clause in either
+   the job ``if:`` or step ``if:`` guard.
 """
 
 from __future__ import annotations
@@ -19,18 +29,61 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
+ACTIONS_DIR = REPO_ROOT / ".github" / "actions"
 
 _STEP_CACHE_KEY_REF_RE = re.compile(
     r"^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.cache-key\s*\}\}$"
 )
 _MATRIX_PIN_CLAUSE_RE = re.compile(
     r"^matrix\.([A-Za-z0-9_-]+)\s*==\s*(?:'[^']+'|\"[^\"]+\")$"
+)
+_MAIN_REF_CLAUSE_RE = re.compile(
+    r"^github\.ref\s*==\s*(?:'refs/heads/main'|\"refs/heads/main\")$"
+)
+_NON_PR_EVENT_CLAUSE_RE = re.compile(
+    r"^github\.event_name\s*!=\s*(?:'pull_request'|\"pull_request\")$"
+)
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
+_STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
+_NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
+_DRY_RUN_FLAG_RE = re.compile(r"(?:^|[\s'\"])(?:--dry-run|-m)(?=$|[\s'\"|;&])")
+_PROJECT_CACHE_DIR_RE = re.compile(r"(?:^|[\s'\"])--project-cache-dir(?=$|[\s'\"=])")
+
+_GRADLE_FLAGS_WITH_ARG = {
+    "-I",
+    "--init-script",
+    "-x",
+    "--exclude-task",
+    "--project-cache-dir",
+    "-g",
+    "--gradle-user-home",
+    "-p",
+    "--project-dir",
+    "-b",
+    "--build-file",
+    "-c",
+    "--settings-file",
+    "--args",
+    "--tests",
+    "--console",
+    "--warning-mode",
+    "--dependency-verification",
+}
+_SHELL_CONTROL_TOKENS = {"|", "||", "&&", ";", "&", ">", ">>", "<", "2>&1", "1>&2"}
+_ISOLATED_PROJECTS_FALSE_RE = re.compile(
+    r"(?:^|[\s'\"])-Dorg\.gradle\.unsafe\.isolated-projects=false(?=$|[\s'\"|;&])"
+)
+_ISOLATED_PROJECTS_PROP_RE = re.compile(
+    r"^\s*org\.gradle\.unsafe\.isolated-projects\s*=\s*true\s*$"
 )
 
 
@@ -41,10 +94,10 @@ def _strip_gh_expr(expr: str) -> str:
     return stripped
 
 
-def _pinned_matrix_dimensions(step_if: str) -> set[str]:
+def _split_top_level_and_clauses(step_if: str) -> list[str]:
     expr = _strip_gh_expr(step_if)
     if not expr:
-        return set()
+        return []
     clauses: list[str] = []
     depth = 0
     in_quote: str | None = None
@@ -68,15 +121,85 @@ def _pinned_matrix_dimensions(step_if: str) -> set[str]:
             continue
         idx += 1
     clauses.append(expr[start:].strip())
-
-    pinned: set[str] = set()
+    normalized: list[str] = []
     for clause in clauses:
         while clause.startswith("(") and clause.endswith(")"):
             clause = clause[1:-1].strip()
+        if clause:
+            normalized.append(clause)
+    return normalized
+
+
+def _pinned_matrix_dimensions(step_if: str) -> set[str]:
+    pinned: set[str] = set()
+    for clause in _split_top_level_and_clauses(step_if):
         match = _MATRIX_PIN_CLAUSE_RE.match(clause)
         if match:
             pinned.add(match.group(1))
     return pinned
+
+
+def _requires_main_ref_guard(step_if: str) -> bool:
+    return any(
+        _MAIN_REF_CLAUSE_RE.match(clause)
+        for clause in _split_top_level_and_clauses(step_if)
+    )
+
+
+def _requires_non_pr_main_ref_guard(step_if: str) -> bool:
+    clauses = _split_top_level_and_clauses(step_if)
+    has_non_pr = any(_NON_PR_EVENT_CLAUSE_RE.match(clause) for clause in clauses)
+    has_main_ref = any(_MAIN_REF_CLAUSE_RE.match(clause) for clause in clauses)
+    return has_non_pr and has_main_ref
+
+
+def _is_monolithic_cache_step(step: object) -> bool:
+    if not isinstance(step, dict):
+        return False
+    uses = str(step.get("uses") or "").strip()
+    return uses == "actions/cache" or uses.startswith("actions/cache@")
+
+
+def find_unguarded_tool_cache_writers(
+    label: str,
+    steps: list[dict],
+    *,
+    expected_save_count: int = 1,
+) -> list[str]:
+    errors: list[str] = []
+    save_steps: list[dict] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if _is_monolithic_cache_step(step):
+            step_name = str(step.get("name") or "<unnamed>")
+            errors.append(
+                f"{label} (step '{step_name}'): must split monolithic actions/cache "
+                f"into actions/cache/restore and main-only actions/cache/save"
+            )
+        elif _is_cache_save_step(step):
+            save_steps.append(step)
+
+    if len(save_steps) != expected_save_count:
+        errors.append(
+            f"{label}: expected {expected_save_count} actions/cache/save step(s), "
+            f"found {len(save_steps)}"
+        )
+
+    for step in save_steps:
+        step_name = str(step.get("name") or "<unnamed>")
+        step_if = str(step.get("if") or "")
+        if not _requires_non_pr_main_ref_guard(step_if):
+            errors.append(
+                f"{label} (step '{step_name}'): tool cache save must require "
+                f"github.event_name != 'pull_request' && github.ref == 'refs/heads/main' "
+                f"as top-level && clauses in its if: guard"
+            )
+        if step.get("continue-on-error") is not True:
+            errors.append(
+                f"{label} (step '{step_name}'): tool cache save must set continue-on-error: true"
+            )
+    return errors
 
 
 def _load_workflows(paths: list[Path]) -> dict[str, dict]:
@@ -150,16 +273,24 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
         if uses == "./.github/actions/setup-gradle-config-cache":
             with_cfg = candidate.get("with") or {}
             scope = str(with_cfg.get("scope") or "").strip()
-            key_version = str(with_cfg.get("key-version") or "v3").strip()
+            key_version = str(with_cfg.get("key-version") or "v4").strip()
             key_suffix = str(with_cfg.get("key-suffix") or "").strip()
             include_import = str(
                 with_cfg.get("include-import-build-scripts") or "false"
             ).strip()
+            task_signature = str(with_cfg.get("task-signature") or "").strip()
             suffix_part = f"-{key_suffix}" if key_suffix else ""
+            tasks_part = f"-tasks:{task_signature}" if task_signature else ""
             return (
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
-                f"{scope}-import:{include_import}{suffix_part}"
+                f"{scope}-import:{include_import}{tasks_part}{suffix_part}"
             )
+        if uses == "./.github/actions/setup-ccache":
+            with_cfg = candidate.get("with") or {}
+            profile = str(with_cfg.get("profile") or "").strip()
+            ndk_version = str(with_cfg.get("ndk_version") or "28.2.13676358").strip()
+            native_hash = str(with_cfg.get("native_hash") or "${{ hashFiles('app/src/main/cpp/**') }}").strip()
+            return f"ccache-v2-${{{{ runner.os }}}}-{profile}-ndk-{ndk_version}-{native_hash}"
     return raw_key
 
 
@@ -327,11 +458,323 @@ def find_unguarded_always_ccache_saves(workflow_name: str, workflow: dict) -> li
     return errors
 
 
+def _extract_gradlew_invocations(run_script: str) -> list[str]:
+    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+    invocations: list[str] = []
+    for raw_line in unfolded.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _GRADLEW_CMD_RE.search(stripped):
+            invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
+def _array_handles_spotless(run_script: str, array_name: str) -> bool:
+    opt_out_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Plinkpoint\.enableSpotless=false"
+    )
+    return bool(opt_out_re.search(run_script))
+
+
+def find_missing_spotless_opt_outs(workflow_name: str, workflow: dict) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            working_dir = str(step.get("working-directory") or "")
+            step_targets_import_build = (
+                "import-build" in working_dir or "import-build" in run_script
+            )
+            step_name = str(step.get("name") or "<unnamed>")
+            for invocation in _extract_gradlew_invocations(run_script):
+                if (
+                    _SPOTLESS_TASK_RE.search(invocation)
+                    or _NO_CONFIG_CACHE_RE.search(invocation)
+                    or _STOP_FLAG_RE.search(invocation)
+                    or step_targets_import_build
+                ):
+                    continue
+                if "-Plinkpoint.enableSpotless=false" in invocation:
+                    continue
+                array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                if any(_array_handles_spotless(run_script, var) for var in array_vars):
+                    continue
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                    f"non-Spotless ./gradlew invocation must pass "
+                    f"-Plinkpoint.enableSpotless=false (or --no-configuration-cache): "
+                    f"{invocation}"
+                )
+    return errors
+
+
+def find_unguarded_opensim_big_oar_saves(workflow_name: str, workflow: dict) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not _is_cache_save_step(step):
+                continue
+            effective_key = _resolve_effective_cache_key(job, step)
+            if not effective_key.startswith("opensim-big-oar-"):
+                continue
+            step_if = str(step.get("if") or "")
+            if not _requires_main_ref_guard(step_if):
+                step_name = str(step.get("name") or "<unnamed>")
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                    f"opensim-big-oar-* cache save key '{effective_key}' must "
+                    f"require github.ref == 'refs/heads/main' in its if: guard"
+                )
+    return errors
+
+
+def _extract_gradlew_task_tokens(invocation: str) -> list[str]:
+    """Return literal Gradle task tokens invoked by a config-cached ``./gradlew`` command."""
+    if (
+        _NO_CONFIG_CACHE_RE.search(invocation)
+        or _STOP_FLAG_RE.search(invocation)
+        or _DRY_RUN_FLAG_RE.search(invocation)
+        or _PROJECT_CACHE_DIR_RE.search(invocation)
+    ):
+        return []
+
+    try:
+        tokens = shlex.split(invocation, posix=True)
+    except ValueError:
+        tokens = invocation.split()
+
+    gradlew_idx: int | None = None
+    for idx, tok in enumerate(tokens):
+        if tok == "./gradlew" or tok.endswith("/gradlew"):
+            gradlew_idx = idx
+            break
+    if gradlew_idx is None:
+        return []
+
+    tasks: list[str] = []
+    skip_next = False
+    for tok in tokens[gradlew_idx + 1 :]:
+        if skip_next:
+            skip_next = False
+            continue
+        if (
+            tok in _SHELL_CONTROL_TOKENS
+            or tok.startswith(("|", "&", ";", ">", "<"))
+            or re.fullmatch(r"\d*>&\d+", tok)
+        ):
+            break
+        if tok in _GRADLE_FLAGS_WITH_ARG:
+            skip_next = True
+            continue
+        if tok.startswith("-"):
+            continue
+        if "$" in tok or "{{" in tok:
+            continue
+        tasks.append(tok)
+    return tasks
+
+
+def find_config_cache_task_signature_mismatches(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        steps = job.get("steps") or []
+        config_cache_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        if not config_cache_steps:
+            continue
+
+        signature_tokens: set[str] = set()
+        for cc_step in config_cache_steps:
+            with_cfg = cc_step.get("with") or {}
+            raw_sig = str(with_cfg.get("task-signature") or "").strip()
+            signature_tokens.update(raw_sig.split())
+
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            for invocation in _extract_gradlew_invocations(run_script):
+                invoked_tasks = _extract_gradlew_task_tokens(invocation)
+                missing_tasks = [
+                    task for task in invoked_tasks if task not in signature_tokens
+                ]
+                if missing_tasks:
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"setup-gradle-config-cache task-signature omits invoked "
+                        f"Gradle task(s): {', '.join(missing_tasks)}"
+                    )
+    return errors
+
+
+def _isolated_projects_enabled(gradle_properties_path: Path | None = None) -> bool:
+    props_path = gradle_properties_path or (REPO_ROOT / "gradle.properties")
+    if not props_path.is_file():
+        return False
+    for raw_line in props_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        if _ISOLATED_PROJECTS_PROP_RE.match(stripped):
+            return True
+    return False
+
+
+def _array_disables_isolated_projects(run_script: str, array_name: str) -> bool:
+    override_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Dorg\.gradle\.unsafe\.isolated-projects=false"
+    )
+    return bool(override_re.search(run_script))
+
+
+def find_unpaired_no_configuration_cache(
+    workflow_name: str,
+    workflow: dict,
+    *,
+    isolated_projects_enabled: bool | None = None,
+) -> list[str]:
+    if isolated_projects_enabled is None:
+        isolated_projects_enabled = _isolated_projects_enabled()
+    if not isolated_projects_enabled:
+        return []
+
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            run_script = str(step.get("run") or "")
+            if "./gradlew" in run_script:
+                for invocation in _extract_gradlew_invocations(run_script):
+                    if not _NO_CONFIG_CACHE_RE.search(invocation):
+                        continue
+                    if _ISOLATED_PROJECTS_FALSE_RE.search(invocation):
+                        continue
+                    array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                    if any(
+                        _array_disables_isolated_projects(run_script, var)
+                        for var in array_vars
+                    ):
+                        continue
+                    errors.append(
+                        f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                        f"./gradlew invocation passes --no-configuration-cache without "
+                        f"-Dorg.gradle.unsafe.isolated-projects=false while gradle.properties "
+                        f"enables org.gradle.unsafe.isolated-projects=true: {invocation}"
+                    )
+            uses = str(step.get("uses") or "").strip()
+            if uses.startswith("gradle/actions/"):
+                with_cfg = step.get("with")
+                if isinstance(with_cfg, dict):
+                    for arg_key, raw_val in with_cfg.items():
+                        val = str(raw_val or "")
+                        if _NO_CONFIG_CACHE_RE.search(val) and not _ISOLATED_PROJECTS_FALSE_RE.search(val):
+                            errors.append(
+                                f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                                f"Gradle action {uses} ({arg_key}) passes --no-configuration-cache "
+                                f"without -Dorg.gradle.unsafe.isolated-projects=false while "
+                                f"gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+                            )
+    return errors
+
+
+def _workflow_triggers(workflow: dict) -> set[str]:
+    raw_on = workflow.get("on")
+    if raw_on is None:
+        raw_on = workflow.get("true")
+    if raw_on is None:
+        raw_on = workflow.get(True)
+    if isinstance(raw_on, str):
+        return {raw_on}
+    if isinstance(raw_on, list):
+        return {str(item) for item in raw_on if item is not None}
+    if isinstance(raw_on, dict):
+        return {str(key) for key in raw_on.keys() if key is not None}
+    return set()
+
+
+def find_unguarded_scheduled_dispatch_cache_saves(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    triggers = _workflow_triggers(workflow)
+    if not ({"schedule", "workflow_dispatch"}.issubset(triggers) and "push" not in triggers):
+        return []
+
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_if = str(job.get("if") or "")
+        job_guarded = _requires_main_ref_guard(job_if)
+        for step in job.get("steps") or []:
+            if not _is_cache_save_step(step):
+                continue
+            step_if = str(step.get("if") or "")
+            if job_guarded or _requires_main_ref_guard(step_if):
+                continue
+            step_name = str(step.get("name") or "<unnamed>")
+            errors.append(
+                f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                f"scheduled/workflow_dispatch cache save must require "
+                f"github.ref == 'refs/heads/main' as a top-level && clause "
+                f"in either the job if: or step if: guard"
+            )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
         + find_matrix_cache_save_races(workflow_name, workflow)
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
+        + find_missing_spotless_opt_outs(workflow_name, workflow)
+        + find_unguarded_opensim_big_oar_saves(workflow_name, workflow)
+        + find_config_cache_task_signature_mismatches(workflow_name, workflow)
+        + find_unpaired_no_configuration_cache(workflow_name, workflow)
+        + find_unguarded_scheduled_dispatch_cache_saves(workflow_name, workflow)
     )
 
 
@@ -355,20 +798,106 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             msg="Workflow cache safety contract violations:\n" + "\n".join(errors),
         )
 
+    def test_all_config_cache_restores_are_content_addressed_and_single_setup_gradle_writer_disables_cleanup(
+        self,
+    ) -> None:
+        paths = sorted(
+            list(WORKFLOWS_DIR.glob("*.yml")) + list(WORKFLOWS_DIR.glob("*.yaml"))
+        )
+        workflows = _load_workflows(paths)
+        config_cache_count = 0
+        non_readonly_setup_gradle: list[tuple[str, str, dict]] = []
+
+        for wf_name, wf in sorted(workflows.items()):
+            jobs = wf.get("jobs")
+            if not isinstance(jobs, dict):
+                continue
+            for job_id, job in jobs.items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "")
+                    with_cfg = step.get("with") or {}
+                    if uses == "./.github/actions/setup-gradle-config-cache":
+                        config_cache_count += 1
+                        with self.subTest(workflow=wf_name, job=job_id):
+                            self.assertEqual(
+                                str(with_cfg.get("key-version") or "v4").strip(),
+                                "v4",
+                            )
+                            self.assertEqual(
+                                str(with_cfg.get("key-suffix") or "").strip(),
+                                "${{ github.run_id }}-${{ github.run_attempt }}",
+                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v4 miss-aware config-cache refresh",
+                            )
+                            task_signature = str(with_cfg.get("task-signature") or "").strip()
+                            self.assertTrue(
+                                task_signature,
+                                f"{wf_name}:{job_id} must set a non-empty task-signature for v4 config-cache hashing",
+                            )
+                            sig_tokens = set(task_signature.split())
+                            for job_step in job.get("steps") or []:
+                                if not isinstance(job_step, dict):
+                                    continue
+                                step_run = str(job_step.get("run") or "")
+                                if "./gradlew" not in step_run:
+                                    continue
+                                for invocation in _extract_gradlew_invocations(step_run):
+                                    missing_tasks = [
+                                        task
+                                        for task in _extract_gradlew_task_tokens(invocation)
+                                        if task not in sig_tokens
+                                    ]
+                                    self.assertEqual(
+                                        missing_tasks,
+                                        [],
+                                        f"{wf_name}:{job_id} task-signature omits invoked Gradle task(s): {missing_tasks}",
+                                    )
+                            raw_path = str(with_cfg.get("path") or "").strip()
+                            if raw_path:
+                                path_entries = [
+                                    line.strip() for line in raw_path.splitlines() if line.strip()
+                                ]
+                                self.assertTrue(
+                                    any(
+                                        p == "build-logic/build" or p.endswith("/build-logic/build")
+                                        for p in path_entries
+                                    ),
+                                    f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
+                                )
+                    elif uses.startswith("gradle/actions/setup-gradle@"):
+                        with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
+                            self.assertEqual(
+                                with_cfg.get("gradle-home-cache-excludes"),
+                                "caches/build-cache-1",
+                                f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
+                            )
+                        if with_cfg.get("cache-read-only") is not True:
+                            non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
+
+        self.assertGreater(config_cache_count, 0)
+        self.assertEqual(
+            [(wf, job) for wf, job, _ in non_readonly_setup_gradle],
+            [("reusable-verify.yml", "app-checks")],
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
+        )
+        writer_with = non_readonly_setup_gradle[0][2]
+        self.assertEqual(
+            writer_with.get("cache-read-only"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
         jobs = wf["jobs"]
         expected = {
-            "build-instrumentation-apks": (
-                "ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
-            "build-benchmark-apks": (
-                "ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-"
-                "${{ hashFiles('app/src/main/cpp/**') }}"
-            ),
+            "build-instrumentation-apks": "debug-arm64",
+            "build-benchmark-apks": "benchmark-arm64",
         }
-        for job_id, expected_key in expected.items():
+        for job_id, expected_profile in expected.items():
             with self.subTest(job=job_id):
                 steps = jobs[job_id]["steps"]
                 restore_steps = [
@@ -382,8 +911,103 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 ]
                 self.assertEqual(len(restore_steps), 1)
                 self.assertEqual(len(save_steps), 1)
-                self.assertEqual(restore_steps[0]["with"]["key"], expected_key)
-                self.assertEqual(save_steps[0]["with"]["key"], expected_key)
+                self.assertEqual(restore_steps[0]["with"]["profile"], expected_profile)
+                self.assertEqual(
+                    save_steps[0]["with"]["key"],
+                    "${{ steps.restore-ccache.outputs.cache-key }}",
+                )
+
+    def test_physical_device_lab_restores_reachable_gradle_build_cache_keys(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
+        jobs = wf["jobs"]
+        expected = {
+            "build-instrumentation-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+            "build-benchmark-apks": (
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            ),
+        }
+        for job_id, (expected_key, expected_restore_keys) in expected.items():
+            with self.subTest(job=job_id):
+                steps = jobs[job_id]["steps"]
+                restore_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("actions/cache/restore@")
+                    and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+                ]
+                self.assertEqual(len(restore_steps), 1)
+                with_cfg = restore_steps[0]["with"]
+                self.assertEqual(with_cfg["key"], expected_key)
+                actual_restore_keys = [
+                    line.strip()
+                    for line in str(with_cfg.get("restore-keys") or "").splitlines()
+                    if line.strip()
+                ]
+                self.assertEqual(actual_restore_keys, expected_restore_keys)
+                for key_str in [with_cfg["key"], *actual_restore_keys]:
+                    self.assertNotIn("arm64", key_str)
+
+    def test_emulator_smoke_apk_restores_debug_x86_64_ccache_read_only(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "emulator-smoke-apk.yml"])["emulator-smoke-apk.yml"]
+        build_job = wf["jobs"]["build"]
+        self.assertEqual(build_job.get("timeout-minutes"), 45)
+        steps = build_job["steps"]
+        restore_steps = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-ccache"
+        ]
+        save_steps = [
+            s for s in steps
+            if _is_cache_save_step(s)
+        ]
+        self.assertEqual(len(restore_steps), 1)
+        self.assertEqual(restore_steps[0]["with"]["profile"], "debug-x86_64")
+        self.assertEqual(len(save_steps), 0)
+
+        build_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and (s.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_cache_restores), 1)
+        restore_keys = [
+            line.strip()
+            for line in str(build_cache_restores[0]["with"].get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-debug-", restore_keys)
+
+        config_cache_restores = [
+            s for s in steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_restores), 0)
+
+        gradle_steps = [
+            str(s.get("run") or "")
+            for s in steps
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        gradle_run = gradle_steps[0]
+        self.assertIn("--build-cache", gradle_run)
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertNotIn("--no-build-cache", gradle_run)
+        self.assertNotIn("--no-configuration-cache", gradle_run)
 
     def test_synthetic_parallel_job_cache_collision_fails_and_safe_variants_pass(self) -> None:
         colliding_wf = {
@@ -434,7 +1058,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config A",
@@ -451,7 +1075,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         {
                             "id": "restore-config-cache",
                             "uses": "./.github/actions/setup-gradle-config-cache",
-                            "with": {"scope": "dup-scope", "key-version": "v3"},
+                            "with": {"scope": "dup-scope", "key-version": "v4"},
                         },
                         {
                             "name": "Save config B",
@@ -583,6 +1207,679 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             errors = audit_workflow_dir(Path(tmpdir))
             self.assertEqual(len(errors), 1)
             self.assertIn("bad.yml", errors[0])
+
+    def test_synthetic_missing_spotless_opt_out_fails_and_exemptions_pass(self) -> None:
+        missing_multiline_wf = {
+            "jobs": {
+                "refresh": {
+                    "steps": [
+                        {
+                            "name": "Run instrumentation",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --dependency-verification=strict \\\n"
+                                "  --build-cache\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        errors = find_missing_spotless_opt_outs("synthetic-missing.yml", missing_multiline_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("synthetic-missing.yml", errors[0])
+        self.assertIn("-Plinkpoint.enableSpotless=false", errors[0])
+
+        # Multi-invocation step: spotlessCheck is exempt, but a second non-Spotless
+        # invocation in the same step must still opt out.
+        mixed_step_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Mixed Gradle invocations",
+                            "run": (
+                                "./gradlew spotlessCheck --no-configuration-cache\n"
+                                "./gradlew :core:test --dependency-verification=strict\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        mixed_errors = find_missing_spotless_opt_outs("synthetic-mixed.yml", mixed_step_wf)
+        self.assertEqual(len(mixed_errors), 1)
+        self.assertIn(":core:test", mixed_errors[0])
+
+        # Array-based invocation without -Plinkpoint.enableSpotless=false in the array must fail.
+        missing_array_wf = {
+            "jobs": {
+                "array-job": {
+                    "steps": [
+                        {
+                            "name": "Array Gradle",
+                            "run": (
+                                "GRADLE_ARGS=(:core:test)\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            len(find_missing_spotless_opt_outs("synthetic-array-bad.yml", missing_array_wf)),
+            1,
+        )
+
+        # Safe variants and intentional exemptions must all pass.
+        safe_wf = {
+            "jobs": {
+                "safe-job": {
+                    "steps": [
+                        {
+                            "name": "Explicit opt-out",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:assembleDebug \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Spotless check",
+                            "run": "./gradlew spotlessCheck -PspotlessRatchetFrom=HEAD",
+                        },
+                        {
+                            "name": "Spotless apply",
+                            "run": "./gradlew spotlessApply -Plinkpoint.enableSpotless=true",
+                        },
+                        {
+                            "name": "No config cache",
+                            "run": "./gradlew :app:assembleDebug --no-configuration-cache",
+                        },
+                        {
+                            "name": "Daemon stop hook",
+                            "run": "trap './gradlew --stop || true' EXIT\n./gradlew --stop || true\n",
+                        },
+                        {
+                            "name": "Import build",
+                            "run": (
+                                'cd "${RUNNER_TEMP}/import-build-verify/import-build"\n'
+                                "./gradlew :app:assembleDebug --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Conditional Spotless array",
+                            "run": (
+                                'if [ "${RUN_SPOTLESS}" = "true" ]; then\n'
+                                '  GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=HEAD")\n'
+                                "else\n"
+                                "  GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)\n"
+                                "fi\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        },
+                        {
+                            "name": "Commented out gradlew",
+                            "run": "# ./gradlew :app:assembleDebug\necho ok\n",
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(find_missing_spotless_opt_outs("synthetic-safe.yml", safe_wf), [])
+
+        # Verify folded YAML scalar (>-) loaded via _load_workflows is checked accurately.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folded_bad = Path(tmpdir) / "folded-bad.yml"
+            folded_bad.write_text(
+                "name: Folded Bad\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            folded_errors = audit_workflow_dir(Path(tmpdir))
+            self.assertEqual(len(folded_errors), 1)
+            self.assertIn("folded-bad.yml", folded_errors[0])
+
+            folded_bad.write_text(
+                "name: Folded Good\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          -Plinkpoint.enableSpotless=false\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(audit_workflow_dir(Path(tmpdir)), [])
+
+    def test_synthetic_unguarded_opensim_big_oar_save_fails_and_guarded_passes(self) -> None:
+        unguarded_wf = {
+            "jobs": {
+                "opensim-live-gate": {
+                    "steps": [
+                        {
+                            "name": "Save big OAR",
+                            "if": "steps.prepare-big-oar.outputs.save_cache == 'true'",
+                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.cache/linkpoint-opensim/OAR.tgz",
+                                "key": "opensim-big-oar-furniture-vault-v2-${{ github.run_id }}",
+                            },
+                        }
+                    ]
+                }
+            }
+        }
+        errors = audit_workflow("synthetic-oar-unguarded.yml", unguarded_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("opensim-big-oar-*", errors[0])
+        self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+
+        # Weakened OR condition must still fail.
+        or_wf = json.loads(json.dumps(unguarded_wf))
+        or_wf["jobs"]["opensim-live-gate"]["steps"][0]["if"] = (
+            "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'"
+        )
+        self.assertEqual(len(audit_workflow("synthetic-oar-or.yml", or_wf)), 1)
+
+        # Proper top-level && main-ref guard passes.
+        guarded_wf = json.loads(json.dumps(unguarded_wf))
+        guarded_wf["jobs"]["opensim-live-gate"]["steps"][0]["if"] = (
+            "steps.decision.outputs.big_oar == 'true' && "
+            "github.event_name != 'pull_request' && "
+            "github.ref == 'refs/heads/main' && "
+            "steps.prepare-big-oar.outputs.save_cache == 'true'"
+        )
+        self.assertEqual(audit_workflow("synthetic-oar-guarded.yml", guarded_wf), [])
+
+    def test_all_five_tool_cache_writers_gate_saves_to_main_with_continue_on_error(self) -> None:
+        composite_expectations = (
+            ("setup-android-sdk", 2),
+            ("setup-filament-matc", 1),
+            ("setup-ccache", 1),
+            ("setup-android-gmd", 1),
+            ("setup-opensim-dist", 1),
+        )
+        errors: list[str] = []
+        for action_name, expected_saves in composite_expectations:
+            action_path = ACTIONS_DIR / action_name / "action.yml"
+            self.assertTrue(action_path.is_file(), f"Missing {action_path}")
+            action = _load_workflows([action_path])["action.yml"]
+            steps = action.get("runs", {}).get("steps") or []
+            errors.extend(
+                find_unguarded_tool_cache_writers(
+                    f".github/actions/{action_name}/action.yml",
+                    steps,
+                    expected_save_count=expected_saves,
+                )
+            )
+            if action_name == "setup-ccache":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", save_if)
+                self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", save_if)
+            elif action_name == "setup-android-gmd":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn("steps.install-android-gmd.outputs.validated == 'true'", save_if)
+                self.assertIn("steps.restore-android-gmd.outputs.cache-hit != 'true'", save_if)
+                save_path = str((save_steps[0].get("with") or {}).get("path") or "")
+                self.assertIn("cache_dir", save_path)
+                self.assertNotIn("image_dir", save_path)
+            elif action_name == "setup-opensim-dist":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_clauses = _split_top_level_and_clauses(str(save_steps[0].get("if") or ""))
+                self.assertIn("inputs.save_cache == 'true'", save_clauses)
+                self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_clauses)
+                self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_clauses)
+
+        reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
+        errors.extend(
+            find_unguarded_tool_cache_writers(
+                ".github/workflows/reusable-verify.yml:firestore-rules-tests",
+                firestore_steps,
+                expected_save_count=1,
+            )
+        )
+        self.assertEqual(
+            errors,
+            [],
+            msg="Tool cache writer contract violations:\n" + "\n".join(errors),
+        )
+
+    def test_no_monolithic_actions_cache_steps_in_workflows_or_actions(self) -> None:
+        violations: list[str] = []
+
+        workflow_paths = sorted(
+            p for p in WORKFLOWS_DIR.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"}
+        )
+        workflows = _load_workflows(workflow_paths)
+        for wf_name, wf in sorted(workflows.items()):
+            for job_id, job in (wf.get("jobs") or {}).items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if _is_monolithic_cache_step(step):
+                        step_name = str(step.get("name") or "<unnamed>")
+                        violations.append(
+                            f".github/workflows/{wf_name} (job {job_id}, step '{step_name}'): "
+                            f"monolithic actions/cache@ is forbidden; use split actions/cache/restore + guarded actions/cache/save"
+                        )
+
+        action_paths = sorted(
+            p
+            for p in ACTIONS_DIR.glob("*/action.y*ml")
+            if p.is_file() and p.suffix in {".yml", ".yaml"}
+        )
+        for action_path in action_paths:
+            action = _load_workflows([action_path])[action_path.name]
+            for step in (action.get("runs") or {}).get("steps") or []:
+                if _is_monolithic_cache_step(step):
+                    step_name = str(step.get("name") or "<unnamed>")
+                    rel = action_path.relative_to(REPO_ROOT)
+                    violations.append(
+                        f"{rel} (step '{step_name}'): "
+                        f"monolithic actions/cache@ is forbidden; use split actions/cache/restore + guarded actions/cache/save"
+                    )
+
+        self.assertEqual(
+            violations,
+            [],
+            msg="Monolithic actions/cache@ violations:\n" + "\n".join(violations),
+        )
+
+        # Verify all three OpenSim workflows reuse ./.github/actions/setup-opensim-dist.
+        workload_refresh = workflows["opensim-workload-baseline-refresh.yml"]
+        workload_steps = workload_refresh["jobs"]["refresh-opensim-baseline"]["steps"]
+        self.assertTrue(
+            any(
+                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+                for s in workload_steps
+            ),
+            "opensim-workload-baseline-refresh.yml must use ./.github/actions/setup-opensim-dist",
+        )
+
+        latency_refresh = workflows["opensim-live-latency-baseline-refresh.yml"]
+        latency_steps = latency_refresh["jobs"]["refresh-opensim-live-latency-baseline"]["steps"]
+        latency_setup = [
+            s
+            for s in latency_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(len(latency_setup), 1)
+        self.assertEqual(str((latency_setup[0].get("with") or {}).get("save_cache")), "false")
+
+        reusable_opensim = workflows["reusable-opensim-live.yml"]
+        gate_steps = reusable_opensim["jobs"]["opensim-live-gate"]["steps"]
+        self.assertTrue(
+            any(
+                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+                for s in gate_steps
+            ),
+            "reusable-opensim-live.yml:opensim-live-gate must use ./.github/actions/setup-opensim-dist",
+        )
+        bench_steps = reusable_opensim["jobs"]["opensim-workload-benchmarks"]["steps"]
+        bench_setup = [
+            s
+            for s in bench_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(len(bench_setup), 1)
+        self.assertIn(
+            "matrix.profile == 'sparse-baseline'",
+            str((bench_setup[0].get("with") or {}).get("save_cache") or ""),
+        )
+
+    def test_synthetic_unguarded_tool_cache_writers_fail_and_guarded_pass(self) -> None:
+        monolithic_steps = [
+            {
+                "name": "Cache tool",
+                "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        mono_errors = find_unguarded_tool_cache_writers("synthetic-mono", monolithic_steps)
+        self.assertTrue(any("monolithic actions/cache" in err for err in mono_errors))
+
+        missing_main_ref_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' && steps.restore.outputs.cache-hit != 'true'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        self.assertEqual(
+            len(find_unguarded_tool_cache_writers("synthetic-no-main", missing_main_ref_steps)),
+            1,
+        )
+
+        missing_coe_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        coe_errors = find_unguarded_tool_cache_writers("synthetic-no-coe", missing_coe_steps)
+        self.assertEqual(len(coe_errors), 1)
+        self.assertIn("continue-on-error: true", coe_errors[0])
+
+        weakened_or_steps = [
+            {
+                "name": "Save tool",
+                "if": "github.event_name != 'pull_request' || github.ref == 'refs/heads/main'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            }
+        ]
+        self.assertEqual(
+            len(find_unguarded_tool_cache_writers("synthetic-or", weakened_or_steps)),
+            1,
+        )
+
+        safe_steps = [
+            {
+                "name": "Restore tool",
+                "id": "restore-tool",
+                "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            },
+            {
+                "name": "Save tool",
+                "id": "save-tool",
+                "if": "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-tool.outputs.cache-hit != 'true'",
+                "continue-on-error": True,
+                "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "with": {"path": "~/.cache/tool", "key": "tool-v1"},
+            },
+        ]
+        self.assertEqual(find_unguarded_tool_cache_writers("synthetic-safe", safe_steps), [])
+
+    def test_synthetic_config_cache_task_signature_parity(self) -> None:
+        mismatched_wf = {
+            "jobs": {
+                "benchmarks": {
+                    "steps": [
+                        {
+                            "name": "Restore config cache",
+                            "uses": "./.github/actions/setup-gradle-config-cache",
+                            "with": {
+                                "task-signature": ":core:benchmarkTest :app:benchmarkNativeJ2k -Plinkpoint.enableSpotless=false",
+                            },
+                        },
+                        {
+                            "name": "Run benchmarks",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew \\\n"
+                                "  :core:benchmarkTest \\\n"
+                                "  :app:benchmarkNativeJ2k \\\n"
+                                "  :app:benchmarkNativeOcclusion \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?\n"
+                            ),
+                        },
+                    ]
+                }
+            }
+        }
+        errors = find_config_cache_task_signature_mismatches("synthetic.yml", mismatched_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn(":app:benchmarkNativeOcclusion", errors[0])
+
+        matched_wf = {
+            "jobs": {
+                "benchmarks": {
+                    "steps": [
+                        {
+                            "name": "Restore config cache",
+                            "uses": "./.github/actions/setup-gradle-config-cache",
+                            "with": {
+                                "task-signature": ":core:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion -x lintVitalRelease -Plinkpoint.enableSpotless=false",
+                            },
+                        },
+                        {
+                            "name": "Run benchmarks",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew --init-script tools/ci/init.gradle.kts \\\n"
+                                "  :core:benchmarkTest \\\n"
+                                "  :app:benchmarkNativeJ2k \\\n"
+                                "  :app:benchmarkNativeOcclusion \\\n"
+                                "  -x lintVitalRelease \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?\n"
+                            ),
+                        },
+                        {
+                            "name": "Dry-run and isolated steps ignored",
+                            "run": (
+                                "./gradlew :app:assembleDebug --no-configuration-cache --dry-run\n"
+                                "./gradlew --project-cache-dir /tmp/iso :app:spotlessCheck\n"
+                                "./gradlew --stop || true\n"
+                            ),
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            find_config_cache_task_signature_mismatches("synthetic.yml", matched_wf),
+            [],
+        )
+
+    def test_unpaired_no_configuration_cache_fails_and_paired_passes(self) -> None:
+        unpaired_gradlew_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Run GMD",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        gradlew_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-gradlew.yml",
+            unpaired_gradlew_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(gradlew_errors), 1)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradlew_errors[0])
+        self.assertIn("--no-configuration-cache", gradlew_errors[0])
+
+        # Also rejected via audit_workflow when gradle.properties enables isolated-projects.
+        self.assertTrue(_isolated_projects_enabled())
+        self.assertEqual(
+            len(audit_workflow("synthetic-unpaired-gradlew.yml", unpaired_gradlew_wf)),
+            1,
+        )
+
+        # Disabled gradle.properties skips the pairing requirement.
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-unpaired-gradlew.yml",
+                unpaired_gradlew_wf,
+                isolated_projects_enabled=False,
+            ),
+            [],
+        )
+
+        unpaired_action_wf = {
+            "jobs": {
+                "dep-graph": {
+                    "steps": [
+                        {
+                            "name": "Submit dependency graph",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "--no-configuration-cache -Plinkpoint.enableSpotless=false",
+                            },
+                        }
+                    ]
+                }
+            }
+        }
+        action_errors = find_unpaired_no_configuration_cache(
+            "synthetic-unpaired-action.yml",
+            unpaired_action_wf,
+            isolated_projects_enabled=True,
+        )
+        self.assertEqual(len(action_errors), 1)
+        self.assertIn("gradle/actions/dependency-submission", action_errors[0])
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", action_errors[0])
+
+        paired_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Paired gradlew",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  -Dorg.gradle.unsafe.isolated-projects=false \\\n"
+                                "  --no-configuration-cache \\\n"
+                                "  --no-daemon\n"
+                            ),
+                        },
+                        {
+                            "name": "Paired action",
+                            "uses": "gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb",
+                            "with": {
+                                "additional-arguments": "-Dorg.gradle.unsafe.isolated-projects=false --no-configuration-cache",
+                            },
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            find_unpaired_no_configuration_cache(
+                "synthetic-paired.yml",
+                paired_wf,
+                isolated_projects_enabled=True,
+            ),
+            [],
+        )
+
+    def test_synthetic_scheduled_dispatch_cache_saves_require_main_ref_guard(self) -> None:
+        unguarded_wf = {
+            "on": {"schedule": [{"cron": "0 4 * * 1"}], "workflow_dispatch": {}},
+            "jobs": {
+                "refresh": {
+                    "steps": [
+                        {
+                            "name": "Save config cache",
+                            "if": "always() && !cancelled() && steps.restore.outputs.cache-hit != 'true'",
+                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": ".gradle/configuration-cache",
+                                "key": "gradle-config-cache-v4-refresh",
+                            },
+                        }
+                    ]
+                }
+            },
+        }
+        errors = audit_workflow("synthetic-refresh-unguarded.yml", unguarded_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+
+        # Weakened OR condition at step or job level must still fail.
+        or_step_wf = json.loads(json.dumps(unguarded_wf))
+        or_step_wf["jobs"]["refresh"]["steps"][0]["if"] = (
+            "always() && !cancelled() && "
+            "(github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')"
+        )
+        self.assertEqual(
+            len(audit_workflow("synthetic-refresh-or-step.yml", or_step_wf)), 1
+        )
+
+        or_job_wf = json.loads(json.dumps(unguarded_wf))
+        or_job_wf["jobs"]["refresh"]["if"] = (
+            "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'"
+        )
+        self.assertEqual(
+            len(audit_workflow("synthetic-refresh-or-job.yml", or_job_wf)), 1
+        )
+
+        # Step-level top-level && main-ref guard passes.
+        step_guarded_wf = json.loads(json.dumps(unguarded_wf))
+        step_guarded_wf["jobs"]["refresh"]["steps"][0]["if"] = (
+            "always() && !cancelled() && github.ref == 'refs/heads/main' && "
+            "steps.restore.outputs.cache-hit != 'true'"
+        )
+        self.assertEqual(
+            audit_workflow("synthetic-refresh-step-guarded.yml", step_guarded_wf), []
+        )
+
+        # Job-level top-level && main-ref guard passes (matches physical-device-lab.yml / publish.yml).
+        job_guarded_wf = json.loads(json.dumps(unguarded_wf))
+        job_guarded_wf["jobs"]["refresh"]["if"] = (
+            "github.repository == 'Kaleaon/Linkpoint-Android' && "
+            "github.ref == 'refs/heads/main'"
+        )
+        self.assertEqual(
+            audit_workflow("synthetic-refresh-job-guarded.yml", job_guarded_wf), []
+        )
+
+    def test_baseline_refresh_check_ccache_steps_also_gate_to_main(self) -> None:
+        ccache_refresh_workflows = (
+            "baseline-profile-refresh.yml",
+            "macrobenchmark-baseline-refresh.yml",
+            "pss-soak-baseline-refresh.yml",
+            "thermal-stability-baseline-refresh.yml",
+        )
+        loaded = _load_workflows([WORKFLOWS_DIR / name for name in ccache_refresh_workflows])
+        for wf_name in ccache_refresh_workflows:
+            with self.subTest(workflow=wf_name):
+                wf = loaded[wf_name]
+                check_steps = [
+                    step
+                    for job in (wf.get("jobs") or {}).values()
+                    if isinstance(job, dict)
+                    for step in (job.get("steps") or [])
+                    if isinstance(step, dict) and step.get("id") == "check-ccache"
+                ]
+                self.assertEqual(len(check_steps), 1)
+                self.assertTrue(
+                    _requires_main_ref_guard(str(check_steps[0].get("if") or "")),
+                    f"{wf_name} check-ccache step must require github.ref == 'refs/heads/main'",
+                )
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,12 +65,15 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -81,15 +82,14 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -122,6 +122,7 @@ internal const val PHOTO_ALBUM_TYPE_DEFAULT = 15
 enum class SnapshotDestination {
     PROFILE_FEED,
     POSTCARD,
+    FLICKR,
     INVENTORY,
     DEVICE,
 }
@@ -274,14 +275,18 @@ fun SnapshotPreviewSheet(
     rawBitmap: Bitmap?,
     selectedFormat: SnapshotFormat,
     selectedResolution: SnapshotResolution,
-    hideHudBeforeCapture: Boolean,
+    hideHudBeforeCapture: Boolean = false,
     retaking: Boolean,
     onSelectFormat: (SnapshotFormat) -> Unit,
     onSelectResolution: (SnapshotResolution) -> Unit,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    onHideHudBeforeCaptureChange: (Boolean) -> Unit = {},
     onRetake: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
     customSnapshotSize: CustomSnapshotSize = CustomSnapshotSize(),
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit = {},
     is360Panorama: Boolean = false,
@@ -410,6 +415,7 @@ fun SnapshotPreviewSheet(
     var sharingSnapshot by remember { mutableStateOf(false) }
     var postingToProfile by remember { mutableStateOf(false) }
     var sendingPostcard by remember { mutableStateOf(false) }
+    var postingToFlickr by remember { mutableStateOf(false) }
     var inlineStatus by remember { mutableStateOf<String?>(null) }
     var inlineStatusIsError by remember { mutableStateOf(false) }
     var activeUploadJob by remember { mutableStateOf<Job?>(null) }
@@ -571,7 +577,7 @@ fun SnapshotPreviewSheet(
     val hasValidBitmap = rawBitmap != null && !rawBitmap.isRecycled
     val isUploadingOrQuoting = uploadState is SnapshotUploadState.EncodingAndQuoting ||
         uploadState is SnapshotUploadState.Uploading
-    val isSubmittingSocial = postingToProfile || sendingPostcard
+    val isSubmittingSocial = postingToProfile || sendingPostcard || postingToFlickr
     val isBusySubmitting = isUploadingOrQuoting || isSubmittingSocial
     val canDismiss = uploadState !is SnapshotUploadState.Uploading && !isSubmittingSocial
     LaunchedEffect(canDismiss) {
@@ -597,26 +603,12 @@ fun SnapshotPreviewSheet(
         modifier = modifier,
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
-        val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isBottomSheet) {
-                        Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    } else {
-                        Modifier
-                    },
-                )
-                .testTag("snapshot_preview_sheet")
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        val headerContent: @Composable () -> Unit = {
             // Header: title + Retake + Close
             SnapshotPreviewHeader(
                 sheetTitle = sheetTitle,
@@ -635,7 +627,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val previewImageContent: @Composable () -> Unit = {
             // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
             val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
             val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
@@ -669,7 +663,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val controlsContent: @Composable () -> Unit = {
             // 2. Destination Selector Chips (Profile Feed, Postcard, Inventory, Device)
             SnapshotPreviewDestinationRow(
                 selectedDestination = selectedDestination,
@@ -849,6 +845,23 @@ fun SnapshotPreviewSheet(
                     )
                 }
 
+                SnapshotDestination.FLICKR -> SnapshotPreviewFlickrSection(
+                    host = host, rawBitmap = rawBitmap, effectiveResolution = effectiveResolution,
+                    effectiveCustomSize = effectiveCustomSize, framingMode = framingMode,
+                    showPostcardBadge = showPostcardBadge, is360Panorama = is360Panorama,
+                    deviceTier = deviceTier, snapshotMetadata = snapshotMetadata,
+                    includeLocation = includeLocationMetadata, onIncludeLocationChange = { includeLocationMetadata = it },
+                    posting = postingToFlickr, onPostingChange = { postingToFlickr = it },
+                    onActiveJobChange = { activeUploadJob = it },
+                    enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
+                    inlineStatus = inlineStatus, inlineStatusIsError = inlineStatusIsError,
+                    onInlineStatus = { msg, isErr ->
+                        inlineStatus = msg
+                        inlineStatusIsError = isErr
+                    },
+                    onStatusMessage = onStatusMessage,
+                )
+
                 SnapshotDestination.DEVICE, SnapshotDestination.INVENTORY -> {
                     // Resolution Preset, Custom Dimensions & Local Format Chips
                     SnapshotPreviewResolutionAndFormatSection(
@@ -918,8 +931,10 @@ fun SnapshotPreviewSheet(
                     )
 
                     SnapshotPreviewOptionsSection(
-                        hideHudBeforeCapture = hideHudBeforeCapture,
-                        onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+                        showHudInSnapshot = showHudInSnapshot,
+                        onShowHudInSnapshotChange = onShowHudInSnapshotChange,
+                        showUiInSnapshot = showUiInSnapshot,
+                        onShowUiInSnapshotChange = onShowUiInSnapshotChange,
                         freezeFrameEnabled = freezeFrameEnabled,
                         onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
                         is360Panorama = is360Panorama,
@@ -1128,6 +1143,14 @@ fun SnapshotPreviewSheet(
                 }
             }
         }
+
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        SnapshotPreviewStudioLayout(
+            adaptiveSpec = adaptiveSpec,
+            headerContent = headerContent,
+            previewImageContent = previewImageContent,
+            controlsContent = controlsContent,
+        )
     }
 }
 
@@ -1351,6 +1374,7 @@ private fun SnapshotPreviewDestinationRow(
             val labelRes = when (dest) {
                 SnapshotDestination.PROFILE_FEED -> R.string.snapshot_preview_dest_profile_feed
                 SnapshotDestination.POSTCARD -> R.string.snapshot_preview_dest_postcard
+                SnapshotDestination.FLICKR -> R.string.snapshot_preview_dest_flickr
                 SnapshotDestination.INVENTORY -> R.string.snapshot_preview_dest_inventory
                 SnapshotDestination.DEVICE -> R.string.snapshot_preview_dest_device
             }
@@ -1409,52 +1433,32 @@ private fun SnapshotPreviewDeviceSection(
 
     SnapshotPreviewStatusBanner(inlineStatus = inlineStatus, isError = inlineStatusIsError)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onSaveToDevice,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("snapshot_preview_save_device"),
-            variant = ThemedButtonVariant.PRIMARY,
-            enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
-        ) {
-            Text(
-                text = stringResource(
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(
                     if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_save_device,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        ThemedButton(
-            onClick = onShare,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("snapshot_preview_share"),
-            variant = ThemedButtonVariant.TONAL,
-            enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Share,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(
+                onClick = onSaveToDevice,
+                enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
+                variant = ThemedButtonVariant.PRIMARY,
+                testTag = "snapshot_preview_save_device",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(
                     if (sharingSnapshot) R.string.snapshot_preview_sharing else R.string.snapshot_preview_share,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+                onClick = onShare,
+                enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
+                variant = ThemedButtonVariant.TONAL,
+                icon = LinkpointIcons.Action.Share,
+                testTag = "snapshot_preview_share",
+            ),
+        ),
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    )
 }
 
 @Composable
@@ -1745,35 +1749,6 @@ private fun SnapshotPreviewPostcardSection(
 }
 
 @Composable
-private fun SnapshotPreviewStatusBanner(
-    inlineStatus: String?,
-    isError: Boolean,
-) {
-    if (inlineStatus.isNullOrBlank()) return
-    val cs = MaterialTheme.colorScheme
-    val bannerColors = cs.opaqueContainerColors(
-        if (isError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("snapshot_preview_status"),
-        containerColor = bannerColors.container,
-        contentColor = bannerColors.content,
-        useDefaultBorder = false,
-    ) {
-        Text(
-            text = inlineStatus,
-            style = MaterialTheme.typography.bodySmall,
-            color = bannerColors.content,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        )
-    }
-}
-
-@Composable
 private fun SnapshotPreviewHeader(
     sheetTitle: String,
     headerFocusRequester: androidx.compose.ui.focus.FocusRequester,
@@ -1839,8 +1814,10 @@ private fun SnapshotPreviewHeader(
 
 @Composable
 private fun SnapshotPreviewOptionsSection(
-    hideHudBeforeCapture: Boolean,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    showHudInSnapshot: Boolean,
+    onShowHudInSnapshotChange: (Boolean) -> Unit,
+    showUiInSnapshot: Boolean,
+    onShowUiInSnapshotChange: (Boolean) -> Unit,
     freezeFrameEnabled: Boolean,
     onFreezeFrameEnabledChange: (Boolean) -> Unit,
     is360Panorama: Boolean,
@@ -1855,17 +1832,24 @@ private fun SnapshotPreviewOptionsSection(
     savingToDevice: Boolean,
     sharingSnapshot: Boolean,
 ) {
-    // Hide HUD before capture toggle
+    ThemedSectionTitle(title = stringResource(R.string.snapshot_preview_capture_layers_title))
     ThemedSwitchRow(
-        title = stringResource(R.string.snapshot_preview_hide_hud_label),
-        checked = hideHudBeforeCapture,
-        onCheckedChange = onHideHudBeforeCaptureChange,
-        modifier = Modifier.testTag("snapshot_preview_hide_hud_toggle"),
-        summary = stringResource(R.string.snapshot_preview_hide_hud_summary),
+        title = stringResource(R.string.snapshot_preview_show_hud_label),
+        checked = showHudInSnapshot,
+        onCheckedChange = onShowHudInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_hud_toggle"),
+        summary = stringResource(R.string.snapshot_preview_show_hud_summary),
         enabled = !retaking && !isUploadingOrQuoting,
     )
-
-    // Freeze Frame toggle (Firestorm / SL Viewer Freeze Frame parity)
+    val showUiSummaryRes = if (is360Panorama) R.string.snapshot_preview_show_ui_360_summary else R.string.snapshot_preview_show_ui_summary
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_show_ui_label),
+        checked = !is360Panorama && showUiInSnapshot,
+        onCheckedChange = onShowUiInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_ui_toggle"),
+        summary = stringResource(showUiSummaryRes),
+        enabled = !is360Panorama && !retaking && !isUploadingOrQuoting,
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.snapshot_preview_freeze_frame_label),
         checked = freezeFrameEnabled,
@@ -2162,28 +2146,20 @@ private fun SnapshotPreviewFeeAndStatusSection(
 
         else -> Unit
     }
-
     if (!inlineStatus.isNullOrBlank()) {
-        val bannerColors = cs.opaqueContainerColors(
-            if (inlineStatusIsError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
+        // Mirror c1190 (Apple s2130 parity): snapshot upload-success
+        // status -> ThemedInline NEUTRAL polite (explicitly not
+        // positive/primary); errors ERROR assertive. Incumbent
+        // bodySmall + snapshot_preview_status tag kept, no bottom action.
+        ThemedInlineStatusBanner(
+            message = inlineStatus,
+            tone = if (inlineStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = if (inlineStatusIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
             modifier = Modifier
                 .fillMaxWidth()
-                .linkpointPoliteStatus()
                 .testTag("snapshot_preview_status"),
-            containerColor = bannerColors.container,
-            contentColor = bannerColors.content,
-            useDefaultBorder = false,
-        ) {
-            Text(
-                text = inlineStatus,
-                style = MaterialTheme.typography.bodySmall,
-                color = bannerColors.content,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            )
-        }
+        )
     }
 }
 
