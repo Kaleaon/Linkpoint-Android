@@ -16,10 +16,12 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -339,7 +341,7 @@ class OutfitActionResultTest {
     @Test
     fun moveWearableLayerEnforcesRlvSharedFolderDetachLocksAndPreservesOrderAndCofLinks() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
@@ -425,7 +427,7 @@ class OutfitActionResultTest {
                 }
 
                 val notices = mutableListOf<ViewerNotice>()
-                val noticeJob = launch(Dispatchers.Unconfined) {
+                val noticeJob = launch(start = CoroutineStart.UNDISPATCHED) {
                     session.notices.collect { notices += it }
                 }
                 try {
@@ -446,6 +448,7 @@ class OutfitActionResultTest {
                     val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@sharedunwear=n")
                     notices.clear()
                     val sharedUnwearLocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    yield()
                     assertTrue("Expected BlockedByRlva for @sharedunwear=n, got $sharedUnwearLocked", sharedUnwearLocked is OutfitActionResult.BlockedByRlva)
                     assertTrue(
                         (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
@@ -460,6 +463,7 @@ class OutfitActionResultTest {
                     val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@sharedunwear=y,detach:Outfits/Locked=n")
                     notices.clear()
                     val exactBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    yield()
                     assertTrue("Expected BlockedByRlva for @detach:Outfits/Locked=n, got $exactBlocked", exactBlocked is OutfitActionResult.BlockedByRlva)
                     assertTrue(
                         (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
@@ -471,6 +475,7 @@ class OutfitActionResultTest {
                     val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detach:Outfits/Locked=y,detachall:Outfits=n")
                     notices.clear()
                     val recursiveBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    yield()
                     assertTrue("Expected BlockedByRlva for @detachall:Outfits=n, got $recursiveBlocked", recursiveBlocked is OutfitActionResult.BlockedByRlva)
                     assertTrue(
                         (notices.lastOrNull() as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.RlvaDetachSharedFolderRestricted,
@@ -482,6 +487,7 @@ class OutfitActionResultTest {
                     val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detachall:Outfits=y,remoutfit:tattoo=n")
                     notices.clear()
                     val outfitBlocked = session.moveWearableLayerResult(lockedTat.id, 1)
+                    yield()
                     assertTrue(outfitBlocked is OutfitActionResult.BlockedByRlva)
                     assertEquals(
                         SessionNoticeReason.RlvaReorderWearableRestricted(WearableType.TATTOO),
