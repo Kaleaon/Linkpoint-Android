@@ -18,13 +18,17 @@ import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
-import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
@@ -42,7 +46,6 @@ import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +57,190 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
-import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+
+/**
+ * Viewport contract consumed by `ArSpatialInspectorSheet` so Compose UI and Robolectric tests
+ * can verify live [applyDeviceTier] propagation and lifecycle stability without requiring a
+ * native Filament engine.
+ */
+interface ArSpatialInspectorViewportRenderer :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
+    fun attach(surfaceView: SurfaceView)
+
+    fun setPaused(paused: Boolean)
+
+    fun updateSettings(settings: StudioRenderSettings) {}
+
+    fun setArModeEnabled(enabled: Boolean)
+
+    fun setSubjectScale(scale: Float)
+
+    fun setSelectedLod(lod: ArSpatialMeshLod)
+
+    fun setLiveLightMatchEnabled(enabled: Boolean)
+
+    fun setShowBoundsOverlay(visible: Boolean)
+
+    fun requestTapAnchor(screenX: Float, screenY: Float)
+
+    fun adjustAnchorYaw(deltaYawRad: Float)
+
+    fun orbit3dCamera(deltaX: Float, deltaY: Float)
+
+    fun zoom3dCamera(pinchRatio: Float)
+
+    fun reset3dCamera()
+
+    fun requestReanchor()
+
+    fun destroy()
+}
+
+/**
+ * Pure-Kotlin render quality and frame-pacing profile for [ArSpatialInspectorRenderer].
+ */
+internal data class ArSpatialInspectorRenderProfile(
+    val deviceTier: DeviceTier,
+    val capTo30Fps: Boolean,
+    val antiAliasingEnabled: Boolean,
+    val dithering: FilamentDithering,
+    val screenSpaceRefractionEnabled: Boolean,
+    val allowLitBlend: Boolean,
+    val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
+    val anisotropyLevel: Float = 0f,
+    val shadowsEnabled: Boolean = false,
+    val shadowMapSize: Int = 0,
+    val ssaoEnabled: Boolean = false,
+    val ssaoResolution: Float = 0.5f,
+    val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
+)
+
+internal fun resolveArSpatialInspectorRenderProfile(
+    deviceTier: DeviceTier,
+    postProcessingSupported: Boolean,
+    batterySaverEnabled: Boolean = false,
+    thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
+): ArSpatialInspectorRenderProfile {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val isConstrained = deviceTier == DeviceTier.CONSTRAINED
+    val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
+    val dynamicResolutionEnabled = tierPolicy.forceDynamicResolution ||
+        isConstrained ||
+        effectiveBatteryEco ||
+        thermalTier != ThermalHeadroomTier.NORMAL
+    val base = resolveStudioBaseRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
+        gameMode = gameMode,
+    )
+    val shadowMapSize = if (base.shadowsEnabled) {
+        minOf(base.shadowMapSize, tierPolicy.maxShadowMapSize.coerceAtLeast(DEFAULT_STUDIO_SHADOW_MAP_SIZE))
+    } else {
+        0
+    }
+    return ArSpatialInspectorRenderProfile(
+        deviceTier = deviceTier,
+        capTo30Fps = base.capTo30Fps,
+        antiAliasingEnabled = base.antiAliasingEnabled,
+        dithering = base.dithering,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
+        allowLitBlend = tierPolicy.allowLitBlend,
+        resolutionProfile = base.resolutionProfile,
+        anisotropyLevel = base.anisotropyLevel,
+        shadowsEnabled = base.shadowsEnabled,
+        shadowMapSize = shadowMapSize,
+        ssaoEnabled = base.ssaoEnabled,
+        ssaoResolution = base.ssaoResolution,
+        ssaoQuality = base.ssaoQuality,
+        hdrColorBufferQuality = base.hdrColorBufferQuality,
+    )
+}
+
+/**
+ * Resolves the effective [FrameRateCap] for [ArSpatialInspectorRenderer].
+ *
+ * In active ARCore passthrough mode, preserves smooth ARCore camera cadence unless thermal
+ * throttling, Battery Saver, or Game Mode Battery mandates a 30 FPS cap. In 3D orbit studio mode,
+ * obeys [ArSpatialInspectorRenderProfile.capTo30Fps].
+ */
+internal fun resolveArInspectorFrameRateCap(
+    arModeActive: Boolean,
+    profile: ArSpatialInspectorRenderProfile,
+    powerState: DevicePowerState,
+    userFrameRateCap: FrameRateCap = FrameRateCap.AUTO,
+): FrameRateCap {
+    val forceAr30FpsCap = powerState.effectiveBatterySaver ||
+        powerState.thermalTier == ThermalHeadroomTier.THROTTLED ||
+        powerState.gameMode == AndroidGameMode.BATTERY
+    val capTo30Fps = if (arModeActive) forceAr30FpsCap else profile.capTo30Fps
+    return PlanetRendererConfig.resolveEffectiveFrameRateCap(
+        userFrameRateCap = userFrameRateCap,
+        capTo30Fps = capTo30Fps,
+    )
+}
+
+/**
+ * Pure-Kotlin view blend, swapchain clear, and camera background pass policy for
+ * [ArSpatialInspectorRenderer].
+ */
+internal data class ArSpatialInspectorFramePassPolicy(
+    val translucentMainView: Boolean,
+    val clearSwapChain: Boolean,
+    val clearAlpha: Double,
+    val discardBeforeClear: Boolean,
+    val renderCameraBackground: Boolean,
+)
+
+/**
+ * Resolves the dual-view ARCore passthrough vs. 3D orbit studio pass policy for
+ * [ArSpatialInspectorRenderer].
+ *
+ * - Active ARCore passthrough with at least one submitted camera frame renders Pass 1
+ *   (`renderCameraBackground = true`) and composites Pass 2 with `View.BlendMode.TRANSLUCENT`
+ *   and `clear = false` (`clearAlpha = 0.0`).
+ * - ARCore startup before the session is active or before the first camera `HardwareBuffer`
+ *   has been submitted keeps `View.BlendMode.OPAQUE` with `clear = true` (`clearAlpha = 1.0`)
+ *   so the swapchain clears to opaque black instead of exposing uninitialized pixels.
+ * - 3D orbit studio mode uses `View.BlendMode.OPAQUE` with `clear = false` (`clearAlpha = 1.0`)
+ *   because the studio skybox covers the full viewport.
+ */
+internal fun resolveArInspectorFramePassPolicy(
+    arModeRequested: Boolean,
+    arCoreSessionActive: Boolean,
+    hasSubmittedCameraFrame: Boolean,
+): ArSpatialInspectorFramePassPolicy = when {
+    arModeRequested && arCoreSessionActive && hasSubmittedCameraFrame -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = true,
+        clearSwapChain = false,
+        clearAlpha = 0.0,
+        discardBeforeClear = true,
+        renderCameraBackground = true,
+    )
+
+    arModeRequested -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = false,
+        clearSwapChain = true,
+        clearAlpha = 1.0,
+        discardBeforeClear = true,
+        renderCameraBackground = false,
+    )
+
+    else -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = false,
+        clearSwapChain = false,
+        clearAlpha = 1.0,
+        discardBeforeClear = true,
+        renderCameraBackground = false,
+    )
+}
 
 /**
  * Isolated, lifecycle-managed Filament renderer powering the shared AR Spatial Inspector.
@@ -78,17 +263,21 @@ class ArSpatialInspectorRenderer(
     private val gridKey: String = GridCacheKey.DEFAULT,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    settings: StudioRenderSettings = StudioRenderSettings(),
     private val onTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null,
     private val onArSessionFailed: ((String) -> Unit)? = null,
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback,
-    RenderMemoryTrimmable {
+    ArSpatialInspectorViewportRenderer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
+
+    @Volatile
+    private var currentSettings: StudioRenderSettings = settings
 
     @Volatile
     private var started: Boolean = false
@@ -109,7 +298,7 @@ class ArSpatialInspectorRenderer(
     private var showBoundsOverlay: Boolean = true
 
     @Volatile
-    private var activeLod: ArSpatialMeshLod = ArSpatialMeshLod.HIGH
+    private var activeLod: ArSpatialMeshLod = ArSpatialMeshLod.defaultForTier(deviceTier)
 
     @Volatile
     private var subjectScaleRequested: Float =
@@ -134,6 +323,19 @@ class ArSpatialInspectorRenderer(
     private var cameraState: BuildStudioCameraState = defaultOrbitCameraFor(subject)
 
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
+    private val stoppedGpuCacheFlushDispatch = ArInspectorStoppedGpuCacheFlushDispatch(
+        pending = pendingGpuCacheFlush,
+        hasActiveFrame = { started && !paused && frameScheduled },
+        isDestroyed = { destroyed },
+    )
+    private val stoppedGpuCacheFlushRetries = ArInspectorStoppedGpuCacheFlushRetries()
+    private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
+        if (stoppedGpuCacheFlushDispatch.beginDrain()) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = true)
+        }
+    }
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
         mainHandler = mainHandler,
@@ -141,6 +343,12 @@ class ArSpatialInspectorRenderer(
         isDestroyed = { destroyed },
         onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context).apply {
+        updateAppBatterySaver(settings.batterySaverEnabled)
+    }
+    private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -170,12 +378,24 @@ class ArSpatialInspectorRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
     private val litMaterialSupported: Boolean = postProcessingSupported
+    private val initialPowerState: DevicePowerState = displayPowerMonitor.telemetry.value.powerState
+    private var renderProfile: ArSpatialInspectorRenderProfile = resolveArSpatialInspectorRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        batterySaverEnabled = initialPowerState.effectiveBatterySaver,
+        thermalTier = initialPowerState.thermalTier,
+        gameMode = initialPowerState.gameMode,
+    )
+    private var appliedRenderProfile: ArSpatialInspectorRenderProfile? = null
+    private var viewQualityDirty: Boolean = true
+    private var vsyncDirty: Boolean = true
+    private var appliedCoreLitMaterialGeneration: Int = -1
 
-    private var renderer: Renderer? = null
-    private var scene: Scene? = null
-    private var view: View? = null
-    private var cameraEntity: Int = 0
-    private var camera: Camera? = null
+    private val coreHandles = FilamentCoreHandles<Renderer, Scene, View, Camera>()
+    private val renderer: Renderer? get() = coreHandles.renderer
+    private val scene: Scene? get() = coreHandles.scene
+    private val view: View? get() = coreHandles.view
+    private val camera: Camera? get() = coreHandles.camera
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
@@ -185,12 +405,12 @@ class ArSpatialInspectorRenderer(
     private var arCoreEglBridge: ArCoreEglFrameBridge? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
+    private var arCoreCameraFrameSubmitted: Boolean = false
+    private var appliedFramePassPolicy: ArSpatialInspectorFramePassPolicy? = null
     private var lastReportedTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
     private var lastFrameNanos: Long = 0L
 
-    private val gridEntities = ArrayList<Int>()
-    private val gridFaces = ArrayList<GpuFace>()
-    private var gridAttached: Boolean = false
+    private val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.AR_SPATIAL_INSPECTOR)
 
     private val subjectEntities = ArrayList<Int>()
     private val subjectFaces = ArrayList<GpuFace>()
@@ -237,28 +457,20 @@ class ArSpatialInspectorRenderer(
     )
 
     init {
-        val targetApi = if (activeFilamentApi == FilamentBackendApi.VULKAN) {
-            MaterialBuilder.TargetApi.VULKAN
-        } else {
-            MaterialBuilder.TargetApi.OPENGL
-        }
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-        cameraEntity = EntityManager.get().create()
-        camera = engine.createCamera(cameraEntity)
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
+        coreHandles.createAll(engine)
         materials = Materials(
             engine = engine,
             context = context,
             deferOptionalMaterials = true,
             targetApi = targetApi,
             deviceTier = deviceTier,
+            loadProfile = MaterialLoadProfile.STUDIO,
         )
         view?.apply {
             this.scene = this@ArSpatialInspectorRenderer.scene
             this.camera = this@ArSpatialInspectorRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
-            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -266,20 +478,35 @@ class ArSpatialInspectorRenderer(
                 this.colorGrading = this@ArSpatialInspectorRenderer.colorGrading
             }
         }
+        val _ = syncViewQuality()
         applyStudioLighting()
         buildFloorGrid()
         build3dFallbackBoundsWireframe()
         enqueueSubjectTextures()
     }
 
-    fun attach(surfaceView: SurfaceView) {
+    override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
-        attachedHolder?.removeCallback(this)
-        attachedSurface = surfaceView
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                swapChainCoordinator.onSurfaceDestroyed()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                attachedHolder = nextSurfaceView.holder
+                displayPowerMonitor.start(nextSurfaceView.display)
+                vsyncDirty = true
+                viewQualityDirty = true
+            },
+        )
         val holder = surfaceView.holder
-        attachedHolder = holder
-        holder.addCallback(this)
         val surface = holder.surface
         if (surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
@@ -290,39 +517,46 @@ class ArSpatialInspectorRenderer(
         scheduleNextFrame()
     }
 
-    fun setPaused(paused: Boolean) {
+    override fun setPaused(paused: Boolean) {
+        val wasPaused = this.paused
         this.paused = paused
         if (paused) {
+            displayPowerMonitor.stop()
             cancelScheduledFrame()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
+            stoppedGpuCacheFlushDispatch.onPause(wasPaused = wasPaused, post = ::postStoppedGpuCacheFlushDrain)
         } else if (started && !destroyed) {
+            displayPowerMonitor.start(attachedSurface?.display)
+            vsyncDirty = true
+            viewQualityDirty = true
             scheduleNextFrame()
         }
     }
 
-    fun setArModeEnabled(enabled: Boolean) {
+    override fun setArModeEnabled(enabled: Boolean) {
         if (arModeRequested == enabled) return
         arModeRequested = enabled
         lightingDirty = true
+        vsyncDirty = true
         if (!enabled) {
             deactivateArCoreSession()
         }
     }
 
-    fun setSubjectScale(scale: Float) {
+    override fun setSubjectScale(scale: Float) {
         val clamped = ArCoreCoordinateBridge.clampSubjectScale(scale)
         subjectScaleRequested = clamped
         arCoreEglBridge?.setSubjectScale(clamped)
     }
 
-    fun setSelectedLod(lod: ArSpatialMeshLod) {
+    override fun setSelectedLod(lod: ArSpatialMeshLod) {
         if (activeLod == lod) return
         activeLod = lod
         subjectGeometryDirty = true
     }
 
-    fun setLiveLightMatchEnabled(enabled: Boolean) {
+    override fun setLiveLightMatchEnabled(enabled: Boolean) {
         if (liveLightMatchRequested == enabled) return
         liveLightMatchRequested = enabled
         if (!enabled) {
@@ -331,17 +565,17 @@ class ArSpatialInspectorRenderer(
         }
     }
 
-    fun setShowBoundsOverlay(visible: Boolean) {
+    override fun setShowBoundsOverlay(visible: Boolean) {
         showBoundsOverlay = visible
     }
 
-    fun requestTapAnchor(screenX: Float, screenY: Float) {
+    override fun requestTapAnchor(screenX: Float, screenY: Float) {
         if (!screenX.isFinite() || !screenY.isFinite()) return
         pendingTapX = screenX
         pendingTapY = screenY
     }
 
-    fun adjustAnchorYaw(deltaYawRad: Float) {
+    override fun adjustAnchorYaw(deltaYawRad: Float) {
         if (!deltaYawRad.isFinite()) return
         if (arModeRequested) {
             arCoreEglBridge?.adjustAnchorYaw(deltaYawRad)
@@ -350,21 +584,21 @@ class ArSpatialInspectorRenderer(
         }
     }
 
-    fun orbit3dCamera(deltaX: Float, deltaY: Float) {
+    override fun orbit3dCamera(deltaX: Float, deltaY: Float) {
         if (!deltaX.isFinite() || !deltaY.isFinite()) return
         cameraState = cameraState.orbit(deltaX, deltaY)
     }
 
-    fun zoom3dCamera(pinchRatio: Float) {
+    override fun zoom3dCamera(pinchRatio: Float) {
         if (!pinchRatio.isFinite() || pinchRatio <= 0f) return
         cameraState = cameraState.zoom(pinchRatio)
     }
 
-    fun reset3dCamera() {
+    override fun reset3dCamera() {
         cameraState = defaultOrbitCameraFor(subject)
     }
 
-    fun requestReanchor() {
+    override fun requestReanchor() {
         arResetAnchorRequested = true
     }
 
@@ -372,16 +606,79 @@ class ArSpatialInspectorRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) {
         if (destroyed) return
+        if (flushTextures || flushGeometry || flushMedia) {
+            stoppedGpuCacheFlushRetries.reset()
+        }
+        pendingGpuCacheFlush.request(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
+        scheduleStoppedGpuCacheFlushDrain()
+    }
+
+    private fun postStoppedGpuCacheFlushDrain(delayMs: Long): Boolean = mainHandler.postDelayed(pendingGpuCacheFlushDrainRunnable, delayMs)
+
+    private fun scheduleStoppedGpuCacheFlushDrain(delayMs: Long = 0L) {
+        stoppedGpuCacheFlushDispatch.schedule(delayMs = delayMs, post = ::postStoppedGpuCacheFlushDrain)
+    }
+
+    override fun applyDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        pendingDeviceTier.request(tier)
+        if (!frameScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed) {
+                    drainPendingDeviceTier()
+                }
+            }
+        }
+    }
+
+    override fun updateSettings(settings: StudioRenderSettings) {
+        if (destroyed || settings == currentSettings) return
+        val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
+        currentSettings = settings
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        viewQualityDirty = true
+        if (vsyncChanged) {
+            val _ = pacingCoordinator.resetLoadState()
+            vsyncDirty = true
+        }
+        if (!frameScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed && !frameScheduled) {
+                    syncVSyncAndDisplayInfo()
+                }
+            }
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        displayPowerMonitor.start(attachedSurface?.display)
+        surfaceFrameRateApplier.reset()
+        vsyncDirty = true
+        viewQualityDirty = true
         recreateSwapChain(holder)
         scheduleNextFrame()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
+        displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        vsyncDirty = true
+        viewQualityDirty = true
         if (swapChainCoordinator.windowSwapChain == null) {
             recreateSwapChain(holder)
         }
@@ -390,14 +687,35 @@ class ArSpatialInspectorRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
+        scheduleStoppedGpuCacheFlushDrain()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
         frameScheduled = false
         if (destroyed || !started || paused) return
+
+        drainPendingTrim(fromStoppedHandler = false)
+        if (destroyed) return
+        if (pendingGpuCacheFlush.isPending) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = false)
+        }
+        val _ = swapChainCoordinator.drainPending()
+        drainPendingDeviceTier()
+
+        val telemetry = displayPowerMonitor.telemetry.value
+        syncVSyncAndDisplayInfo(telemetry)
+        if (!pacingCoordinator.shouldRenderFrame(frameTimeNanos)) {
+            scheduleNextFrame()
+            return
+        }
+
+        val workStartNs = System.nanoTime()
+        pacingCoordinator.lastRenderedFrameNanos = frameTimeNanos
         val dt = if (lastFrameNanos > 0L) {
             ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.1f)
         } else {
@@ -405,8 +723,16 @@ class ArSpatialInspectorRenderer(
         }
         lastFrameNanos = frameTimeNanos
 
-        drainPendingTrim(fromStoppedHandler = false)
-        val _ = swapChainCoordinator.drainPending()
+        val currentCoreLitGeneration = materials?.coreLitMaterialGeneration
+        if (
+            currentCoreLitGeneration != null &&
+            WorldRenderOptimization.shouldMarkOfflineSceneDirtyForCoreLitSwap(
+                appliedCoreLitGeneration = appliedCoreLitMaterialGeneration,
+                currentCoreLitGeneration = currentCoreLitGeneration,
+            )
+        ) {
+            subjectGeometryDirty = true
+        }
         if (subjectGeometryDirty) {
             subjectGeometryDirty = false
             rebuildSubjectGeometry()
@@ -426,20 +752,56 @@ class ArSpatialInspectorRenderer(
             } else {
                 step3dOrbitStudioFrame()
             }
+            val framePassPolicy = resolveArInspectorFramePassPolicy(
+                arModeRequested = arModeRequested,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            )
+            applyFramePassPolicy(framePassPolicy)
             if (activeRenderer.beginFrame(swapChain, frameTimeNanos)) {
+                if (framePassPolicy.renderCameraBackground) {
+                    arCoreSceneLayer?.renderCameraBackground(activeRenderer, width, height)
+                }
                 activeRenderer.render(activeView)
                 activeRenderer.endFrame()
+                val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+                performanceHintController.reportActualWorkDuration(
+                    totalDurationNanos = workNanos,
+                    cpuDurationNanos = workNanos,
+                    gpuDurationNanos = 0L,
+                    workPeriodStartTimestampNanos = workStartNs,
+                    targetFps = pacingCoordinator.currentVSyncDecision.targetFps,
+                )
+                val completion = pacingCoordinator.recordRenderedFrame(
+                    frameTimeNanos = frameTimeNanos,
+                    workNanos = workNanos,
+                    batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                    thermalPressure = telemetry.powerState.thermalPressure,
+                    explicitGpuFallenBehind = activeRenderer.hasGpuFallenBehind(),
+                )
+                if (completion.vsyncDirty) {
+                    vsyncDirty = true
+                }
+                if (completion.renderScaleDirty || completion.shadowsDirty || completion.postProcessingDirty) {
+                    viewQualityDirty = true
+                }
             }
         }
         scheduleNextFrame()
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (destroyed) return
         destroyed = true
         started = false
+        displayPowerMonitor.stop()
+        performanceHintController.close()
+        surfaceFrameRateApplier.reset()
         cancelScheduledFrame()
         trimDispatcher.cancel()
+        mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
+        stoppedGpuCacheFlushDispatch.cancel()
+        pendingGpuCacheFlush.clear()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
@@ -451,11 +813,7 @@ class ArSpatialInspectorRenderer(
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
 
-        deactivateArCoreSession()
-        arCoreSceneLayer?.destroy()
-        arCoreSceneLayer = null
-
-        val _ = destroyFilamentRendererBounded(
+        val _ = destroyArSpatialInspectorRendererBounded(
             timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
             flushAndWait = { ns -> engine.flushAndWait(ns) },
             hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
@@ -465,7 +823,25 @@ class ArSpatialInspectorRenderer(
             onPostSwapChainFlushTimeout = { waitedNanos ->
                 Log.w(TAG, "Filament post-swapchain flushAndWait($waitedNanos ns) timed out during AR inspector destroy")
             },
-            destroySceneResources = {
+            destroyArCoreSceneLayer = {
+                val layerFlushed = arCoreSceneLayer?.let { layer ->
+                    layer.setVisible(false)
+                    layer.destroy()
+                } ?: true
+                arCoreSceneLayer = null
+                layerFlushed
+            },
+            releaseArCoreBridge = {
+                arCoreEglBridge?.release()
+                arCoreEglBridge = null
+                arCoreSessionActive = false
+                arLightingOverrideActive = false
+                lastReportedTracking = ArCoreTrackingStatus.INACTIVE
+            },
+            abandonArCoreSceneLayerCpuOnly = {
+                arCoreSceneLayer = null
+            },
+            destroyRemainingSceneResources = {
                 clearSubjectGeometry()
                 clearFloorGrid()
                 clear3dFallbackBoundsWireframe()
@@ -482,11 +858,10 @@ class ArSpatialInspectorRenderer(
                 colorGrading = null
                 true
             },
-            abandonResourcesCpuOnly = {
+            abandonRemainingResourcesCpuOnly = {
                 subjectEntities.clear()
                 subjectFaces.clear()
-                gridEntities.clear()
-                gridFaces.clear()
+                floorGrid.abandonCpuOnly()
                 boundsBoxEntity3d = 0
                 boundsBoxVb3d = null
                 boundsBoxIb3d = null
@@ -501,32 +876,11 @@ class ArSpatialInspectorRenderer(
             abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
             releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
             destroyEngineAndCoreHandles = {
-                view?.let {
-                    it.scene = null
-                    it.camera = null
-                    engine.destroyView(it)
-                }
-                view = null
-                scene?.let { engine.destroyScene(it) }
-                scene = null
-                renderer?.let { engine.destroyRenderer(it) }
-                renderer = null
-                if (cameraEntity != 0) {
-                    if (camera != null) {
-                        engine.destroyCameraComponent(cameraEntity)
-                        camera = null
-                    }
-                    EntityManager.get().destroy(cameraEntity)
-                    cameraEntity = 0
-                }
+                coreHandles.destroyAll(engine)
                 engine.destroy()
             },
             onAbandonStalledBackend = { stage ->
-                view = null
-                scene = null
-                renderer = null
-                camera = null
-                cameraEntity = 0
+                coreHandles.clearReferences()
                 Log.e(TAG, "Abandoned stalled Filament teardown in ArSpatialInspectorRenderer at $stage")
             },
         )
@@ -549,11 +903,14 @@ class ArSpatialInspectorRenderer(
         val surface = holder.surface
         if (surface == null || !surface.isValid) return
         val _ = swapChainCoordinator.onSurfaceCreated {
-            if (destroyed || !surface.isValid) {
-                null
-            } else {
-                engine.createSwapChain(surface)
-            }
+            createSwapChainGuarded(
+                isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                isSurfaceValid = surface.isValid && holder.surface === surface,
+                create = { engine.createSwapChain(surface) },
+                onFailure = { t ->
+                    Log.w(TAG, "Failed to create Filament SwapChain in ArSpatialInspectorRenderer", t)
+                },
+            )
         }
         updateViewportAndProjection()
     }
@@ -574,6 +931,23 @@ class ArSpatialInspectorRenderer(
         }
     }
 
+    private fun applyFramePassPolicy(policy: ArSpatialInspectorFramePassPolicy) {
+        val activeView = view ?: return
+        val activeRenderer = renderer ?: return
+        if (appliedFramePassPolicy == policy) return
+        activeView.blendMode = if (policy.translucentMainView) {
+            View.BlendMode.TRANSLUCENT
+        } else {
+            View.BlendMode.OPAQUE
+        }
+        activeRenderer.clearOptions = Renderer.ClearOptions().apply {
+            clear = policy.clearSwapChain
+            clearColor = doubleArrayOf(0.0, 0.0, 0.0, policy.clearAlpha)
+            discard = policy.discardBeforeClear
+        }
+        appliedFramePassPolicy = policy
+    }
+
     private fun step3dOrbitStudioFrame() {
         val sc = scene ?: return
         setFloorGridVisible(true)
@@ -584,11 +958,13 @@ class ArSpatialInspectorRenderer(
             applyStudioLighting()
         }
         sc.skybox = lightingRig.skybox
-        renderer?.clearOptions = Renderer.ClearOptions().apply {
-            clear = false
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-            discard = true
-        }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = false,
+                arCoreSessionActive = false,
+                hasSubmittedCameraFrame = false,
+            ),
+        )
         update3dFallbackBoundsWireframe()
         updateViewportAndProjection()
         applyStudioCameraLookAt(
@@ -604,11 +980,13 @@ class ArSpatialInspectorRenderer(
         setFloorGridVisible(false)
         set3dBoundsWireframeVisible(false)
         sc.skybox = null
-        renderer?.clearOptions = Renderer.ClearOptions().apply {
-            clear = true
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-            discard = true
-        }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = true,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            ),
+        )
 
         val bridge = arCoreEglBridge ?: ArCoreEglFrameBridge(
             context = context,
@@ -657,8 +1035,9 @@ class ArSpatialInspectorRenderer(
 
         if (!arCoreSessionActive) {
             layer.setVisible(true)
-            enableKeyLightShadows(true)
+            syncKeyLightShadows()
             arCoreSessionActive = true
+            vsyncDirty = true
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: Surface.ROTATION_0
@@ -704,14 +1083,25 @@ class ArSpatialInspectorRenderer(
         ) ?: return
 
         payload.acquiredBuffer?.let { acquired ->
-            val _ = layer.submitCameraHardwareBuffer(
-                hardwareBuffer = acquired.hardwareBuffer,
-                width = acquired.width,
-                height = acquired.height,
-                releaseExecutor = bridge.bufferReleaseExecutor,
-                onReleased = Runnable { acquired.release() },
-            )
+            if (
+                layer.submitCameraHardwareBuffer(
+                    hardwareBuffer = acquired.hardwareBuffer,
+                    width = acquired.width,
+                    height = acquired.height,
+                    releaseExecutor = bridge.bufferReleaseExecutor,
+                    onReleased = Runnable { acquired.release() },
+                )
+            ) {
+                arCoreCameraFrameSubmitted = true
+            }
         }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = arModeRequested,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            ),
+        )
 
         val snapshot = payload.snapshot
         if (snapshot.trackingStatus != lastReportedTracking) {
@@ -756,23 +1146,52 @@ class ArSpatialInspectorRenderer(
             arLightingOverrideActive = false
             applyStudioLighting()
             sc.skybox = null
-            enableKeyLightShadows(true)
+            syncKeyLightShadows()
         }
     }
 
     private fun deactivateArCoreSession() {
-        arCoreEglBridge?.release()
-        arCoreEglBridge = null
-        arCoreSceneLayer?.setVisible(false)
-        arCoreSessionActive = false
-        if (lastReportedTracking != ArCoreTrackingStatus.INACTIVE) {
-            lastReportedTracking = ArCoreTrackingStatus.INACTIVE
-            val _ = mainHandler.post { onTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE) }
-        }
-        if (arLightingOverrideActive) {
-            clearArHdrIndirectLight()
-            arLightingOverrideActive = false
-            lightingDirty = true
+        teardownArCorePassthroughLifecycle(
+            hasActiveSession = arCoreSessionActive ||
+                arCoreEglBridge != null ||
+                lastReportedTracking != ArCoreTrackingStatus.INACTIVE,
+            hasSceneLayer = arCoreSceneLayer != null,
+            hasLightingOverride = arLightingOverrideActive,
+            pauseAndCloseSession = {
+                arCoreEglBridge?.release()
+                arCoreEglBridge = null
+                if (arCoreSessionActive) {
+                    arCoreSessionActive = false
+                    vsyncDirty = true
+                }
+            },
+            destroySceneLayer = {
+                arCoreSceneLayer?.setVisible(false)
+                val _ = arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+            },
+            resetTrackingStatus = {
+                if (lastReportedTracking != ArCoreTrackingStatus.INACTIVE) {
+                    lastReportedTracking = ArCoreTrackingStatus.INACTIVE
+                    val _ = mainHandler.post { onTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE) }
+                }
+            },
+            restoreLighting = {
+                clearArHdrIndirectLight()
+                arLightingOverrideActive = false
+                lightingDirty = true
+            },
+        )
+        arCoreCameraFrameSubmitted = false
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = false,
+                arCoreSessionActive = false,
+                hasSubmittedCameraFrame = false,
+            ),
+        )
+        if (!destroyed) {
+            scene?.skybox = lightingRig.skybox
         }
     }
 
@@ -782,17 +1201,19 @@ class ArSpatialInspectorRenderer(
             scene = scene,
             materials = materials,
             preset = DressingRoomLightingPreset.SOFT_STUDIO,
+            castKeyShadows = renderProfile.shadowsEnabled,
+            shadowMapSize = renderProfile.shadowMapSize,
+            shadowFarMeters = BUILD_STUDIO_SHADOW_FAR_METERS,
         )
     }
 
-    private fun enableKeyLightShadows(enabled: Boolean) {
-        val keyEntity = lightingRig.keyLightEntity
-        if (keyEntity == 0) return
-        val lm = engine.lightManager
-        val inst = lm.getInstance(keyEntity)
-        if (inst != 0) {
-            lm.setShadowCaster(inst, enabled)
-        }
+    private fun syncKeyLightShadows() {
+        lightingRig.setKeyLightShadows(
+            engine = engine,
+            enabled = renderProfile.shadowsEnabled,
+            shadowMapSize = renderProfile.shadowMapSize,
+            shadowFarMeters = BUILD_STUDIO_SHADOW_FAR_METERS,
+        )
     }
 
     private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
@@ -805,9 +1226,9 @@ class ArSpatialInspectorRenderer(
                 lm.setDirection(inst, estimate.directionX, estimate.directionY, estimate.directionZ)
                 lm.setColor(inst, estimate.colorR, estimate.colorG, estimate.colorB)
                 lm.setIntensity(inst, estimate.intensityLux)
-                lm.setShadowCaster(inst, true)
             }
         }
+        syncKeyLightShadows()
         val prev = arHdrIndirectLight
         val builder = IndirectLight.Builder()
             .irradiance(3, estimate.shCoefficients)
@@ -843,6 +1264,7 @@ class ArSpatialInspectorRenderer(
         val mats = materials ?: return
         clearSubjectGeometry()
         val lighting = currentLighting()
+        appliedCoreLitMaterialGeneration = mats.coreLitMaterialGeneration
 
         when (subject) {
             is ArSpatialInspectorSubject.OfflineBuild ->
@@ -854,6 +1276,7 @@ class ArSpatialInspectorRenderer(
             is ArSpatialInspectorSubject.MeshUpload ->
                 uploadMeshUploadLod(sc, mats, subject, activeLod, lighting)
         }
+        reclaimUnusedRetiredMaterials()
     }
 
     private fun uploadPrimList(
@@ -862,6 +1285,7 @@ class ArSpatialInspectorRenderer(
         prims: List<ArSpatialRenderablePrim>,
         lighting: Lighting,
     ) {
+        val profile = renderProfile
         for (prim in prims) {
             val transform = composeTrsMatrix(
                 prim.localPosition,
@@ -883,11 +1307,25 @@ class ArSpatialInspectorRenderer(
                     allowLit = litMaterialSupported,
                 )
                 if (decision.isHidden) return@forEachIndexed
+                val effectiveShader = resolveArInspectorFaceShader(
+                    shader = decision.shader,
+                    allowScreenSpaceRefraction = profile.screenSpaceRefractionEnabled,
+                    allowLitBlend = profile.allowLitBlend,
+                )
                 val gpuFace = Geometry.upload(engine, meshFace)
                 val baseTex = texId?.let { textureBudgetController.colorTexture(it) }
                 val baseNeedsSrgb = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
-                val mi = buildMaterialInstance(mats, faceApp, decision, baseTex, baseNeedsSrgb, lighting)
-                val entity = createSubjectEntity(sc, gpuFace, mi, transform, gpuFace.bounds)
+                val mi = buildMaterialInstance(mats, faceApp, decision, effectiveShader, baseTex, baseNeedsSrgb, lighting)
+                val shadowFlags = resolveStudioFaceShadowFlags(effectiveShader)
+                val entity = createSubjectEntity(
+                    sc = sc,
+                    gpuFace = gpuFace,
+                    mi = mi,
+                    transform = transform,
+                    bounds = gpuFace.bounds,
+                    castShadows = profile.shadowsEnabled && shadowFlags.castShadows,
+                    receiveShadows = profile.shadowsEnabled && shadowFlags.receiveShadows,
+                )
                 val _ = subjectEntities.add(entity)
                 val _ = subjectFaces.add(gpuFace)
             }
@@ -912,6 +1350,7 @@ class ArSpatialInspectorRenderer(
             1f,
             1f,
         )
+        val allowShadows = renderProfile.shadowsEnabled && litMaterialSupported
         for (face in normalized.faces) {
             if (face.vertexCount == 0 || face.indices.isEmpty()) continue
             val gpuFace = Geometry.upload(engine, face)
@@ -931,7 +1370,15 @@ class ArSpatialInspectorRenderer(
                     outputLinear = postProcessingSupported,
                 )
             }
-            val entity = createSubjectEntity(sc, gpuFace, mi, transform, gpuFace.bounds)
+            val entity = createSubjectEntity(
+                sc = sc,
+                gpuFace = gpuFace,
+                mi = mi,
+                transform = transform,
+                bounds = gpuFace.bounds,
+                castShadows = allowShadows,
+                receiveShadows = allowShadows,
+            )
             val _ = subjectEntities.add(entity)
             val _ = subjectFaces.add(gpuFace)
         }
@@ -941,10 +1388,11 @@ class ArSpatialInspectorRenderer(
         mats: Materials,
         faceApp: FaceAppearance,
         decision: BuildStudioFaceDecision,
+        effectiveShader: WorldRenderOptimization.FilamentFaceShader,
         baseTex: Texture?,
         baseNeedsSrgbDecode: Boolean,
         lighting: Lighting,
-    ): MaterialInstance = when (decision.shader) {
+    ): MaterialInstance = when (effectiveShader) {
         WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
             mats.faceLitMasked(
                 app = faceApp,
@@ -1017,6 +1465,8 @@ class ArSpatialInspectorRenderer(
         mi: MaterialInstance,
         transform: FloatArray,
         bounds: Box,
+        castShadows: Boolean,
+        receiveShadows: Boolean,
     ): Int {
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1)
@@ -1024,8 +1474,8 @@ class ArSpatialInspectorRenderer(
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
             .material(0, mi)
             .culling(false)
-            .castShadows(true)
-            .receiveShadows(true)
+            .castShadows(castShadows)
+            .receiveShadows(receiveShadows)
             .build(engine, entity)
         val tm = engine.transformManager
         tm.create(entity)
@@ -1052,89 +1502,18 @@ class ArSpatialInspectorRenderer(
         subjectFaces.clear()
     }
 
-    private fun buildFloorGrid() {
-        val sc = scene ?: return
-        val mats = materials ?: return
-        clearFloorGrid()
-        val gridMeshes = StudioFloorGridGeometry.build()
-        val identity = composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f, 1f, 1f)
-        val lighting = currentLighting()
-        addGridMesh(sc, mats, gridMeshes.minorLines, GRID_MINOR_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.majorLines, GRID_MAJOR_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.xAxis, GRID_X_AXIS_COLOR, lighting, identity)
-        addGridMesh(sc, mats, gridMeshes.yAxis, GRID_Y_AXIS_COLOR, lighting, identity)
-        gridAttached = true
-    }
+    private fun buildFloorGrid() = floorGrid.build(
+        engine,
+        scene,
+        materials,
+        currentLighting(),
+        composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f, 1f, 1f),
+        postProcessingSupported,
+    )
 
-    private fun addGridMesh(
-        sc: Scene,
-        mats: Materials,
-        face: MeshFace,
-        color: FloatArray,
-        lighting: Lighting,
-        transform: FloatArray,
-    ) {
-        if (face.vertexCount == 0 || face.indices.isEmpty()) return
-        val gpuFace = Geometry.upload(engine, face)
-        val mi = mats.face(
-            app = FaceAppearance(
-                textureId = FaceAppearance.NULL_ID,
-                color = color,
-                repeatU = 1f,
-                repeatV = 1f,
-                glow = 0f,
-                fullbright = true,
-            ),
-            texture = null,
-            blend = color[3] < 0.99f,
-            light = lighting,
-            doubleSided = true,
-            outputLinear = postProcessingSupported,
-        )
-        val entity = EntityManager.get().create()
-        RenderableManager.Builder(1)
-            .boundingBox(Box(0f, 0f, 0f, 16f, 16f, 0.25f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
-            .material(0, mi)
-            .culling(false)
-            .castShadows(false)
-            .receiveShadows(false)
-            .build(engine, entity)
-        val tm = engine.transformManager
-        tm.create(entity)
-        val ti = tm.getInstance(entity)
-        if (ti != 0) {
-            tm.setTransform(ti, transform)
-        }
-        sc.addEntity(entity)
-        val _ = gridEntities.add(entity)
-        val _ = gridFaces.add(gpuFace)
-    }
+    private fun setFloorGridVisible(visible: Boolean) = floorGrid.setVisible(scene, visible)
 
-    private fun setFloorGridVisible(visible: Boolean) {
-        val sc = scene ?: return
-        if (visible == gridAttached) return
-        for (entity in gridEntities) {
-            if (visible) sc.addEntity(entity) else sc.remove(entity)
-        }
-        gridAttached = visible
-    }
-
-    private fun clearFloorGrid() {
-        val sc = scene
-        val em = EntityManager.get()
-        for (entity in gridEntities) {
-            sc?.remove(entity)
-            engine.destroyEntity(entity)
-            em.destroy(entity)
-        }
-        gridEntities.clear()
-        for (face in gridFaces) {
-            face.destroy(engine)
-        }
-        gridFaces.clear()
-        gridAttached = false
-    }
+    private fun clearFloorGrid() = floorGrid.clear(engine, scene)
 
     private fun build3dFallbackBoundsWireframe() {
         val mats = materials ?: return
@@ -1343,39 +1722,13 @@ class ArSpatialInspectorRenderer(
                             decoded = decodedMap,
                             deviceTier = deviceTier,
                         ) { texData, internalFormat ->
-                            val rgba = texData.levels.firstOrNull() ?: return@commitDecodedTextures null
-                            runCatching {
-                                val tex = Texture.Builder()
-                                    .width(texData.width)
-                                    .height(texData.height)
-                                    .levels(1)
-                                    .sampler(Texture.Sampler.SAMPLER_2D)
-                                    .format(internalFormat)
-                                    .build(engine)
-                                val buf = stagingBufferPool.acquire(rgba.size)
-                                var handedToFilament = false
-                                try {
-                                    val _ = buf.put(rgba)
-                                    val _ = buf.flip()
-                                    tex.uploadImage(
-                                        engine = engine,
-                                        level = 0,
-                                        buffer = buf,
-                                        format = Texture.Format.RGBA,
-                                        type = Texture.Type.UBYTE,
-                                        callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                                        callback = Runnable { stagingBufferPool.release(buf) },
-                                    )
-                                    handedToFilament = true
-                                    tex
-                                } catch (e: Throwable) {
-                                    if (!handedToFilament) {
-                                        stagingBufferPool.release(buf)
-                                    }
-                                    engine.destroyTexture(tex)
-                                    throw e
-                                }
-                            }.getOrNull()
+                            uploadStudioRgba8Texture(
+                                engine = engine,
+                                texData = texData,
+                                internalFormat = internalFormat,
+                                stagingBufferPool = stagingBufferPool,
+                                enableMipmaps = false,
+                            )
                         }
                         for (id in decodedMap.keys) {
                             if (textureBudgetController.colorTexture(id) != null) {
@@ -1400,6 +1753,194 @@ class ArSpatialInspectorRenderer(
                 }
             }
         }
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        val previousTier = deviceTier
+        deviceTier = nextTier
+        val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
+        materials?.updateDeviceTier(nextTier)
+        val coreLitSwapped = materials?.let { mats ->
+            previousCoreLitGeneration != null && mats.coreLitMaterialGeneration != previousCoreLitGeneration
+        } == true
+        val _ = pacingCoordinator.updateDeviceTier(nextTier)
+        val _ = pacingCoordinator.resetLoadState()
+        viewQualityDirty = true
+        vsyncDirty = true
+        syncVSyncAndDisplayInfo()
+        val evictedTextures = textureBudgetController.enforceTierCap(
+            deviceTier = nextTier,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament flushAndWait($waitedNanos ns) timed out during AR inspector tier-cap eviction ($nextTier)",
+                        )
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+        )
+        if (evictedTextures > 0 || coreLitSwapped) {
+            reclaimUnusedRetiredMaterials()
+        }
+        val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
+            DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
+            DressingRoomTextureBudget.forDeviceTier(previousTier).maxDecodedBytes
+        if (upgraded) {
+            textureBudgetController.clearUnresidentAttempts()
+        }
+        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+        subjectGeometryDirty = true
+        if (upgraded && swapChainCoordinator.windowSwapChain != null && started && !paused) {
+            enqueueSubjectTextures()
+        }
+    }
+
+    private fun syncViewQuality(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ): Boolean {
+        val activeView = view ?: return false
+        val powerState = telemetry.powerState
+        val nextProfile = resolveArSpatialInspectorRenderProfile(
+            deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
+            batterySaverEnabled = powerState.effectiveBatterySaver,
+            thermalTier = powerState.thermalTier,
+            gameMode = powerState.gameMode,
+        )
+        val previousProfile = appliedRenderProfile
+        renderProfile = nextProfile
+        val profileChanged = previousProfile != nextProfile
+        if (!viewQualityDirty && !profileChanged) return false
+        viewQualityDirty = false
+        appliedRenderProfile = nextProfile
+
+        activeView.isScreenSpaceRefractionEnabled = nextProfile.screenSpaceRefractionEnabled
+        activeView.antiAliasing = if (nextProfile.antiAliasingEnabled) {
+            View.AntiAliasing.FXAA
+        } else {
+            View.AntiAliasing.NONE
+        }
+        applyFilamentViewBufferAndDithering(
+            view = activeView,
+            hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
+            dithering = nextProfile.dithering,
+        )
+        val resProfile = nextProfile.resolutionProfile
+        activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+            enabled = resProfile.enabled
+            minScale = resProfile.minScale
+            maxScale = resProfile.maxScale
+            quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        }
+        applyStudioViewShadowAndSsao(
+            view = activeView,
+            shadowsEnabled = nextProfile.shadowsEnabled,
+            ssaoEnabled = nextProfile.ssaoEnabled,
+            ssaoResolution = nextProfile.ssaoResolution,
+            ssaoQuality = nextProfile.ssaoQuality,
+        )
+        syncKeyLightShadows()
+        val _ = materials?.setAnisotropy(nextProfile.anisotropyLevel)
+        if (
+            previousProfile != null &&
+            (
+                previousProfile.shadowsEnabled != nextProfile.shadowsEnabled ||
+                    previousProfile.screenSpaceRefractionEnabled != nextProfile.screenSpaceRefractionEnabled ||
+                    previousProfile.allowLitBlend != nextProfile.allowLitBlend
+                )
+        ) {
+            subjectGeometryDirty = true
+        }
+        return profileChanged
+    }
+
+    private fun syncVSyncAndDisplayInfo(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ) {
+        val activeRenderer = renderer ?: return
+        val telemetryChanged = telemetry != pacingCoordinator.appliedDisplayTelemetry
+        if (telemetryChanged || viewQualityDirty) {
+            val _ = syncViewQuality(telemetry)
+        }
+        val settings = currentSettings
+        val effectiveFrameRateCap = resolveArInspectorFrameRateCap(
+            arModeActive = arModeRequested && arCoreSessionActive,
+            profile = renderProfile,
+            powerState = telemetry.powerState,
+            userFrameRateCap = settings.frameRateCap,
+        )
+        val forceSync = vsyncDirty
+        val sync = pacingCoordinator.syncDisplayTelemetry(
+            telemetry = telemetry,
+            vsyncMode = settings.vsyncMode,
+            frameRateCap = effectiveFrameRateCap,
+            batterySaverEnabled = settings.batterySaverEnabled,
+            forceSync = forceSync,
+        )
+        vsyncDirty = false
+        if (sync.displayInfoDirty) {
+            activeRenderer.displayInfo = Renderer.DisplayInfo(
+                telemetry.refreshRateHz,
+                telemetry.presentationDeadlineNanos,
+                telemetry.appVsyncOffsetNanos,
+            )
+        }
+        if (sync.vsyncDirty) {
+            val decision = sync.decision
+            activeRenderer.frameRateOptions = Renderer.FrameRateOptions(
+                decision.headRoomRatio,
+                decision.scaleRate,
+                decision.historySize,
+                decision.vsyncInterval,
+            )
+            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
+        }
+        if (sync.preferPowerEfficiencyChanged || forceSync) {
+            performanceHintController.setPreferPowerEfficiency(sync.preferPowerEfficiency)
+        }
+    }
+
+    private fun reclaimUnusedRetiredMaterials() {
+        val mats = materials ?: return
+        val rm = engine.renderableManager
+        val activeNativeObjects = HashSet<Long>((subjectEntities.size + floorGrid.entities.size + 1) * 2)
+        collectActiveRenderableMaterialHandles(
+            entities = subjectEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        collectActiveRenderableMaterialHandles(
+            entities = floorGrid.entities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        if (boundsBoxEntity3d != 0) {
+            collectActiveRenderableMaterialHandles(
+                entities = listOf(boundsBoxEntity3d),
+                out = activeNativeObjects,
+                instanceOf = rm::getInstance,
+                primitiveCountOf = rm::getPrimitiveCount,
+                materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+            )
+        }
+        val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
@@ -1438,7 +1979,7 @@ class ArSpatialInspectorRenderer(
                 materials?.trimCaches(aggressive = aggressive)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
@@ -1447,7 +1988,7 @@ class ArSpatialInspectorRenderer(
                 Geometry.releaseScratchBuffers()
             },
             onAggressiveTrimCompleted = {
-                if (arCoreSessionActive || arCoreEglBridge != null) {
+                if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) {
                     deactivateArCoreSession()
                 }
                 clearArHdrIndirectLight()
@@ -1459,6 +2000,74 @@ class ArSpatialInspectorRenderer(
             },
             requestActiveFrame = ::scheduleNextFrame,
         )
+    }
+
+    private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val request = pendingGpuCacheFlush.consume() ?: return
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {
+                textureLoadQueue.clearPendingAndInFlight()
+                textureLoadJob?.cancel()
+                textureLoadJob = null
+            },
+            clearPrimScene = ::clearSubjectGeometry,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector GPU cache flush; deferring teardown")
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+            trimMaterials = {
+                materials?.trimCaches(aggressive = false)
+            },
+            reclaimRetiredMaterials = {
+                reclaimUnusedRetiredMaterials()
+            },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
+            clearSessionCaches = {},
+            releaseScratchBuffers = {
+                Geometry.releaseScratchBuffers()
+            },
+            markSceneGeometryDirty = {
+                subjectGeometryDirty = true
+            },
+            requestActiveFrameIfVisible = {
+                val hasVisibleSurface = started && !paused && swapChainCoordinator.windowSwapChain != null
+                if (!fromStoppedHandler && hasVisibleSurface) {
+                    scheduleNextFrame()
+                }
+            },
+        )
+        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+        if (!result.completed) {
+            pendingGpuCacheFlush.request(
+                flushTextures = request.flushTextures,
+                flushGeometry = request.flushGeometry,
+                flushMedia = request.flushMedia,
+            )
+            stoppedGpuCacheFlushRetries.scheduleAfterTimeout(
+                fromStoppedHandler = fromStoppedHandler,
+                hasActiveFrame = started && !paused && frameScheduled,
+                destroyed = destroyed,
+                schedule = ::scheduleStoppedGpuCacheFlushDrain,
+            )
+        } else {
+            stoppedGpuCacheFlushRetries.reset()
+        }
     }
 
     private fun currentLighting(): Lighting {
@@ -1476,8 +2085,6 @@ class ArSpatialInspectorRenderer(
         private const val FAR_PLANE_3D_METERS = 500.0f
         private const val AR_INDIRECT_LIGHT_INTENSITY = 28_000f
         private const val MAX_PRIM_FACES = 9
-
-        private val DIRECT_CALLBACK_EXECUTOR = Executor { r -> r.run() }
 
         private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
             textureId = FaceAppearance.NULL_ID,
@@ -1497,16 +2104,74 @@ class ArSpatialInspectorRenderer(
             fullbright = false,
         )
 
-        private val GRID_MINOR_COLOR = floatArrayOf(0.32f, 0.36f, 0.42f, 0.40f)
-        private val GRID_MAJOR_COLOR = floatArrayOf(0.48f, 0.54f, 0.62f, 0.65f)
-        private val GRID_X_AXIS_COLOR = floatArrayOf(0.88f, 0.34f, 0.34f, 0.85f)
-        private val GRID_Y_AXIS_COLOR = floatArrayOf(0.34f, 0.82f, 0.48f, 0.85f)
-
         internal fun defaultOrbitCameraFor(subject: ArSpatialInspectorSubject): BuildStudioCameraState {
             val center = Vec3(0f, 0f, subject.boundsSizeMeters.z * 0.5f)
             val radius = max(0.35f, subject.boundingRadiusMeters)
             return BuildStudioCameraState.reset().focusOn(center, radius)
         }
+    }
+}
+
+/**
+ * Owns the stopped-handler handoff for a coalesced GPU flush. An active frame normally
+ * consumes the signal; entering pause cancels that frame and transfers its pending work.
+ * Repeated paused updates must not revive exhausted retry budgets or enqueue duplicates.
+ */
+internal class ArInspectorStoppedGpuCacheFlushDispatch(
+    private val pending: PendingGpuCacheFlushSignal,
+    private val hasActiveFrame: () -> Boolean,
+    private val isDestroyed: () -> Boolean,
+) {
+    private val scheduled = AtomicBoolean(false)
+
+    fun onPause(wasPaused: Boolean, post: (Long) -> Boolean) {
+        if (!wasPaused) schedule(delayMs = 0L, post = post)
+    }
+
+    fun schedule(delayMs: Long, post: (Long) -> Boolean) {
+        if (!pending.isPending || hasActiveFrame() || isDestroyed()) return
+        if (scheduled.compareAndSet(false, true) && !post(delayMs)) {
+            scheduled.set(false)
+        }
+    }
+
+    fun beginDrain(): Boolean {
+        scheduled.set(false)
+        return pending.isPending && !hasActiveFrame() && !isDestroyed()
+    }
+
+    fun cancel() {
+        scheduled.set(false)
+    }
+}
+
+/**
+ * Bounded delayed retry budget for a stopped AR inspector's GPU flush. A timeout
+ * leaves the coalesced flush pending; do not spin or schedule after destruction.
+ */
+internal class ArInspectorStoppedGpuCacheFlushRetries {
+    private val lock = Any()
+    private var attempts = 0
+
+    fun reset() {
+        synchronized(lock) { attempts = 0 }
+    }
+
+    fun scheduleAfterTimeout(
+        fromStoppedHandler: Boolean,
+        hasActiveFrame: Boolean,
+        destroyed: Boolean,
+        schedule: (Long) -> Unit,
+    ) {
+        if (!fromStoppedHandler || hasActiveFrame || destroyed) return
+        val delayMs = synchronized(lock) {
+            if (attempts >= RenderThreadTrimDispatcher.DEFAULT_MAX_RETRY_ATTEMPTS) return
+            val delay = (RenderThreadTrimDispatcher.DEFAULT_INITIAL_RETRY_DELAY_MS shl attempts)
+                .coerceAtMost(RenderThreadTrimDispatcher.MAX_RETRY_DELAY_MS)
+            attempts++
+            delay
+        }
+        schedule(delayMs)
     }
 }
 
@@ -1560,3 +2225,57 @@ internal fun <T : Any> executeArSpatialInspectorTrim(
     }
     return result
 }
+
+/**
+ * Pure-Kotlin coordinator for [ArSpatialInspectorRenderer.destroy], integrating ARCore stream
+ * teardown with [destroyFilamentRendererBounded] so:
+ * - On a healthy Filament backend, [destroyArCoreSceneLayer] destroys and flushes the Filament
+ *   camera stream before [releaseArCoreBridge] tears down `ArCoreEglFrameBridge`.
+ * - On a wedged Filament backend (initial flush timeout), [destroyArCoreSceneLayer] is skipped to
+ *   avoid an unbounded or extra stall on native Filament calls; [abandonArCoreSceneLayerCpuOnly]
+ *   clears Kotlin references and [releaseArCoreBridge] releases the bridge with deferred
+ *   `ImageReader` closure.
+ * - If [destroyArCoreSceneLayer] returns `false` (stream flush timed out), [releaseArCoreBridge]
+ *   still runs and native engine teardown is abandoned safely.
+ */
+internal inline fun destroyArSpatialInspectorRendererBounded(
+    timeoutNanos: Long = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+    flushAndWait: (Long) -> Boolean,
+    hasAnySwapChain: () -> Boolean,
+    onInitialFlushTimeout: (Long) -> Unit,
+    onPostSwapChainFlushTimeout: (Long) -> Unit,
+    destroyArCoreSceneLayer: () -> Boolean,
+    releaseArCoreBridge: () -> Unit,
+    abandonArCoreSceneLayerCpuOnly: () -> Unit,
+    destroyRemainingSceneResources: () -> Boolean,
+    abandonRemainingResourcesCpuOnly: () -> Unit,
+    destroyAllSwapChains: () -> Unit,
+    abandonAllSwapChains: () -> Unit,
+    releaseScratchBuffers: () -> Unit = {},
+    destroyEngineAndCoreHandles: () -> Unit,
+    onAbandonStalledBackend: (stage: String) -> Unit,
+): Boolean = destroyFilamentRendererBounded(
+    timeoutNanos = timeoutNanos,
+    flushAndWait = flushAndWait,
+    hasAnySwapChain = hasAnySwapChain,
+    onInitialFlushTimeout = onInitialFlushTimeout,
+    onPostSwapChainFlushTimeout = onPostSwapChainFlushTimeout,
+    destroySceneResources = {
+        val streamFlushed = destroyArCoreSceneLayer()
+        releaseArCoreBridge()
+        if (!streamFlushed) {
+            return@destroyFilamentRendererBounded false
+        }
+        destroyRemainingSceneResources()
+    },
+    abandonResourcesCpuOnly = {
+        abandonArCoreSceneLayerCpuOnly()
+        releaseArCoreBridge()
+        abandonRemainingResourcesCpuOnly()
+    },
+    destroyAllSwapChains = destroyAllSwapChains,
+    abandonAllSwapChains = abandonAllSwapChains,
+    releaseScratchBuffers = releaseScratchBuffers,
+    destroyEngineAndCoreHandles = destroyEngineAndCoreHandles,
+    onAbandonStalledBackend = onAbandonStalledBackend,
+)

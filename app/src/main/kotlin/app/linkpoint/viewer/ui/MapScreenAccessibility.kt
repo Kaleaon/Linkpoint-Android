@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -13,9 +12,12 @@ import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -42,17 +44,35 @@ internal object MapScreenAccessibility {
         gridY: Int,
         isCurrent: Boolean,
         isOnline: Boolean,
+        resolvedAccess: Int? = null,
+        residentCount: Int? = null,
     ): String {
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val ratingKind = MapTiles.ratingKind(resolvedAccess)
         if (!isOnline) {
+            if (ratingKind == RegionRatingKind.OFFLINE && cleanName != null) {
+                val named = stringResource(R.string.world_map_tile_named, cleanName, gridX, gridY)
+                val offline = stringResource(R.string.world_map_sim_status_offline)
+                return "$named, $offline"
+            }
             return stringResource(R.string.world_map_tile_offline_water, gridX, gridY)
         }
-        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
         val base = if (cleanName != null) {
             stringResource(R.string.world_map_tile_named, cleanName, gridX, gridY)
         } else {
             stringResource(R.string.world_map_tile_unnamed, gridX, gridY)
         }
-        return if (isCurrent) stringResource(R.string.world_map_tile_current_region, base) else base
+        val header = if (isCurrent) stringResource(R.string.world_map_tile_current_region, base) else base
+        val ratingLabel = when (ratingKind) {
+            RegionRatingKind.GENERAL,
+            RegionRatingKind.MODERATE,
+            RegionRatingKind.ADULT,
+            -> localizedRegionRatingLabel(ratingKind)
+
+            else -> null
+        }
+        val residentsLabel = residentCount?.let { formatResidentCount(it).asString() }
+        return listOfNotNull(header, ratingLabel, residentsLabel).joinToString(", ")
     }
 
     fun buildMapGridSemantics(description: String): SemanticsPropertyReceiver.() -> Unit = {
@@ -140,35 +160,36 @@ internal object MapScreenAccessibility {
         onZoomIn: () -> Unit,
         onZoomOut: () -> Unit,
         onRecenter: () -> Unit,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = canvasDescription
         stateDescription = canvasState
         customActions = listOf(
-            CustomAccessibilityAction(panNorthLabel) {
+            audioCustomAccessibilityAction(panNorthLabel, performUiAudio) {
                 onPanNorth()
                 true
             },
-            CustomAccessibilityAction(panSouthLabel) {
+            audioCustomAccessibilityAction(panSouthLabel, performUiAudio) {
                 onPanSouth()
                 true
             },
-            CustomAccessibilityAction(panEastLabel) {
+            audioCustomAccessibilityAction(panEastLabel, performUiAudio) {
                 onPanEast()
                 true
             },
-            CustomAccessibilityAction(panWestLabel) {
+            audioCustomAccessibilityAction(panWestLabel, performUiAudio) {
                 onPanWest()
                 true
             },
-            CustomAccessibilityAction(zoomInLabel) {
+            audioCustomAccessibilityAction(zoomInLabel, performUiAudio) {
                 onZoomIn()
                 true
             },
-            CustomAccessibilityAction(zoomOutLabel) {
+            audioCustomAccessibilityAction(zoomOutLabel, performUiAudio) {
                 onZoomOut()
                 true
             },
-            CustomAccessibilityAction(recenterLabel) {
+            audioCustomAccessibilityAction(recenterLabel, performUiAudio) {
                 onRecenter()
                 true
             },
@@ -181,17 +202,36 @@ internal object MapScreenAccessibility {
         gridY: Int,
         isCurrent: Boolean,
         isOnline: Boolean,
+        resolvedAccess: Int? = null,
+        residentCount: Int? = null,
     ): String {
+        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val ratingKind = MapTiles.ratingKind(resolvedAccess)
         if (!isOnline) {
+            if (ratingKind == RegionRatingKind.OFFLINE && cleanName != null) {
+                return "$cleanName, grid $gridX, $gridY, ${RegionRatingKind.OFFLINE.label}"
+            }
             return "Offline water tile at $gridX, $gridY"
         }
-        val cleanName = regionName?.trim()?.takeIf { it.isNotEmpty() }
         val base = if (cleanName != null) {
             "$cleanName, grid $gridX, $gridY"
         } else {
             "Region at grid $gridX, $gridY"
         }
-        return if (isCurrent) "$base, current region" else base
+        val header = if (isCurrent) "$base, current region" else base
+        val ratingLabel = when (ratingKind) {
+            RegionRatingKind.GENERAL,
+            RegionRatingKind.MODERATE,
+            RegionRatingKind.ADULT,
+            -> ratingKind.label
+
+            else -> null
+        }
+        val residentsLabel = residentCount?.let { count ->
+            val safe = count.coerceAtLeast(0)
+            if (safe == 1) "1 resident" else "$safe residents"
+        }
+        return listOfNotNull(header, ratingLabel, residentsLabel).joinToString(", ")
     }
 
     /** Convert a tap offset inside a map tile to clamped local region coordinates (1..254). */

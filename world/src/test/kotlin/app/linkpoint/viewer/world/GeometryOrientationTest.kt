@@ -3,10 +3,12 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshTangentFrames
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,8 +116,12 @@ class GeometryOrientationTest {
         return DecodedFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, qwShort, handedness)
     }
 
-    private fun decodeVertexFrame(packedVertices: ByteBuffer, vertexIndex: Int): DecodedFrame {
-        val quatOffset = vertexIndex * Geometry.STRIDE + 12
+    private fun decodeVertexFrame(
+        packedVertices: ByteBuffer,
+        vertexIndex: Int,
+        vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
+    ): DecodedFrame {
+        val quatOffset = vertexIndex * vertexLayout.strideBytes + vertexLayout.tangentOffsetBytes
         return decodeQuatShort4(packedVertices, quatOffset)
     }
 
@@ -501,9 +507,9 @@ class GeometryOrientationTest {
             val packed = Geometry.packStaticFace(face, tangentScratch = tScratch, bitangentScratch = bScratch)
             assertEquals(face.vertexCount, packed.vertexCount)
             assertEquals(face.indices.size, packed.indexCount)
-            assertEquals(face.vertexCount * Geometry.STRIDE, packed.vertexBuffer.remaining())
+            assertEquals(face.vertexCount * packed.vertexLayout.strideBytes, packed.vertexBuffer.remaining())
             for (v in 0 until face.vertexCount) {
-                val frame = decodeVertexFrame(packed.vertexBuffer, v)
+                val frame = decodeVertexFrame(packed.vertexBuffer, v, packed.vertexLayout)
                 // Decoded normal must align with normalized input vertex normal.
                 val nxIn = face.normals[v * 3]
                 val nyIn = face.normals[v * 3 + 1]
@@ -550,7 +556,7 @@ class GeometryOrientationTest {
         // Base right-handed face -> qwShort >= 1.
         val packedBase = Geometry.packStaticFace(baseFace)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedBase.vertexBuffer, v)
+            val f = decodeVertexFrame(packedBase.vertexBuffer, v, packedBase.vertexLayout)
             assertTrue("Unmirrored face must be right-handed (qw=${f.qwShort})", f.qwShort >= 1)
             assertEquals(1f, f.handedness, 0f)
         }
@@ -559,7 +565,7 @@ class GeometryOrientationTest {
         val mirroredOdd = Geometry.mirrorFace(baseFace, mask = 1)
         val packedOdd = Geometry.packStaticFace(mirroredOdd)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedOdd.vertexBuffer, v)
+            val f = decodeVertexFrame(packedOdd.vertexBuffer, v, packedOdd.vertexLayout)
             assertTrue("Single-axis mirrored face must preserve left-handedness (qw=${f.qwShort})", f.qwShort <= -1)
             assertEquals(-1f, f.handedness, 0f)
             assertEquals(-1f, f.tx, 1e-3f)
@@ -571,7 +577,7 @@ class GeometryOrientationTest {
         val mirroredEven = Geometry.mirrorFace(baseFace, mask = 3)
         val packedEven = Geometry.packStaticFace(mirroredEven)
         for (v in 0 until 4) {
-            val f = decodeVertexFrame(packedEven.vertexBuffer, v)
+            val f = decodeVertexFrame(packedEven.vertexBuffer, v, packedEven.vertexLayout)
             assertTrue("Two-axis mirrored face must stay right-handed (qw=${f.qwShort})", f.qwShort >= 1)
             assertEquals(1f, f.handedness, 0f)
         }
@@ -593,11 +599,121 @@ class GeometryOrientationTest {
         assertEquals(3, packed.vertexCount)
         assertEquals(3 * Geometry.SKIN_STRIDE, packed.skinBuffer!!.remaining())
         for (v in 0 until 3) {
-            val f = decodeVertexFrame(packed.vertexBuffer, v)
+            val f = decodeVertexFrame(packed.vertexBuffer, v, packed.vertexLayout)
             assertEquals(1f, f.tx, 1e-3f)
             assertEquals(1f, f.by, 1e-3f)
             assertEquals(1f, f.nz, 1e-3f)
             assertTrue(f.qwShort >= 1)
+        }
+    }
+
+    @Test
+    fun `packDynamicVerticesInto matches MeshTangentFrames packFaceTangentsShort4Into bit-for-bit across UV cases and reused scratch buffers`() {
+        val quadPositions = floatArrayOf(
+            0f, 0f, 0f,
+            1f, 0f, 0f,
+            0f, 1f, 0f,
+            1f, 1f, 0f,
+        )
+        val quadNormals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val quadIndices = intArrayOf(0, 1, 3, 0, 3, 2)
+
+        val cases = listOf(
+            "standard UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),
+                indices = quadIndices,
+            ),
+            "rotated UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 0f, 0f, -1f, 1f, 0f, 1f, -1f),
+                indices = quadIndices,
+            ),
+            "mirrored U" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(1f, 0f, 0f, 0f, 1f, 1f, 0f, 1f),
+                indices = quadIndices,
+            ),
+            "mirrored V" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                uvs = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f),
+                indices = quadIndices,
+            ),
+            "all degenerate UVs" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = floatArrayOf(
+                    0f, 0f, 1f,
+                    0.3f, 0.4f, 0.866f,
+                    0f, 1f, 0f,
+                    Float.NaN, 0f, 0f,
+                ),
+                uvs = floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f),
+                indices = quadIndices,
+            ),
+            "partial degenerate UV neighbor fill" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = quadNormals,
+                // Triangle (0, 1, 3) has valid UVs; triangle (0, 3, 2) collapses v2 onto v0 so v2 must inherit neighbor tangent.
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, 1f, 1f),
+                indices = quadIndices,
+            ),
+            "empty indices fallback" to MeshFace(
+                faceIndex = 0,
+                positions = quadPositions,
+                normals = floatArrayOf(
+                    0f, 0f, 1f,
+                    0.3f, 0.4f, 0.866f,
+                    0f, 1f, 0f,
+                    0f, 0f, 0f,
+                ),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f),
+                indices = IntArray(0),
+            ),
+        )
+
+        // Intentionally oversized scratch buffers pre-filled with stale non-zero floats to verify
+        // accumulateUvTangentsInto clears [0, vertexCount * 3) on every call.
+        val tScratch = FloatArray(64) { 123.45f }
+        val bScratch = FloatArray(64) { -678.9f }
+
+        for ((label, face) in cases) {
+            tScratch.fill(123.45f)
+            bScratch.fill(-678.9f)
+            val expectedShorts = ShortArray(face.vertexCount * 4)
+            MeshTangentFrames.packFaceTangentsShort4Into(face, expectedShorts)
+
+            val packedBuf = ByteBuffer.allocateDirect(face.vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
+            val _ = Geometry.packDynamicVerticesInto(
+                f = face,
+                out = packedBuf,
+                tangentScratch = tScratch,
+                bitangentScratch = bScratch,
+            )
+
+            val actualShorts = ShortArray(face.vertexCount * 4)
+            for (v in 0 until face.vertexCount) {
+                val baseByte = v * Geometry.STRIDE + 12
+                actualShorts[v * 4] = packedBuf.getShort(baseByte)
+                actualShorts[v * 4 + 1] = packedBuf.getShort(baseByte + 2)
+                actualShorts[v * 4 + 2] = packedBuf.getShort(baseByte + 4)
+                actualShorts[v * 4 + 3] = packedBuf.getShort(baseByte + 6)
+            }
+            assertArrayEquals("SHORT4 parity mismatch for $label", expectedShorts, actualShorts)
         }
     }
 }

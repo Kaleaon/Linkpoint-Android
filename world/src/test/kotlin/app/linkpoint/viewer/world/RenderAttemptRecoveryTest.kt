@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,6 +21,11 @@ import org.junit.Test
  * capability refresh, and staged optional-material failures staying non-fatal.
  */
 class RenderAttemptRecoveryTest {
+
+    @After
+    fun tearDown() {
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+    }
 
     @Test
     fun interruptedFilamentAttemptRecoversToGles() {
@@ -847,6 +853,19 @@ class RenderAttemptRecoveryTest {
             persistedBackend = RenderEngineBackend.FILAMENT,
         )
         assertTrue(decodedExplicitVulkan!!.usedVulkan)
+
+        // Explicit Vulkan can resolve to GLES in preflight or after an initialization fallback.
+        // The recorded native API is authoritative for the interrupted attempt.
+        val explicitVulkanGlesMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+        val decodedExplicitVulkanGles = RenderBackendProbe.interruptedRenderAttempt(
+            marker = explicitVulkanGlesMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals("filament:vulkan:opengl_es", explicitVulkanGlesMarker)
+        assertFalse(decodedExplicitVulkanGles!!.usedVulkan)
 
         // Legacy 2-part markers remain backward-compatible with resolvedApi = null.
         val legacyAuto = RenderBackendProbe.interruptedRenderAttempt(

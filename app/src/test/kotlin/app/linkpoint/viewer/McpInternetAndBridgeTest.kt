@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -16,8 +17,10 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.savePassword
+import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.world.GraphicsPreset
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -283,7 +286,7 @@ class McpInternetAndBridgeTest {
         assertEquals("", host.mcpBearerToken.value)
         assertEquals("", host.mcpRelayToken.value)
 
-        // savedPasswordCount hydrates asynchronously on Dispatchers.IO without touching the main thread.
+        // savedPasswordCount hydrates asynchronously on a real IO dispatcher without touching the main thread.
         val _ = runBlocking {
             host.savedPasswordCount.awaitState(timeoutMs = 5_000L, what = "savedPasswordCount hydration") { it == 2 }
         }
@@ -724,7 +727,7 @@ class McpInternetAndBridgeTest {
             )
 
             // 1. Pending approval blocks every mutating ui_interact action and resumes once denied.
-            val denyJob = launch(Dispatchers.Default) {
+            val denyJob = launch(liveIoTestDispatcher()) {
                 val _ = host.mcpPolicy.authorizeAndExecuteTool(
                     clientName = "TestAgent",
                     toolName = "get_app_state",
@@ -781,7 +784,7 @@ class McpInternetAndBridgeTest {
             )
 
             // 2. Resolving via APPROVE_ONCE also clears the pending-approval gate.
-            val approveJob = launch(Dispatchers.Default) {
+            val approveJob = launch(liveIoTestDispatcher()) {
                 val _ = host.mcpPolicy.authorizeAndExecuteTool(
                     clientName = "TestAgent",
                     toolName = "get_app_state",

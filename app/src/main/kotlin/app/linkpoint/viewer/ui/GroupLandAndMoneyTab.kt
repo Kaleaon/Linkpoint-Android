@@ -40,13 +40,16 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -152,7 +155,7 @@ internal fun LazyListScope.groupLandAndMoneyTabContent(
 }
 
 @Composable
-private fun GroupLandTierContributionCard(
+internal fun GroupLandTierContributionCard(
     groupId: UUID,
     personalContribution: Int,
     totalLandInUse: Int?,
@@ -186,27 +189,29 @@ private fun GroupLandTierContributionCard(
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalAlignment = Alignment.Top,
+            ) { itemModifier ->
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_in_use),
                     value = formatAreaOrDash(totalLandInUse),
                     valueColor = cs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_in_use"),
+                    modifier = itemModifier.testTag("group_land_metric_in_use"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_contributed),
                     value = formatAreaOrDash(totalContributed),
                     valueColor = cs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_contributed"),
+                    modifier = itemModifier.testTag("group_land_metric_contributed"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_available),
                     value = formatAreaOrDash(availableLand),
                     valueColor = if (availableLand != null && availableLand < 0) cs.error else cs.primary,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_available"),
+                    modifier = itemModifier.testTag("group_land_metric_available"),
                 )
             }
         }
@@ -273,13 +278,17 @@ private fun GroupLandTierContributionCard(
 
         val errorText = validationError ?: submissionError
         if (errorText != null) {
-            Text(
-                text = errorText,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Assertive }
-                    .testTag("group_land_contribution_error"),
+            // Mirror c1173 / iOS s2106: group contribution
+            // validation error migrates to ThemedInline --
+            // ERROR tone (assertive by default, explicit
+            // here), explicit bodySmall (footnote analog),
+            // no bottom/trailing action, testTag kept.
+            ThemedInlineStatusBanner(
+                message = errorText,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_land_contribution_error"),
             )
         } else if (statusMessage != null) {
             Text(
@@ -343,13 +352,17 @@ private fun GroupParcelsCard(
         modifier = Modifier.testTag("group_land_parcels_panel"),
     ) {
         if (teleportError != null) {
-            Text(
-                text = teleportError,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Assertive }
-                    .testTag("group_land_teleport_error"),
+            // Mirror c1174: group teleport error migrates
+            // to ThemedInline -- ERROR tone (assertive by
+            // default, explicit here), explicit bodySmall
+            // (footnote analog), no bottom/trailing
+            // action, testTag kept.
+            ThemedInlineStatusBanner(
+                message = teleportError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_land_teleport_error"),
             )
         }
 

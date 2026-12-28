@@ -23,8 +23,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -199,7 +199,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildDefaultPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val createdCircuits = ConcurrentHashMap<Int, app.linkpoint.core.net.Circuit>()
                 val session = ViewerSession(
                     http = caps.http(),
@@ -280,7 +280,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildPausedOnlySim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
@@ -351,7 +351,7 @@ class BackgroundPowerProfileTest {
             FakeSim("ChildPowerSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
                 val fakeMono = FakeMonotonicClock(5_000L)
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = liveIoTestScope()
                 val session = ViewerSession(
                     http = caps.http(),
                     scope = sc,
@@ -680,7 +680,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun maxPendingWriteBytesTriggersSyncPutImmediateFallbackWithoutDroppingWrites(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("write-behind-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val writerPaused = CountDownLatch(1)
         val allowWriterResume = CountDownLatch(1)
         val backgroundDiskKeys = ConcurrentHashMap.newKeySet<String>()
@@ -693,7 +693,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
                 maxPendingWriteBytes = 4_096L,
             )
@@ -737,7 +737,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun trimMemoryAggressiveDrainsQueuedWriteBehindCopies(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("write-behind-trim-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val writerPaused = CountDownLatch(1)
         val allowWriterResume = CountDownLatch(1)
         val diskWriteKeys = ConcurrentHashMap.newKeySet<String>()
@@ -750,7 +750,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
                 maxPendingWriteBytes = 1024L * 1024L,
             )
@@ -812,7 +812,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun startAvatarPrefetcherRespectsMaxAvatarsCap(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("prefetch-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val manager = AssetCacheManager(
                 initialRootDir = tempDir,
@@ -822,7 +822,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
             )
 
@@ -1039,7 +1039,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun startAvatarPrefetcherZeroCapSkipsWorkAndNonZeroWarmsBodyLinksetsOnly(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("prefetch-zero-cap-test").toFile()
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val manager = AssetCacheManager(
                 initialRootDir = tempDir,
@@ -1049,7 +1049,7 @@ class BackgroundPowerProfileTest {
             val engine = BackgroundAssetCacheEngine(
                 cacheManager = manager,
                 scope = sc,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = liveIoTestDispatcher(),
                 sweepIntervalMs = 60_000L,
             )
 
@@ -1168,6 +1168,112 @@ class BackgroundPowerProfileTest {
         } finally {
             sc.cancel()
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun throttleForMaxBandwidthKbpsScalesChannelsProportionallyAndClampsBounds() {
+        assertEquals(Messages.DEFAULT_THROTTLE, Messages.throttleForMaxBandwidthKbps(1_500))
+
+        val low = Messages.throttleForMaxBandwidthKbps(500)
+        assertEquals(7, low.size)
+        assertEquals(500_000f, low.sum(), 1f)
+        for (i in Messages.DEFAULT_THROTTLE.indices) {
+            assertEquals(Messages.DEFAULT_THROTTLE[i] / 3f, low[i], 0.5f)
+        }
+
+        val high = Messages.throttleForMaxBandwidthKbps(3_000)
+        assertEquals(3_000_000f, high.sum(), 1f)
+        for (i in Messages.DEFAULT_THROTTLE.indices) {
+            assertEquals(Messages.DEFAULT_THROTTLE[i] * 2f, high[i], 0.5f)
+        }
+
+        val max = Messages.throttleForMaxBandwidthKbps(10_000)
+        assertEquals(10_000_000f, max.sum(), 10f)
+
+        // Out-of-bounds values clamp to 500..10_000 kbps
+        assertEquals(low, Messages.throttleForMaxBandwidthKbps(50))
+        assertEquals(max, Messages.throttleForMaxBandwidthKbps(50_000))
+    }
+
+    @Test
+    fun foregroundBandwidthCapUpdatesLiveCircuitAndRespectsBackgroundAndPocketPrecedence(): Unit = runBlocking {
+        FakeSim("BandwidthCapSim", 1000, 1000).use { sim ->
+            val sc = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val fakeMono = FakeMonotonicClock(5_000L)
+            val session = ViewerSession(
+                http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 1_000L,
+                backgroundPauseDelay = fakeMono::awaitDelay,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
+            )
+            try {
+                session.connect(loginResult(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                sim.packets.clear()
+
+                // Foreground cap change sends scaled AgentThrottle immediately
+                session.setMaxBandwidthKbps(3_000)
+                assertEquals(3_000, session.maxBandwidthKbps.value)
+                assertEquals(Messages.throttleForMaxBandwidthKbps(3_000), session.activeThrottleBps())
+                val updatedThrottle = sim.awaitState(what = "foreground 3,000 kbps AgentThrottle") { s ->
+                    s.packets
+                        .filter { it.first == Msg.AgentThrottle }
+                        .map { decodeThrottleBps(it.second) }
+                        .lastOrNull { abs(it.sum() - 3_000_000f) < 10f }
+                }
+                assertEquals(Messages.throttleForMaxBandwidthKbps(3_000), updatedThrottle)
+
+                // Pocket Mode overrides throttle to BACKGROUND_THROTTLE even when foreground cap is raised
+                sim.packets.clear()
+                session.setPocketModeEnabled(true)
+                assertEquals(BackgroundPowerProfile.POCKET_MODE, session.powerProfile.value)
+                assertEquals(Messages.BACKGROUND_THROTTLE, session.activeThrottleBps())
+                val pocketThrottle = sim.awaitState(what = "pocket BACKGROUND_THROTTLE") { s ->
+                    s.packets
+                        .filter { it.first == Msg.AgentThrottle }
+                        .map { decodeThrottleBps(it.second) }
+                        .lastOrNull { it == Messages.BACKGROUND_THROTTLE }
+                }
+                assertEquals(Messages.BACKGROUND_THROTTLE, pocketThrottle)
+
+                val countBeforePocketCapRaise = sim.packets.count { it.first == Msg.AgentThrottle }
+                session.setMaxBandwidthKbps(10_000)
+                assertEquals(10_000, session.maxBandwidthKbps.value)
+                assertEquals(Messages.BACKGROUND_THROTTLE, session.activeThrottleBps())
+                assertEquals(
+                    "Raising foreground cap during Pocket Mode must not transmit a high throttle",
+                    countBeforePocketCapRaise,
+                    sim.packets.count { it.first == Msg.AgentThrottle },
+                )
+
+                // Exiting Pocket Mode restores the new 10,000 kbps foreground cap
+                sim.packets.clear()
+                session.setPocketModeEnabled(false)
+                assertEquals(BackgroundPowerProfile.FOREGROUND, session.powerProfile.value)
+                assertEquals(Messages.throttleForMaxBandwidthKbps(10_000), session.activeThrottleBps())
+                val restoredThrottle = sim.awaitState(what = "restored 10,000 kbps AgentThrottle") { s ->
+                    s.packets
+                        .filter { it.first == Msg.AgentThrottle }
+                        .map { decodeThrottleBps(it.second) }
+                        .lastOrNull { abs(it.sum() - 10_000_000f) < 50f }
+                }
+                assertEquals(Messages.throttleForMaxBandwidthKbps(10_000), restoredThrottle)
+
+                // Background pause overrides throttle to BACKGROUND_THROTTLE even with 10,000 kbps cap
+                session.setForeground(false)
+                session.completePendingBackgroundPause()
+                assertEquals(BackgroundPowerProfile.BACKGROUND_PAUSED, session.powerProfile.value)
+                assertEquals(Messages.BACKGROUND_THROTTLE, session.activeThrottleBps())
+                session.setMaxBandwidthKbps(500)
+                assertEquals(Messages.BACKGROUND_THROTTLE, session.activeThrottleBps())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
         }
     }
 }

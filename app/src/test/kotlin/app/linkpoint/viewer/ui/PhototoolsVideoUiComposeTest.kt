@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -94,8 +95,8 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
-        composeRule.onNodeWithTag("phototools_video_res_720p").assertIsDisplayed()
-        composeRule.onNodeWithTag("phototools_video_res_1080p").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_res_720p").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_res_1080p").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_timer", useUnmergedTree = true).assertIsDisplayed()
 
         // Select 1080p resolution
@@ -114,7 +115,7 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_record_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(1, stopClicks)
-        composeRule.onNodeWithTag("phototools_video_share").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_share").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_share").performClick()
         composeRule.waitForIdle()
         assertEquals("Linkpoint_Ahern_20261215.mp4", sharedClip?.displayName)
@@ -197,7 +198,7 @@ class PhototoolsVideoUiComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         var videoState by mutableStateOf(VideoRecordingSnapshot())
-        var replayWindowSeconds by mutableStateOf(15)
+        var replayWindowSeconds by mutableIntStateOf(15)
         var armClicks = 0
         var disarmClicks = 0
         var saveReplayClicks = 0

@@ -22,6 +22,11 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.playTypingAnimation
+import app.linkpoint.viewer.data.sendImTypingIndicators
+import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -92,7 +97,7 @@ class ChatTypingSettingsRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
-        host.openSettingsTargetKey.value = SETTINGS_CONTROLS_PANEL_KEY
+        host.openSettingsTargetKey.value = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY
         host.setPlayTypingAnimation(true)
         host.setSendLocalTypingIndicators(true)
         host.setSendImTypingIndicators(true)
@@ -170,10 +175,14 @@ class ChatTypingSettingsRobolectricTest {
     }
 
     @Test
-    fun controlsPanelSearchKeywordsMatchTypingAnimationAndIndicator() {
+    fun chatBehaviorPanelSearchKeywordsMatchTypingAnimationAndIndicator() {
+        val chatBehaviorDescriptor = SETTINGS_PANEL_DESCRIPTORS.first { it.key == SETTINGS_CHAT_BEHAVIOR_PANEL_KEY }
+        assertTrue("typing" in chatBehaviorDescriptor.keywords)
+        assertTrue("animation" in chatBehaviorDescriptor.keywords)
+        assertTrue("indicator" in chatBehaviorDescriptor.keywords)
         val controlsDescriptor = SETTINGS_PANEL_DESCRIPTORS.first { it.key == SETTINGS_CONTROLS_PANEL_KEY }
-        assertTrue("typing" in controlsDescriptor.keywords)
-        assertTrue("animation" in controlsDescriptor.keywords)
-        assertTrue("indicator" in controlsDescriptor.keywords)
+        assertFalse("typing" in controlsDescriptor.keywords)
+        assertFalse("animation" in controlsDescriptor.keywords)
+        assertFalse("indicator" in controlsDescriptor.keywords)
     }
 }

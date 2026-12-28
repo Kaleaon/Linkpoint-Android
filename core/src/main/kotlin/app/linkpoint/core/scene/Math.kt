@@ -59,17 +59,38 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
 
     /**
      * Advance this orientation by parent-frame angular velocity [omega] (rad/s) over [dtSeconds],
-     * returning a unit-length quaternion.
+     * wrapping the accumulated angle modulo `2*pi` in double precision before converting to float
+     * so long-running spins remain numerically stable. Returns a unit-length quaternion.
      */
-    fun stepAngularVelocity(omega: Vec3, dtSeconds: Float): Quat {
-        if (!dtSeconds.isFinite() || dtSeconds == 0f) return normalized()
-        val speed = omega.length()
-        val angle = speed * dtSeconds
-        if (!angle.isFinite() || angle < 1e-6f) return normalized()
-        val invSpeed = 1f / speed
-        val half = angle * 0.5f
+    fun stepAngularVelocity(omega: Vec3, dtSeconds: Float): Quat = stepAngularVelocity(omega, dtSeconds.toDouble())
+
+    /**
+     * Double-precision elapsed-time variant of [stepAngularVelocity] that wraps the accumulated
+     * angle modulo `2*pi` in double precision for numerical stability over multi-hour spins.
+     */
+    fun stepAngularVelocity(omega: Vec3, dtSeconds: Double): Quat {
+        if (!dtSeconds.isFinite() || dtSeconds == 0.0) return normalized()
+        val ox = omega.x.toDouble()
+        val oy = omega.y.toDouble()
+        val oz = omega.z.toDouble()
+        val speed = sqrt(ox * ox + oy * oy + oz * oz)
+        if (!speed.isFinite() || speed < 1e-6) return normalized()
+        val totalAngle = speed * dtSeconds
+        if (!totalAngle.isFinite()) return normalized()
+        val twoPi = 2.0 * PI
+        var wrapped = totalAngle % twoPi
+        if (wrapped < 0.0) wrapped += twoPi
+        if (wrapped < 1e-6 || (twoPi - wrapped) < 1e-6) return normalized()
+        val invSpeed = 1.0 / speed
+        val half = wrapped * 0.5
         val s = sin(half)
-        val delta = Quat(omega.x * invSpeed * s, omega.y * invSpeed * s, omega.z * invSpeed * s, cos(half))
+        val c = cos(half)
+        val delta = Quat(
+            (ox * invSpeed * s).toFloat(),
+            (oy * invSpeed * s).toFloat(),
+            (oz * invSpeed * s).toFloat(),
+            c.toFloat(),
+        )
         return (delta * this).normalized()
     }
 

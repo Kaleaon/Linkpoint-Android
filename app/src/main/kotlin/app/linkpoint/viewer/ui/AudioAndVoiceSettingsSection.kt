@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
@@ -23,10 +24,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -215,12 +218,20 @@ internal fun AudioAndVoiceSettingsPanel(
         }
         ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.settings_audio_voice_voice_section))
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_audio_voice_listen_only_title),
-            summary = stringResource(R.string.settings_audio_voice_listen_only_summary),
-            checked = listenOnly,
-            onCheckedChange = { enabled -> voice.setListenOnly(enabled) },
-            modifier = Modifier.testTag("settings_audio_voice_listen_only_switch"),
+        if (listenOnly) {
+            // Mirror c1199: listen-only status -> ThemedInline WARNING
+            // assertive, existing string/tag kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.voice_status_listen_only),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("settings_audio_voice_listen_only_status"),
+            )
+        }
+        VoiceMicrophoneInputCard(
+            host = host,
+            showSectionTitle = true,
         )
         ThemedSwitchRow(
             title = stringResource(R.string.social_voice_ptt_label),

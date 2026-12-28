@@ -821,13 +821,32 @@ class LLWearableAndVisualParamsTest {
             )
         }
 
-        // Curated UI slider catalog (83 shape + 71 non-shape, including 4 socks sliders).
+        // Curated UI slider catalog (83 shape + 86 non-shape, including 33 physics and 1 socks fit slider;
+        // raw RGB tint sliders moved to canonical VisualParams.WEARABLE_TINT_SPECS for all 11 tintable types).
         assertEquals(83, VisualParams.slidersFor(WearableType.SHAPE).size)
         val curatedNonShapeCount = WearableType.entries
             .filter { it != WearableType.SHAPE }
             .sumOf { VisualParams.slidersFor(it).size }
-        assertEquals(71, curatedNonShapeCount)
-        assertEquals(4, VisualParams.slidersFor(WearableType.SOCKS).size)
+        assertEquals(86, curatedNonShapeCount)
+        assertEquals(33, VisualParams.slidersFor(WearableType.PHYSICS).size)
+        assertEquals(1, VisualParams.slidersFor(WearableType.SOCKS).size)
+
+        // All 11 tintable wearable types are covered by WEARABLE_TINT_SPECS without synthetic wire entries.
+        assertEquals(11, VisualParams.WEARABLE_TINT_SPECS.size)
+        for (tintSpec in VisualParams.WEARABLE_TINT_SPECS) {
+            val slotWireIndices = VisualParams.wireIndicesFor(tintSpec.wearableType)
+            if (tintSpec.wearableType == WearableType.TATTOO || tintSpec.wearableType == WearableType.UNIVERSAL) {
+                assertFalse("${tintSpec.wearableType} must not have synthetic wire params", tintSpec.hasWireParams)
+                assertEquals(-1, tintSpec.redWireIndex)
+                assertEquals(-1, tintSpec.greenWireIndex)
+                assertEquals(-1, tintSpec.blueWireIndex)
+            } else {
+                assertTrue("${tintSpec.wearableType} must have canonical wire tint params", tintSpec.hasWireParams)
+                assertTrue(tintSpec.redWireIndex in slotWireIndices)
+                assertTrue(tintSpec.greenWireIndex in slotWireIndices)
+                assertTrue(tintSpec.blueWireIndex in slotWireIndices)
+            }
+        }
     }
 
     @Test
@@ -882,9 +901,14 @@ class LLWearableAndVisualParamsTest {
     @Test
     fun createDefaultSocksPopulatesCanonicalLengthAndTintParams() {
         val socksSliders = VisualParams.slidersFor(WearableType.SOCKS)
-        assertEquals(listOf(617, 818, 819, 820), socksSliders.map { it.id })
-        assertEquals(listOf("Socks Length", "Tint Red", "Tint Green", "Tint Blue"), socksSliders.map { it.label })
-        assertEquals(listOf("Socks Fit", "Color Tint", "Color Tint", "Color Tint"), socksSliders.map { it.category })
+        assertEquals(listOf(617), socksSliders.map { it.id })
+        assertEquals(listOf("Socks Length"), socksSliders.map { it.label })
+        assertEquals(listOf("Socks Fit"), socksSliders.map { it.category })
+
+        val socksTint = VisualParams.tintSpecFor(WearableType.SOCKS)
+        assertEquals(818, socksTint?.redParamId)
+        assertEquals(819, socksTint?.greenParamId)
+        assertEquals(820, socksTint?.blueParamId)
 
         val defaultSocks = LLWearable.createDefault(WearableType.SOCKS)
         assertEquals(WearableType.SOCKS.code, defaultSocks.typeCode)
@@ -893,5 +917,119 @@ class LLWearableAndVisualParamsTest {
         assertEquals(1.0f, defaultSocks.parameters[818]!!, 1e-4f)
         assertEquals(1.0f, defaultSocks.parameters[819]!!, 1e-4f)
         assertEquals(1.0f, defaultSocks.parameters[820]!!, 1e-4f)
+    }
+
+    @Test
+    fun withTintClampsAndPersistsAcrossSerializeRoundTripForWireAndWearableOnlyTypes() {
+        // Wire-backed jacket tint (834, 835, 836)
+        val jacket = LLWearable.createDefault(WearableType.JACKET, "Field Jacket")
+            .withTint(-0.25f, 0.5f, 1.75f)
+        val jacketParsed = LLWearable.parse(jacket.serialize())
+        assertEquals(0.0f, jacketParsed.parameters[834]!!, 1e-4f)
+        assertEquals(0.5f, jacketParsed.parameters[835]!!, 1e-4f)
+        assertEquals(1.0f, jacketParsed.parameters[836]!!, 1e-4f)
+        val jacketSpec = VisualParams.tintSpecFor(WearableType.JACKET)!!
+        val jacketWire = VisualParams.writeTint(VisualParams.defaultParams(), jacketSpec, 0.0f, 0.5f, 1.0f)
+        assertEquals(0, jacketWire[jacketSpec.redWireIndex].toInt() and 0xFF)
+        assertEquals(128, jacketWire[jacketSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, jacketWire[jacketSpec.blueWireIndex].toInt() and 0xFF)
+
+        // Wearable-only tattoo (1071..1073) and universal (1200..1202) persist without modifying wire layout.
+        val baseWire = VisualParams.defaultParams()
+        for ((type, expectedIds) in listOf(
+            WearableType.TATTOO to Triple(1071, 1072, 1073),
+            WearableType.UNIVERSAL to Triple(1200, 1201, 1202),
+        )) {
+            val wearable = LLWearable.createDefault(type, "Custom ${type.label}")
+                .withTint(0.2f, Float.NaN, 0.8f)
+            val parsed = LLWearable.parse(wearable.serialize())
+            assertEquals(0.2f, parsed.parameters[expectedIds.first]!!, 1e-4f)
+            assertEquals(1.0f, parsed.parameters[expectedIds.second]!!, 1e-4f)
+            assertEquals(0.8f, parsed.parameters[expectedIds.third]!!, 1e-4f)
+            val spec = VisualParams.tintSpecFor(type)!!
+            val afterWire = VisualParams.writeTint(baseWire, spec, 0.2f, 1.0f, 0.8f)
+            assertEquals(VisualParams.STANDARD_PARAM_COUNT, afterWire.size)
+            assertTrue(afterWire.contentEquals(baseWire))
+            val applied = parsed.applyToVisualParams(baseWire)
+            assertTrue(applied.contentEquals(baseWire))
+        }
+    }
+
+    @Test
+    fun projectWearableSlotResetsStaleSlotBytesReplaysLayersAndPreservesOtherSlots() {
+        val defaults = VisualParams.defaultParams()
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        assertTrue("SHIRT must expose at least three curated sliders", shirtSliders.size >= 3)
+        val innerSlider = shirtSliders[0]
+        val outerSlider = shirtSliders[1]
+        val staleSlider = shirtSliders[2]
+        val shirtTint = VisualParams.tintSpecFor(WearableType.SHIRT)!!
+
+        val staleBase = defaults.copyOf().also {
+            it[VisualParams.IDX_HEIGHT] = 211.toByte()
+            it[staleSlider.paramIndex] = 240.toByte()
+            it[shirtTint.redWireIndex] = 40.toByte()
+            it[shirtTint.greenWireIndex] = 60.toByte()
+            it[shirtTint.blueWireIndex] = 80.toByte()
+        }
+
+        // Single sparse shirt omits staleSlider and tint keys -> resets those to defaults while keeping SHAPE intact.
+        val sparseShirt = LLWearable(
+            name = "Sparse Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = mapOf(
+                outerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(outerSlider, 0.75f),
+            ),
+        )
+        val singleProjected = VisualParams.projectWearableSlot(staleBase, WearableType.SHIRT, sparseShirt)
+        assertEquals(211, singleProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            singleProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(255, singleProjected[shirtTint.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, singleProjected[shirtTint.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, singleProjected[shirtTint.blueWireIndex].toInt() and 0xFF)
+        assertEquals(
+            sparseShirt.applyToVisualParams(defaults)[outerSlider.paramIndex].toInt() and 0xFF,
+            singleProjected[outerSlider.paramIndex].toInt() and 0xFF,
+        )
+
+        // Stacked shirts: inner-only param survives, outer param overrides, stale omitted param resets.
+        val innerShirt = LLWearable(
+            name = "Inner Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = mapOf(
+                innerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(innerSlider, 0.20f),
+                outerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(outerSlider, 0.10f),
+            ),
+        )
+        val stackedProjected = VisualParams.projectWearableSlot(
+            base = staleBase,
+            wearableType = WearableType.SHIRT,
+            layers = listOf(innerShirt, sparseShirt),
+        )
+        assertEquals(211, stackedProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(
+            innerShirt.applyToVisualParams(defaults)[innerSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[innerSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(
+            sparseShirt.applyToVisualParams(defaults)[outerSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[outerSlider.paramIndex].toInt() and 0xFF,
+        )
+
+        // Empty layers resets the target slot to defaults without touching SHAPE.
+        val emptyProjected = VisualParams.projectWearableSlot(staleBase, WearableType.SHIRT, emptyList())
+        assertEquals(211, emptyProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            emptyProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(255, emptyProjected[shirtTint.redWireIndex].toInt() and 0xFF)
     }
 }

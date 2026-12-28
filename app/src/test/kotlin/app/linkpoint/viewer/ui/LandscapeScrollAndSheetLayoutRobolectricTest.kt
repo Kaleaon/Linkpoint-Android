@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
@@ -46,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -93,6 +96,39 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
         }
         composeRule.runOnIdle {
             assertEquals(false to false, compact)
+        }
+    }
+
+    @Test
+    fun compactLayoutPrimitivesActivateAtLargeFontScaleOnStandardPhones() {
+        val windowSize = mutableStateOf(IntSize(412, 915))
+        val fontScale = mutableFloatStateOf(1.0f)
+        var compact: Pair<Boolean, Boolean>? = null
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = fontScale.floatValue),
+                LocalWindowInfo provides LandscapeWindowInfo(windowSize.value),
+            ) {
+                val widthCompact = rememberIsUltraCompactWidth()
+                val viewportCompact = rememberIsCompactViewport()
+                SideEffect { compact = widthCompact to viewportCompact }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to false, compact)
+            fontScale.floatValue = 1.49f
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to false, compact)
+            fontScale.floatValue = 1.5f
+        }
+        composeRule.runOnIdle {
+            assertEquals(true to true, compact)
+            fontScale.floatValue = 2.0f
+            windowSize.value = IntSize(360, 800)
+        }
+        composeRule.runOnIdle {
+            assertEquals(true to true, compact)
         }
     }
 
@@ -395,5 +431,128 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
             "Expected world_gestures_open_manager bottom <= 360dp in 360dp landscape, got ${managerBounds.bottom}",
             managerBounds.bottom <= 360.dp,
         )
+    }
+
+    @Test
+    fun notecardReaderBottomSheetKeepsFooterVisibleInErrorStateAt200FontScaleLandscape() {
+        val longError = (1..12).joinToString(" ") { "Failed to download notecard asset chunk $it from simulator." }
+        composeRule.setContent {
+            LandscapeViewport(fontScale = 2.0f) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "nc_err_land",
+                    title = "Landscape Error Notecard",
+                    loading = false,
+                    error = longError,
+                    body = null,
+                    embeddedItems = emptyList(),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val closeBounds = composeRule.onNodeWithTag("inventory_notecard_close_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val retryBounds = composeRule.onNodeWithTag("inventory_notecard_retry_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected inventory_notecard_close_button bottom <= 360dp in 360dp landscape, got ${closeBounds.bottom}",
+            closeBounds.bottom <= 360.dp,
+        )
+        assertTrue(
+            "Expected inventory_notecard_retry_button bottom <= 360dp in 360dp landscape, got ${retryBounds.bottom}",
+            retryBounds.bottom <= 360.dp,
+        )
+    }
+
+    @Test
+    fun localMeshManagerSheetRendersPinnedFooterViaPaneTitleOverloadInLandscape() {
+        composeRule.setContent {
+            LandscapeViewport(fontScale = 1.5f) {
+                LocalMeshManagerSheet(
+                    entries = emptyList(),
+                    bindings = emptyMap(),
+                    selectedPrim = LocalMeshTargetOption(localId = 101L, displayName = "Test Prim"),
+                    wornAttachments = emptyList(),
+                    onAddMesh = { _, _, _, _, _ -> error("unused") },
+                    onReloadMesh = { _, _, _, _, _ -> null },
+                    onAssignLod = { _, _, _, _, _ -> null },
+                    onApplyMesh = { _, _ -> false },
+                    onClearTargetOverride = { false },
+                    onRezPlaceholder = { null },
+                    onRemoveMesh = { emptyList() },
+                    onUndoRemoveMesh = { _, _ -> },
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_mesh_rez_placeholder_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("local_mesh_clear_button").assertIsDisplayed()
+        val closeBounds = composeRule.onNodeWithTag("local_mesh_close_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected local_mesh_close_button bottom <= 360dp in 360dp landscape, got ${closeBounds.bottom}",
+            closeBounds.bottom <= 360.dp,
+        )
+    }
+
+    @Test
+    fun inventoryTexturePickerAndGroupInspectorKeepPinnedFootersVisibleAt200FontScaleLandscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                LandscapeViewport(fontScale = 2.0f) {
+                    InventoryTexturePickerDialog(
+                        host = app.host,
+                        slot = ProfilePortraitSlot.SECOND_LIFE,
+                        onSelectTexture = {},
+                        onDismiss = {},
+                        titleOverride = "Pick Portrait Texture",
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("profile_texture_picker_dialog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("profile_texture_picker_clear_btn").assertIsDisplayed()
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    fun profileGroupInspectorKeepsCloseButtonVisibleInErrorStateAt200FontScaleLandscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val group = AvatarGroupEntry(
+            groupId = UUID(0x9001L, 0x1L),
+            groupName = "Builders Guild",
+            groupTitle = "Member",
+        )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                LandscapeViewport(fontScale = 2.0f) {
+                    ProfileGroupInspectorDialog(
+                        host = app.host,
+                        group = group,
+                        onDismiss = {},
+                        loadGroupProfile = { null },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("profile_group_inspector_dialog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("profile_group_inspector_error").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("profile_group_inspector_close_btn").assertIsDisplayed()
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 }

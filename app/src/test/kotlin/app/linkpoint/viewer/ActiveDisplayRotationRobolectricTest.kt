@@ -43,7 +43,7 @@ class ActiveDisplayRotationRobolectricTest {
         context: Context,
         rotation: Int,
     ): Display {
-        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val displayManager = context.getSystemService(DisplayManager::class.java)!!
         val secondaryId = ShadowDisplayManager.addDisplay("w1920dp-h1080dp")
         val secondaryDisplay = requireNotNull(displayManager.getDisplay(secondaryId))
         shadowOf(secondaryDisplay).setRotation(rotation)
@@ -51,7 +51,7 @@ class ActiveDisplayRotationRobolectricTest {
     }
 
     private fun registerRotationSensor(context: Context): Sensor {
-        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensorManager = context.getSystemService(SensorManager::class.java)!!
         val sensor = SensorBuilder.newBuilder().setType(Sensor.TYPE_GAME_ROTATION_VECTOR).build()
         shadowOf(sensorManager).addSensor(sensor)
         return sensor
@@ -60,7 +60,7 @@ class ActiveDisplayRotationRobolectricTest {
     @Test
     fun `resolveActiveDisplayRotation prioritizes host view then visual context then default display then rotation 0`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
         shadowOf(defaultDisplay).setRotation(Surface.ROTATION_0)
 
@@ -93,7 +93,7 @@ class ActiveDisplayRotationRobolectricTest {
     fun `openXrSessionManager remaps head pose using host view secondary display rotations and falls back safely`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val _ = registerRotationSensor(app)
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
         shadowOf(defaultDisplay).setRotation(Surface.ROTATION_0)
 
@@ -152,7 +152,7 @@ class ActiveDisplayRotationRobolectricTest {
     fun `handheldGyroViewfinderController remaps framing using host view secondary display rotations and falls back safely`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val _ = registerRotationSensor(app)
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
         shadowOf(defaultDisplay).setRotation(Surface.ROTATION_0)
 
@@ -217,7 +217,7 @@ class ActiveDisplayRotationRobolectricTest {
     fun `gyroCameraController remaps sensor events using host view secondary display rotations and falls back safely`() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sensor = registerRotationSensor(app)
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
         shadowOf(defaultDisplay).setRotation(Surface.ROTATION_0)
 
