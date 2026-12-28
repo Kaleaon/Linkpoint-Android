@@ -13,9 +13,10 @@ import java.nio.file.Files
 
 /**
  * Completeness guardrail enforcing 100% parity between:
- * 1. `app/src/test/resources/canonical-overlay-catalog.json` (synced from
+ * 1. `app/src/test/resources/screen-catalog.json` (provenance-verified mirror of
  *    `linkpoint-design/docs/screen-catalog.json`) and [OverlayRegistry.CATALOG_ENTRIES]
- *    (all 4 `overlayArchetypes` and all 22 `androidOverlays`).
+ *    (all 4 `overlayArchetypes` and all 22 `androidOverlays`, including strict `androidSource`
+ *    filename parity with `File(entry.sourceFile).name` and on-disk existence).
  * 2. All concrete production overlay files (`*Dialog(s)`, `*Sheet(s)`, `*Modal(s)`, `*Drawer(s)`)
  *    under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared shell primitives
  *    under `components/`) and [OverlayRegistry.CONCRETE_ENTRIES].
@@ -25,12 +26,63 @@ import java.nio.file.Files
  */
 class OverlayMatrixCompletenessTest {
 
+    private data class CatalogOverlaySpec(
+        val id: String,
+        val archetypeId: String,
+        val androidSource: String,
+    )
+
+    private fun validateCatalogOverlayParity(
+        catalogOverlays: List<CatalogOverlaySpec>,
+        registryById: Map<String, CatalogOverlayEntry>,
+        uiRoot: File,
+    ): List<String> {
+        val issues = mutableListOf<String>()
+        for ((id, archetypeId, androidSource) in catalogOverlays) {
+            val entry = registryById[id]
+            if (entry == null) {
+                issues += "Catalog overlay '$id' missing from OverlayRegistry.CATALOG_BY_ID"
+                continue
+            }
+            if (androidSource.isBlank()) {
+                issues += "Catalog overlay '$id' must declare non-blank androidSource"
+            }
+            if (archetypeId != entry.archetype.catalogId) {
+                issues += "Archetype mismatch for catalog overlay '$id': expected '$archetypeId', got '${entry.archetype.catalogId}'"
+            }
+            val registryFileName = File(entry.sourceFile).name
+            if (androidSource != registryFileName) {
+                issues +=
+                    "Catalog overlay '$id' androidSource '$androidSource' does not match " +
+                    "OverlayRegistry entry sourceFile filename '$registryFileName' ('${entry.sourceFile}')"
+            }
+            val relativePath = entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
+            val registrySourceOnDisk = File(uiRoot, relativePath)
+            if (!registrySourceOnDisk.isFile) {
+                issues += "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under ${uiRoot.path}"
+            }
+            val catalogSourceOnDisk = File(uiRoot, androidSource)
+            if (androidSource.isNotBlank() && !catalogSourceOnDisk.isFile && !registrySourceOnDisk.isFile) {
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist under ${uiRoot.path}"
+            } else if (androidSource.isNotBlank() && androidSource == registryFileName && !registrySourceOnDisk.isFile) {
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist on disk at ${registrySourceOnDisk.path}"
+            }
+            if (!SURFACE_ID_REGEX.matches(entry.surfaceId)) {
+                issues += "Catalog overlay '$id' surfaceId '${entry.surfaceId}' must be snake_case"
+            }
+            if (entry.rootTag.isBlank()) {
+                issues += "Catalog overlay '$id' rootTag must be non-blank"
+            }
+        }
+        return issues
+    }
+
     @Test
     fun canonicalOverlayCatalogMatchesAll4ArchetypesAnd22AndroidOverlays() {
         val stream = requireNotNull(
             javaClass.classLoader?.getResourceAsStream(CATALOG_RESOURCE_PATH),
         ) {
-            "Missing canonical overlay catalog resource at $CATALOG_RESOURCE_PATH"
+            "Missing canonical screen catalog resource at $CATALOG_RESOURCE_PATH"
         }
         val rawJson = stream.use { it.readBytes().decodeToString() }
         val root = Json.parseToJsonElement(rawJson).jsonObject
@@ -39,26 +91,26 @@ class OverlayMatrixCompletenessTest {
             .map { it.jsonObject.getValue("id").jsonPrimitive.content }
         val registeredArchetypeIds = OverlayArchetype.entries.map { it.catalogId }
         assertEquals(
-            "Expected 4 canonical overlay archetypes in canonical-overlay-catalog.json",
+            "Expected 4 canonical overlay archetypes in screen-catalog.json",
             4,
             catalogArchetypeIds.size,
         )
         assertEquals(
-            "OverlayArchetype enum must match canonical-overlay-catalog.json overlayArchetypes",
+            "OverlayArchetype enum must match screen-catalog.json overlayArchetypes",
             catalogArchetypeIds.toSet(),
             registeredArchetypeIds.toSet(),
         )
 
         val catalogOverlays = root.getValue("androidOverlays").jsonArray.map { element ->
             val obj = element.jsonObject
-            Triple(
-                obj.getValue("id").jsonPrimitive.content,
-                obj.getValue("archetype").jsonPrimitive.content,
-                obj.getValue("androidSource").jsonPrimitive.content,
+            CatalogOverlaySpec(
+                id = obj.getValue("id").jsonPrimitive.content,
+                archetypeId = obj.getValue("archetype").jsonPrimitive.content,
+                androidSource = obj.getValue("androidSource").jsonPrimitive.content,
             )
         }
         assertEquals(
-            "Expected 22 canonical androidOverlays in canonical-overlay-catalog.json",
+            "Expected 22 canonical androidOverlays in screen-catalog.json",
             22,
             catalogOverlays.size,
         )
@@ -68,7 +120,7 @@ class OverlayMatrixCompletenessTest {
             OverlayRegistry.CATALOG_ENTRIES.size,
         )
 
-        val catalogIds = catalogOverlays.map { it.first }
+        val catalogIds = catalogOverlays.map { it.id }
         val registeredIds = OverlayRegistry.CATALOG_ENTRIES.map { it.catalogId }
         val missingFromRegistry = catalogIds.toSet() - registeredIds.toSet()
         val extraInRegistry = registeredIds.toSet() - catalogIds.toSet()
@@ -79,33 +131,59 @@ class OverlayMatrixCompletenessTest {
         )
 
         val uiRoot = resolveUiSourceRoot()
-        for ((id, archetypeId, androidSource) in catalogOverlays) {
-            val entry = requireNotNull(OverlayRegistry.CATALOG_BY_ID[id]) {
-                "Catalog overlay '$id' missing from OverlayRegistry.CATALOG_BY_ID"
-            }
-            assertTrue(
-                "Catalog overlay '$id' must declare non-blank androidSource",
-                androidSource.isNotBlank(),
-            )
-            assertEquals(
-                "Archetype mismatch for catalog overlay '$id'",
-                archetypeId,
-                entry.archetype.catalogId,
-            )
-            val relativePath = entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
-            assertTrue(
-                "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under ${uiRoot.path}",
-                File(uiRoot, relativePath).isFile,
-            )
-            assertTrue(
-                "Catalog overlay '$id' surfaceId '${entry.surfaceId}' must be snake_case",
-                SURFACE_ID_REGEX.matches(entry.surfaceId),
-            )
-            assertTrue(
-                "Catalog overlay '$id' rootTag must be non-blank",
-                entry.rootTag.isNotBlank(),
-            )
-        }
+        val issues = validateCatalogOverlayParity(
+            catalogOverlays = catalogOverlays,
+            registryById = OverlayRegistry.CATALOG_BY_ID,
+            uiRoot = uiRoot,
+        )
+        assertTrue(
+            "Catalog overlay parity failures (${issues.size}):\n${issues.joinToString("\n")}",
+            issues.isEmpty(),
+        )
+    }
+
+    @Test
+    fun catalogOverlayParityGuardRejectsMismatchedOrMissingAndroidSource() {
+        val uiRoot = resolveUiSourceRoot()
+        val sampleEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID["notecard-viewer-sheet"])
+
+        val mismatchIssues = validateCatalogOverlayParity(
+            catalogOverlays = listOf(
+                CatalogOverlaySpec(
+                    id = sampleEntry.catalogId,
+                    archetypeId = sampleEntry.archetype.catalogId,
+                    androidSource = "NonExistentNotecardViewerSheet.kt",
+                ),
+            ),
+            registryById = mapOf(sampleEntry.catalogId to sampleEntry),
+            uiRoot = uiRoot,
+        )
+        assertTrue(
+            "Expected mismatched androidSource to fail parity check, got: $mismatchIssues",
+            mismatchIssues.any {
+                it.contains("NonExistentNotecardViewerSheet.kt") &&
+                    it.contains(File(sampleEntry.sourceFile).name)
+            },
+        )
+
+        val missingOnDiskEntry = sampleEntry.copy(
+            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/DoesNotExistOverlaySheet.kt",
+        )
+        val missingDiskIssues = validateCatalogOverlayParity(
+            catalogOverlays = listOf(
+                CatalogOverlaySpec(
+                    id = missingOnDiskEntry.catalogId,
+                    archetypeId = missingOnDiskEntry.archetype.catalogId,
+                    androidSource = "DoesNotExistOverlaySheet.kt",
+                ),
+            ),
+            registryById = mapOf(missingOnDiskEntry.catalogId to missingOnDiskEntry),
+            uiRoot = uiRoot,
+        )
+        assertTrue(
+            "Expected missing androidSource file on disk to fail parity check, got: $missingDiskIssues",
+            missingDiskIssues.any { it.contains("DoesNotExistOverlaySheet.kt") && it.contains("does not exist") },
+        )
     }
 
     @Test
@@ -475,7 +553,7 @@ class OverlayMatrixCompletenessTest {
     }
 
     private companion object {
-        const val CATALOG_RESOURCE_PATH = "canonical-overlay-catalog.json"
+        const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
         val SURFACE_ID_REGEX = Regex("^[a-z0-9_]+$")
         val CONCRETE_OVERLAY_FILENAME_REGEX = Regex(
             ".*((Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)(Host)?|Deck)\\.kt$",

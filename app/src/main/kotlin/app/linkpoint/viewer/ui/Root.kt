@@ -463,6 +463,8 @@ internal fun ConnectingScreen(
     }
 }
 
+internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
@@ -513,7 +515,7 @@ internal fun Main(
     }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var sidePaneVisible by rememberSaveable { mutableStateOf(false) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(DEFAULT_SIDE_PANE_VISIBLE) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }
     val activeAccountScope = host.activeAccountKey()
     LaunchedEffect(activeAccountScope, state) {
@@ -1061,15 +1063,25 @@ internal fun Main(
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
+                val showFavoritesBarOnChatPref by host.showFavoritesBarOnChat.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
                 val showFavoritesBar =
-                    remember(isZen, showFavoritesBarPref, rlvaEnabled, rlvaRestrictions) {
+                    remember(
+                        isZen,
+                        showFavoritesBarPref,
+                        showFavoritesBarOnChatPref,
+                        currentDestination,
+                        rlvaEnabled,
+                        rlvaRestrictions,
+                    ) {
                         PlacesUiLogic.shouldShowFavoritesBar(
                             isZen = isZen,
                             showFavoritesBarPref = showFavoritesBarPref,
                             rlvaEnabled = rlvaEnabled,
                             canTeleportLandmark = session.rlva.canTeleportLandmark(),
+                            destination = currentDestination,
+                            showFavoritesBarOnChatPref = showFavoritesBarOnChatPref,
                         )
                     }
                 val backdropLook = LocalLinkpointLook.current

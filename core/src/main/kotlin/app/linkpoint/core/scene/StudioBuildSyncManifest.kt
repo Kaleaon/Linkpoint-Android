@@ -829,6 +829,47 @@ internal fun computeLiveObjectHash(
     val worldPos = worldTransform?.first ?: obj.position
     val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
     val sb = StringBuilder(768)
+    sb.append("v4|name=").append(objectProperties?.name?.take(63).orEmpty())
+    sb.append("|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    sb.append("|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
+    sb.append("|scale=").append(formatVec3(obj.scale))
+    sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|mat=").append(obj.physicalMaterial and PhysicalMaterial.MASK)
+    sb.append("|click=").append(obj.clickAction)
+    sb.append("|animesh=").append(obj.isAnimesh)
+    appendPrimParams(sb, obj.params)
+    appendLight(sb, obj.light)
+    appendLightImage(sb, obj.lightImage, emptyMap())
+    appendFlexible(sb, obj.flexible)
+    appendPhysics(sb, obj.physicsData)
+    appendReflectionProbe(sb, obj.reflectionProbe)
+    appendTextureEntry(sb, obj.textures, emptyMap())
+    appendMaterialIds(sb, obj.materialIds, emptyMap())
+    appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
+    appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
+    appendMediaEntries(sb, obj.mediaEntries)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v3|` live object hash retained solely so persisted `v3|` manifests on disk (which
+ * tracked `physicalMaterial` and `description` without `name`) do not trigger false remote-drift
+ * conflicts after upgrade.
+ */
+internal fun computeLiveObjectHashV3(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
+    val sb = StringBuilder(768)
     sb.append("v3|desc=").append(objectProperties?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(worldPos))
     sb.append("|rot=").append(formatQuat(worldRot))

@@ -5287,6 +5287,150 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun loginTopBarConsolidatesAudioControlsToSingleMuteAndFitsSingleRowAt480dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 480.dp, height = 240.dp)) {
+                    LoginTopBar(
+                        host = app.host,
+                        maxWidth = 480.dp,
+                        wrapTopBar = shouldWrapLoginTopBar(containerWidth = 480.dp, effectiveFontScale = 1.0f),
+                        paletteKey = Palettes.ALL.first().key,
+                        layoutKey = "m3_expressive",
+                        appLanguageTag = "",
+                        onOpenLanguagePicker = {},
+                        onOpenAppearance = {},
+                        onOpenSettings = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Duplicate login_sound_button must not render in LoginTopBar",
+            composeRule.onAllNodesWithTag("login_sound_button").fetchSemanticsNodes().isEmpty(),
+        )
+
+        val tags = listOf(
+            "login_master_mute_button",
+            "login_language_button",
+            "login_appearance_button",
+            "login_proxy_button",
+            "login_settings_button",
+        )
+        val bounds = tags.map { tag ->
+            val node = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            val _ = node.assertWidthIsAtLeast(48.dp)
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            tag to node.fetchSemanticsNode().boundsInRoot
+        }
+
+        val muteLeft = bounds.first().second.left
+        bounds.drop(1).forEach { (tag, rect) ->
+            assertTrue(
+                "Expected login_master_mute_button ($muteLeft) to appear before $tag (${rect.left})",
+                muteLeft < rect.left,
+            )
+        }
+
+        val firstCenterY = bounds.first().second.center.y
+        bounds.forEach { (tag, rect) ->
+            assertTrue(
+                "Expected $tag to sit on the same single row at 480dp (centerY=${rect.center.y} vs $firstCenterY)",
+                kotlin.math.abs(rect.center.y - firstCenterY) <= 4f,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun loginTopBarWrapsAt360dpAndLargeFontScaleWithoutClippingTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var barWidth by mutableStateOf(360.dp)
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = barWidth, height = 320.dp)) {
+                        LoginTopBar(
+                            host = app.host,
+                            maxWidth = barWidth,
+                            wrapTopBar = shouldWrapLoginTopBar(
+                                containerWidth = barWidth,
+                                effectiveFontScale = fontScale,
+                            ),
+                            paletteKey = Palettes.ALL.first().key,
+                            layoutKey = "m3_expressive",
+                            appLanguageTag = "",
+                            onOpenLanguagePicker = {},
+                            onOpenAppearance = {},
+                            onOpenSettings = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tags = listOf(
+            "login_master_mute_button",
+            "login_language_button",
+            "login_appearance_button",
+            "login_proxy_button",
+            "login_settings_button",
+        )
+
+        fun assertWrappedAndAccessible(scenario: String) {
+            assertTrue(
+                "$scenario: login_sound_button must remain absent",
+                composeRule.onAllNodesWithTag("login_sound_button").fetchSemanticsNodes().isEmpty(),
+            )
+            val rects = tags.map { tag ->
+                val node = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                val _ = node.assertWidthIsAtLeast(48.dp)
+                val _ = node.assertHeightIsAtLeast(48.dp)
+                node.fetchSemanticsNode().boundsInRoot
+            }
+            val minTop = rects.minOf { it.top }
+            val maxTop = rects.maxOf { it.top }
+            assertTrue(
+                "$scenario: expected FlowRow to wrap across multiple rows (minTop=$minTop, maxTop=$maxTop)",
+                maxTop > minTop + 4f,
+            )
+        }
+
+        assertWrappedAndAccessible("360dp @ 1.0x")
+
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 520.dp, effectiveFontScale = 1.3f))
+        composeRule.runOnIdle {
+            barWidth = 360.dp
+            fontScale = 1.3f
+        }
+        composeRule.waitForIdle()
+
+        assertWrappedAndAccessible("360dp @ 1.3x")
+    }
+
+    @Test
+    fun startupOverlaySoundBackTransitionReturnsToSettings() {
+        val transition = resolveStartupOverlayBackTransition(
+            current = StartupOverlay.SOUND,
+            openedDiagnosticsDirectly = false,
+            openedFromDeveloperSettings = false,
+        )
+        assertEquals(StartupOverlay.SETTINGS, transition.nextOverlay)
+        assertFalse(transition.clearOpenedDiagnosticsDirectly)
+        assertFalse(transition.clearOpenedFromDeveloperSettings)
+    }
+
     private fun extractModifierShapes(modifiers: List<Modifier>): List<Shape> = modifiers.mapNotNull { modifier ->
         generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
             .flatMap { it.declaredFields.asSequence() }

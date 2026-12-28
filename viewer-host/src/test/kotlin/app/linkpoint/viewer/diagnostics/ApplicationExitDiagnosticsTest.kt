@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.SharedPreferences
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -162,6 +163,35 @@ class ApplicationExitDiagnosticsTest {
             testDispatcher.scheduler.advanceUntilIdle()
             assertTrue(
                 "Filament Vulkan CommandBufferAgeCounter crash must latch vulkanAutoFallbackFingerprint",
+                prefs.vulkanAutoFallbackFingerprint.isNotEmpty(),
+            )
+
+            // Issue #4350 has no libvulkan frame in the extracted binary tombstone.
+            RenderBackendProbe.clearVulkanAutoFallback(prefs)
+            reporter.ingestHistoricalExitRecords(
+                listOf(
+                    AutoBugReporter.HistoricalExitRecord(
+                        reason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+                        status = 6,
+                        timestampMs = 1_797_373_000_000L,
+                        processName = "app.linkpoint.viewer",
+                        description = "crash",
+                        traceText =
+                        "SIGABRT\n" +
+                            "in createVkSurfaceKHR:682\n" +
+                            "reason: vkCreateAndroidSurfaceKHR with error=-1000000001\n" +
+                            "base.apk!libfilament-jni.so",
+                        importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND,
+                        pssKb = 130_000L,
+                        rssKb = 227_959L,
+                        pid = 23632,
+                        traceSource = "binary_tombstone",
+                    ),
+                ),
+            )
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertTrue(
+                "Filament Vulkan native window crash must latch Auto fallback",
                 prefs.vulkanAutoFallbackFingerprint.isNotEmpty(),
             )
         } finally {
