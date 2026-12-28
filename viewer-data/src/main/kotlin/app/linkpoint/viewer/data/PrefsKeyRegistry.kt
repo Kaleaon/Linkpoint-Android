@@ -390,6 +390,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("phototools_camera_bookmarks_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_UNIFIED_VISUAL_PRESETS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_PHOTOTOOLS_SKY_STATE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("snapshot_show_hud", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("snapshot_show_ui", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))

@@ -552,6 +552,7 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             is RlvaEffect.DetachSharedFolder,
             is RlvaEffect.AttachThisSharedFolder,
             is RlvaEffect.DetachThisSharedFolder,
+            is RlvaEffect.SharedFolderThisLock,
             is RlvaEffect.ForceDetachAttachments,
             is RlvaEffect.ForceRemoveOutfit,
             is RlvaEffect.ForceDetachSelf,
@@ -603,6 +604,8 @@ internal suspend fun ViewerSession.processRlvaSharedEffectsLoop(channel: Channel
                 is RlvaEffect.AttachThisSharedFolder -> dispatchRlvaAttachThisSharedFolder(eff)
 
                 is RlvaEffect.DetachThisSharedFolder -> dispatchRlvaDetachThisSharedFolder(eff)
+
+                is RlvaEffect.SharedFolderThisLock -> dispatchRlvaSharedFolderThisLock(eff)
 
                 is RlvaEffect.ForceDetachAttachments -> dispatchRlvaForceDetach(eff)
 
@@ -666,18 +669,20 @@ internal suspend fun ViewerSession.hydrateSharedFolderPath(
     }
     val segments = subPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }
     var current: InventoryFolder = rlvRoot
+    val visitedPathIds = HashSet<UUID>()
+    val _ = visitedPathIds.add(rlvRoot.id)
     for (seg in segments) {
-        if (seg.startsWith(".")) return null
-        var next = _inventory.value.folders.values.firstOrNull {
-            it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+        if (RlvaEngine.isHiddenSharedFolderName(seg)) return null
+        var next = rlva.visibleSharedSubfolders(_inventory.value, current.id).firstOrNull {
+            it.name.equals(seg, ignoreCase = true)
         }
         if (next == null && current.id !in _inventory.value.loaded) {
             ensureInventoryFolderLoaded(current.id)
-            next = _inventory.value.folders.values.firstOrNull {
-                it.parentId == current.id && !it.name.startsWith(".") && it.name.equals(seg, ignoreCase = true)
+            next = rlva.visibleSharedSubfolders(_inventory.value, current.id).firstOrNull {
+                it.name.equals(seg, ignoreCase = true)
             }
         }
-        if (next == null) return null
+        if (next == null || !visitedPathIds.add(next.id)) return null
         current = next
     }
     if (!includeDescendants) {

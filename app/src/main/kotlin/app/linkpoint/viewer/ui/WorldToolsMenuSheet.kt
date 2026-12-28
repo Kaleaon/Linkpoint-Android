@@ -283,6 +283,7 @@ internal fun WorldToolsMenuSheetContent(
     onCaptureSnapshot: () -> Unit = {},
     onOpenCameraPresets: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onOpenShoppingWishlist: () -> Unit = {},
     onDropSpatialPin: () -> Unit = {},
     onToggleMiniMap: () -> Unit,
     onToggleQuickTouch: () -> Unit,
@@ -454,6 +455,13 @@ internal fun WorldToolsMenuSheetContent(
                     selected = false,
                     onClick = onOpenWorldMap,
                     modifier = Modifier.testTag("world_map_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.commerce_wishlist_chip),
+                    icon = LinkpointIcons.World.Bookmark,
+                    selected = false,
+                    onClick = onOpenShoppingWishlist,
+                    modifier = Modifier.testTag("world_wishlist_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_teleports),
