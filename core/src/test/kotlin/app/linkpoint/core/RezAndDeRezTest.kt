@@ -334,7 +334,7 @@ class RezAndDeRezTest {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
-            session.activateGroup(activeGroupId)
+            val _ = session.activateGroup(activeGroupId)
 
             val linkItem = InventoryItem(
                 id = linkItemId,
@@ -445,7 +445,7 @@ class RezAndDeRezTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, ""))
-            session.activateGroup(activeGroupId)
+            val _ = session.activateGroup(activeGroupId)
 
             session.takeObject(101L)
             session.takeCopyObject(102L)

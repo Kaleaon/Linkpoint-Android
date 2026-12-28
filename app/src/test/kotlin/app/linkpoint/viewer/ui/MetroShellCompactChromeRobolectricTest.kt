@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,22 +13,27 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
@@ -123,6 +129,7 @@ class MetroShellCompactChromeRobolectricTest {
         onOpenMyProfile: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
         onLogout: () -> Unit = {},
+        subscreenHeader: ShellSubscreenHeader? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
@@ -140,6 +147,7 @@ class MetroShellCompactChromeRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         renderedNavChromeMode = renderedNavChromeMode,
+        subscreenHeader = subscreenHeader,
     )
 
     @Test
@@ -564,6 +572,103 @@ class MetroShellCompactChromeRobolectricTest {
                 "${destination.testTagKey}: expected at least 2 rendered header action buttons, got $checkedHeaderActions",
                 checkedHeaderActions >= 2,
             )
+        }
+    }
+
+    @Test
+    fun compactPhoneHostedSubscreen_usesPivotTypographyWithinCompactBudgetAndPreservesTopLevelEyebrow() {
+        val metroPack = LayoutPacks.byKey("metro")
+        var activeSubscreenHeader by mutableStateOf<ShellSubscreenHeader?>(null)
+        var expectedLabelMediumSize = TextUnit.Unspecified
+        var expectedHeadlineSmallSize = TextUnit.Unspecified
+        var expectedPrimary = Color.Unspecified
+        var expectedOnBackground = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                expectedLabelMediumSize = MaterialTheme.typography.labelMedium.fontSize
+                expectedHeadlineSmallSize = MaterialTheme.typography.headlineSmall.fontSize
+                expectedPrimary = MaterialTheme.colorScheme.primary
+                expectedOnBackground = MaterialTheme.colorScheme.onBackground
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.MORE,
+                            subscreenHeader = activeSubscreenHeader,
+                        ),
+                    ) {
+                        Text("Metro compact content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top-level Metro view preserves the 12sp bold accent eyebrow
+        val eyebrowLayouts = mutableListOf<TextLayoutResult>()
+        val eyebrowAction = composeRule
+            .onNodeWithText("LINKPOINT · WELCOME ISLAND", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action
+        assertTrue(
+            "Expected TextLayoutResult on top-level Metro eyebrow",
+            eyebrowAction?.invoke(eyebrowLayouts) == true && eyebrowLayouts.isNotEmpty(),
+        )
+        val eyebrowStyle = eyebrowLayouts.first().layoutInput.style
+        assertEquals(expectedLabelMediumSize, eyebrowStyle.fontSize)
+        assertEquals(FontWeight.Bold, eyebrowStyle.fontWeight)
+        assertEquals(1.4.sp, eyebrowStyle.letterSpacing)
+        if (eyebrowStyle.color != Color.Unspecified) {
+            assertEquals(expectedPrimary, eyebrowStyle.color)
+        }
+
+        // Hosted subscreen switches to 24sp Light lowercase pivot typography while staying <= 96.5.dp
+        val longTitle = "Display Names & Account Preferences"
+        composeRule.runOnUiThread {
+            activeSubscreenHeader = ShellSubscreenHeader(
+                title = longTitle,
+                onBack = {},
+                returnToTabLabel = "World",
+                onReturnToTab = {},
+            )
+        }
+        composeRule.waitForIdle()
+
+        val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected hosted subscreen shell_metro_pivot height <= 96.5.dp, got ${topPivotBounds.height}",
+            topPivotBounds.height <= 96.5.dp,
+        )
+        val returnChipBounds = composeRule.onNodeWithTag("more_return_tab_chip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected return chip right ${returnChipBounds.right} to remain inside 360.dp viewport",
+            returnChipBounds.right <= 360.5.dp,
+        )
+
+        val subscreenLayouts = mutableListOf<TextLayoutResult>()
+        val subscreenAction = composeRule
+            .onNodeWithText(longTitle.lowercase(), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action
+        assertTrue(
+            "Expected TextLayoutResult on hosted Metro subscreen title",
+            subscreenAction?.invoke(subscreenLayouts) == true && subscreenLayouts.isNotEmpty(),
+        )
+        val subscreenLayout = subscreenLayouts.first()
+        assertEquals(1, subscreenLayout.lineCount)
+        assertEquals(expectedHeadlineSmallSize, subscreenLayout.layoutInput.style.fontSize)
+        assertEquals(FontWeight.Light, subscreenLayout.layoutInput.style.fontWeight)
+        assertEquals(metroPack.headerLetterSpacing.sp, subscreenLayout.layoutInput.style.letterSpacing)
+        if (subscreenLayout.layoutInput.style.color != Color.Unspecified) {
+            assertEquals(expectedOnBackground, subscreenLayout.layoutInput.style.color)
         }
     }
 

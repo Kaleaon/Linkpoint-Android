@@ -23,6 +23,7 @@ class SharedFramePacingCoordinator(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     val vsyncController: AdaptiveVSyncController = AdaptiveVSyncController(),
     val frameGovernor: AdaptiveFrameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier),
+    val presentationPacing: PresentationPacingPolicy = PresentationPacingPolicy(),
 ) {
     /**
      * Dirty flags and resolved state returned by [syncDisplayTelemetry].
@@ -183,6 +184,28 @@ class SharedFramePacingCoordinator(
     )
 
     /**
+     * Computes the target `CLOCK_MONOTONIC` presentation timestamp in nanoseconds for the current
+     * Choreographer frame, or returns `null` when uncapped at native refresh rate, during
+     * cubemap/portrait capture, or when [frameTimeNanos] is non-positive.
+     */
+    fun computePresentationTimeNanos(
+        frameTimeNanos: Long,
+        telemetry: DisplayPowerTelemetry = appliedDisplayTelemetry ?: DisplayPowerTelemetry(),
+        bypassForCapture: Boolean = false,
+        decision: VSyncDecision = currentVSyncDecision,
+    ): Long? = presentationPacing.computePresentationTimeNanos(
+        frameTimeNanos = frameTimeNanos,
+        decision = decision,
+        telemetry = telemetry,
+        bypassForCapture = bypassForCapture,
+    )
+
+    /** Clears the monotonic presentation pacing anchor without resetting load hysteresis. */
+    fun resetPresentationPacing() {
+        presentationPacing.reset()
+    }
+
+    /**
      * Synchronizes full [DisplayPowerTelemetry] and [ThermalHeadroomTier] changes, resolves the
      * active [VSyncDecision], immediately refreshes [frameGovernor] on power or thermal transitions,
      * and returns dirty flags for V-Sync, render scale, shadows, and post-processing.
@@ -251,6 +274,7 @@ class SharedFramePacingCoordinator(
         val decisionChanged = decision != previousDecision || forceSync
         if (decisionChanged) {
             currentVSyncDecision = decision
+            presentationPacing.onVSyncDecisionChanged(decision)
             if (decision.targetFps != previousDecision.targetFps ||
                 decision.vsyncInterval != previousDecision.vsyncInterval
             ) {
@@ -605,10 +629,11 @@ class SharedFramePacingCoordinator(
         }
     }
 
-    /** Clears [lastPresentedFrameNanos] and tracked prior swap wait (e.g., on surface resize, missing swapchain, or cubemap override). */
+    /** Clears [lastPresentedFrameNanos], tracked prior swap wait, and presentation pacing anchor (e.g., on surface resize, missing swapchain, or cubemap override). */
     fun resetPresentedTimestamp() {
         lastPresentedFrameNanos = 0L
         lastPresentedSwapWaitNanos = 0L
+        presentationPacing.reset()
     }
 
     private fun resetSoftwareSkipGrace() {
