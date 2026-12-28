@@ -235,7 +235,7 @@ class InWorldTouchGrabReachTest {
     fun recycledLocalIdRejectsStaleUpdateAndRelease() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 val login = LoginClient.login(

@@ -1,6 +1,7 @@
 package app.linkpoint.core.tools
 
 import app.linkpoint.core.chat.LocalChatCommandParser
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.SessionNoticeReason
 import java.util.UUID
 
@@ -118,10 +119,15 @@ object RlvaChatFilter {
         sourceType: Int,
         senderId: UUID?,
         message: String,
+        fromName: String? = null,
     ): RlvaIncomingChatDecision {
         if (!rlva.enabled) return RlvaIncomingChatDecision.ALLOW
         // Never block simulator system alerts (sourceType == 0) or object messages (sourceType == 2).
         if (sourceType == SOURCE_TYPE_SYSTEM || sourceType == SOURCE_TYPE_OBJECT) {
+            return RlvaIncomingChatDecision.ALLOW
+        }
+        // Never block Linden Lab staff per Second Life TPV policy.
+        if (!fromName.isNullOrBlank() && MuteListCodec.isLinden(fromName)) {
             return RlvaIncomingChatDecision.ALLOW
         }
         val allowed = if (isEmote(message)) {

@@ -508,6 +508,9 @@ internal fun ProfileExtrasDialog(
         }
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
+        val profileBodyHeaderReserve = 136.dp +
+            (if (!isConnected) 56.dp else 0.dp) +
+            (if (statusText != null) 64.dp else 0.dp)
 
         ThemedDialog(
             title = resolvedTitle,
@@ -519,7 +522,7 @@ internal fun ProfileExtrasDialog(
             maxWidth = 540.dp,
             maxHeight = 660.dp,
             scrollableBody = false,
-            compactBodyHeaderReserve = 128.dp,
+            compactBodyHeaderReserve = profileBodyHeaderReserve,
             headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                 {
                     ThemedButton(
@@ -571,14 +574,14 @@ internal fun ProfileExtrasDialog(
                 )
             }
 
-            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val imeVisible = rememberImeVisible()
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             // Scrollable body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (isUnifiedScroll) {
+                        if (unifiedScroll) {
                             Modifier
                         } else {
                             Modifier

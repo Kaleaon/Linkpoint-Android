@@ -412,6 +412,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewnote_restricted">查看或编辑记事卡已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewscript_restricted">查看或编辑脚本已被 RLVa 限制阻止。</string>
     <string name="core_notice_save_new_shape_failed">无法保存新体型。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">无法保存服装 %1$s：全部 %2$d 个链接均失败。</item>
@@ -1286,6 +1288,114 @@
     <string name="inventory_folder_meta_folder">文件夹 · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">资料库（只读） · %1$s</string>
     <string name="inventory_folder_meta_system">系统文件夹 · %1$s</string>
+    <string name="inventory_hygiene_action_failed">部分整理操作失败，请在同步后重试。</string>
+    <string name="inventory_hygiene_badge_folder_protected">受保护文件夹</string>
+    <string name="inventory_hygiene_badge_keep">保留</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">不可复制 · 受保护</string>
+    <string name="inventory_hygiene_badge_worn_protected">已穿戴 · 受保护</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">暂无可排行的非空个人文件夹。</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">循环链接</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="other">已移除 %1$d 个失效链接。</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">未发现失效的库存链接。</string>
+    <string name="inventory_hygiene_broken_links_caption">失效链接将被直接移除</string>
+    <string name="inventory_hygiene_broken_null_target">缺少目标 ID</string>
+    <string name="inventory_hygiene_broken_target_missing">目标丢失</string>
+    <string name="inventory_hygiene_clean_badge">整洁</string>
+    <string name="inventory_hygiene_confirm_action">确认</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="other">永久删除 %1$d 个失效链接？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="other">将 %1$d 个试用版项目移至回收站？</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="other">将 %1$d 个重复副本移至回收站？您可以从回收站还原或撤销。</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="other">将 %1$d 个空文件夹移至回收站？</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">确认整理操作</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="other">%1$d 个副本</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="other">%1$d 个链接 · 可复制</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">已扫描 %1$d/%2$d 个个人文件夹，扫描剩余文件夹以获取完整结果。</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="other">删除 %1$d 个失效链接</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">未发现试用版项目或文件夹。</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">已加载文件夹中未发现重复资产。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">请先扫描剩余文件夹，以免未加载的分支被误判为空文件夹。</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">空文件夹扫描已暂停</string>
+    <string name="inventory_hygiene_empty_folders_none">未发现空用户文件夹。</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="other">%1$d 项发现</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="other">已扫描全部 %1$d 个个人文件夹</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="other">%1$d 个项目</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">在库存中打开文件夹</string>
+    <string name="inventory_hygiene_jump_to_item_cd">跳转到库存中的项目</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="other">保留 · %1$d 个链接</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="other">保留 · %1$d 个套装链接</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">受保护项目</string>
+    <string name="inventory_hygiene_menu_item">库存整理…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="other">将 %1$d 个副本移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="other">将 %1$d 个试用版移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="other">将 %1$d 个文件夹移至回收站</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="other">包含 %1$d 个嵌套空子文件夹</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">打开完整库存整理</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="other">移至回收站前将 %1$d 个链接重新指向保留的副本</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">可撤销 — 项目将移至回收站</string>
+    <string name="inventory_hygiene_scanning">正在扫描库存…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="other">%1$d 个子文件夹</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="other">已选 %1$d 个多余副本</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">臃肿</string>
+    <string name="inventory_hygiene_tab_broken">失效链接</string>
+    <string name="inventory_hygiene_tab_demos">试用版</string>
+    <string name="inventory_hygiene_tab_duplicates">重复项</string>
+    <string name="inventory_hygiene_tab_empty">空文件夹</string>
+    <string name="inventory_hygiene_title">库存整理</string>
+    <string name="inventory_hygiene_type_animation">动画</string>
+    <string name="inventory_hygiene_type_body_part">身体部位</string>
+    <string name="inventory_hygiene_type_clothing">服装</string>
+    <string name="inventory_hygiene_type_gesture">手势</string>
+    <string name="inventory_hygiene_type_item">项目</string>
+    <string name="inventory_hygiene_type_landmark">地标</string>
+    <string name="inventory_hygiene_type_mesh">网格</string>
+    <string name="inventory_hygiene_type_notecard">记事卡</string>
+    <string name="inventory_hygiene_type_object">对象</string>
+    <string name="inventory_hygiene_type_script">脚本</string>
+    <string name="inventory_hygiene_type_sound">声音</string>
+    <string name="inventory_hygiene_type_texture">纹理</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>

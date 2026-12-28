@@ -63,6 +63,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.pinVendorToWishlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1308,6 +1309,26 @@ fun AreaSearchPanel(
                                 null
                             },
                             buyEnabled = isConnected,
+                            onPinWishlist = if (isSelectableObject && item.isForSale) {
+                                {
+                                    val _ = host.pinVendorToWishlist(
+                                        title = displayName,
+                                        creatorName = item.creatorName ?: item.ownerName.orEmpty(),
+                                        priceLinden = item.salePrice,
+                                        worldX = item.worldPos.x,
+                                        worldY = item.worldPos.y,
+                                        worldZ = item.worldPos.z,
+                                        vendorObjectId = item.fullId?.toString(),
+                                    )
+                                    sitStandStatus = context.getString(
+                                        R.string.commerce_wishlist_pinned_feedback,
+                                        displayName,
+                                        LocaleFormatters.formatLinden(item.salePrice),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
                             onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
                                 {

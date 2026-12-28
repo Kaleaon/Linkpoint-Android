@@ -413,6 +413,12 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaInteractRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_interact_restricted)
 
+    SessionNoticeReason.RlvaViewNoteRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_viewnote_restricted)
+
+    SessionNoticeReason.RlvaViewScriptRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_viewscript_restricted)
+
     SessionNoticeReason.TemporaryAttachmentCannotBeDropped ->
         LocalizedStringSpec(R.string.core_notice_temp_attachment_cannot_drop)
 

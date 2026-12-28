@@ -1,0 +1,352 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.VoiceControlsSheet
+import kotlin.math.roundToInt
+
+/** Combined header indicator state for the unified topbar Sound button. */
+enum class HeaderSoundState {
+    IDLE,
+    MUSIC_ACTIVE,
+    VOICE_LIVE,
+    MASTER_MUTED,
+    ERROR,
+}
+
+/** Pure, JVM-testable presentation model for the unified topbar Sound button. */
+data class HeaderSoundIndicator(
+    val state: HeaderSoundState,
+    val icon: ImageVector,
+    val isActiveSunken: Boolean,
+    val isError: Boolean,
+)
+
+/**
+ * Resolves the combined header Sound indicator from master audio, parcel music, and spatial voice
+ * state. Priority: error > master muted > live/connecting voice > active parcel music > idle.
+ */
+fun resolveHeaderSoundIndicator(
+    audioSettings: AudioSettings,
+    parcelAudioState: ParcelAudioState,
+    voiceState: VoiceSessionState,
+    voiceMicMuted: Boolean = false,
+    voiceListenOnly: Boolean = false,
+    voiceModeratorMuted: Boolean = false,
+    voicePttEnabled: Boolean = false,
+    voicePttActive: Boolean = false,
+    activeCallLabel: String? = null,
+): HeaderSoundIndicator {
+    val hasError =
+        voiceState == VoiceSessionState.FAILED ||
+            parcelAudioState.music == StreamStatus.ERROR ||
+            parcelAudioState.mediaStatus == StreamStatus.ERROR
+    if (hasError) {
+        return HeaderSoundIndicator(
+            state = HeaderSoundState.ERROR,
+            icon = LinkpointIcons.Status.Warning,
+            isActiveSunken = false,
+            isError = true,
+        )
+    }
+    if (audioSettings.masterMuted) {
+        return HeaderSoundIndicator(
+            state = HeaderSoundState.MASTER_MUTED,
+            icon = LinkpointIcons.Media.VolumeMuted,
+            isActiveSunken = true,
+            isError = false,
+        )
+    }
+    val voiceLive = voiceState == VoiceSessionState.CONNECTED &&
+        !voiceMicMuted && !voiceListenOnly && !voiceModeratorMuted &&
+        (!voicePttEnabled || voicePttActive)
+    val voiceConnecting = voiceState == VoiceSessionState.CONNECTING
+    if (voiceLive || voiceConnecting || voiceState == VoiceSessionState.CONNECTED || voicePttActive) {
+        val voiceIcon = when {
+            voiceConnecting -> LinkpointIcons.Media.AudioEqualizer
+            !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
+            voiceLive || voicePttActive -> LinkpointIcons.Media.VoiceMic
+            else -> LinkpointIcons.Media.VoiceMicOff
+        }
+        return HeaderSoundIndicator(
+            state = HeaderSoundState.VOICE_LIVE,
+            icon = voiceIcon,
+            isActiveSunken = voiceLive || voicePttActive,
+            isError = false,
+        )
+    }
+    if (parcelAudioState.isAnyStreamActive) {
+        return HeaderSoundIndicator(
+            state = HeaderSoundState.MUSIC_ACTIVE,
+            icon = LinkpointIcons.Media.AudioEqualizer,
+            isActiveSunken = true,
+            isError = false,
+        )
+    }
+    return HeaderSoundIndicator(
+        state = HeaderSoundState.IDLE,
+        icon = LinkpointIcons.Media.VolumeOn,
+        isActiveSunken = false,
+        isError = false,
+    )
+}
+
+/**
+ * Modal bottom sheet hosting the unified Sound controls (Master, Parcel Music, and Voice).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UnifiedSoundSheetDialog(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        paneTitleText = stringResource(R.string.shell_login_sound),
+        sheetState = sheetState,
+        delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
+        modifier = modifier.testTag("topbar_sound_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        Box(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
+        ) {
+            UnifiedSoundSheetContent(
+                host = host,
+                onClose = onDismiss,
+            )
+        }
+    }
+}
+
+/**
+ * Unified Sound controls combining Master mute/volume, Parcel Music stream controls, and
+ * [VoiceControlsSheet] in a single calm bottom sheet.
+ */
+@Composable
+fun UnifiedSoundSheetContent(
+    host: ViewerHost,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+
+    val noStreamFallback = stringResource(R.string.parcel_audio_no_stream)
+    val streamTitle = remember(parcelAudioState, noStreamFallback) {
+        ParcelAudioBarLogic.resolveStreamTitle(parcelAudioState, noStreamFallback)
+    }
+    val badge = ParcelAudioBarLogic.resolveStatusBadge(parcelAudioState, audioSettings)
+    val badgeTone = ParcelAudioBarLogic.resolveBadgeTone(badge, parcelAudioState.meteredPaused)
+    val badgeLabel = stringResource(
+        when (badge) {
+            ParcelAudioBadge.LIVE -> R.string.parcel_audio_bar_badge_live
+            ParcelAudioBadge.BUFFERING -> R.string.parcel_audio_bar_badge_buffering
+            ParcelAudioBadge.PAUSED -> R.string.parcel_audio_bar_badge_paused
+            ParcelAudioBadge.STOPPED -> R.string.parcel_audio_bar_badge_stopped
+            ParcelAudioBadge.ERROR -> R.string.parcel_audio_bar_badge_error
+        },
+    )
+    val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(parcelAudioState, audioSettings)
+    val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(parcelAudioState)
+    val primaryActionLabel = stringResource(
+        when (primaryAction) {
+            ParcelAudioPrimaryAction.PLAY -> R.string.parcel_audio_play
+            ParcelAudioPrimaryAction.PAUSE -> R.string.parcel_audio_stop
+            ParcelAudioPrimaryAction.RETRY -> R.string.parcel_audio_bar_retry_cd
+            ParcelAudioPrimaryAction.ALLOW_METERED -> R.string.parcel_audio_bar_allow_metered_cd
+        },
+    )
+    val primaryIcon = when (primaryAction) {
+        ParcelAudioPrimaryAction.PAUSE -> LinkpointIcons.Media.Pause
+        ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
+        ParcelAudioPrimaryAction.PLAY, ParcelAudioPrimaryAction.ALLOW_METERED -> LinkpointIcons.Media.Play
+    }
+    val musicMuted = !audioSettings.musicOn
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        // Section 1: Master Audio
+        ThemedToolPanel(
+            title = stringResource(R.string.world_sound_world_audio_master),
+            subtitle = if (audioSettings.masterMuted) {
+                stringResource(R.string.world_sound_world_audio_muted)
+            } else {
+                stringResource(
+                    R.string.world_sound_world_master_percent,
+                    (audioSettings.masterVolume * 100f).roundToInt(),
+                )
+            },
+            accentColor = if (audioSettings.masterMuted) cs.error else cs.primary,
+            modifier = Modifier.testTag("sound_sheet_master_section"),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_master_mute),
+                checked = audioSettings.masterMuted,
+                onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
+                invertAudioCue = true,
+                modifier = Modifier.testTag("sound_sheet_master_mute"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_sound_world_master_volume),
+                value = audioSettings.masterVolume,
+                onValueChange = { volume ->
+                    host.setAudio { it.copy(masterVolume = volume.coerceIn(0f, 1f), masterMuted = false) }
+                },
+                enabled = !audioSettings.masterMuted,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("sound_sheet_master_volume"),
+            )
+        }
+
+        // Section 2: Parcel Music
+        ThemedToolPanel(
+            title = stringResource(R.string.parcel_audio_stream_card_title),
+            subtitle = streamTitle,
+            accentColor = when (badgeTone) {
+                StatusBadgeTone.ERROR -> cs.error
+                StatusBadgeTone.POSITIVE -> cs.primary
+                else -> cs.outlineVariant
+            },
+            modifier = Modifier.testTag("sound_sheet_music_section"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = parcelAudioState.activeMusicUrl?.takeIf { it.isNotBlank() } ?: noStreamFallback,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = density.listSpacing).testTag("sound_sheet_music_url"),
+                )
+                ThemedStatusBadge(
+                    label = badgeLabel,
+                    tone = badgeTone,
+                    modifier = Modifier.testTag("sound_sheet_music_badge"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = {
+                        when (primaryAction) {
+                            ParcelAudioPrimaryAction.ALLOW_METERED -> host.parcelAudio.allowPlaybackOnMeteredNetwork()
+
+                            ParcelAudioPrimaryAction.RETRY -> host.parcelAudio.reconnectMusic()
+
+                            ParcelAudioPrimaryAction.PAUSE -> host.parcelAudio.togglePlayPause()
+
+                            ParcelAudioPrimaryAction.PLAY -> {
+                                if (!audioSettings.musicOn) {
+                                    host.setAudio { it.copy(musicOn = true) }
+                                }
+                                host.parcelAudio.togglePlayPause()
+                            }
+                        }
+                    },
+                    enabled = primaryEnabled,
+                    variant = if (primaryAction == ParcelAudioPrimaryAction.PAUSE) {
+                        ThemedButtonVariant.TONAL
+                    } else {
+                        ThemedButtonVariant.PRIMARY
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_sheet_music_play_button"),
+                ) {
+                    Icon(imageVector = primaryIcon, contentDescription = null)
+                    Text(
+                        text = primaryActionLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = density.listSpacing),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = { host.setAudio { it.copy(musicOn = !it.musicOn) } },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sound_sheet_music_mute_button"),
+                ) {
+                    Icon(
+                        imageVector = if (musicMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
+                        contentDescription = stringResource(R.string.parcel_audio_bar_mute_cd),
+                        tint = if (musicMuted) cs.error else cs.onSurfaceVariant,
+                    )
+                }
+            }
+            ThemedLabeledSlider(
+                label = stringResource(R.string.parcel_audio_volume_label),
+                value = audioSettings.musicVolume,
+                onValueChange = { volume ->
+                    host.setAudio { it.copy(musicVolume = volume.coerceIn(0f, 1f), musicOn = true) }
+                },
+                enabled = !audioSettings.masterMuted && !musicMuted,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("sound_sheet_music_volume"),
+            )
+        }
+
+        // Section 3: Voice
+        Box(modifier = Modifier.fillMaxWidth().testTag("sound_sheet_voice_section")) {
+            VoiceControlsSheet(
+                host = host,
+                onClose = onClose,
+            )
+        }
+    }
+}
