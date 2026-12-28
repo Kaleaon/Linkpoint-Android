@@ -546,12 +546,12 @@ private suspend fun ViewerSession.performLegacyBake(
             }
             val allResolved = nonNullWorn.size == rawWorn.size && nonNullWorn.all { preResolvedWearables[it.assetId] != null }
             if (allResolved) {
-                params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                params = VisualParams.projectWearableSlot(
+                    base = params,
+                    wearableType = wType,
+                    layers = nonNullWorn.mapNotNull { preResolvedWearables[it.assetId] },
+                )
                 updatedParams = true
-                for (worn in nonNullWorn) {
-                    val wearable = preResolvedWearables[worn.assetId] ?: continue
-                    params = wearable.applyToVisualParams(params)
-                }
             } else if (!hasExistingParams) {
                 for (worn in nonNullWorn) {
                     val wearable = preResolvedWearables[worn.assetId] ?: continue

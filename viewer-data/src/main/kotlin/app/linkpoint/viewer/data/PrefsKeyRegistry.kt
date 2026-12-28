@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.data
 
+import android.content.ContentResolver
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.lsl.LslPreprocessorConfig
@@ -127,6 +129,9 @@ object PrefsKeyRegistry {
         ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
         FlickrAccountStore.KEY_ACCESS_TOKEN,
         FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_SECRET,
+        FlickrAccountStore.KEY_PENDING_REQUEST_TOKEN_TS,
         FlickrAccountStore.KEY_CONSUMER_KEY,
         FlickrAccountStore.KEY_CONSUMER_SECRET,
         FlickrAccountStore.KEY_USERNAME,
@@ -221,6 +226,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(KEY_QUICK_PREFS_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_HUD_TOOLBAR_LAYOUT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -342,6 +348,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("vram_budget_mb", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_texture_dimension", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
+        add(ExactPrefKeySpec("max_non_impostor_avatars", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("avatar_physics_detail", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("always_show_friends", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_friends_only", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -432,6 +439,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("ui_sounds_inventory_commerce_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_world_events_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_camera_ui_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("ui_sound_muted_events", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_custom_uuids", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("ui_sound_money_threshold", SettingsCategory.CONTROLS_AUDIO, PrefValueType.INT))
         add(ExactPrefKeySpec("ears_at_camera", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("head_tracked_spatial_audio", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("environment_acoustics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -784,6 +794,32 @@ fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
 /** Other persisted consumers may reference the same content URI (including restored settings). */
 fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
     key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+}
+
+private fun extractNotificationToneContentUri(raw: String?): String? {
+    val clean = Prefs.normalizeNotificationToneUri(raw) ?: return null
+    if (Prefs.isSilentNotificationTone(clean)) return null
+    val uri = runCatching { clean.toUri() }.getOrNull() ?: return null
+    return clean.takeIf { uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
+}
+
+/** Returns all normalized `content://` notification tone URIs held by this rollback snapshot. */
+fun SettingsRollbackSnapshot.notificationToneContentUris(): Set<String> = previousValues.values
+    .asSequence()
+    .flatMap { it.entries.asSequence() }
+    .filter { (key, _) -> key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) }
+    .mapNotNull { (_, value) ->
+        val raw = (value as? TypedPrefValue.StringVal)?.value
+        extractNotificationToneContentUri(raw)
+    }
+    .toSet()
+
+/** Returns the normalized `content://` notification tone URI held by this debug setting rollback, if any. */
+fun DebugSettingRollback.notificationToneContentUris(): Set<String> {
+    if (!key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX)) return emptySet()
+    val raw = (previousValue as? TypedPrefValue.StringVal)?.value ?: return emptySet()
+    val uri = extractNotificationToneContentUri(raw) ?: return emptySet()
+    return setOf(uri)
 }
 
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {

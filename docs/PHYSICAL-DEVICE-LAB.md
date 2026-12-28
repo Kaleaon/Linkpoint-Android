@@ -150,18 +150,18 @@ When the run succeeds, confirm the following validated candidate artifacts were 
 
 ## 4. Promote Physical Baselines
 
-Run `.github/workflows/promote-device-baselines.yml` with `scope=physical` (optionally passing `physical_lab_run_id` and/or `dry_run=true` first):
+Run `.github/workflows/promote-device-baselines.yml` with `scope=physical-and-profile` to promote physical macrobenchmark, PSS soak, thermal stability, and trace-captured ART baseline/startup profiles atomically from a single calibration run (or `scope=physical` when `ftl-baseline-profile` did not run, or `scope=physical-profile` to promote only the hardware-captured ART profiles; optionally pass `physical_lab_run_id` and/or `dry_run=true` first):
 
 ```bash
 gh workflow run promote-device-baselines.yml \
   --repo Kaleaon/Linkpoint-Android \
   --ref main \
-  -f scope=physical \
+  -f scope=physical-and-profile \
   -f physical_lab_run_id=<PHYSICAL_LAB_RUN_ID> \
   -f dry_run=false
 ```
 
-`tools/ci/promote_device_baselines.py` validates all three physical candidate artifacts atomically, stages them into the repository, flips the one-way physical CI ratchets, and opens a pull request for review.
+`tools/ci/promote_device_baselines.py` validates every physical candidate artifact in the selected scope atomically, stages them into the repository, flips the corresponding one-way CI ratchets, and opens a pull request for review.
 
 ## 5. Post-Promotion Verification Checks
 

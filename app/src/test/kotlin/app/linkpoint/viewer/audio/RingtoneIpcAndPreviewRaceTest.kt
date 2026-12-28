@@ -229,7 +229,7 @@ class RingtoneIpcAndPreviewRaceTest {
         )
         assertTrue(
             "UiAudioPolicyCoordinator should allow UI chime after preview chip preempts tone preview",
-            policyCoordinator.canPlay(UiSoundEffect.PAYMENT, volume = 1f, userInitiated = true),
+            policyCoordinator.canPlay(UiSoundEffect.MONEY_INCREASE, volume = 1f, userInitiated = true),
         )
         host.scope.cancel()
     }

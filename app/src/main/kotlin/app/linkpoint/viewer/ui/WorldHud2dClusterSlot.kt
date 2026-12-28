@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 
@@ -201,5 +202,59 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
                 content = { content(overlayMetrics) },
             )
         }
+    }
+}
+
+/**
+ * Pure, JVM-testable hinge-safe framing policy for customizable Left, Right, and Bottom HUD
+ * toolbar docks across `BOOK` and `TABLETOP` foldable postures.
+ */
+internal fun resolveWorldHudToolbarDockHingePolicy(
+    edge: HudToolbarDockEdge,
+): WorldHudClusterHingePolicy = when (edge) {
+    HudToolbarDockEdge.LEFT -> WorldHudClusterHingePolicy(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+        defaultPaneTestTag = "world_toolbar_left_hinge_pane",
+    )
+
+    HudToolbarDockEdge.RIGHT -> WorldHudClusterHingePolicy(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+        defaultPaneTestTag = "world_toolbar_right_hinge_pane",
+    )
+
+    HudToolbarDockEdge.BOTTOM -> WorldHudClusterHingePolicy(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+        defaultPaneTestTag = "world_toolbar_bottom_hinge_pane",
+    )
+}
+
+/**
+ * Hinge-safe, orientation-aware slot for optional Left and Right customizable HUD toolbar dock
+ * rails. Automatically suspends when [WorldHudLayoutMetrics.isOneHandedActive] is active on compact
+ * portrait phones or while 2D HUD layout editing is active.
+ */
+@Composable
+internal fun WorldScreenState.WorldHudToolbarDockSlot(
+    boxScope: BoxScope,
+    metrics: WorldHudLayoutMetrics,
+    edge: HudToolbarDockEdge,
+    defaultAlignment: Alignment,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(HingeSafeOverlayPaneMetrics) -> Unit,
+) {
+    if (metrics.isOneHandedActive || hud2dEditLayoutMode) return
+    val policy = resolveWorldHudToolbarDockHingePolicy(edge)
+    with(boxScope) {
+        HingeSafeOverlayFrame(
+            verticalAnchor = policy.verticalAnchor,
+            horizontalAnchor = policy.horizontalAnchor,
+            paneContentAlignment = defaultAlignment,
+            paneTestTag = policy.defaultPaneTestTag,
+            modifier = modifier.fillMaxSize(),
+            content = content,
+        )
     }
 }

@@ -342,9 +342,11 @@ class LiveRegionsAndPanelFocusTest {
     @Test
     fun standardizedInlineStatusAndLoadingSurfacesEnforceLiveRegionPrimitives() {
         val requiredTokensByFile: Map<String, List<String>> = mapOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt" to listOf(
                 "fun ThemedInlineStatusText(",
                 "LiveRegionMode.Assertive",
+            ),
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleSemanticsAndAnnouncers.kt" to listOf(
                 "fun Modifier.linkpointPoliteStatus(",
                 "fun Modifier.linkpointAssertiveAlert(",
             ),
@@ -400,7 +402,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
                 "ThemedInlineStatusText(",
                 "group_bans_error",
                 "group_role_editor_error",
@@ -415,7 +417,8 @@ class LiveRegionsAndPanelFocusTest {
                 "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
+                "SkeletonDetail(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",
@@ -461,7 +464,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
                 "my_environments_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "map_search_error",
             ),

@@ -82,6 +82,7 @@ import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.highlightFriendsNameplates
+import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
@@ -109,6 +110,7 @@ import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.notificationToneContentUris
 import app.linkpoint.viewer.data.notifyAppUpdates
 import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.data.notifyGroupChat
@@ -362,6 +364,7 @@ class ViewerHostSettingsBackupController(
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
+        host.hudToolbarLayoutSettings.value = prefs.hudToolbarLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,
@@ -631,6 +634,10 @@ class ViewerHostSettingsBackupController(
                 selectedCategories = selectedCategories,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
             )
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = imported.rollbackSnapshot,
+                uris = imported.rollbackSnapshot.notificationToneContentUris(),
+            )
             if (SettingsCategory.SOCIAL_AO in imported.appliedCategories) {
                 host.advanceAllToneRequestSeqs()
             }
@@ -659,6 +666,10 @@ class ViewerHostSettingsBackupController(
             val snapshot = host.prefs.resetSettingsCategories(
                 categories = categories,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
+            )
+            host.safUriGrantReleaser.registerRollbackHold(
+                token = snapshot,
+                uris = snapshot.notificationToneContentUris(),
             )
             if (affectsTones) {
                 host.advanceAllToneRequestSeqs()
@@ -699,10 +710,15 @@ class ViewerHostSettingsBackupController(
             syncNotificationTones = affectsTones,
             previousPersistedTones = previousPersistedTones,
         )
+        host.safUriGrantReleaser.releaseRollbackHold(snapshot)
         host.bugReporter.recordBreadcrumb(
             "settings",
             "Undid settings change across ${snapshot.categories.size} categories",
         )
+    }
+
+    fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+        host.safUriGrantReleaser.releaseRollbackHold(snapshot)
     }
 
     fun inspectDebugSettings(): List<DebugSettingEntry> = host.prefs.inspectDebugSettings()
@@ -721,8 +737,14 @@ class ViewerHostSettingsBackupController(
                 value = value,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
             )
-            if (written is DebugSettingWriteResult.Success && toneChannelKey != null) {
-                host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+            if (written is DebugSettingWriteResult.Success) {
+                host.safUriGrantReleaser.registerRollbackHold(
+                    token = written.rollback,
+                    uris = written.rollback.notificationToneContentUris(),
+                )
+                if (toneChannelKey != null) {
+                    host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+                }
             }
             written to before
         }
@@ -749,8 +771,14 @@ class ViewerHostSettingsBackupController(
                 key = key,
                 syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
             )
-            if (reset is DebugSettingResetResult.Success && toneChannelKey != null) {
-                host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+            if (reset is DebugSettingResetResult.Success) {
+                host.safUriGrantReleaser.registerRollbackHold(
+                    token = reset.rollback,
+                    uris = reset.rollback.notificationToneContentUris(),
+                )
+                if (toneChannelKey != null) {
+                    host.toneRequestCoordinator.advanceToneRequestSeq(toneChannelKey)
+                }
             }
             reset to before
         }
@@ -794,7 +822,12 @@ class ViewerHostSettingsBackupController(
                 "Undid debug setting change for ${rollback.key}",
             )
         }
+        host.safUriGrantReleaser.releaseRollbackHold(rollback)
         return restored
+    }
+
+    fun finalizeDebugSettingRollback(rollback: DebugSettingRollback) {
+        host.safUriGrantReleaser.releaseRollbackHold(rollback)
     }
 }
 
@@ -815,3 +848,6 @@ fun ViewerHost.resetDebugSetting(key: String): DebugSettingResetResult = setting
 
 /** Reverts a single-key Debug Settings edit or reset using [rollback] and resyncs live flows. */
 fun ViewerHost.restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean = settingsBackupController.restoreDebugSettingRollback(rollback)
+
+/** Releases any unreferenced SAF tone read grants retained for [rollback] once Undo closes. */
+fun ViewerHost.finalizeDebugSettingRollback(rollback: DebugSettingRollback) = settingsBackupController.finalizeDebugSettingRollback(rollback)
