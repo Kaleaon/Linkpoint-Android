@@ -135,6 +135,7 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
     preserveExistingEmbeddedItems: Boolean = true,
     embeddedItems: List<InventoryItem>? = null,
 ): UUID? {
+    requireRlvaCanViewNote()
     requireConnected()
     NotecardParser.requireValidBodyByteLength(plainText)
     val resolved = requireEditableInventoryItem(item, "notecard")
@@ -221,7 +222,7 @@ internal data class UdpInventoryCreationOutcome(
     val elapsedMs: Long,
     val pollAttempts: Int,
     val retriesSent: Int,
-    val lastFolderFetchError: Throwable? = null,
+    val lastFolderFetchErrorType: String? = null,
     val targetFolderItemCount: Int = 0,
     val filteredCandidateCount: Int = 0,
     val observedDeliveryEvents: Int = 0,
@@ -235,11 +236,12 @@ internal data class UdpInventoryCreationOutcome(
         append(", candidates=").append(filteredCandidateCount)
         append(", deliveryEvents=").append(observedDeliveryEvents)
         append(", fetchTransport=").append(fetchTransport)
-        lastFolderFetchError?.let { err ->
-            val detail = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-            append(", lastFolderFetchError=").append(err::class.java.simpleName).append(": ").append(detail)
+        lastFolderFetchErrorType?.let { errorType ->
+            append(", lastFolderFetchError=").append(errorType)
         }
     }
+
+    fun sanitizedFolderFetchCause(): java.io.IOException? = lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
 }
 
 internal fun ViewerSession.matchCreatedInventoryCandidate(
@@ -250,6 +252,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
+    folderId: UUID,
+    ownerId: UUID,
 ): InventoryItem? = matchCreatedInventoryCandidateInternal(
     items = items,
     beforeIds = beforeIds,
@@ -258,6 +262,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType = wearableType,
     name = name,
     rejectNullItemId = rejectNullItemId,
+    folderId = folderId,
+    ownerId = ownerId,
 )
 
 internal suspend fun ViewerSession.createInventoryItemViaUdp(
@@ -330,6 +336,9 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     embeddedItemsBlock: ByteArray? = null,
     embeddedItems: List<InventoryItem>? = null,
 ): InventoryItem {
+    if (bodyText.isNotEmpty() || embeddedItemsBlock != null || !embeddedItems.isNullOrEmpty()) {
+        requireRlvaCanViewNote()
+    }
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
     requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
@@ -351,7 +360,7 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     )
     val finalItem = outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create notecard \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
     if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
         val newAsset = saveNotecardText(
@@ -406,7 +415,7 @@ internal suspend fun ViewerSession.createScriptAsyncImpl(
     )
     return outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create script \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
 }
 
@@ -1443,10 +1452,12 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
     if (!isConnectedForOutfitAction()) return
 
     var removedItemIds: Set<UUID> = emptySet()
+    var committedStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
     var cofId: UUID? = null
     var staleLinks: List<UUID> = emptyList()
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
+        guardLayerOrder = true,
         triggerSync = true,
         timeoutMs = rlvaCofSyncTimeoutMs,
         swallowCofErrors = true,
@@ -1488,14 +1499,18 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
                 }
                 val removed = LinkedHashSet<UUID>()
+                val modifiedStackableSlots = LinkedHashSet<WearableType>()
                 for (slot in slotsToRemove) {
                     val layers = updatedWearables[slot].orEmpty()
-                    val part = attachmentRlvaGate.partitionDetachableWearables(layers)
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, checkUnshared = false)
                     if (part.removable.isEmpty()) continue
                     if (part.locked.isEmpty()) {
                         val _ = updatedWearables.remove(slot)
                     } else {
                         updatedWearables[slot] = part.locked.toMutableList()
+                        if (slot.allowsMultipleLayers) {
+                            modifiedStackableSlots += slot
+                        }
                     }
                     for (wearable in part.removable) {
                         removed += wearable.itemId
@@ -1510,6 +1525,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     )
                 }
                 val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+                committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
                 WornWearablesStore.MutationDecision(
                     nextWearables = snapshot,
                     result = removed,
@@ -1529,6 +1545,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
             }
         },
         cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
 }
 
@@ -2175,11 +2192,26 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean {
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean =
+    returnObjectCheckedImpl(localId)
+
+internal fun ViewerSession.returnObjectCheckedImpl(
+    localId: Long,
+    scope: app.linkpoint.core.model.ParcelBudgetScope? = null,
+    expectedFullId: UUID? = null,
+): Boolean {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, "return") ?: return false
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
     val activeCircuit = circuit ?: return false
+    val target = resolveWorldObjectTarget(localId, "return") ?: return false
+    if (scope != null) {
+        val obj = target.obj ?: return false
+        if (expectedFullId == null || obj.fullId != expectedFullId || obj.localId != localId ||
+            !scope.containsRoot(obj) || !canReturnParcelBudgetObjects(scope)
+        ) {
+            return false
+        }
+    }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2193,6 +2225,14 @@ internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean {
     )
     if (refreshLocalFolder && lostAndFoundFolder != null) {
         markInventoryFolderStale(lostAndFoundFolder)
+    }
+    if (scope != null && (
+            circuit !== activeCircuit || !canReturnParcelBudgetObjects(scope) ||
+                scene.get(localId)?.let { it.fullId == expectedFullId && scope.containsRoot(it) } != true
+            )
+    ) {
+        val _ = pendingDeRezFolders.remove(txId)
+        return false
     }
     activeCircuit.send(
         Messages.deRezObject(

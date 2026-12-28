@@ -1860,6 +1860,8 @@
     <string name="social_rlva_desc_tploc">Bloquear teletransportes por ubicación</string>
     <string name="social_rlva_desc_tplure">Bloquear invitaciones de teletransporte</string>
     <string name="social_rlva_desc_unsit">Impedir levantarse</string>
+    <string name="social_rlva_desc_viewnote">Bloquear la lectura o edición de notas</string>
+    <string name="social_rlva_desc_viewscript">Bloquear la visualización o edición de scripts</string>
     <string name="social_rlva_disable">Desactivar RLVa</string>
     <string name="social_rlva_emergency_clear_all">Borrar de emergencia todas las restricciones</string>
     <string name="social_rlva_flag_always_run_locked">Correr siempre bloqueado</string>
@@ -1877,6 +1879,8 @@
     <string name="social_rlva_flag_sprint_locked">Esprint bloqueado</string>
     <string name="social_rlva_flag_tp_lures_blocked">Señuelos de TP bloqueados</string>
     <string name="social_rlva_flag_unsit_locked">Levantarse bloqueado</string>
+    <string name="social_rlva_flag_viewnote_locked">Notas bloqueadas</string>
+    <string name="social_rlva_flag_viewscript_locked">Scripts bloqueados</string>
     <string name="social_rlva_flag_vision_sphere">Esfera de visión</string>
     <string name="social_rlva_flag_world_map_locked">Mapa mundial bloqueado</string>
     <string name="social_rlva_guard_cam_max">Cámara ≤ %1$s</string>
@@ -1990,6 +1994,7 @@
     <string name="social_voice_captions_model_download_low_storage">No hay suficiente espacio libre para descargar este paquete de idioma sin conexión.</string>
     <string name="social_voice_captions_model_download_metered">Las descargas solo por Wi-Fi están activadas en una conexión medida.</string>
     <string name="social_voice_captions_model_download_title">Se necesita paquete sin conexión (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Abrir ajustes</string>
     <string name="social_voice_captions_save_action">Guardar transcripción</string>
     <string name="social_voice_captions_save_cd">Guardar transcripción de voz</string>
     <string name="social_voice_captions_save_failed">No se pudo guardar la transcripción</string>

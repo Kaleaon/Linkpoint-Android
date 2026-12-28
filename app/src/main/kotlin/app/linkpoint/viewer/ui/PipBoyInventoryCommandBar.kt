@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -838,7 +836,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                        imageVector = if (isGridMode) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                     )
                 },
@@ -871,7 +869,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onNewNotecard(actionFolderId)

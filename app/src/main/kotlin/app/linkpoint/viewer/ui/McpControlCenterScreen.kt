@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dangerous
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -236,7 +235,7 @@ fun McpControlCenterScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
+                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
@@ -1154,7 +1153,7 @@ private fun AppFunctionsControlCard(
                 horizontalSpacing = look.densityTokens.listSpacing,
                 verticalSpacing = look.densityTokens.compactSpacing,
                 leading = {
-                    Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = cs.primary)
                 },
                 title = {
                     Text(

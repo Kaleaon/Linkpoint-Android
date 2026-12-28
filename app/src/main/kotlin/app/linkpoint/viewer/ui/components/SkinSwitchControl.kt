@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
 
 /**
@@ -82,6 +84,18 @@ fun SkinSwitchIndicator(
     )
 }
 
+internal fun resolveTerminalSwitchForegroundColor(
+    checked: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = if (checked) {
+    ColorContrast.bestOnColor(colorScheme.primary, colorScheme.onPrimary, colorScheme.background, look.textFloor)
+} else if (look.highContrast) {
+    ColorContrast.bestOnColor(colorScheme.background, colorScheme.onSurfaceVariant, colorScheme.onSurface, look.textFloor)
+} else {
+    colorScheme.onSurfaceVariant
+}
+
 @Composable
 private fun SkinSwitchIndicatorContent(
     checked: Boolean,
@@ -99,11 +113,7 @@ private fun SkinSwitchIndicatorContent(
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
             val fill = if (checked) cs.primary else cs.background
-            val fg = if (checked) {
-                ColorContrast.bestOnColor(fill, cs.onPrimary, cs.background, ColorContrast.WCAG_AA_TEXT)
-            } else {
-                cs.onSurfaceVariant
-            }
+            val fg = resolveTerminalSwitchForegroundColor(checked = checked, look = resolved, colorScheme = cs)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
