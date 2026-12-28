@@ -495,8 +495,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = extAspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
-                cubemapGgxPrefilterPass.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -1867,8 +1866,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 renderer.endFrame()
                             }
                             drainDeferredTrimReclaimSkipFrameIfNeeded()
-                            textureDestroyer.onFrameCompleted()
-                            cubemapGgxPrefilterPass.onFrameCompleted()
+                            completePostFrameDeferredDestruction()
                         }
                     }
                 } else if (swapChainCoordinator.headlessSwapChain != null) {
@@ -2312,8 +2310,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayAspect = aspect,
                     frameTimeNanos = frameTimeNanos,
                 )
-                textureDestroyer.onFrameCompleted()
-                cubemapGgxPrefilterPass.onFrameCompleted()
+                completePostFrameDeferredDestruction()
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,

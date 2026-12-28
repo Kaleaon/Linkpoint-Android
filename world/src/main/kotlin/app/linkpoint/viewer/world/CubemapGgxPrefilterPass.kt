@@ -608,3 +608,11 @@ class CubemapGgxPrefilterPass(
         )
     }
 }
+
+/**
+ * Retire frame-scoped Filament resources deferred until strictly after `renderer.endFrame()`.
+ */
+internal fun WorldRenderer.completePostFrameDeferredDestruction() {
+    textureDestroyer.onFrameCompleted()
+    cubemapGgxPrefilterPass.onFrameCompleted()
+}

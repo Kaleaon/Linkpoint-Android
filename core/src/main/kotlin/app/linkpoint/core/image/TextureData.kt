@@ -258,47 +258,18 @@ class TextureFetcher(
             newCap = computeEffectiveMaxDimensionLocked()
             _maxDimension = newCap
         }
-        val nextHttpLimit = computeHttpConcurrencyLimit(
+        updateDecodeConcurrency(
             maxConcurrent = tier.maxConcurrent,
-            maxPreloadConcurrent = tier.maxPreloadConcurrent,
             maxAvatarConcurrent = tier.maxAvatarConcurrent,
+            maxPreloadConcurrent = tier.maxPreloadConcurrent,
             maxHttpConcurrent = tier.maxHttpConcurrent,
         )
-        httpGate.updateLimit(nextHttpLimit)
-        preloadHttpGate.updateLimit(tier.maxPreloadConcurrent)
-        worldDecodeGate.updateLimit(tier.maxConcurrent)
-        avatarDecodeGate.updateLimit(tier.maxAvatarConcurrent)
         synchronized(localPreparedLock) {
             _maxLocalPreparedEntries = tier.maxLocalPreparedEntries.coerceAtLeast(1)
             _maxLocalPreparedBytes = tier.maxLocalPreparedBytes.coerceAtLeast(1L)
             evictLocalPreparedToLimitsLocked(protectedKey = null)
         }
         reconcileCachesForCapChange(oldCap, newCap)
-    }
-
-    /**
-     * Update texture HTTP and J2K decode concurrency ceilings safely across threads without
-     * altering [maxDimension], response-size caps, or evicting cached textures.
-     */
-    fun updateDecodeConcurrency(
-        maxConcurrent: Int,
-        maxAvatarConcurrent: Int = maxConcurrent,
-        maxPreloadConcurrent: Int = 1,
-        maxHttpConcurrent: Int = maxConcurrent + maxPreloadConcurrent,
-    ) {
-        val clampedWorld = maxConcurrent.coerceAtLeast(1)
-        val clampedAvatar = maxAvatarConcurrent.coerceAtLeast(1)
-        val clampedPreload = maxPreloadConcurrent.coerceAtLeast(1)
-        val nextHttpLimit = computeHttpConcurrencyLimit(
-            maxConcurrent = clampedWorld,
-            maxPreloadConcurrent = clampedPreload,
-            maxAvatarConcurrent = clampedAvatar,
-            maxHttpConcurrent = maxHttpConcurrent.coerceAtLeast(1),
-        )
-        httpGate.updateLimit(nextHttpLimit)
-        preloadHttpGate.updateLimit(clampedPreload)
-        worldDecodeGate.updateLimit(clampedWorld)
-        avatarDecodeGate.updateLimit(clampedAvatar)
     }
 
     /**
@@ -451,7 +422,7 @@ class TextureFetcher(
             }
         }
     }
-    private fun computeHttpConcurrencyLimit(
+    internal fun computeHttpConcurrencyLimit(
         maxConcurrent: Int,
         maxPreloadConcurrent: Int,
         maxAvatarConcurrent: Int,
@@ -462,7 +433,7 @@ class TextureFetcher(
 
     private val effectiveMaxResponseBytes: Int get() = _maxResponseBytes.coerceAtLeast(1)
     private val diskGate = Semaphore(DISK_CONCURRENCY)
-    private val httpGate = DynamicConcurrencyGate(
+    internal val httpGate = DynamicConcurrencyGate(
         computeHttpConcurrencyLimit(
             maxConcurrent = maxConcurrent,
             maxPreloadConcurrent = maxPreloadConcurrent,
@@ -470,9 +441,9 @@ class TextureFetcher(
             maxHttpConcurrent = maxHttpConcurrent,
         ),
     )
-    private val preloadHttpGate = DynamicConcurrencyGate(maxPreloadConcurrent)
-    private val worldDecodeGate = DynamicConcurrencyGate(maxConcurrent)
-    private val avatarDecodeGate = DynamicConcurrencyGate(maxAvatarConcurrent)
+    internal val preloadHttpGate = DynamicConcurrencyGate(maxPreloadConcurrent)
+    internal val worldDecodeGate = DynamicConcurrencyGate(maxConcurrent)
+    internal val avatarDecodeGate = DynamicConcurrencyGate(maxAvatarConcurrent)
     private val preloadDecodeGate = Semaphore(PRELOAD_DECODE_CONCURRENCY)
 
     val maxConcurrent: Int get() = worldDecodeGate.maxPermits

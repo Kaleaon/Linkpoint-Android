@@ -19,6 +19,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.image.updateDecodeConcurrency
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.AssetStreamingTier
