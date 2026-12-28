@@ -1785,4 +1785,96 @@ class WearDataLayerBridgeTest {
             statuses.map { it.state },
         )
     }
+
+    @Test
+    fun `watchConnected StateFlow stays synchronized across connect, disconnect, probe, and resetForTesting`() {
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchConnected()
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchDisconnected()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        // Positive node probe transitions watchConnected to true.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, _, _ -> }
+        var probeCallback: ((Boolean) -> Unit)? = null
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCallback = onResult
+        }
+        assertFalse(WearPresencePublisher.ensureWatchConnectedOrProbe(context))
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        probeCallback!!.invoke(true)
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        // resetForTesting restores watchConnected to false.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+    }
+
+    @Test
+    fun `publishAllLatest pulls fresh snapshots from registered providers and skips redundant normalization`() {
+        var now = 80_000L
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var imProviderCalls = 0
+        var radarProviderCalls = 0
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+
+        val freshIm = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Resident",
+                    lastMessagePreview = "Fresh IM",
+                    unreadCount = 1,
+                    timestampMs = 2_000L,
+                ),
+            ),
+        ).normalized()
+        val freshRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Resident", 3.5)),
+            totalCount = 1,
+        ).normalized()
+
+        WearCompanionPublisher.unreadImsProvider = {
+            imProviderCalls++
+            freshIm
+        }
+        WearCompanionPublisher.nearbyRadarProvider = {
+            radarProviderCalls++
+            freshRadar
+        }
+
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(1, imProviderCalls)
+        assertEquals(1, radarProviderCalls)
+        assertEquals(2, dispatched.size)
+        val publishedIm = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val publishedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        assertEquals("Resident", publishedIm.threads.single().peerName)
+        assertEquals("Resident", publishedRadar.avatars.single().displayName)
+
+        // resetForTesting clears providers so no stale callbacks leak between tests.
+        WearCompanionPublisher.resetForTesting()
+        assertNull(WearCompanionPublisher.unreadImsProvider)
+        assertNull(WearCompanionPublisher.nearbyRadarProvider)
+        assertNull(WearCompanionPublisher.routinesProvider)
+        assertNull(WearCompanionPublisher.pendingOffersProvider)
+        assertNull(WearCompanionPublisher.savedOutfitsProvider)
+    }
 }

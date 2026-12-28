@@ -22,6 +22,7 @@ class LayoutPackStateController(
 ) {
     private val lock = Any()
     private var hasUnpersistedChanges = false
+    private var hasMeasuredViewport: Boolean = initialViewport != null
     private var liveViewport: LpViewport = initialViewport?.let { LpViewport(it.width, it.height) } ?: DEFAULT_PHONE_VIEWPORT
     private var liveHeaderHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP
     private var canonicalState: LpLayoutState = switcher.loadCanonicalForPack(
@@ -107,7 +108,12 @@ class LayoutPackStateController(
         transform: (LpLayoutState) -> LpLayoutState,
     ): LpLayoutState = synchronized(lock) {
         val current = canonicalState
-        val updated = transform(current)
+        val transformed = transform(current)
+        val updated = if (hasMeasuredViewport) {
+            transformed
+        } else {
+            stripUnmeasuredDefaultFloatRects(previous = current, next = transformed)
+        }
         if (updated != current) {
             if (persist) {
                 // Preserve the existing state if storage fails; only publish saved updates.
@@ -155,11 +161,15 @@ class LayoutPackStateController(
         headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = synchronized(lock) {
         val normalized = LpViewport(viewport.width, viewport.height)
-        if (liveViewport == normalized && liveHeaderHeightDp == headerHeightDp) {
+        if (hasMeasuredViewport && liveViewport == normalized && liveHeaderHeightDp == headerHeightDp) {
             return@synchronized _layoutState.value
         }
+        hasMeasuredViewport = true
         liveViewport = normalized
         liveHeaderHeightDp = headerHeightDp
+        if (canonicalState.viewport != normalized) {
+            canonicalState = canonicalState.copy(viewport = normalized)
+        }
         val projected = projectLocked(canonicalState, normalized, _shadedPanels.value, headerHeightDp)
         _layoutState.value = projected
         projected
@@ -410,6 +420,46 @@ class LayoutPackStateController(
         val projected = projectLocked(reloadedCanonical, liveViewport, emptySet(), liveHeaderHeightDp)
         _layoutState.value = projected
         projected
+    }
+
+    private fun stripUnmeasuredDefaultFloatRects(
+        previous: LpLayoutState,
+        next: LpLayoutState,
+    ): LpLayoutState {
+        val geometry = LpLayoutModel.geometryFor(next.packKey)
+        val defaultW = geometry.floatingDefaultWidthDp
+        val defaultH = geometry.floatingDefaultHeightDp
+        val clampedW = defaultW.coerceAtMost(previous.viewport.width)
+        val clampedH = defaultH.coerceAtMost(previous.viewport.height)
+        val unmeasuredDefaultRect = LpRect(
+            xDp = ((previous.viewport.width - clampedW) / 2).coerceAtLeast(0),
+            yDp = ((previous.viewport.height - clampedH) / 2).coerceAtLeast(0),
+            widthDp = clampedW,
+            heightDp = clampedH,
+        )
+        var changed = false
+        val adjustedPanels = next.panels.mapValues { (panelId, nextPanel) ->
+            val prevPanel = previous.panels[panelId]
+            if (
+                prevPanel != null &&
+                !prevPanel.open &&
+                prevPanel.floatRectDp == null &&
+                prevPanel.prevFloatRectDp == null &&
+                nextPanel.open &&
+                nextPanel.slot == LpDockSlot.FLOATING &&
+                nextPanel.floatRectDp == unmeasuredDefaultRect
+            ) {
+                changed = true
+                nextPanel.copy(
+                    widthDp = defaultW,
+                    heightDp = defaultH,
+                    floatRectDp = null,
+                )
+            } else {
+                nextPanel
+            }
+        }
+        return if (changed) next.copy(panels = adjustedPanels) else next
     }
 
     private fun raisePanelStackIndex(state: LpLayoutState, panelId: String): LpLayoutState {

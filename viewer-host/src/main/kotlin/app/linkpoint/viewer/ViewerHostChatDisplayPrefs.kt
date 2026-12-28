@@ -1,16 +1,21 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.chatFontSize
+import app.linkpoint.viewer.data.chatTextColors
+import app.linkpoint.viewer.data.resetChatTextColors
+import app.linkpoint.viewer.data.setChatTextColor
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.WeakHashMap
 
 /**
- * Reactive state holder for independent chat display preferences (font size and timestamps),
- * extracted from [ViewerHost] to keep the host within its file-size ratchet budget.
+ * Reactive state holder for independent chat display preferences (font size, timestamps,
+ * and per-source chat text colors), extracted from [ViewerHost] to keep the host within its
+ * file-size ratchet budget.
  */
 class ViewerHostChatDisplayPrefs(
     private val prefs: Prefs,
@@ -23,6 +28,9 @@ class ViewerHostChatDisplayPrefs(
 
     /** Whether chat timestamps include seconds when timestamps are visible (default off). */
     val showChatTimestampSeconds = MutableStateFlow(prefs.showChatTimestampSeconds)
+
+    /** Per-source custom chat text color overrides (`0xFFRRGGBB`); absent entries use theme defaults. */
+    val chatTextColors = MutableStateFlow(prefs.chatTextColors)
 
     fun setChatFontSize(size: ChatFontSize) {
         prefs.chatFontSize = size
@@ -37,6 +45,16 @@ class ViewerHostChatDisplayPrefs(
     fun setShowChatTimestampSeconds(enabled: Boolean) {
         prefs.showChatTimestampSeconds = enabled
         showChatTimestampSeconds.value = enabled
+    }
+
+    fun setChatTextColor(source: ChatColorSource, colorArgb: Long?) {
+        prefs.setChatTextColor(source, colorArgb)
+        chatTextColors.value = prefs.chatTextColors
+    }
+
+    fun resetChatTextColors() {
+        prefs.resetChatTextColors()
+        chatTextColors.value = emptyMap()
     }
 }
 
@@ -56,6 +74,9 @@ val ViewerHost.showChatTimestamps: MutableStateFlow<Boolean>
 val ViewerHost.showChatTimestampSeconds: MutableStateFlow<Boolean>
     get() = chatDisplayPrefs.showChatTimestampSeconds
 
+val ViewerHost.chatTextColors: MutableStateFlow<Map<ChatColorSource, Long>>
+    get() = chatDisplayPrefs.chatTextColors
+
 fun ViewerHost.setChatFontSize(size: ChatFontSize) {
     chatDisplayPrefs.setChatFontSize(size)
 }
@@ -66,4 +87,12 @@ fun ViewerHost.setShowChatTimestamps(enabled: Boolean) {
 
 fun ViewerHost.setShowChatTimestampSeconds(enabled: Boolean) {
     chatDisplayPrefs.setShowChatTimestampSeconds(enabled)
+}
+
+fun ViewerHost.setChatTextColor(source: ChatColorSource, colorArgb: Long?) {
+    chatDisplayPrefs.setChatTextColor(source, colorArgb)
+}
+
+fun ViewerHost.resetChatTextColors() {
+    chatDisplayPrefs.resetChatTextColors()
 }

@@ -872,4 +872,62 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun lcarsBookPostureClampsElbowSpineAndCollapsesSubtitleAtLargeFontScale() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidthInt = 720
+        val viewportHeightInt = 900
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-port")
+        val lcarsPack = packFor(NavChrome.LCARS_SPLIT_FRAME)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = baseDensity,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalDensity provides androidx.compose.ui.unit.Density(density = baseDensity, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsPack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            pack = lcarsPack,
+                            isWide = false,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val elbowHeaderBounds = composeRule.onNodeWithTag("shell_lcars_elbow_header", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val elbowLabelBounds = composeRule.onNodeWithTag("shell_lcars_elbow_label", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val maxSpineWidthDp = elbowHeaderBounds.width.value * 0.32f
+        assertTrue(
+            "LCARS Book-posture elbow label width (${elbowLabelBounds.width}) must stay within 32% of clamped elbow header (${elbowHeaderBounds.width}, cap=${maxSpineWidthDp}dp)",
+            elbowLabelBounds.width.value <= maxSpineWidthDp + 1.5f,
+        )
+
+        // At 1.5x font scale, rememberShouldCollapseShellHeader collapses the header to a single line (hiding subtitle).
+        val subtitleNodes = composeRule.onAllNodesWithTag("shell_header_subtitle", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertTrue(
+            "LCARS header must collapse subtitle at 1.5f font scale",
+            subtitleNodes.isEmpty(),
+        )
+    }
 }

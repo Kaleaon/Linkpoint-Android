@@ -34,8 +34,11 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.ChatColorSource
+import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -109,6 +112,8 @@ internal fun TranscriptList(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     showChatTimestamps: Boolean = true,
     showChatTimestampSeconds: Boolean = false,
+    chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
+    friendIds: Set<UUID> = emptySet(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -281,22 +286,6 @@ internal fun TranscriptList(
                 } else {
                     senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
                 }
-                val senderColor = when {
-                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
-                        rememberContrastSafeContactColor(
-                            colorArgb = senderSetInfo.colorArgb!!,
-                            surface = cs.background,
-                        )
-                    }
-
-                    msg.isHistorical && msg.outgoing -> cs.onSurfaceVariant
-
-                    msg.isHistorical -> cs.onSurfaceVariant
-
-                    msg.outgoing -> cs.primary
-
-                    else -> cs.onSurface
-                }
                 val isActiveSearchMessage = activeSearchMatch != null && activeSearchMatch.messageId == msg.id
                 val activeSenderOccurrence = if (
                     isActiveSearchMessage && activeSearchMatch.field == TranscriptSearchField.SENDER
@@ -329,6 +318,12 @@ internal fun TranscriptList(
                         MaterialTheme.typography.bodyMedium
                     }
                     ).scaledBy(chatFontSize)
+                val sourceColorArgb = if (chatTextColors.isNotEmpty()) {
+                    chatTextColors[msg.chatColorSource(friendIds)]
+                } else {
+                    null
+                }
+                val rawSourceColor = ChatDisplayPrefs.sanitizeColorArgb(sourceColorArgb)?.let(::Color)
                 val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
                     look = look,
                     colorScheme = cs,
@@ -337,7 +332,36 @@ internal fun TranscriptList(
                     isHistorical = msg.isHistorical,
                     isOutgoing = msg.outgoing,
                     isActiveSearchMessage = isActiveSearchMessage,
+                    customBodyColor = rawSourceColor,
+                    highContrast = highContrast,
                 )
+                val effectiveBubbleSurface = when {
+                    rowSurfaceStyle.containerColor == Color.Transparent -> cs.surface
+                    rowSurfaceStyle.containerColor.alpha < 1f -> ColorContrast.compositeOver(rowSurfaceStyle.containerColor, cs.surface)
+                    else -> rowSurfaceStyle.containerColor
+                }
+                val senderColor = when {
+                    !isMuted && !msg.isHistorical && senderSetInfo?.colorArgb != null -> {
+                        rememberContrastSafeContactColor(
+                            colorArgb = senderSetInfo.colorArgb!!,
+                            surface = cs.background,
+                        )
+                    }
+
+                    msg.isHistorical -> cs.onSurfaceVariant
+
+                    sourceColorArgb != null -> {
+                        resolveContrastSafeChatTextColor(
+                            colorArgb = sourceColorArgb,
+                            surface = effectiveBubbleSurface,
+                            highContrast = highContrast,
+                        ) ?: if (msg.outgoing) cs.primary else cs.onSurface
+                    }
+
+                    msg.outgoing -> cs.primary
+
+                    else -> cs.onSurface
+                }
                 val renderMessageBody: @Composable () -> Unit = {
                     if (readOnly) {
                         Text(

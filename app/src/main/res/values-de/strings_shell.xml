@@ -442,8 +442,8 @@
     <string name="more_outfits_label">Bekleidung, Abnutzung und Form</string>
     <string name="more_outfits_short">Outfits</string>
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
-    <string name="more_parcel_label">Land- und Paketadministrator</string>
-    <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_parcel_label">Land- &amp; Parzellenverwaltung</string>
+    <string name="more_parcel_subtitle">Parzelleninfos, Medien &amp; Zugriffstools</string>
     <string name="more_performance_deck_label">Performance-Deck</string>
     <string name="more_performance_deck_subtitle">DJ-Ansager, Trinkgeldglas, Host-Cues &amp; Club-Stream</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
@@ -454,7 +454,7 @@
     <string name="more_settings_label">Einstellungen und Aussehen</string>
     <string name="more_settings_subtitle">Themen, Layout Packs &amp; Grafiken</string>
     <string name="more_sound_label">Ton, Stimme und Medien</string>
-    <string name="more_sound_subtitle">Audiomix, Paketstrom &amp; WebRTC</string>
+    <string name="more_sound_subtitle">Audiomix, Parzellenstream &amp; WebRTC</string>
     <string name="more_teleport_label">Teleport</string>
     <string name="more_teleport_subtitle">Sehenswürdigkeiten, jüngere Geschichte &amp; SLurl</string>
     <string name="more_transactions_label">Transaktionen &amp; L$</string>
@@ -856,14 +856,14 @@
     <string name="parcel_audio_bar_play_cd">Parzellenmusik abspielen</string>
     <string name="parcel_audio_bar_retry_cd">Parzellen-Musikstream erneut versuchen</string>
     <string name="parcel_audio_bar_unmuted_state">Ton an</string>
-    <string name="parcel_audio_no_stream">Kein Paketmusik-Stream konfiguriert</string>
+    <string name="parcel_audio_no_stream">Kein Parzellen-Musikstream konfiguriert</string>
     <string name="parcel_audio_play">Spiel</string>
     <string name="parcel_audio_status_stopped">GESTOPPT</string>
     <string name="parcel_audio_status_streaming_live">LIVE-STREAM</string>
     <string name="parcel_audio_stop">Stoppen</string>
     <string name="parcel_audio_stream_card_title">Parzellen-Audiostream</string>
     <string name="parcel_audio_url_hidden">Vom Parzellenbesitzer ausgeblendet</string>
-    <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
+    <string name="parcel_audio_volume_label">Parzellen-Musiklautstärke</string>
     <string name="parcel_edit_details_title">Parzellendetails bearbeiten</string>
     <string name="parcel_flag_create_objects">Objekte erstellen</string>
     <string name="parcel_flag_edit_terrain">Gelände bearbeiten</string>
@@ -1934,7 +1934,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Verbindung zum Simulator wird wiederhergestellt. Bitte warten Sie, bis die Verbindung besteht.</string>
     <string name="shell_reconnecting_simulator_notice">Verbindung zum Simulator wird wiederhergestellt. Simulator-Aktionen pausieren, bis die Verbindung besteht.</string>
     <string name="shell_redo_action">Wiederholen</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Ein externer Link hat einen In-World-Teleport zu dieser Region und diesen Koordinaten angefordert. Bestätigen Sie, um jetzt zu teleportieren.</string>
     <string name="shell_root_auto_reply">Auto-Antwort</string>
@@ -1958,7 +1957,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Nur auf Einladung</string>
     <string name="shell_root_group_open_enrollment">Offener Beitritt</string>
     <string name="shell_root_ignore">Ignorieren</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Versteckter Ort</string>
     <string name="shell_root_log_out">Abmelden</string>

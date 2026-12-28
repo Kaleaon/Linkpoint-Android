@@ -7,44 +7,11 @@
 # real-dispatcher test debt only shrinks.
 #
 # Format: <repo-relative-path> <max_violations>
-app/src/test/kotlin/app/linkpoint/viewer/CacheOperationCoordinatorTest.kt 6
 app/src/test/kotlin/app/linkpoint/viewer/DisconnectAndAutoReconnectReliabilityTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/LiveDeviceTierPropagationTest.kt 10
-app/src/test/kotlin/app/linkpoint/viewer/McpInternetAndBridgeTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/MobileNetworkHandoverAndDisconnectUiTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAppSearchGridPurgeRobolectricTest.kt 7
-app/src/test/kotlin/app/linkpoint/viewer/ViewerHostServerDmIncrementalMergeTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ViewerHostStreamingCacheResetRobolectricTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ViewerHostTeardownAndCacheClearTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/net/AndroidConnectivityObserverAndHandoverTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/notifications/StartupChannelOffloadAndReminderGoAsyncRobolectricTest.kt 1
+app/src/test/kotlin/app/linkpoint/viewer/ViewerHostServerDmIncrementalMergeTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/search/AppSearchIndexManagerRobolectricTest.kt 9
-app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchCoroutineOffloadTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/BodyShapeEditorStateTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/BomLayerManagerLogicTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioScriptActionsComposeRobolectricTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioTaskNotecardComposeRobolectricTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/ui/EstateAdminTabsComposeRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/HudProgressiveDisclosureRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/InteractiveMapSearchTeleportTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorComposeRobolectricTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialogComposeRobolectricTest.kt 6
-app/src/test/kotlin/app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/PlacesDrawerChromeAndSlurlValidationComposeTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/PlacesDrawerUnifiedTravelComposeTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/ProfileSocialActionsComposeRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreenRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/ReconnectingSimulatorGateTest.kt 6
-app/src/test/kotlin/app/linkpoint/viewer/ui/RenderBackendCapabilitiesTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ui/RlvaUiGatesTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/VideoOverlayCacheResetComposeRobolectricTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ui/WorldActionSheetUnpackRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchSitTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorderTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/AbuseReportTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AccountMaturitySessionTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/AgentUpdateCoordinatorTest.kt 6
