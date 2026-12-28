@@ -37,6 +37,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
+internal fun resolveThemedChipFrostedRimColor(
+    frostedChipSurface: FrostedControlSurfaceSpec,
+    enabled: Boolean,
+    isActiveVisual: Boolean,
+    stateTokens: ThemedControlStateTokens,
+): Color = when {
+    !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedBorderColor
+    !enabled -> stateTokens.chipDisabledBorderColor
+    else -> frostedChipSurface.rimBorderColor
+}
+
 internal fun Modifier.buildThemedChipFrostedModifier(
     frostedChipSurface: FrostedControlSurfaceSpec?,
     enabled: Boolean,
@@ -49,12 +60,12 @@ internal fun Modifier.buildThemedChipFrostedModifier(
     resolvedShape: Shape,
 ): Modifier {
     if (frostedChipSurface == null) return this
-    val chipRimColor = when {
-        !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedBorderColor
-        !enabled -> stateTokens.chipDisabledBorderColor
-        isActiveVisual -> look.chipActiveContainer
-        else -> frostedChipSurface.rimBorderColor
-    }
+    val chipRimColor = resolveThemedChipFrostedRimColor(
+        frostedChipSurface = frostedChipSurface,
+        enabled = enabled,
+        isActiveVisual = isActiveVisual,
+        stateTokens = stateTokens,
+    )
     val chipCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
     val frostedCornerRadius = chipCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
         ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)

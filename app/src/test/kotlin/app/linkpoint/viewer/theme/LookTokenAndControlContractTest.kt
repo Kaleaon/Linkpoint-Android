@@ -52,6 +52,8 @@ import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedActiveChipBorderColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
@@ -64,6 +66,8 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
+import app.linkpoint.viewer.ui.components.resolveThemedChipFrostedRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -6674,7 +6678,13 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                // Selected ThemedChip: derives polarity from primary active container, calibrates foreground >= 4.5:1,
+                // and routes enabled active frosted rim through frostedChipSurface.rimBorderColor >= look.chromeFloor
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    highContrast = false,
+                )
                 val selectedChipSpec = resolveFrostedControlSurface(
                     baseContainer = look.chipActiveContainer,
                     alpha = 0.88f,
@@ -6689,9 +6699,119 @@ class LookTokenAndControlContractTest {
                     ColorContrast.isLightSurface(look.chipActiveContainer),
                     selectedChipSpec.isLight,
                 )
+                val selectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = selectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                assertEquals(
+                    "$tag enabled active frosted chip must use calibrated rimBorderColor",
+                    selectedChipSpec.rimBorderColor,
+                    selectedChipRim,
+                )
+                assertEquals(
+                    "$tag disabled active frosted chip must preserve chipDisabledSelectedBorderColor",
+                    stateTokens.chipDisabledSelectedBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = selectedChipSpec,
+                        enabled = false,
+                        isActiveVisual = true,
+                        stateTokens = stateTokens,
+                    ),
+                )
                 val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
                 for (bg in selectedChipSpec.compositeEnvelope) {
                     assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag selectedChip rimBorder", selectedChipRim, bg, look.chromeFloor)
+                }
+
+                // Nested active frosted chip border meets look.chromeFloor against the nested inset envelope
+                val nestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                )
+                val nestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in nestedActiveEnvelope) {
+                    assertMinContrast("$tag nestedActiveChip border", nestedActiveBorder, bg, look.chromeFloor)
+                }
+
+                // Custom accent active frosted chip via resolveThemedChipAccentLook also meets look.chromeFloor
+                val accentLook = resolveThemedChipAccentLook(
+                    look = look,
+                    colorScheme = cs,
+                    accent = cs.tertiary,
+                )
+                val accentChipSpec = resolveFrostedControlSurface(
+                    baseContainer = accentLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = accentLook.chipBorderColor,
+                    look = accentLook,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val accentChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = accentChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                for (bg in accentChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag accent selectedChip rimBorder", accentChipRim, bg, accentLook.chromeFloor)
+                }
+
+                // High Contrast mode: active standalone & nested frosted chip rims honor look.chromeFloor (4.5:1)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+                val hcStateTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    highContrast = true,
+                )
+                val hcSelectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = hcLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = hcLook.chipBorderColor,
+                    look = hcLook,
+                    highlight = hcExtra.specularHighlight,
+                    isLight = hcExtra.isLight,
+                )
+                val hcSelectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = hcSelectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = hcStateTokens,
+                )
+                assertEquals(
+                    "$tag HC enabled active frosted chip must use calibrated rimBorderColor",
+                    hcSelectedChipSpec.rimBorderColor,
+                    hcSelectedChipRim,
+                )
+                for (bg in hcSelectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag HC selectedChip rimBorder", hcSelectedChipRim, bg, hcLook.chromeFloor)
+                }
+                val hcNestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                )
+                val hcNestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                    insetColor = hcLook.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in hcNestedActiveEnvelope) {
+                    assertMinContrast("$tag HC nestedActiveChip border", hcNestedActiveBorder, bg, hcLook.chromeFloor)
                 }
 
                 // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
@@ -6703,6 +6823,16 @@ class LookTokenAndControlContractTest {
                     look = look,
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag disabled inactive frosted chip must preserve chipDisabledBorderColor",
+                    stateTokens.chipDisabledBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = inactiveChipSpec,
+                        enabled = false,
+                        isActiveVisual = false,
+                        stateTokens = stateTokens,
+                    ),
                 )
                 val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
                 for (bg in inactiveChipSpec.compositeEnvelope) {
