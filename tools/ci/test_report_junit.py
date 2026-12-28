@@ -1085,20 +1085,25 @@ class SharedReportJunitTest(unittest.TestCase):
         login_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["elapsedMs"]
         chat_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["elapsedMs"]
         relogin_base = baseline["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["elapsedMs"]
+        min_abs_floor = float(
+            baseline["defaults"].get(
+                "minAbsNoiseFloorMs", report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+            )
+        )
         reports = [
             {
                 "suite": "OpenSimLiveTest",
                 "testName": "logsInAndStreamsTheRegion",
                 "operations": [
-                    {"name": "login", "elapsedMs": login_base * 2.0},
-                    {"name": "chat_echo", "elapsedMs": max(chat_base * 2.0, chat_base + report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)},
+                    {"name": "login", "elapsedMs": max(login_base * 2.0, login_base + min_abs_floor)},
+                    {"name": "chat_echo", "elapsedMs": max(chat_base * 2.0, chat_base + min_abs_floor)},
                 ],
             },
             {
                 "suite": "OpenSimLiveSessionTest",
                 "testName": "canLogOutAndInAgain",
                 "operations": [
-                    {"name": "relogin", "elapsedMs": relogin_base * 2.0},
+                    {"name": "relogin", "elapsedMs": max(relogin_base * 2.0, relogin_base + min_abs_floor)},
                 ],
             },
         ]
@@ -1473,7 +1478,7 @@ class SharedReportJunitTest(unittest.TestCase):
             if test_name == "streamsAndDecodesRegionContent":
                 ops.append({"name": "get_texture", "elapsedMs": 115.0, "p50Ms": 80.0, "p95Ms": 112.0})
             if test_name == "logsInAndStreamsTheRegion":
-                ops.append({"name": "region_handshake", "elapsedMs": 0.42})
+                ops.append({"name": "capabilities", "elapsedMs": 0.42})
             reports.append({
                 "suite": suite,
                 "testName": test_name,
@@ -1522,7 +1527,7 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertEqual(tex_entry["p50Ms"], 80.0)
         self.assertEqual(tex_entry["p95Ms"], 112.0)
         self.assertEqual(
-            doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["elapsedMs"],
+            doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities"]["elapsedMs"],
             0.42,
         )
 
@@ -1750,7 +1755,7 @@ class SharedReportJunitTest(unittest.TestCase):
             positive_doc = {
                 **base_doc,
                 "metrics": {
-                    "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities": {
                         "elapsedMs": 0.05,
                     },
                 },
@@ -2219,6 +2224,175 @@ class SharedReportJunitTest(unittest.TestCase):
                     {**base_doc, "metrics": metrics},
                     require_run_provenance=True,
                 )
+
+    def test_validate_latency_baseline_rejects_sub_millisecond_region_handshake_with_provenance(self):
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "e" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "52238761901",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": 25.0,
+            },
+        }
+        for op_key in (
+            "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake",
+            "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake",
+        ):
+            sub_ms_doc = {
+                **base_doc,
+                "metrics": {
+                    op_key: {"elapsedMs": 0.46},
+                },
+            }
+            # Without strict provenance, legacy fixtures remain permitted.
+            report_junit.validate_latency_baseline_document(
+                sub_ms_doc,
+                require_run_provenance=False,
+            )
+            # With strict provenance, sub-millisecond handshake entries fail closed.
+            with self.assertRaisesRegex(ValueError, "below 1\\.0 ms"):
+                report_junit.validate_latency_baseline_document(
+                    sub_ms_doc,
+                    require_run_provenance=True,
+                )
+
+        # Calibrated >= 1.0 ms handshake entries pass strict provenance validation.
+        valid_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 41.2},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake": {"elapsedMs": 71.9},
+            },
+        }
+        report_junit.validate_latency_baseline_document(
+            valid_doc,
+            require_run_provenance=True,
+        )
+
+    def test_configurable_min_abs_noise_floor_ms_resolution_comparison_and_workflow_alignment(self):
+        # Configurable min_abs_floor raises the floor for small baselines while preserving minDeltaRelCap
+        # for larger baselines and tighter explicit metric overrides.
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                4.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=25.0
+            ),
+            25.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                500.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=25.0
+            ),
+            75.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                4.0, metric_override=8.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=25.0
+            ),
+            8.0,
+        )
+
+        baseline_doc = report_junit.validate_latency_baseline_document(
+            {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 50.0,
+                    "hardThresholdPct": 150.0,
+                    "minDeltaMs": 250.0,
+                    "minDeltaRelCap": 0.15,
+                    "minAbsNoiseFloorMs": 25.0,
+                },
+                "metrics": {
+                    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 4.0},
+                    "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 41.2},
+                    "OpenSimLiveSessionTest.teleportHome::inter_region_teleport": {"elapsedMs": 3100.8},
+                },
+            }
+        )
+
+        # Normal capabilities (10 ms vs 4 ms) and calibrated handshake (55 ms vs 41.2 ms) PASS under 25 ms floor.
+        passing_reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "operations": [{"name": "capabilities", "elapsedMs": 10.0}],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "canLogOutAndInAgain",
+                "operations": [{"name": "region_handshake", "elapsedMs": 55.0}],
+            },
+        ]
+        pass_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(passing_reports, baseline_doc)
+        }
+        self.assertEqual(pass_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities"]["status"], "PASS")
+        self.assertAlmostEqual(pass_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities"]["minDeltaMs"], 25.0)
+        self.assertEqual(pass_rows["OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake"]["status"], "PASS")
+
+        # Real regressions exceeding both 25 ms floor and 150% hard threshold still FAIL cleanly.
+        failing_reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "operations": [{"name": "capabilities", "elapsedMs": 35.0}],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "canLogOutAndInAgain",
+                "operations": [{"name": "region_handshake", "elapsedMs": 120.0}],
+            },
+        ]
+        fail_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(failing_reports, baseline_doc)
+        }
+        self.assertEqual(fail_rows["OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities"]["status"], "FAIL")
+        self.assertEqual(fail_rows["OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake"]["status"], "FAIL")
+
+        # build_latency_baseline_document records minAbsNoiseFloorMs when provided.
+        built = report_junit.build_latency_baseline_document(
+            passing_reports,
+            min_abs_noise_floor_ms=25.0,
+        )
+        self.assertAlmostEqual(built["defaults"]["minAbsNoiseFloorMs"], 25.0)
+
+        # Negative minAbsNoiseFloorMs is rejected.
+        with self.assertRaisesRegex(ValueError, "minAbsNoiseFloorMs"):
+            report_junit.validate_latency_baseline_document(
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 50.0,
+                        "hardThresholdPct": 150.0,
+                        "minDeltaMs": 250.0,
+                        "minDeltaRelCap": 0.15,
+                        "minAbsNoiseFloorMs": -5.0,
+                    },
+                    "metrics": {"Suite.test::op": {"elapsedMs": 10.0}},
+                }
+            )
+
+        # Workflow alignment rejects drifted min_abs_noise_floor_ms defaults.
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
+        )
+        report_junit.validate_latency_baseline_workflow_alignment(baseline_doc, workflow_path)
+        drifted_doc = {
+            **baseline_doc,
+            "defaults": {**baseline_doc["defaults"], "minAbsNoiseFloorMs": 10.0},
+        }
+        with self.assertRaisesRegex(ValueError, "minAbsNoiseFloorMs"):
+            report_junit.validate_latency_baseline_workflow_alignment(drifted_doc, workflow_path)
 
 
 if __name__ == "__main__":

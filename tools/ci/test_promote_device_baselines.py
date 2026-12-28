@@ -329,6 +329,7 @@ def _build_valid_opensim_live_latency_candidate(
             "hardThresholdPct": 150.0,
             "minDeltaMs": 250.0,
             "minDeltaRelCap": 0.15,
+            "minAbsNoiseFloorMs": 25.0,
             "p50SoftThresholdPct": 50.0,
             "p50HardThresholdPct": 150.0,
             "p95SoftThresholdPct": 50.0,
@@ -1172,6 +1173,114 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 path, repo_root=self.root
             )
         self.assertIn("2500.0 ms placeholder cluster", str(ctx.exception))
+
+    def test_rejects_opensim_live_latency_sub_millisecond_region_handshake(self) -> None:
+        candidate = _build_valid_opensim_live_latency_candidate()
+        candidate["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake"] = {
+            "elapsedMs": 0.025
+        }
+        path = self._write_candidate(
+            "bad-opensim-sub-ms-handshake",
+            "opensim_live_latency_baseline_candidate.json",
+            candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("below 1.0 ms", str(ctx.exception))
+
+    def test_opensim_live_latency_commit_freshness_rejects_stale_and_handles_shallow_checkout(self) -> None:
+        git_repo = Path(self._tmpdir.name) / "git-repo"
+        git_repo.mkdir(parents=True)
+        wf_dst = git_repo / ".github/workflows/opensim-live-latency-baseline-refresh.yml"
+        wf_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            REPO_ROOT / ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+            wf_dst,
+        )
+
+        def _git(cwd: Path, *args: str) -> str:
+            res = subprocess.run(
+                ["git", "-C", str(cwd), *args],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return res.stdout.strip()
+
+        _git(git_repo, "init", "-b", "main")
+        _git(git_repo, "config", "user.email", "ci@linkpoint.test")
+        _git(git_repo, "config", "user.name", "Linkpoint CI")
+
+        live_test_file = git_repo / "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveSessionTest.kt"
+        live_test_file.parent.mkdir(parents=True, exist_ok=True)
+        live_test_file.write_text("// initial live test\n", encoding="utf-8")
+        _git(git_repo, "add", ".")
+        _git(git_repo, "commit", "-m", "initial live test")
+        stale_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        metrics_file = git_repo / "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt"
+        metrics_file.parent.mkdir(parents=True, exist_ok=True)
+        metrics_file.write_text("// pre-connect measureConnectionArrivalNanos\n", encoding="utf-8")
+        _git(git_repo, "add", ".")
+        _git(git_repo, "commit", "-m", "switch handshake timing to pre-connect")
+        instrumentation_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        readme_file = git_repo / "README.md"
+        readme_file.write_text("unrelated change\n", encoding="utf-8")
+        _git(git_repo, "add", "README.md")
+        _git(git_repo, "commit", "-m", "docs update after instrumentation")
+        fresh_sha = _git(git_repo, "rev-parse", "HEAD")
+
+        # Stale commit predating LiveLatencyMetrics.kt change must be rejected.
+        stale_candidate = _build_valid_opensim_live_latency_candidate()
+        stale_candidate["commit"]["sha"] = stale_sha
+        stale_path = self._write_candidate(
+            "git-stale", "opensim_live_latency_baseline_candidate.json", stale_candidate
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                stale_path, repo_root=git_repo
+            )
+        self.assertIn("predates latest live latency instrumentation commit", str(ctx.exception))
+        self.assertIn(instrumentation_sha[:10], str(ctx.exception))
+
+        # Fresh commit at or after LiveLatencyMetrics.kt change must be accepted.
+        for label, sha in (("exact", instrumentation_sha), ("descendant", fresh_sha)):
+            fresh_candidate = _build_valid_opensim_live_latency_candidate()
+            fresh_candidate["commit"]["sha"] = sha
+            fresh_path = self._write_candidate(
+                f"git-fresh-{label}",
+                "opensim_live_latency_baseline_candidate.json",
+                fresh_candidate,
+            )
+            artifact = promote_device_baselines.validate_opensim_live_latency_candidate(
+                fresh_path, repo_root=git_repo
+            )
+            self.assertEqual(artifact.commit_sha, sha)
+
+        # Shallow checkout without the candidate commit must fail with a clear shallow-checkout message.
+        shallow_repo = Path(self._tmpdir.name) / "shallow-repo"
+        subprocess.run(
+            ["git", "clone", "--depth", "1", f"file://{git_repo}", str(shallow_repo)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        # Touch liveTest on top so shallow_repo has a latest_touch_sha while stale_sha is absent.
+        shallow_live = shallow_repo / "core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveSessionTest.kt"
+        shallow_live.write_text("// shallow tip\n", encoding="utf-8")
+        _git(shallow_repo, "config", "user.email", "ci@linkpoint.test")
+        _git(shallow_repo, "config", "user.name", "Linkpoint CI")
+        _git(shallow_repo, "add", ".")
+        _git(shallow_repo, "commit", "-m", "touch live test on shallow clone")
+
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as shallow_ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                stale_path, repo_root=shallow_repo
+            )
+        self.assertIn("shallow git checkout", str(shallow_ctx.exception))
 
     def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
         self._populate_all_valid_candidates()
