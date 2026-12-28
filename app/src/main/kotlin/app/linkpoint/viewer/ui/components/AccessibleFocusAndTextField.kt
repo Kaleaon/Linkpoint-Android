@@ -78,24 +78,38 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+private const val PANEL_FOCUS_MAX_ATTEMPTS = 10
 
 /**
  * Transfers keyboard/TalkBack focus into a non-modal panel header when mounted or when [focusKey]
  * changes, and restores focus to [restoreFocusRequester] when disposed (WCAG 2.2 SC 2.4.3, G59).
+ *
+ * When [panelHasFocus] reports that the panel container or any descendant already holds focus,
+ * focus retries terminate immediately so user taps and auto-focused child inputs are never
+ * overwritten.
  */
 @Composable
 fun NonModalPanelFocusEffect(
     panelFocusRequester: FocusRequester,
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    panelHasFocus: () -> Boolean = { false },
 ) {
+    val currentPanelHasFocus by rememberUpdatedState(panelHasFocus)
     LaunchedEffect(focusKey) {
         // Sheet/modal containers can attach (and steal focus) a few frames after this
         // effect first runs; a single request is silently lost in that window.
-        // Re-request across the opening frames so the heading ends up focused.
-        repeat(30) {
-            val _ = runCatching { panelFocusRequester.requestFocus() }
+        // Retry briefly only while nothing in the panel subtree holds focus, exiting as
+        // soon as the header or any descendant receives focus.
+        repeat(PANEL_FOCUS_MAX_ATTEMPTS) {
+            if (currentPanelHasFocus()) return@LaunchedEffect
+            val _ = runCatching { panelFocusRequester.requestFocus() }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+            }
+            if (currentPanelHasFocus()) return@LaunchedEffect
             withFrameNanos { }
         }
     }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -330,6 +331,7 @@ fun McpApprovalOverlayCard(
     val cs = MaterialTheme.colorScheme
     val cardTitle = stringResource(R.string.settings_mcp_hud_agent_action_request)
     val headerFocusRequester = remember { FocusRequester() }
+    var panelHasFocus by remember { mutableStateOf(false) }
     val initialRemainingSec = remember(pending.id) {
         ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
     }
@@ -348,6 +350,7 @@ fun McpApprovalOverlayCard(
         panelFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = pending.id,
+        panelHasFocus = { panelHasFocus },
     )
 
     LaunchedEffect(pending.id, pending.expiresAtMs, labels) {
@@ -375,6 +378,7 @@ fun McpApprovalOverlayCard(
 
     ThemedHudSurface(
         modifier = modifier
+            .onFocusChanged { panelHasFocus = it.hasFocus }
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .semantics { paneTitle = cardTitle }
