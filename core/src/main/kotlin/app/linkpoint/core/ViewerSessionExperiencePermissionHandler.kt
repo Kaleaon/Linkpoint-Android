@@ -1036,19 +1036,57 @@ internal fun ViewerSession.clearFollowCamObjects(killedIds: Set<UUID>) {
  */
 internal fun ViewerSession.collectSurvivingRegionObjectIds(includeSeatedLinkset: Boolean): Set<UUID> {
     val keepIds = HashSet<UUID>()
-    val selfAvatar = selfId?.let { scene.findByFullId(it) }
+    val myId = selfId
+    val selfAvatar = myId?.let { scene.findByFullId(it) }
+    val knownLocalAttachmentIds = if (selfAvatar == null) {
+        val tracked = attachmentStateReconciler.snapshotKnownLocalAttachmentIds()
+        val trackedItems = attachmentStateReconciler.snapshotAttachedItemIds()
+        if (tracked.isEmpty() && trackedItems.isEmpty()) {
+            emptySet()
+        } else {
+            LinkedHashSet<UUID>(tracked).apply {
+                if (trackedItems.isNotEmpty()) {
+                    val _ = addAll(expandAttachmentItemIds(trackedItems))
+                }
+            }
+        }
+    } else {
+        emptySet()
+    }
+    if (knownLocalAttachmentIds.isNotEmpty()) {
+        val _ = keepIds.addAll(knownLocalAttachmentIds)
+    }
     scene.forEachObject { obj ->
         val attachRoot = scene.attachmentRoot(obj)
         val isOwnAttachment = if (attachRoot != null) {
-            selfAvatar == null || attachRoot.parentId == selfAvatar.localId
+            selfAvatar != null && attachRoot.parentId == selfAvatar.localId
         } else {
-            val rootObj = scene.root(obj)
-            (obj.attachmentPoint != 0 && (selfAvatar == null || obj.parentId == 0L || obj.parentId == selfAvatar.localId)) ||
-                (
-                    rootObj != null &&
-                        rootObj.attachmentPoint != 0 &&
-                        (selfAvatar == null || rootObj.parentId == 0L || rootObj.parentId == selfAvatar.localId)
+            val attachCandidate = run {
+                var cur: app.linkpoint.core.scene.SimObject = obj
+                var found: app.linkpoint.core.scene.SimObject? = null
+                var depth = 0
+                while (true) {
+                    if (cur.attachmentPoint != 0) {
+                        found = cur
+                        break
+                    }
+                    if (cur.parentId == 0L || ++depth > 8) break
+                    cur = scene.get(cur.parentId) ?: break
+                }
+                found
+            }
+            if (attachCandidate == null) {
+                false
+            } else {
+                val matchesSelfParent = selfAvatar != null && attachCandidate.parentId == selfAvatar.localId
+                val matchesUnparentedOwner = attachCandidate.parentId == 0L && myId != null && attachCandidate.ownerId == myId
+                val matchesTrackedLocal = selfAvatar == null && (
+                    (attachCandidate.attachItemId != null && attachCandidate.attachItemId in knownLocalAttachmentIds) ||
+                        (attachCandidate.fullId != null && attachCandidate.fullId in knownLocalAttachmentIds) ||
+                        (obj.fullId != null && obj.fullId in knownLocalAttachmentIds)
                     )
+                matchesSelfParent || matchesUnparentedOwner || matchesTrackedLocal
+            }
         }
         if (isOwnAttachment) {
             obj.fullId?.let { keepIds += it }

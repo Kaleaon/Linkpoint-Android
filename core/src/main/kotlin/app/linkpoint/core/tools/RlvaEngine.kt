@@ -807,6 +807,33 @@ class RlvaEngine(
         val _ = sphereParamsByObject.remove(objectId)
     }
 
+    /** Return all object UUIDs currently holding restrictions, exceptions, metadata, or vision spheres. */
+    fun trackedObjectIds(): Set<UUID> {
+        val out = LinkedHashSet<UUID>()
+        val _ = out.addAll(store.trackedObjectIds())
+        val _ = out.addAll(objectNames.keys)
+        val _ = out.addAll(objectOwners.keys)
+        val _ = out.addAll(sphereParamsByObject.keys)
+        return out
+    }
+
+    /**
+     * Remove restrictions, exceptions, object names, owners, and vision spheres owned by
+     * any object in [objectIds], leaving [standOrigin] and all other tracked objects untouched.
+     *
+     * @return `true` if at least one entry was removed.
+     */
+    fun releaseObjects(objectIds: Collection<UUID>): Boolean {
+        if (objectIds.isEmpty()) return false
+        var removed = store.clearObjects(objectIds)
+        for (objectId in objectIds) {
+            if (objectNames.remove(objectId) != null) removed = true
+            if (objectOwners.remove(objectId) != null) removed = true
+            if (sphereParamsByObject.remove(objectId) != null) removed = true
+        }
+        return removed
+    }
+
     /**
      * Retain restrictions, exceptions, object names, and vision spheres only for issuing objects in [keepIds],
      * removing all other tracked objects while leaving [standOrigin] untouched.

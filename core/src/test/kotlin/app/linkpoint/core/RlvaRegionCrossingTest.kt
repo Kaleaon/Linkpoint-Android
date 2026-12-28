@@ -4,16 +4,22 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
 
 class RlvaRegionCrossingTest {
@@ -487,6 +493,598 @@ class RlvaRegionCrossingTest {
                     s.logout()
                     sc.cancel()
                 }
+            }
+        }
+    }
+
+    @Test fun teleportTimeoutRollbackPreservesWorldRlvaLocksAndVisionSphere() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001, agent = west.agent).use { east ->
+                east.silent = true
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val bodyAttachId = UUID.fromString("10000000-0000-4000-8000-000000000901")
+                    val worldObjId = UUID.fromString("10000000-0000-4000-8000-000000000902")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1201L,
+                            fullId = bodyAttachId,
+                            parentId = 1L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1202L,
+                            fullId = worldObjId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 0,
+                        ),
+                    )
+
+                    s.setRlvaEnabled(true)
+                    s.onMessage(
+                        Received(
+                            Msg.ChatFromSimulator,
+                            WireWriter()
+                                .str1("Collar")
+                                .uuid(bodyAttachId)
+                                .uuid(west.agent)
+                                .u8(2) // CHAT_SOURCE_OBJECT
+                                .u8(8) // CHAT_TYPE_OWNER
+                                .u8(1)
+                                .vec3(0f, 0f, 0f)
+                                .str2("@detach=n")
+                                .toByteArray(),
+                        ),
+                    )
+                    s.onMessage(
+                        Received(
+                            Msg.ChatFromSimulator,
+                            WireWriter()
+                                .str1("Origin Trap")
+                                .uuid(worldObjId)
+                                .uuid(west.agent)
+                                .u8(2) // CHAT_SOURCE_OBJECT
+                                .u8(8) // CHAT_TYPE_OWNER
+                                .u8(1)
+                                .vec3(0f, 0f, 0f)
+                                .str2("@fly=n,setsphere:2/8=n")
+                                .toByteArray(),
+                        ),
+                    )
+
+                    try {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = east.socket.localPort,
+                            seedCapability = "",
+                            timeoutMs = 200L,
+                            clearFlight = true,
+                            isRegionCrossing = false,
+                            startCapabilities = false,
+                        )
+                        fail("Expected enterSimulator to time out against silent destination simulator")
+                    } catch (_: IOException) {
+                        // Expected timeout rollback to previous simulator.
+                    }
+
+                    assertFalse("World object @fly=n must survive timeout rollback", s.rlva.canFly())
+                    assertTrue("World object vision sphere must survive timeout rollback", s.rlva.visionSphereState().active)
+                    assertEquals(2f, s.rlva.visionSphereState().distMinMeters, 0.001f)
+                    assertEquals(8f, s.rlva.visionSphereState().distMaxMeters, 0.001f)
+                    assertTrue("Worn attachment @detach=n must survive timeout rollback", s.rlva.isObjectDetachLocked(bodyAttachId))
+                    assertEquals(
+                        setOf(bodyAttachId, worldObjId),
+                        s.rlvaRestrictions.value.map { it.objectId }.toSet(),
+                    )
+                    assertTrue(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun cancelledTeleportWithRestorePreviousPreservesWorldRlvaLocksAndVisionSphere() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001, agent = west.agent).use { east ->
+                east.silent = true
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val bodyAttachId = UUID.fromString("10000000-0000-4000-8000-000000000911")
+                    val worldObjId = UUID.fromString("10000000-0000-4000-8000-000000000912")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1211L,
+                            fullId = bodyAttachId,
+                            parentId = 1L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1212L,
+                            fullId = worldObjId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 0,
+                        ),
+                    )
+
+                    s.setRlvaEnabled(true)
+                    s.onMessage(
+                        Received(
+                            Msg.ChatFromSimulator,
+                            WireWriter()
+                                .str1("Collar")
+                                .uuid(bodyAttachId)
+                                .uuid(west.agent)
+                                .u8(2) // CHAT_SOURCE_OBJECT
+                                .u8(8) // CHAT_TYPE_OWNER
+                                .u8(1)
+                                .vec3(0f, 0f, 0f)
+                                .str2("@detach=n")
+                                .toByteArray(),
+                        ),
+                    )
+                    s.onMessage(
+                        Received(
+                            Msg.ChatFromSimulator,
+                            WireWriter()
+                                .str1("Origin Trap")
+                                .uuid(worldObjId)
+                                .uuid(west.agent)
+                                .u8(2) // CHAT_SOURCE_OBJECT
+                                .u8(8) // CHAT_TYPE_OWNER
+                                .u8(1)
+                                .vec3(0f, 0f, 0f)
+                                .str2("@fly=n,setsphere:1/5=n")
+                                .toByteArray(),
+                        ),
+                    )
+
+                    val handoffJob = launch {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = east.socket.localPort,
+                            seedCapability = "",
+                            timeoutMs = 10_000L,
+                            clearFlight = true,
+                            isRegionCrossing = false,
+                            startCapabilities = false,
+                            restorePreviousOnCancel = true,
+                        )
+                    }
+
+                    val _ = east.activityVersion.awaitState(what = "CompleteAgentMovement on destination") {
+                        Msg.CompleteAgentMovement in east.received
+                    }
+                    handoffJob.cancelAndJoin()
+
+                    assertFalse("World object @fly=n must survive cancel rollback", s.rlva.canFly())
+                    assertTrue("World object vision sphere must survive cancel rollback", s.rlva.visionSphereState().active)
+                    assertTrue("Worn attachment @detach=n must survive cancel rollback", s.rlva.isObjectDetachLocked(bodyAttachId))
+                    assertEquals(
+                        setOf(bodyAttachId, worldObjId),
+                        s.rlvaRestrictions.value.map { it.objectId }.toSet(),
+                    )
+                    assertTrue(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun committedTeleportReleasesDepartedLocksAfterHandshakeAndPreservesDestinationHandshakeLocks() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001, agent = west.agent).use { east ->
+                east.silent = true
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val bodyAttachId = UUID.fromString("10000000-0000-4000-8000-000000000921")
+                    val oldWorldObjId = UUID.fromString("10000000-0000-4000-8000-000000000922")
+                    val destWorldObjId = UUID.fromString("10000000-0000-4000-8000-000000000923")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1221L,
+                            fullId = bodyAttachId,
+                            parentId = 1L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1222L,
+                            fullId = oldWorldObjId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 0,
+                        ),
+                    )
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(bodyAttachId, "Collar", "@detach=n")
+                    val _ = s.rlva.processCommand(oldWorldObjId, "Old World Trap", "@fly=n,setsphere:1/4=n")
+
+                    val handoffJob = launch {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = east.socket.localPort,
+                            seedCapability = "",
+                            timeoutMs = 10_000L,
+                            clearFlight = true,
+                            isRegionCrossing = false,
+                            startCapabilities = false,
+                        )
+                    }
+
+                    val _ = east.activityVersion.awaitState(what = "CompleteAgentMovement on destination") {
+                        Msg.CompleteAgentMovement in east.received
+                    }
+
+                    // Before handshake commits, old world locks must not be wiped prematurely.
+                    assertFalse("Pre-transition @fly=n must remain until handshake commits", s.rlva.canFly())
+                    assertTrue("Pre-transition vision sphere must remain until handshake commits", s.rlva.visionSphereState().active)
+
+                    // Destination region issues a new RLVa restriction during the handshake window.
+                    val _ = s.rlva.processCommand(destWorldObjId, "Dest Relay", "@tplm=n")
+                    assertFalse(s.rlva.canTeleportLandmark())
+
+                    // Now complete the destination handshake.
+                    east.silent = false
+                    east.inject(
+                        Outgoing(
+                            Msg.AgentMovementComplete,
+                            WireWriter()
+                                .uuid(west.agent)
+                                .uuid(UUID.randomUUID())
+                                .vec3(10f, 20f, 30f)
+                                .vec3(1f, 0f, 0f)
+                                .u64((1001L * 256L shl 32) or (1001L * 256L))
+                                .u32(0)
+                                .u16(0)
+                                .toByteArray(),
+                            true,
+                        ),
+                    )
+                    handoffJob.join()
+
+                    assertTrue("Departed world object @fly=n must be released on commit", s.rlva.canFly())
+                    assertFalse("Departed world object vision sphere must be released on commit", s.rlva.visionSphereState().active)
+                    assertTrue("Worn attachment @detach=n must survive commit", s.rlva.isObjectDetachLocked(bodyAttachId))
+                    assertFalse("Destination handshake @tplm=n must survive commit", s.rlva.canTeleportLandmark())
+                    assertEquals(
+                        setOf(bodyAttachId, destWorldObjId),
+                        s.rlvaRestrictions.value.map { it.objectId }.toSet(),
+                    )
+                    assertFalse(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun collectSurvivingRegionObjectIdsExcludesForeignAttachmentsWhenSelfAvatarIsNull() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            val sc = scope()
+            val s = createTestViewerSession(http = noHttp, scope = sc)
+            try {
+                s.connect(login(west))
+                val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                // Clear scene so selfAvatar is absent (simulating rapid region transition).
+                s.scene.clear()
+
+                val otherAvatarId = UUID.fromString("10000000-0000-4000-8000-000000000931")
+                val otherAttachId = UUID.fromString("10000000-0000-4000-8000-000000000932")
+                val otherAttachChildId = UUID.fromString("10000000-0000-4000-8000-000000000933")
+                val foreignUnparentedId = UUID.fromString("10000000-0000-4000-8000-000000000934")
+                val unknownOwnerUnparentedId = UUID.fromString("10000000-0000-4000-8000-000000000935")
+                val ownUnparentedId = UUID.fromString("10000000-0000-4000-8000-000000000936")
+                val ownTrackedItemId = UUID.fromString("10000000-0000-4000-8000-000000000937")
+                val ownTrackedFullId = UUID.fromString("10000000-0000-4000-8000-000000000938")
+                val ownTrackedChildId = UUID.fromString("10000000-0000-4000-8000-000000000939")
+                val ownOffSceneItemId = UUID.fromString("10000000-0000-4000-8000-00000000093a")
+                val ownOffSceneFullId = UUID.fromString("10000000-0000-4000-8000-00000000093b")
+
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = otherAvatarId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        attachmentPoint = 0,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 201L,
+                        fullId = otherAttachId,
+                        parentId = 200L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 1,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 202L,
+                        fullId = otherAttachChildId,
+                        parentId = 201L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 0,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 203L,
+                        fullId = foreignUnparentedId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2,
+                        ownerId = otherAvatarId,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 204L,
+                        fullId = unknownOwnerUnparentedId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2,
+                        ownerId = null,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 205L,
+                        fullId = ownUnparentedId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 3,
+                        ownerId = west.agent,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 206L,
+                        fullId = ownTrackedFullId,
+                        parentId = 999L, // Missing self avatar localId
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 1,
+                        attachItemId = ownTrackedItemId,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 207L,
+                        fullId = ownTrackedChildId,
+                        parentId = 206L,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 0,
+                    ),
+                )
+
+                s.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = ownTrackedItemId,
+                    fullId = ownTrackedFullId,
+                    attachmentPoint = 1,
+                    expandIds = s::expandAttachmentItemIds,
+                )
+                s.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = ownOffSceneItemId,
+                    fullId = ownOffSceneFullId,
+                    attachmentPoint = 5,
+                    expandIds = s::expandAttachmentItemIds,
+                )
+
+                val surviving = s.collectSurvivingRegionObjectIds(includeSeatedLinkset = false)
+
+                assertFalse("Foreign avatar attachment must be excluded when selfAvatar is null", otherAttachId in surviving)
+                assertFalse("Foreign avatar attachment child must be excluded when selfAvatar is null", otherAttachChildId in surviving)
+                assertFalse("Foreign-owned unparented attachment must be excluded", foreignUnparentedId in surviving)
+                assertFalse("Unknown-owner unparented attachment must be excluded", unknownOwnerUnparentedId in surviving)
+
+                assertTrue("Local-owned unparented attachment must survive", ownUnparentedId in surviving)
+                assertTrue("Tracked local attachment object must survive", ownTrackedFullId in surviving)
+                assertTrue("Tracked local attachment child prim must survive", ownTrackedChildId in surviving)
+                assertTrue("Tracked local attachment item ID must survive", ownTrackedItemId in surviving)
+                assertTrue("Off-scene tracked local attachment item ID must survive", ownOffSceneItemId in surviving)
+                assertTrue("Off-scene tracked local attachment object ID must survive", ownOffSceneFullId in surviving)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun pausedNonTemporaryDetachesAreBufferedDuringTeleportAndTransportRecoveryAndFlushedOnResume() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            val sc = scope()
+            val s = createTestViewerSession(http = noHttp, scope = sc)
+            try {
+                s.connect(login(west))
+                val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+                // Finish initial login region-transition grace window so normal connected lifecycle processing applies.
+                val _ = s.attachmentStateReconciler.abortRegionTransition(s.attachmentStateReconciler.currentTransitionEpoch())
+
+                val selfLocalId = 1L
+                val nonTempLocalId = 1301L
+                val nonTempFullId = UUID.fromString("10000000-0000-4000-8000-000000000941")
+                val nonTempItemId = UUID.fromString("10000000-0000-4000-8000-000000000942")
+                val tempLocalId = 1302L
+                val tempFullId = UUID.fromString("10000000-0000-4000-8000-000000000943")
+                val tempItemId = UUID.fromString("10000000-0000-4000-8000-000000000944")
+
+                s.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = west.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        attachmentPoint = 0,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = nonTempLocalId,
+                        fullId = nonTempFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 1,
+                        attachItemId = nonTempItemId,
+                    ),
+                )
+                s.scene.putForTest(
+                    SimObject(
+                        localId = tempLocalId,
+                        fullId = tempFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2,
+                        attachItemId = tempItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                s.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = nonTempItemId,
+                    fullId = nonTempFullId,
+                    attachmentPoint = 1,
+                    expandIds = s::expandAttachmentItemIds,
+                )
+
+                s.setRlvaEnabled(true)
+                val _ = s.rlva.processCommand(nonTempFullId, "Collar", "@detach=n,fly=n")
+                val _ = s.rlva.processCommand(tempFullId, "Temp Cuff", "@tplm=n")
+
+                // Pause lifecycle processing via teleportInFlight.
+                s.teleportAskedAt = s.monotonicClock()
+                assertTrue(s.teleportInFlight)
+
+                // Kill both temporary and non-temporary attachments while paused.
+                s.onMessage(Received(Msg.KillObject, WireWriter().u8(2).u32(tempLocalId).u32(nonTempLocalId).toByteArray()))
+
+                // Temporary detach must process immediately; non-temporary detach must be buffered.
+                assertTrue("Temporary attachment detach must release RLVa immediately while paused", s.rlva.canTeleportLandmark())
+                assertFalse("Non-temporary attachment detach must remain buffered while paused", s.rlva.canFly())
+                assertTrue("Non-temporary attachment must remain tracked until resume", nonTempItemId in s.wornAttachmentIds.value)
+                assertTrue("Buffered paused detach must be queued", s.attachmentStateReconciler.hasPausedSimulatorDetached())
+
+                // Resume lifecycle processing via cancelTeleportSessionImpl.
+                s.cancelTeleportSessionImpl()
+
+                assertFalse("Buffered paused detach queue must drain on resume", s.attachmentStateReconciler.hasPausedSimulatorDetached())
+                assertTrue("Buffered non-temporary detach must release @fly=n on resume", s.rlva.canFly())
+                assertFalse("Buffered non-temporary detach must release @detach=n on resume", s.rlva.isObjectDetachLocked(nonTempFullId))
+                assertFalse("Detached item must be removed from wornAttachmentIds on resume", nonTempItemId in s.wornAttachmentIds.value)
+                assertFalse(nonTempFullId in s.rlvaRestrictions.value.map { it.objectId })
+
+                // Subcase 2: pause lifecycle processing via transportRecoveryCoordinator.isActive.
+                val recoveryLocalId = 1303L
+                val recoveryFullId = UUID.fromString("10000000-0000-4000-8000-000000000945")
+                val recoveryItemId = UUID.fromString("10000000-0000-4000-8000-000000000946")
+                s.scene.putForTest(
+                    SimObject(
+                        localId = recoveryLocalId,
+                        fullId = recoveryFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 5,
+                        attachItemId = recoveryItemId,
+                    ),
+                )
+                s.attachmentStateReconciler.onSimulatorAttached(
+                    attachItemId = recoveryItemId,
+                    fullId = recoveryFullId,
+                    attachmentPoint = 5,
+                    expandIds = s::expandAttachmentItemIds,
+                )
+                val _ = s.rlva.processCommand(recoveryFullId, "Bracelet", "@shownames=n")
+                assertFalse(s.rlva.canShowNames())
+
+                val enteredRecovery = CompletableDeferred<Unit>()
+                val releaseRecovery = CompletableDeferred<Unit>()
+                s.transportRecoveryCoordinator.enqueue(
+                    trigger = TransportRecoveryTrigger.MANUAL,
+                    targetCircuit = null,
+                    allowInterrupt = false,
+                )
+                val recoveryJob = launch {
+                    s.transportRecoveryCoordinator.drainPending { _, _ ->
+                        val _ = enteredRecovery.complete(Unit)
+                        releaseRecovery.await()
+                        TransportRecoveryCycleResult.RECOVERED
+                    }
+                    s.reconcileAttachmentLifecycle()
+                }
+                enteredRecovery.await()
+                assertTrue(s.transportRecoveryCoordinator.isActive)
+
+                s.onMessage(Received(Msg.KillObject, WireWriter().u8(1).u32(recoveryLocalId).toByteArray()))
+                assertFalse("Non-temporary detach during transport recovery must remain buffered", s.rlva.canShowNames())
+                assertTrue(s.attachmentStateReconciler.hasPausedSimulatorDetached())
+
+                val _ = releaseRecovery.complete(Unit)
+                recoveryJob.join()
+
+                assertFalse(s.transportRecoveryCoordinator.isActive)
+                assertFalse(s.attachmentStateReconciler.hasPausedSimulatorDetached())
+                assertTrue("Buffered detach must release @shownames=n once transport recovery finishes", s.rlva.canShowNames())
+                assertFalse(recoveryItemId in s.wornAttachmentIds.value)
+            } finally {
+                s.logout()
+                sc.cancel()
             }
         }
     }

@@ -1582,10 +1582,9 @@ internal fun ViewerSession.flushDeferredCofRemovals(additionalItemIds: Set<UUID>
 internal fun ViewerSession.reconcileAttachmentLifecycle() {
     val selfId = agentIdBacking ?: return
     val ownerLocalId = scene.findByFullId(selfId)?.localId ?: return
-    val events = scene.drainAttachmentLifecycleEvents(ownerLocalId)
-
-    var rlvaChanged = false
     val canProcessLifecycle = canProcessSimulatorAttachmentLifecycle()
+    val events = attachmentStateReconciler.collectLifecycleEventsForReconcile(scene, ownerLocalId, canProcessLifecycle)
+    var rlvaChanged = false
     val canMutateCof = canProcessLifecycle && !attachmentStateReconciler.hasActiveRegionTransition()
     val cofId = currentOutfitFolderId()
 
@@ -1669,7 +1668,10 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     rlvaChanged = true
                     continue
                 }
-                if (!canProcessLifecycle) continue
+                if (!canProcessLifecycle) {
+                    attachmentStateReconciler.enqueuePausedSimulatorDetached(event)
+                    continue
+                }
                 val attachItemId = event.attachItemId ?: continue
                 val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
                     it.parentId == ownerLocalId && it.attachmentPoint > 0
@@ -1678,13 +1680,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
 
                 val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
                 if (!canMutateCof) {
-                    if (
-                        attachmentStateReconciler.recordTransitionSimulatorDetached(
-                            idsToClear = idsToClear,
-                            fullId = event.fullId,
-                            descendantFullIds = event.descendantFullIds,
-                        )
-                    ) {
+                    if (attachmentStateReconciler.recordTransitionSimulatorDetached(idsToClear, event.fullId, event.descendantFullIds)) {
                         continue
                     }
                     if (!canMutateCofFromSimulatorLifecycle()) continue

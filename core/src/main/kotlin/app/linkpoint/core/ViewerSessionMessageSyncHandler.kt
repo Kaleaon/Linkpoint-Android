@@ -650,6 +650,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
             _notices.tryEmit(ViewerNotice.Teleport("Teleported within the region"))
             processPendingChildren()
+            reconcileAttachmentLifecycle()
         }
 
         is Incoming.CrossedRegion -> {

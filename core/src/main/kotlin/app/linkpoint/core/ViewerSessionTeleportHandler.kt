@@ -89,6 +89,7 @@ private fun ViewerSession.armTeleportDeadline(attempt: Long?) {
                     ),
                 )
                 processPendingChildren()
+                reconcileAttachmentLifecycle()
             }
         }
     }
@@ -226,6 +227,7 @@ internal fun ViewerSession.completeTeleportSessionImpl(regionName: String? = nul
         if (dismissDelayMs > 0L) delay(dismissDelayMs)
         if (_teleportSession.value?.attemptId == completedAttemptId) {
             _teleportSession.value = null
+            reconcileAttachmentLifecycle()
         }
     }
 }
@@ -338,6 +340,7 @@ internal fun ViewerSession.cancelTeleportSessionImpl() {
     lastTeleportProgressMessage = ""
     _teleportSession.value = null
     processPendingChildren()
+    reconcileAttachmentLifecycle()
 }
 
 internal fun ViewerSession.retryTeleportImpl() {
@@ -452,6 +455,7 @@ internal fun ViewerSession.onTeleportFailed(reason: String) {
             )
         }
         processPendingChildren()
+        reconcileAttachmentLifecycle()
     }
 }
 
@@ -555,6 +559,7 @@ internal fun ViewerSession.handleTeleportFinish(
                     ),
                 )
                 processPendingChildren()
+                reconcileAttachmentLifecycle()
             }
             false
         }
