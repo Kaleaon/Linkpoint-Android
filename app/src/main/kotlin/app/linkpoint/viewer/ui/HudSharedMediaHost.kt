@@ -71,9 +71,6 @@ internal fun WorldScreenState.HudSharedMediaProducerEffect(
     val latestLanguageTag by rememberUpdatedState(appLanguageTag)
     val latestMediaFilterEnabled by rememberUpdatedState(audioSettings.mediaFilterEnabled)
     val latestMediaOn by rememberUpdatedState(audioSettings.mediaOn)
-    val latestMediaMuted by rememberUpdatedState(
-        !audioSettings.effectiveMediaOn || audioSettings.effectiveMediaVolume <= 0f,
-    )
     val producer = remember(ctx, host, activeGridCacheKey, hostContainer) {
         hostContainer?.let { container ->
             HudSharedMediaWebViewProducer.createAndroid(
@@ -100,7 +97,6 @@ internal fun WorldScreenState.HudSharedMediaProducerEffect(
                     host.currentCameraEyePosition() ?: host.session.agentPosition.value
                 },
                 mediaEnabledProvider = { latestMediaOn },
-                isMutedProvider = { latestMediaMuted },
             )
         }
     }

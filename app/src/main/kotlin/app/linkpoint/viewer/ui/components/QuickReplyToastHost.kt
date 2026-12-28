@@ -22,13 +22,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -276,6 +282,33 @@ private fun QuickReplyToastCard(
     val dismissThresholdPx = with(density) { SWIPE_DISMISS_THRESHOLD_DP.toPx() }
     val dragOffset = remember(item.coalesceKey) { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
+    var replyExpanded by remember(item.coalesceKey) {
+        mutableStateOf(item.draft.isNotBlank() || item.sendError != null)
+    }
+    var fieldFocused by remember(item.coalesceKey) { mutableStateOf(false) }
+    val replyFocusRequester = remember(item.coalesceKey) { FocusRequester() }
+
+    LaunchedEffect(item.sendError) {
+        if (item.sendError != null) {
+            replyExpanded = true
+        }
+    }
+
+    LaunchedEffect(replyExpanded, fieldFocused) {
+        onFocusChange(replyExpanded || fieldFocused)
+    }
+
+    LaunchedEffect(replyExpanded) {
+        if (replyExpanded) {
+            val _ = runCatching { replyFocusRequester.requestFocus() }
+        }
+    }
+
+    DisposableEffect(item.coalesceKey) {
+        onDispose {
+            onFocusChange(false)
+        }
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -299,7 +332,7 @@ private fun QuickReplyToastCard(
         ) {
             // Scope horizontal swipe-to-dismiss to the header/preview region above the composer
             // so horizontal dragging inside ThemedTextField text selection never dismisses the card.
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .draggable(
@@ -326,188 +359,184 @@ private fun QuickReplyToastCard(
                         },
                     )
                     .testTag("quick_reply_swipe_area_${item.conversationKey}"),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .audioClickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.quick_reply_open),
+                            onClick = onOpen,
+                        )
+                        .testTag("quick_reply_open_${item.conversationKey}"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
                 ) {
-                    Icon(
-                        imageVector = channelIcon,
-                        contentDescription = null,
-                        tint = channelTint,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .testTag("quick_reply_channel_icon_${item.conversationKey}"),
-                    )
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        modifier = Modifier
-                            .semantics(mergeDescendants = true) {}
-                            .testTag("quick_reply_channel_badge_${item.conversationKey}"),
-                    ) {
-                        Text(
-                            text = channelBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = channelTint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = densityTokens.hudChipHorizontalPadding, vertical = 2.dp),
-                        )
-                    }
-                    if (moreMessagesLabel != null) {
-                        Text(
-                            text = moreMessagesLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = densityTokens.listSpacing / 2),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = densityTokens.minTouchTarget,
-                                minHeight = densityTokens.minTouchTarget,
-                            )
-                            .testTag("quick_reply_dismiss_${item.conversationKey}"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.quick_reply_dismiss),
+                            imageVector = channelIcon,
+                            contentDescription = null,
+                            tint = channelTint,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .testTag("quick_reply_channel_icon_${item.conversationKey}"),
                         )
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("quick_reply_channel_badge_${item.conversationKey}"),
+                        ) {
+                            Text(
+                                text = channelBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = channelTint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = densityTokens.hudChipHorizontalPadding,
+                                    vertical = 2.dp,
+                                ),
+                            )
+                        }
+                        if (moreMessagesLabel != null) {
+                            Text(
+                                text = moreMessagesLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = densityTokens.listSpacing / 2),
+                            )
+                        }
                     }
-                }
-                Text(
-                    text = item.latestText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(end = densityTokens.listSpacing)
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = announcement
-                        },
-                )
-                if (effectiveError != null) {
                     Text(
-                        text = quickReplyErrorText(effectiveError),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        text = item.latestText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .padding(end = densityTokens.listSpacing)
                             .semantics {
                                 liveRegion = LiveRegionMode.Polite
-                            }
-                            .testTag("quick_reply_error_${item.conversationKey}"),
+                                contentDescription = announcement
+                            },
+                    )
+                    if (effectiveError != null) {
+                        Text(
+                            text = quickReplyErrorText(effectiveError),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .padding(end = densityTokens.listSpacing)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                                .testTag("quick_reply_error_${item.conversationKey}"),
+                        )
+                    }
+                }
+                ThemedIconButton(
+                    onClick = { replyExpanded = !replyExpanded },
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = densityTokens.minTouchTarget,
+                            minHeight = densityTokens.minTouchTarget,
+                        )
+                        .testTag("quick_reply_toggle_${item.conversationKey}"),
+                ) {
+                    Icon(
+                        imageVector = if (replyExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Comms.Chat,
+                        contentDescription = stringResource(R.string.quick_reply_hint),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = densityTokens.minTouchTarget,
+                            minHeight = densityTokens.minTouchTarget,
+                        )
+                        .testTag("quick_reply_dismiss_${item.conversationKey}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.quick_reply_dismiss),
                     )
                 }
             }
-            Layout(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
-                content = {
-                    ThemedTextField(
-                        value = item.draft,
-                        onValueChange = onDraftChange,
-                        placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
-                        accessibilityLabel = stringResource(R.string.quick_reply_hint),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = { if (sendEnabled) onSend() },
-                        ),
-                        modifier = Modifier
-                            .onFocusChanged { onFocusChange(it.isFocused) }
-                            .testTag("quick_reply_field_${item.conversationKey}"),
-                    )
-                    ThemedButton(
-                        onClick = onOpen,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                            .testTag("quick_reply_open_${item.conversationKey}"),
-                    ) {
-                        Text(stringResource(R.string.quick_reply_open))
-                    }
-                    ThemedButton(
-                        onClick = onSend,
-                        enabled = sendEnabled,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                            .testTag("quick_reply_send_${item.conversationKey}"),
-                    ) {
-                        Text(stringResource(R.string.quick_reply_send))
-                    }
-                },
-            ) { measurables, constraints ->
-                val maxW = constraints.maxWidth
-                val spacingPx = densityTokens.listSpacing.roundToPx()
-                val stackActions = maxW < QUICK_REPLY_COMPACT_STACK_THRESHOLD.roundToPx()
-                val loose = constraints.copy(minWidth = 0, minHeight = 0)
-                if (stackActions) {
-                    val fieldPlaceable = measurables[0].measure(loose.copy(minWidth = maxW, maxWidth = maxW))
-                    val openPlaceable = measurables[1].measure(loose)
-                    val sendPlaceable = measurables[2].measure(loose)
-                    val actionsRowWidth = openPlaceable.width + spacingPx + sendPlaceable.width
-                    if (actionsRowWidth <= maxW) {
-                        val actionsRowHeight = maxOf(openPlaceable.height, sendPlaceable.height)
-                        val totalHeight = fieldPlaceable.height + spacingPx + actionsRowHeight
+            if (replyExpanded) {
+                Layout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
+                    content = {
+                        ThemedTextField(
+                            value = item.draft,
+                            onValueChange = onDraftChange,
+                            placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
+                            accessibilityLabel = stringResource(R.string.quick_reply_hint),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = { if (sendEnabled) onSend() },
+                            ),
+                            modifier = Modifier
+                                .focusRequester(replyFocusRequester)
+                                .onFocusChanged { fieldFocused = it.isFocused }
+                                .testTag("quick_reply_field_${item.conversationKey}"),
+                        )
+                        ThemedButton(
+                            onClick = onSend,
+                            enabled = sendEnabled,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                .testTag("quick_reply_send_${item.conversationKey}"),
+                        ) {
+                            Text(stringResource(R.string.quick_reply_send))
+                        }
+                    },
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val spacingPx = densityTokens.listSpacing.roundToPx()
+                    val stackActions = maxW < QUICK_REPLY_COMPACT_STACK_THRESHOLD.roundToPx()
+                    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                    if (stackActions) {
+                        val fieldPlaceable = measurables[0].measure(loose.copy(minWidth = maxW, maxWidth = maxW))
+                        val sendPlaceable = measurables[1].measure(loose)
+                        val totalHeight = fieldPlaceable.height + spacingPx + sendPlaceable.height
                         layout(maxW, totalHeight) {
                             fieldPlaceable.placeRelative(0, 0)
-                            val actionsY = fieldPlaceable.height + spacingPx
-                            val startX = (maxW - actionsRowWidth).coerceAtLeast(0)
-                            openPlaceable.placeRelative(
-                                x = startX,
-                                y = actionsY + (actionsRowHeight - openPlaceable.height) / 2,
-                            )
                             sendPlaceable.placeRelative(
-                                x = startX + openPlaceable.width + spacingPx,
-                                y = actionsY + (actionsRowHeight - sendPlaceable.height) / 2,
+                                x = (maxW - sendPlaceable.width).coerceAtLeast(0),
+                                y = fieldPlaceable.height + spacingPx,
                             )
                         }
                     } else {
-                        val totalHeight = fieldPlaceable.height + spacingPx +
-                            openPlaceable.height + spacingPx + sendPlaceable.height
-                        layout(maxW, totalHeight) {
-                            fieldPlaceable.placeRelative(0, 0)
-                            val openY = fieldPlaceable.height + spacingPx
-                            openPlaceable.placeRelative(
-                                x = (maxW - openPlaceable.width).coerceAtLeast(0),
-                                y = openY,
-                            )
+                        val sendPlaceable = measurables[1].measure(loose)
+                        val fieldWidth = (maxW - sendPlaceable.width - spacingPx)
+                            .coerceAtLeast(0)
+                        val fieldPlaceable = measurables[0].measure(
+                            loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth),
+                        )
+                        val rowHeight = maxOf(fieldPlaceable.height, sendPlaceable.height)
+                        layout(maxW, rowHeight) {
+                            fieldPlaceable.placeRelative(0, (rowHeight - fieldPlaceable.height) / 2)
                             sendPlaceable.placeRelative(
-                                x = (maxW - sendPlaceable.width).coerceAtLeast(0),
-                                y = openY + openPlaceable.height + spacingPx,
+                                fieldPlaceable.width + spacingPx,
+                                (rowHeight - sendPlaceable.height) / 2,
                             )
                         }
-                    }
-                } else {
-                    val openPlaceable = measurables[1].measure(loose)
-                    val sendPlaceable = measurables[2].measure(loose)
-                    val fieldWidth = (maxW - openPlaceable.width - sendPlaceable.width - spacingPx * 2)
-                        .coerceAtLeast(0)
-                    val fieldPlaceable = measurables[0].measure(
-                        loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth),
-                    )
-                    val rowHeight = maxOf(fieldPlaceable.height, openPlaceable.height, sendPlaceable.height)
-                    layout(maxW, rowHeight) {
-                        fieldPlaceable.placeRelative(0, (rowHeight - fieldPlaceable.height) / 2)
-                        val openX = fieldPlaceable.width + spacingPx
-                        openPlaceable.placeRelative(openX, (rowHeight - openPlaceable.height) / 2)
-                        sendPlaceable.placeRelative(
-                            openX + openPlaceable.width + spacingPx,
-                            (rowHeight - sendPlaceable.height) / 2,
-                        )
                     }
                 }
             }
