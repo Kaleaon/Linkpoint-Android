@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -146,7 +145,6 @@ internal fun RegionRestartCountdownBadge(
     val cd = stringResource(R.string.region_restart_countdown_cd, formatted)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = CircleShape,
         modifier = modifier
             .semantics(mergeDescendants = true) {
                 contentDescription = cd

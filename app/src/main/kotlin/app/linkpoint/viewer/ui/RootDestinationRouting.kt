@@ -810,6 +810,7 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
     collapseToSingleLine: Boolean = state.isCompactHeight,
+    subscreenTitleTransform: (String) -> String = { it },
 ) {
     val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
@@ -828,7 +829,7 @@ internal fun ShellHeaderRow(
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
-    val effectiveTitleText = subscreenHeader?.title ?: titleText
+    val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform) ?: titleText
     val effectiveSubtitleText = if (subscreenHeader != null) subscreenHeader.subtitle.orEmpty() else subtitleText
     val effectiveLeadingContent: (@Composable () -> Unit)? = if (subscreenHeader != null) {
         {
@@ -924,11 +925,7 @@ internal fun LinkpointNavChromeShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
     val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
-    if (
-        effectiveState.isDesktopMode &&
-        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
-        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
-    ) {
+    if (effectiveState.isDesktopMode) {
         DesktopWorkspaceShell(state = effectiveState, content = content)
         return
     }

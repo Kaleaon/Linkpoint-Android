@@ -708,6 +708,427 @@ class SharedSkinningBufferTest {
         )
     }
 
+    @Test
+    fun resolvePoolKeyRoutesSystemAvatarAttachmentsAndAnimeshIntoIsolatedPools() {
+        val avatarId = 900L
+        val animeshRootId = 950L
+        val animeshChildId = 951L
+
+        val avatarBodyKey = AvatarSkinningAtlas.resolvePoolKey(
+            isAvatar = true,
+            isRiggedAttachment = false,
+            isAnimesh = false,
+            objectLocalId = avatarId,
+            ownerAvatarLocalId = avatarId,
+            animeshRootLocalId = null,
+            hasSkin = true,
+        )
+        val attachmentKey = AvatarSkinningAtlas.resolvePoolKey(
+            isAvatar = false,
+            isRiggedAttachment = true,
+            isAnimesh = false,
+            objectLocalId = 905L,
+            ownerAvatarLocalId = avatarId,
+            animeshRootLocalId = null,
+            hasSkin = true,
+        )
+        assertEquals(AvatarSkinningAtlas.PoolKey(AvatarSkinningAtlas.PoolOwnerKind.AVATAR, avatarId), avatarBodyKey)
+        assertEquals("System avatar body and its rigged attachments must share one AVATAR pool key", avatarBodyKey, attachmentKey)
+
+        val worldAnimeshRootKey = AvatarSkinningAtlas.resolvePoolKey(
+            isAvatar = false,
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            objectLocalId = animeshRootId,
+            ownerAvatarLocalId = null,
+            animeshRootLocalId = animeshRootId,
+            hasSkin = true,
+        )
+        val worldAnimeshChildKey = AvatarSkinningAtlas.resolvePoolKey(
+            isAvatar = false,
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            objectLocalId = animeshChildId,
+            ownerAvatarLocalId = null,
+            animeshRootLocalId = animeshRootId,
+            hasSkin = true,
+        )
+        val attachedAnimeshKey = AvatarSkinningAtlas.resolvePoolKey(
+            isAvatar = false,
+            isRiggedAttachment = false,
+            isAnimesh = true,
+            objectLocalId = animeshChildId,
+            ownerAvatarLocalId = avatarId,
+            animeshRootLocalId = animeshRootId,
+            hasSkin = true,
+        )
+        assertEquals(AvatarSkinningAtlas.PoolKey(AvatarSkinningAtlas.PoolOwnerKind.ANIMESH, animeshRootId), worldAnimeshRootKey)
+        assertEquals("All parts of an Animesh linkset must share one ANIMESH pool key", worldAnimeshRootKey, worldAnimeshChildKey)
+        assertEquals(
+            "Attached Animesh must stay in its ANIMESH pool keyed by animeshRootLocalId, never the owner AVATAR pool",
+            worldAnimeshRootKey,
+            attachedAnimeshKey,
+        )
+        assertNotEquals(avatarBodyKey, attachedAnimeshKey)
+
+        assertEquals(
+            null,
+            AvatarSkinningAtlas.resolvePoolKey(
+                isAvatar = true,
+                isRiggedAttachment = false,
+                isAnimesh = false,
+                objectLocalId = avatarId,
+                ownerAvatarLocalId = avatarId,
+                animeshRootLocalId = null,
+                hasSkin = false,
+            ),
+        )
+    }
+
+    @Test
+    fun typedPoolOwnershipIsolatesAvatarAndAnimeshPoolsEvenOnCollidingIds() {
+        val coordinator = SharedAvatarPoseCoordinator()
+        val avatarPose = AvatarRig.computePose(1.85f)
+        val animeshPose = AvatarRig.computePose(1.55f)
+        val sharedNumericId = 710L
+        val skin = syntheticFittedMeshSkin(scaleX = 1.2f, scaleY = 0.9f, scaleZ = 1.1f, jointCount = 12)
+
+        var nextBufId = 1
+        val uploadedBuffers = mutableListOf<Int>()
+        val destroyedBuffers = mutableListOf<Int>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { nextBufId++ },
+            destroyBuffer = { id -> destroyedBuffers += id },
+            uploadMatrices = { id, _, _, _ -> uploadedBuffers += id },
+        )
+
+        val avatarHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = sharedNumericId,
+            skin = skin,
+            activeJointIndices = null,
+            boneCount = 12,
+        )
+        val animeshHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.ANIMESH,
+            ownerLocalId = sharedNumericId,
+            skin = skin,
+            activeJointIndices = null,
+            boneCount = 12,
+        )
+
+        assertNotEquals("AVATAR and ANIMESH pools must not share slab buffers", avatarHandle.buffer, animeshHandle.buffer)
+        assertTrue("AVATAR and ANIMESH pools must not share deduplicated slices", avatarHandle.slice !== animeshHandle.slice)
+        assertEquals(2, atlas.activePoolCount)
+        assertEquals(1, atlas.activeAvatarCount)
+        assertEquals(1, atlas.activeAnimeshCount)
+        assertEquals(2, atlas.activeSlabCount)
+        assertEquals(1, atlas.slabCountForAvatar(sharedNumericId))
+        assertEquals(1, atlas.slabCountForAnimesh(sharedNumericId))
+
+        // Pose revision 1 on AVATAR must not satisfy or suppress pose revision 1 on ANIMESH.
+        atlas.markSliceDirty(avatarHandle, avatarPose, poseRevision = 1L)
+        assertEquals(
+            1,
+            atlas.flushDirtySlabs(flatten = { s, p, active, scratch -> coordinator.flattenBonePalette(s, p, active, scratch) }),
+        )
+        assertEquals(listOf(avatarHandle.buffer), uploadedBuffers)
+
+        uploadedBuffers.clear()
+        atlas.markSliceDirty(animeshHandle, animeshPose, poseRevision = 1L)
+        assertEquals(
+            1,
+            atlas.flushDirtySlabs(flatten = { s, p, active, scratch -> coordinator.flattenBonePalette(s, p, active, scratch) }),
+        )
+        assertEquals(listOf(animeshHandle.buffer), uploadedBuffers)
+
+        // Releasing AVATAR destroys only its slab; ANIMESH pool stays live.
+        atlas.release(avatarHandle)
+        assertEquals(listOf(avatarHandle.buffer), destroyedBuffers)
+        assertEquals(0, atlas.activeAvatarCount)
+        assertEquals(1, atlas.activeAnimeshCount)
+        assertEquals(1, atlas.activeSlabCount)
+
+        atlas.release(animeshHandle)
+        assertEquals(listOf(avatarHandle.buffer, animeshHandle.buffer), destroyedBuffers)
+        assertEquals(0, atlas.activePoolCount)
+        assertEquals(0, atlas.activeSlabCount)
+    }
+
+    @Test
+    fun multiPartAnimeshLinksetDeduplicatesSlicesAndStaysIsolatedFromOwnerAvatarPool() {
+        val coordinator = SharedAvatarPoseCoordinator()
+        val avatarPose = AvatarRig.computePose(1.9f)
+        val animeshPose = AvatarRig.computePose(1.6f)
+        val ownerAvatarId = 720L
+        val animeshRootId = 721L
+
+        var nextBufId = 1
+        val uploadedBufferIds = mutableListOf<Int>()
+        val destroyedBufferIds = mutableListOf<Int>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { nextBufId++ },
+            destroyBuffer = { id -> destroyedBufferIds += id },
+            uploadMatrices = { id, _, _, _ -> uploadedBufferIds += id },
+        )
+
+        val bodyActiveJoints = AvatarBodyMesh.COMPACTED_MESH.activeJointIndices
+        val bodyHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = ownerAvatarId,
+            skin = AvatarBodyMesh.SKIN,
+            activeJointIndices = bodyActiveJoints,
+            boneCount = bodyActiveJoints.size,
+        )
+        val attachmentHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = ownerAvatarId,
+            skin = syntheticFittedMeshSkin(1.1f, 0.9f, 1.05f, 18),
+            activeJointIndices = null,
+            boneCount = 18,
+        )
+
+        val animeshSkinShared = syntheticFittedMeshSkin(1.25f, 0.85f, 1.15f, 15)
+        val animeshSkinSharedCopy = syntheticFittedMeshSkin(1.25f, 0.85f, 1.15f, 15)
+        val animeshSkinDistinctA = syntheticFittedMeshSkin(1.35f, 0.85f, 1.15f, 15)
+        val animeshSkinDistinctB = syntheticFittedMeshSkin(1.45f, 0.85f, 1.15f, 15)
+
+        val animeshPart1 = atlas.acquire(AvatarSkinningAtlas.PoolOwnerKind.ANIMESH, animeshRootId, animeshSkinShared, null, 15)
+        val animeshPart2 = atlas.acquire(AvatarSkinningAtlas.PoolOwnerKind.ANIMESH, animeshRootId, animeshSkinSharedCopy, null, 15)
+        val animeshPart3 = atlas.acquire(AvatarSkinningAtlas.PoolOwnerKind.ANIMESH, animeshRootId, animeshSkinDistinctA, null, 15)
+        val animeshPart4 = atlas.acquire(AvatarSkinningAtlas.PoolOwnerKind.ANIMESH, animeshRootId, animeshSkinDistinctB, null, 15)
+
+        assertEquals(bodyHandle.buffer, attachmentHandle.buffer)
+        assertNotEquals(bodyHandle.buffer, animeshPart1.buffer)
+        assertSame("Identical Animesh parts in the same linkset must deduplicate to one Slice", animeshPart1.slice, animeshPart2.slice)
+        assertEquals(animeshPart1.buffer, animeshPart3.buffer)
+        assertEquals(animeshPart1.buffer, animeshPart4.buffer)
+        assertEquals(1, atlas.slabCountForAvatar(ownerAvatarId))
+        assertEquals(2, atlas.uniqueSliceCountForAvatar(ownerAvatarId))
+        assertEquals(1, atlas.slabCountForAnimesh(animeshRootId))
+        assertEquals(3, atlas.uniqueSliceCountForAnimesh(animeshRootId))
+
+        var flattenCalls = 0
+        atlas.markSliceDirty(bodyHandle, avatarPose, poseRevision = 3L)
+        atlas.markSliceDirty(attachmentHandle, avatarPose, poseRevision = 3L)
+        atlas.markSliceDirty(animeshPart1, animeshPose, poseRevision = 7L)
+        atlas.markSliceDirty(animeshPart2, animeshPose, poseRevision = 7L)
+        atlas.markSliceDirty(animeshPart3, animeshPose, poseRevision = 7L)
+        atlas.markSliceDirty(animeshPart4, animeshPose, poseRevision = 7L)
+
+        val flushUploads = atlas.flushDirtySlabs(
+            flatten = { s, p, active, scratch ->
+                flattenCalls++
+                coordinator.flattenBonePalette(s, p, active, scratch)
+            },
+        )
+        assertEquals("One AVATAR slab + one ANIMESH slab must flush in 2 total JNI uploads", 2, flushUploads)
+        assertEquals("4 Animesh parts (3 unique) + 2 AVATAR slices must flatten 5 times total", 5, flattenCalls)
+        assertEquals(setOf(bodyHandle.buffer, animeshPart1.buffer), uploadedBufferIds.toSet())
+
+        // Teardown Animesh parts before avatar body/attachments: entity-before-slice order destroys only the Animesh slab first.
+        val teardownEvents = mutableListOf<String>()
+        for ((idx, handle) in listOf(animeshPart1, animeshPart2, animeshPart3, animeshPart4).withIndex()) {
+            WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
+                primaryEntity = 300 + idx * 2,
+                blendEntity = 301 + idx * 2,
+                destroyEntity = { ent -> teardownEvents += "destroy_entity_$ent" },
+                destroySkinningBuffer = { atlas.release(handle) },
+            )
+        }
+        assertEquals(0, atlas.slabCountForAnimesh(animeshRootId))
+        assertEquals(1, atlas.slabCountForAvatar(ownerAvatarId))
+        assertEquals(listOf(animeshPart1.buffer), destroyedBufferIds)
+
+        atlas.release(bodyHandle)
+        atlas.release(attachmentHandle)
+        assertEquals(0, atlas.activeSlabCount)
+        assertEquals(listOf(animeshPart1.buffer, bodyHandle.buffer), destroyedBufferIds)
+    }
+
+    @Test
+    fun batchedAvatarBodyAndRiggedAttachmentsCoalesceIntoSingleAvatarSlabFlush() {
+        val coordinator = SharedAvatarPoseCoordinator()
+        val avatarId = 730L
+        val avatarUuid = UUID.randomUUID()
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = avatarId,
+                fullId = avatarUuid,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                scale = Vec3(0.45f, 0.6f, 1.85f),
+            ),
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = avatarUuid,
+            gpuMorphTargetsSupported = true,
+        )
+        val state = coordinator.stateFor(avatarId)!!
+
+        var nextBufId = 1
+        data class UploadRecord(val bufferId: Int, val boneCount: Int, val offset: Int, val floats: FloatArray)
+        val uploads = mutableListOf<UploadRecord>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { nextBufId++ },
+            destroyBuffer = {},
+            uploadMatrices = { id, data, count, offset ->
+                uploads += UploadRecord(
+                    bufferId = id,
+                    boneCount = count,
+                    offset = offset,
+                    floats = readFloats(data, count * SharedBoneStagingBuffer.FLOATS_PER_BONE),
+                )
+            },
+        )
+
+        val bodyActiveJoints = AvatarBodyMesh.COMPACTED_MESH.activeJointIndices
+        val bodyHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = avatarId,
+            skin = AvatarBodyMesh.SKIN,
+            activeJointIndices = bodyActiveJoints,
+            boneCount = bodyActiveJoints.size,
+        )
+        val attachmentHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = avatarId,
+            skin = syntheticFittedMeshSkin(1.2f, 0.85f, 1.1f, 20),
+            activeJointIndices = null,
+            boneCount = 20,
+        )
+        assertEquals(bodyHandle.buffer, attachmentHandle.buffer)
+        assertEquals(1, atlas.slabCountForAvatar(avatarId))
+
+        // Immediate upload on initial spawn writes the avatar body slice immediately.
+        val initialFlat = atlas.uploadSliceImmediate(
+            handle = bodyHandle,
+            pose = state.pose,
+            poseRevision = state.poseRevision,
+        ) { s, p, active, scratch -> coordinator.flattenBonePalette(s, p, active, scratch) }
+        assertTrue("Initial spawn immediate upload must flatten avatar body palette", initialFlat != null)
+        assertEquals(1, uploads.size)
+        assertEquals(bodyHandle.offset, uploads.single().offset)
+        assertEquals(bodyHandle.boneCount, uploads.single().boneCount)
+
+        // Advance pose and run a batched frame via syncFilamentAvatarBodyState + rigged attachment.
+        uploads.clear()
+        val prevPoseRev = state.poseRevision
+        val prevMorphRev = state.vertexMorphRevision
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.1f,
+            nowNanos = 2_000_000_000L,
+            ownAvatarId = avatarUuid,
+            gpuMorphTargetsSupported = true,
+        )
+        assertTrue("Pose revision must advance after updatePoses", state.poseRevision > prevPoseRev)
+
+        var appliedPoseRev = prevPoseRev
+        val pendingBoundsSlices = HashSet<AvatarSkinningAtlas.Slice<Int>>()
+        syncFilamentAvatarBodyState(
+            state = state,
+            isGpuSkinned = true,
+            faceCount = AvatarBodyMesh.FACES.size,
+            appliedPoseRevision = appliedPoseRev,
+            appliedVertexMorphRevision = prevMorphRev,
+            updateGpuMorphWeights = {},
+            uploadGpuBonePalette = { pose ->
+                atlas.markSliceDirty(bodyHandle, pose, state.poseRevision)
+                val _ = pendingBoundsSlices.add(bodyHandle.slice)
+            },
+            skinCpuBody = { _, _ -> throw AssertionError("GPU-skinned avatar body must not run CPU skinning") },
+            onApplied = { poseRev, _, _ -> appliedPoseRev = poseRev },
+        )
+        atlas.markSliceDirty(attachmentHandle, state.pose, state.poseRevision)
+        assertEquals(state.poseRevision, appliedPoseRev)
+        assertEquals("Batched frame must defer uploads until flushDirtySlabs", 0, uploads.size)
+
+        var boundsEvaluatedForBody = false
+        val flushUploads = atlas.flushDirtySlabs(
+            flatten = { s, p, active, scratch -> coordinator.flattenBonePalette(s, p, active, scratch) },
+            onSliceFlattened = { slice, _, poseRev ->
+                if (pendingBoundsSlices.remove(slice)) {
+                    assertEquals(state.poseRevision, poseRev)
+                    boundsEvaluatedForBody = true
+                }
+            },
+        )
+        assertEquals("Classic avatar body + rigged attachment must coalesce into 1 JNI slab upload", 1, flushUploads)
+        assertEquals(1, uploads.size)
+        assertTrue("Batched flush must trigger posed bounds evaluation for avatar body slice", boundsEvaluatedForBody)
+
+        val expectedBodyFlat = coordinator.flattenBonePalette(AvatarBodyMesh.SKIN, state.pose, bodyActiveJoints, null)
+        val batch = uploads.single()
+        val actualBodyFlat = batch.floats.copyOfRange(
+            (bodyHandle.offset - batch.offset) * SharedBoneStagingBuffer.FLOATS_PER_BONE,
+            (bodyHandle.offset - batch.offset + bodyHandle.boneCount) * SharedBoneStagingBuffer.FLOATS_PER_BONE,
+        )
+        assertArrayEquals(expectedBodyFlat, actualBodyFlat, 1e-6f)
+
+        atlas.release(bodyHandle)
+        atlas.release(attachmentHandle)
+        assertEquals(0, atlas.activeSlabCount)
+    }
+
+    @Test
+    fun slabGrowthForSystemAvatarAndAnimeshRebindsPrimaryAndBlendBeforeDestroy() {
+        var nextBufId = 1
+        val events = mutableListOf<String>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { cap ->
+                val id = nextBufId++
+                events += "create_${id}_cap_$cap"
+                id
+            },
+            destroyBuffer = { id -> events += "destroy_$id" },
+            uploadMatrices = { id, _, count, offset -> events += "upload_${id}_${offset}_$count" },
+            initialSlabBones = 256,
+            maxSlabBones = 512,
+        )
+
+        val animeshRootId = 740L
+        val h1 = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.ANIMESH,
+            ownerLocalId = animeshRootId,
+            skin = syntheticFittedMeshSkin(1.1f, 1.0f, 1.0f, 200),
+            activeJointIndices = null,
+            boneCount = 200,
+        )
+        atlas.bind(h1) { newBuf, newOffset ->
+            events += "rebind_animesh_primary_${newBuf}_$newOffset"
+            events += "rebind_animesh_blend_${newBuf}_$newOffset"
+        }
+        val oldBuf = h1.buffer
+        events.clear()
+
+        val h2 = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.ANIMESH,
+            ownerLocalId = animeshRootId,
+            skin = syntheticFittedMeshSkin(1.2f, 1.0f, 1.0f, 200),
+            activeJointIndices = null,
+            boneCount = 200,
+        )
+        val newBuf = h2.buffer
+        assertNotEquals(oldBuf, newBuf)
+        assertEquals(newBuf, h1.buffer)
+        val seedIdx = events.indexOf("upload_${newBuf}_0_200")
+        val primaryIdx = events.indexOf("rebind_animesh_primary_${newBuf}_0")
+        val blendIdx = events.indexOf("rebind_animesh_blend_${newBuf}_0")
+        val destroyIdx = events.indexOf("destroy_$oldBuf")
+        assertTrue("New slab must be seeded before rebind to prevent T-pose flashes", seedIdx in 0 until primaryIdx)
+        assertTrue("Primary Animesh entity must rebind before old slab destroy", primaryIdx in 0 until destroyIdx)
+        assertTrue("Blend Animesh entity must rebind before old slab destroy", blendIdx in 0 until destroyIdx)
+
+        atlas.release(h1)
+        atlas.release(h2)
+        assertEquals(0, atlas.activeSlabCount)
+    }
+
     private fun syntheticFittedMeshSkin(
         scaleX: Float,
         scaleY: Float,

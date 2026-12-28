@@ -677,9 +677,9 @@ class OverlayMatrixCompletenessTest {
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
-            "SoundScreen.kt#BookmarkEditDialog" to
+            "SoundParcelStreamSection.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
-            "SoundScreen.kt#ParcelVideoPlayerDialog" to
+            "SoundParcelVideoDialog.kt#ParcelVideoPlayerDialog" to
                 "Inline parcel video player dialog helper scoped to SoundScreen.",
             "InventoryDialogs.kt#ResidentPickerDialog" to
                 "Secondary resident picker dialog helper in InventoryDialogs.kt alongside InventoryPropertiesSheet.",
@@ -767,7 +767,7 @@ class OverlayMatrixCompletenessTest {
                 "Inline resident alt-link picker dialog helper scoped to ResidentIdentityLinksUi.",
             "SoundScreen.kt#SoundScreen" to
                 "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
-            "SoundScreen.kt#SoundStreamLibraryDialogs" to
+            "SoundParcelStreamSection.kt#SoundStreamLibraryDialogs" to
                 "Inline stream library confirmation dialog coordinator scoped to SoundScreen.",
             "SoundUiSoundsTab.kt#UiSoundInventoryPickerDialog" to
                 "Inline UI sound inventory picker dialog helper scoped to SoundUiSoundsTab.",

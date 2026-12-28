@@ -283,6 +283,7 @@ fun ThemedButton(
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+            containerBackgroundColor = containerBackgroundColor,
         )
     } else if (variant == ThemedButtonVariant.TEXT && containerContrastColor != null) {
         val (textContent, textDisabledContent) = resolveThemedContainerTextButtonColors(
@@ -336,6 +337,7 @@ fun ThemedButton(
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+            containerBackgroundColor = containerBackgroundColor,
         )
     } else {
         border
@@ -394,15 +396,25 @@ fun ThemedButton(
         null
     }
     val treatmentModifier = when {
-        applySkeuomorphBevel ->
+        applySkeuomorphBevel -> {
+            val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+            val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+                ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
+                ?: layout.cornerSmall.coerceAtLeast(8.dp)
+            val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+                ?: buttonCornerRadius
             Modifier
                 .clip(resolvedShape)
                 .roundedTactileBevel(
-                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    cornerRadius = buttonCornerRadius,
+                    bottomCornerRadius = buttonBottomCornerRadius,
                     raised = !isPressed,
                     drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    omitBottomEdgeWhenFlat = false,
+                    cornerRadii = buttonCornerRadii,
                     enabled = enabled,
                 )
+        }
 
         !applySurfaceTreatment -> Modifier
 
@@ -787,6 +799,26 @@ internal fun ProvidePanelHeaderActionContrast(
     )
 }
 
+internal fun resolveThemedContainerOutlinedButtonColors(
+    contentColor: Color,
+    stateTokens: ThemedControlStateTokens,
+    containerBackgroundColor: Color? = null,
+): Pair<Color, Color> {
+    val hostBg = containerBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f)
+    val disabledContent = if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(contentColor.copy(alpha = 1f), hostBg, 0.32f),
+            bg = hostBg,
+            minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+        )
+    } else {
+        stateTokens.buttonOutlinedDisabledContentColor
+    }
+    return contentColor to disabledContent
+}
+
 @Composable
 internal fun themedContainerOutlinedButtonColors(
     contentColor: Color,
@@ -797,12 +829,20 @@ internal fun themedContainerOutlinedButtonColors(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
-): ButtonColors = ButtonDefaults.outlinedButtonColors(
-    containerColor = Color.Transparent,
-    contentColor = contentColor,
-    disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-    disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-)
+    containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
+): ButtonColors {
+    val (enabledContent, disabledContent) = resolveThemedContainerOutlinedButtonColors(
+        contentColor = contentColor,
+        stateTokens = stateTokens,
+        containerBackgroundColor = containerBackgroundColor,
+    )
+    return ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.Transparent,
+        contentColor = enabledContent,
+        disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+        disabledContentColor = disabledContent,
+    )
+}
 
 internal fun resolveThemedContainerOutlinedButtonBorder(
     borderColor: Color,
@@ -810,16 +850,27 @@ internal fun resolveThemedContainerOutlinedButtonBorder(
     isRetroBevel: Boolean,
     look: ResolvedLook,
     stateTokens: ThemedControlStateTokens,
+    containerBackgroundColor: Color? = null,
 ): BorderStroke? = if (isRetroBevel) {
     null
 } else {
+    val hostBg = containerBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f)
+    val resolvedColor = if (enabled) {
+        borderColor
+    } else if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(borderColor.copy(alpha = 1f), hostBg, 0.32f),
+            bg = hostBg,
+            minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+        )
+    } else {
+        stateTokens.buttonOutlinedDisabledBorderColor
+    }
     BorderStroke(
         width = look.controlBorderWidth,
-        color = if (enabled) {
-            borderColor
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
+        color = resolvedColor,
     )
 }
 
@@ -834,12 +885,14 @@ internal fun themedContainerOutlinedButtonBorder(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
+    containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
     borderColor = borderColor,
     enabled = enabled,
     isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC,
     look = look,
     stateTokens = stateTokens,
+    containerBackgroundColor = containerBackgroundColor,
 )
 
 /**
@@ -909,6 +962,12 @@ fun ThemedIconButton(
     val buttonShape = containerStyle.shape
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val iconBorderWidth = if (highContrast) {
+        look.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        look.controlBorderWidth
+    }
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = resolvedInteractionSource,
@@ -958,7 +1017,7 @@ fun ThemedIconButton(
             } else {
                 containerStyle.borderColor?.let { borderColor ->
                     Modifier.border(
-                        1.dp,
+                        iconBorderWidth,
                         borderColor,
                         buttonShape,
                     )
@@ -1381,7 +1440,7 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
                 progress = progress,
                 modifier = modifier,
@@ -1422,7 +1481,7 @@ fun ThemedLinearProgressIndicator(
  * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
  * fill. Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
  * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
@@ -1445,7 +1504,7 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
                 progress = null,
                 modifier = modifier,
@@ -1482,7 +1541,7 @@ fun ThemedLinearProgressIndicator(
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
  * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a smooth Aqua chasing
  * spinner. Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
@@ -1505,7 +1564,7 @@ fun ThemedCircularProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaCircularProgressIndicator(
                 progress = null,
                 modifier = modifier,
@@ -1531,7 +1590,7 @@ fun ThemedCircularProgressIndicator(
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
  * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a gel-shaded active arc.
  * Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
@@ -1555,7 +1614,7 @@ fun ThemedCircularProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaCircularProgressIndicator(
                 progress = progress,
                 modifier = modifier,

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
@@ -441,6 +441,7 @@ fun ChatVoiceBar(
     val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val horizontalBarPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+    val verticalBarPadding = LocalLinkpointDensity.current.microSpacing
 
     val modeControl: @Composable () -> Unit = {
         ThemedSurface(
@@ -535,7 +536,7 @@ fun ChatVoiceBar(
                     contentDescription = channelCd
                     stateDescription = channelStateDesc
                 }
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .padding(compactSpacing)
                 .testTag("chat_voice_channel_button"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(compactSpacing, alignment),
@@ -692,7 +693,7 @@ fun ChatVoiceBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalBarPadding, vertical = 4.dp),
+                    .padding(horizontal = horizontalBarPadding, vertical = verticalBarPadding),
             ) {
                 val isCompact = isCompactActionBarSpace(
                     maxWidth = maxWidth,
@@ -728,7 +729,7 @@ fun ChatVoiceBar(
             }
             LinkpointInlineStatusBanner(
                 feedback = channelActionState.feedback,
-                modifier = Modifier.padding(horizontal = horizontalBarPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = horizontalBarPadding, vertical = verticalBarPadding),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
                 testTag = "chat_voice_bar_feedback_banner",
             )

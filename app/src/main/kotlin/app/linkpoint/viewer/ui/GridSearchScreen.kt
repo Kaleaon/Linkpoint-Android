@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.MutableIntState
@@ -69,6 +67,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
@@ -472,23 +472,22 @@ fun GridSearchScreen(host: ViewerHost) {
         val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
-        val contentWidthPolicy = if (isDestinationsSubView && destinationsUrl.isNotBlank()) {
-            PanelContentWidthPolicy.FULL_WORKSPACE
-        } else {
-            PanelContentWidthPolicy.READING
-        }
+        val contentWidthPolicy =
+            if (isDestinationsSubView && destinationsUrl.isNotBlank()) PanelContentWidthPolicy.FULL_WORKSPACE else PanelContentWidthPolicy.READING
+        val embeddedInFloater = LocalEmbeddedInFloater.current
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = contentWidthPolicy,
-            contentPadding = if (hasShellOverlayBottom) {
-                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-            } else {
-                null
+            contentPadding = when {
+                embeddedInFloater -> PaddingValues(0.dp)
+                hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+                else -> null
             },
         ) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
+                embeddedInFloater = embeddedInFloater,
                 widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
@@ -496,9 +495,8 @@ fun GridSearchScreen(host: ViewerHost) {
                     if (destinationsUrl.isBlank()) {
                         Column(
                             modifier = Modifier
-                                .weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .compactChromeAdaptiveVerticalScroll(columnScope = this, fill = true)
                                 .padding(
                                     top = LocalLinkpointDensity.current.menuItemVerticalPadding,
                                     bottom = LocalLinkpointDensity.current.menuItemVerticalPadding +
@@ -2262,11 +2260,13 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
         val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
+        val canSetGroup = rememberRlvaCanSetGroup(host)
         GridSearchGroupDetailDialog(
             profile = profile,
             isMember = isMember,
             needsFeeConfirmation = needsFeeConfirmation,
             isConnected = isConnected,
+            canSetGroup = canSetGroup,
             groupJoinController = groupJoinController,
             onOpenFounderProfile = {
                 val founderId = profile.founderId
@@ -2277,6 +2277,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 host.openProfile(founderId, founderName)
             },
             onActivateTag = {
+                var activated = false
                 if (runConnectedSessionAction(
                         session = host.session,
                         disconnectedMessage = disconnectedMsg,
@@ -2285,8 +2286,8 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                             statusMessage = it
                         },
                     ) {
-                        host.session.activateGroup(profile.groupId)
-                    }
+                        activated = host.session.activateGroup(profile.groupId)
+                    } && activated
                 ) {
                     statusIsError = false
                     statusMessage = ctx.getString(

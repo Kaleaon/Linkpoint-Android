@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
@@ -18,11 +19,16 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
+import app.linkpoint.viewer.ui.components.resolvePanelChromeBorder
 import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTextButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerTonalButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveToolPanelCloseIconTint
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -855,11 +861,56 @@ class LcarsChromeTokensTest {
                     isRetroBevel = false,
                     look = look,
                     stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
                 )
                 assertNotNull(outlinedBorder)
                 val outlinedBorderRatio = ColorContrast.contrastRatio((outlinedBorder!!.brush as SolidColor).value, headerBg)
                 if (outlinedBorderRatio < look.chromeFloor) {
                     failures += "${palette.key}($mode) SWEEP OUTLINED border ${"%.2f".format(outlinedBorderRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // Disabled OUTLINED content and border contrast against sweep header background
+                val (outlinedEnabledContent, outlinedDisabledContent) = resolveThemedContainerOutlinedButtonColors(
+                    contentColor = contrastColor,
+                    stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
+                )
+                assertEquals(contrastColor, outlinedEnabledContent)
+                val outlinedDisabledContentRatio = ColorContrast.contrastRatio(outlinedDisabledContent, headerBg)
+                if (outlinedDisabledContentRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED disabled content " +
+                        "${"%.2f".format(outlinedDisabledContentRatio)}:1 < ${look.chromeFloor}"
+                }
+                val outlinedDisabledBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = contrastColor,
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = look,
+                    stateTokens = stateTokens,
+                    containerBackgroundColor = headerBg,
+                )
+                assertNotNull(outlinedDisabledBorder)
+                val outlinedDisabledBorderRatio = ColorContrast.contrastRatio(
+                    (outlinedDisabledBorder!!.brush as SolidColor).value,
+                    headerBg,
+                )
+                if (outlinedDisabledBorderRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP OUTLINED disabled border " +
+                        "${"%.2f".format(outlinedDisabledBorderRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // Disabled close icon tint contrast against sweep header background
+                val disabledCloseTint = resolveToolPanelCloseIconTint(
+                    tint = style.closeIconTint,
+                    closeEnabled = false,
+                    closeStyle = style.closeStyle,
+                    stateTokens = stateTokens,
+                    hostBackgroundColor = headerBg,
+                )
+                val disabledCloseTintRatio = ColorContrast.contrastRatio(disabledCloseTint, headerBg)
+                if (disabledCloseTintRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP CLOSE disabled tint " +
+                        "${"%.2f".format(disabledCloseTintRatio)}:1 < ${look.chromeFloor}"
                 }
 
                 // PRIMARY ("Done") button adaptation against colliding sweep header background
@@ -946,6 +997,42 @@ class LcarsChromeTokensTest {
                 assertNull(
                     "${palette.key}($mode) transparent standard header must reset container contrast to null",
                     resolvePanelHeaderContainerContrastColor(stdStyle),
+                )
+                val stdStateTokens = ThemedControlStateTokens.resolve(stdLook, stdCs, highContrast = highContrast)
+                val (_, stdDisabledOutlinedContent) = resolveThemedContainerOutlinedButtonColors(
+                    contentColor = stdLook.outlinedButtonContent,
+                    stateTokens = stdStateTokens,
+                    containerBackgroundColor = stdStyle.headerBackground,
+                )
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled outlined content",
+                    stdStateTokens.buttonOutlinedDisabledContentColor,
+                    stdDisabledOutlinedContent,
+                )
+                val stdDisabledOutlinedBorder = resolveThemedContainerOutlinedButtonBorder(
+                    borderColor = stdLook.outlinedButtonContent,
+                    enabled = false,
+                    isRetroBevel = false,
+                    look = stdLook,
+                    stateTokens = stdStateTokens,
+                    containerBackgroundColor = stdStyle.headerBackground,
+                )
+                assertNotNull(stdDisabledOutlinedBorder)
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled outlined border",
+                    stdStateTokens.buttonOutlinedDisabledBorderColor,
+                    (stdDisabledOutlinedBorder!!.brush as SolidColor).value,
+                )
+                assertEquals(
+                    "${palette.key}($mode) transparent header must preserve default disabled close tint",
+                    stdStateTokens.iconButtonDisabledContentColor,
+                    resolveToolPanelCloseIconTint(
+                        tint = stdStyle.closeIconTint,
+                        closeEnabled = false,
+                        closeStyle = stdStyle.closeStyle,
+                        stateTokens = stdStateTokens,
+                        hostBackgroundColor = stdStyle.headerBackground,
+                    ),
                 )
 
                 // PRIMARY button must remain unchanged when host surface already passes chromeFloor
@@ -1250,6 +1337,17 @@ class LcarsChromeTokensTest {
             )
             assertNull("${palette.key}(normal): CardStyle.CAP cardBorder must stay null", normalLook.cardBorder)
             assertNull("${palette.key}(normal): CardStyle.CAP panelBorder must stay null", normalLook.panelBorder)
+            assertNull(
+                "${palette.key}(normal): resolvePanelChromeBorder must stay null for LCARS",
+                resolvePanelChromeBorder(
+                    pack = LayoutPacks.LCARS,
+                    resolved = normalLook,
+                    colorScheme = normalCs,
+                    accentColor = normalCs.primary,
+                    containerColor = normalLook.panelSurface,
+                    glassEnabled = true,
+                ),
+            )
 
             val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
             val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, hcCs, highContrast = true)
@@ -1261,7 +1359,59 @@ class LcarsChromeTokensTest {
                 paletteDesktopAdaptation = palette.desktopAdaptation,
                 highContrast = true,
             )
-            assertNull("${palette.key}(hc): CardStyle.CAP panelBorder must stay null", hcLook.panelBorder)
+
+            val panelBorder = hcLook.panelBorder
+            if (panelBorder == null) {
+                failures += "${palette.key}(hc): CardStyle.CAP panelBorder is null"
+            } else {
+                if (panelBorder.width < 2.dp) {
+                    failures += "${palette.key}(hc): CardStyle.CAP panelBorder.width ${panelBorder.width} < 2.dp"
+                }
+                val color = (panelBorder.brush as? SolidColor)?.value
+                if (color == null) {
+                    failures += "${palette.key}(hc): CardStyle.CAP panelBorder brush is not SolidColor"
+                } else {
+                    val panelRatio = ColorContrast.contrastRatio(color, hcLook.panelSurface)
+                    if (panelRatio < hcChromeFloor) {
+                        failures += "${palette.key}(hc): CardStyle.CAP panelBorder vs panelSurface = ${"%.2f".format(panelRatio)}:1 < $hcChromeFloor"
+                    }
+                    val cardRatio = ColorContrast.contrastRatio(color, hcLook.cardContrastSurface)
+                    if (cardRatio < hcChromeFloor) {
+                        failures += "${palette.key}(hc): CardStyle.CAP panelBorder vs cardContrastSurface = ${"%.2f".format(cardRatio)}:1 < $hcChromeFloor"
+                    }
+                }
+                assertEquals(
+                    "${palette.key}(hc): resolvePanelChromeBorder must return high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolvePanelChromeBorder(
+                        pack = LayoutPacks.LCARS,
+                        resolved = hcLook,
+                        colorScheme = hcCs,
+                        accentColor = hcCs.primary,
+                        containerColor = hcLook.panelSurface,
+                        glassEnabled = true,
+                    ),
+                )
+                assertEquals(
+                    "${palette.key}(hc): viewportOverlayBorder must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    hcLook.viewportOverlayBorder,
+                )
+                assertEquals(
+                    "${palette.key}(hc): ThemedSurface(PANEL) must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolveThemedSurfaceStyle(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        role = ThemedSurfaceRole.PANEL,
+                    ).border,
+                )
+                assertEquals(
+                    "${palette.key}(hc): ThemedDropdownMenu must inherit high-contrast panelBorder for LCARS",
+                    panelBorder,
+                    resolveThemedDropdownContainerStyle(hcLook).border,
+                )
+            }
 
             val cardBorder = hcLook.cardBorder
             if (cardBorder == null) {
