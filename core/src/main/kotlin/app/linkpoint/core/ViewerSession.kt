@@ -2239,6 +2239,10 @@ class ViewerSession(
 
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = copyTaskInventoryToFolderImpl(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = sendAnimationsImpl(updates)
+
+    /** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
+    fun sendOneShotAnimation(animationId: UUID) =
+        sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = playSoundInWorldImpl(soundId, gain)
     fun setPresence(status: PresenceStatus) = setPresenceImpl(status)
     fun setPresenceFromOsDnd(status: PresenceStatus) = setPresenceFromOsDndImpl(status)

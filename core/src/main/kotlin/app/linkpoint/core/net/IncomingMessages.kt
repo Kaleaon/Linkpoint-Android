@@ -213,6 +213,7 @@ sealed class Incoming {
         val animations: List<UUID>,
         val animationSources: List<UUID> = emptyList(),
         val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
+        val animationSourcesComplete: Boolean = false,
     ) : Incoming()
 
     /** ObjectAnimation (High 30): active animation UUIDs and sequence IDs currently animating an Animesh object. */
