@@ -193,6 +193,7 @@ class WorldHudPaneFramingLayoutTest {
     @Test
     fun shouldShowWorldSideToolbarDockRailsSuppressesOnOverlaysArAndModes() {
         assertTrue(
+            "Side toolbar rails must remain visible when no suppression state is active",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
@@ -204,6 +205,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "zenMode must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = true,
                 hasSelectedPick = false,
@@ -215,6 +217,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "hasSelectedPick must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = true,
@@ -226,6 +229,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "isOneHandedActive must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
@@ -237,6 +241,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "hud2dEditLayoutMode must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
@@ -248,6 +253,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "showArPassthroughHud must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
@@ -259,6 +265,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "anyOverlayOpen must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
@@ -270,6 +277,7 @@ class WorldHudPaneFramingLayoutTest {
             ),
         )
         assertFalse(
+            "dockedViewportHostActive must suppress side toolbar rails",
             shouldShowWorldSideToolbarDockRails(
                 zenMode = false,
                 hasSelectedPick = false,
