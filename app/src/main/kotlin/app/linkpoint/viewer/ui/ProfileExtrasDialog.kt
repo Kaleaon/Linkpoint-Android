@@ -56,8 +56,11 @@ import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1289,11 +1292,14 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
             contentDescription = loadingLabel,
         )
 
-        publicGroups.isEmpty() -> Text(
-            text = stringResource(R.string.social_profile_groups_empty),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("profile_groups_empty"),
+        publicGroups.isEmpty() -> LinkpointStateBlock(
+            kind = StateBlockKind.EMPTY,
+            surface = StateBlockSurface.INLINE,
+            icon = LinkpointIcons.Avatar.NearbyGroup,
+            title = stringResource(R.string.social_profile_groups_empty_title),
+            message = stringResource(R.string.social_profile_groups_empty),
+            scrollable = false,
+            modifier = Modifier.fillMaxWidth().testTag("profile_groups_empty"),
         )
 
         else -> {

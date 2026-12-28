@@ -250,7 +250,9 @@ class AndroidSoundBackendLockOrderTest {
 
     @Test
     fun `evicts least recently used samples beyond 48 and re-verifies before deleting ogg files`() {
-        val harness = TestHarness()
+        val harness = TestHarness(
+            maxPcmCacheBytes = AndroidSoundBackend.MAX_SAMPLES * AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES,
+        )
         try {
             val shortOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 22_050L)
             val ids = (0 until 49).map { UUID.randomUUID() }
@@ -1169,6 +1171,7 @@ class AndroidSoundBackendLockOrderTest {
     // ---- Test doubles and helpers ----
 
     private class TestHarness(
+        maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         maxStagedBytes: Long = AndroidSoundBackend.DEFAULT_MAX_STAGED_BYTES,
         val ioExecutor: ExecutorService =
             Executors.newSingleThreadExecutor { runnable ->
@@ -1219,6 +1222,7 @@ class AndroidSoundBackendLockOrderTest {
                 callbackScheduler = scheduler,
                 ioExecutor = ioExecutor,
                 shutdownIoExecutorOnRelease = true,
+                maxPcmCacheBytes = maxPcmCacheBytes,
                 maxStagedBytes = maxStagedBytes,
             ).also { b ->
                 b.onFinished = { ch -> finishedChannels += ch }

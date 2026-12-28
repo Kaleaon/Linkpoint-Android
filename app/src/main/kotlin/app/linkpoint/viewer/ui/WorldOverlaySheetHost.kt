@@ -64,6 +64,8 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.removeHudToolbarButton
+import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -845,6 +847,47 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
                 inlineCamGfxOverlayVisible = hudVisibility.showInlineCamGfxOverlay,
                 onToggleInlineCamGfxOverlay = host::toggleHudInlineCamGfxOverlayVisible,
+                toolbarLayout = hudToolbarLayout,
+                toolbarActiveIndicators = HudToolbarActiveIndicators(
+                    activeTool = activeTool,
+                    camControlsExpanded = camControlsExpanded,
+                    isSeated = isSeated,
+                    isFlying = isFlying,
+                    hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
+                    miniMapVisible = miniMapState.visible,
+                    aoEnabled = aoRuntime.enabled,
+                    poserEnabled = avatarPoseState.enabled,
+                ),
+                onDispatchToolbarAction = { actionId ->
+                    dispatchHudToolbarCatalogAction(
+                        actionId = actionId,
+                        host = host,
+                        onOpenMoreDestination = onOpenMoreDestination,
+                        onOpenWorldMap = onOpenWorldMap,
+                        onToggleWorldTool = { tool ->
+                            if (activeTool == tool) {
+                                activeTool = ActiveWorldTool.NONE
+                            } else {
+                                openTool(tool)
+                            }
+                        },
+                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+                        onToggleFly = {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                host.session.setFlying(!host.session.isFlying.value)
+                            }
+                        },
+                        onToggleSit = {
+                            if (host.session.state.value == ConnectionState.CONNECTED) {
+                                val _ = host.session.sitOnGround()
+                            }
+                        },
+                        onOpenHudMenu = { hudMenuOpen = true },
+                    )
+                },
+                onRemoveToolbarButton = { edge, actionId -> host.removeHudToolbarButton(edge, actionId) },
+                onChangeToolbarDisplayMode = { edge, mode -> host.setHudToolbarDisplayMode(edge, mode) },
+                onOpenToolbarButtonsPicker = { edge -> toolbarButtonsPickerEdge = edge },
             )
         }
     }
@@ -1649,6 +1692,14 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsStateWithLifecycle()
     with(boxScope) {
         with(metrics) {
+            val activeToolbarPickerEdge = toolbarButtonsPickerEdge
+            if (activeToolbarPickerEdge != null) {
+                HudToolbarToyboxSheet(
+                    host = host,
+                    initialEdge = activeToolbarPickerEdge,
+                    onDismiss = { toolbarButtonsPickerEdge = null },
+                )
+            }
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
             if (!zenMode && pick == null) {
                 if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE) {

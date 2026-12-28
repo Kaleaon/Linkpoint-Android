@@ -462,7 +462,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
                 "my_environments_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "map_search_error",
             ),
