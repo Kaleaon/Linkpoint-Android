@@ -1455,8 +1455,8 @@ private fun liquidGlassCanvasCompositeEnvelope(
     isLight: Boolean,
     refractionStrength: Float,
 ): List<Color> {
-    val plainOverBlack = tint.compositeOver(Color.Black)
-    val plainOverWhite = tint.compositeOver(Color.White)
+    val plainOverBlack = tint.compositeOver(ColorContrast.BLACK)
+    val plainOverWhite = tint.compositeOver(ColorContrast.WHITE)
     val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
     return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
         listOf(
@@ -1483,23 +1483,24 @@ fun resolveLiquidGlassCanvasTint(
         refractionStrength,
         minTextContrast = minTextContrast,
     )
-    val ink = if (isLight) Color.Black else Color.White
-    fun feasible(tint: Color): Boolean =
-        liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
-            ColorContrast.contrastRatio(ink, it) >= minTextContrast
-        }
+    val ink = if (isLight) ColorContrast.BLACK else ColorContrast.WHITE
+    fun feasible(tint: Color): Boolean = liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
+        ColorContrast.contrastRatio(ink, it) >= minTextContrast
+    }
     if (feasible(initial)) return initial
 
     // Only deepen/lighten a tint (and, if necessary, raise opacity) when actual Canvas ink
     // would otherwise fall below the established text contrast floor.
-    val target = if (isLight) Color.White else Color.Black
+    val target = if (isLight) ColorContrast.WHITE else ColorContrast.BLACK
     fun candidate(t: Float, targetAlpha: Float): Color = Color(
         red = initial.red + (target.red - initial.red) * t,
         green = initial.green + (target.green - initial.green) * t,
         blue = initial.blue + (target.blue - initial.blue) * t,
         alpha = initial.alpha + (targetAlpha - initial.alpha) * t,
     )
-    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) initial.alpha else {
+    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) {
+        initial.alpha
+    } else {
         ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
     }
     var lo = 0f
