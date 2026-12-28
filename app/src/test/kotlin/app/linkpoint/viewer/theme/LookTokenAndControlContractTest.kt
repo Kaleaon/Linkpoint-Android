@@ -156,7 +156,7 @@ class LookTokenAndControlContractTest {
 
     private fun readAppSource(relPath: String): String {
         val file = File(resolveAppDir(), relPath)
-        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt") {
+        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt" || file.name == "ChatScreen.kt") {
             return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
         return KotlinPackageSourceLookup.readAppSource(relPath)
@@ -1521,6 +1521,8 @@ class LookTokenAndControlContractTest {
         val shellFiles = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/StargateCommandShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
