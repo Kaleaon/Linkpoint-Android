@@ -41,8 +41,12 @@ args = sys.argv[1:]
 state.setdefault("calls", []).append(args)
 
 if args[:3] == ["api", "--paginate", "--slurp"]:
+    endpoint = args[3] if len(args) > 3 else ""
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    print(json.dumps(state.get("queued_pages", [])))
+    if "status=in_progress" in endpoint:
+        print(json.dumps(state.get("in_progress_pages", [])))
+    else:
+        print(json.dumps(state.get("queued_pages", [])))
     sys.exit(0)
 
 if args[:3] == ["api", "--method", "POST"]:
@@ -154,6 +158,118 @@ class DrainDynamicRunsTest(unittest.TestCase):
                 workflow_path_filter=".github/workflows/ci.yml",
             )
 
+    def test_select_dynamic_runs_to_cancel_include_in_progress_option(self) -> None:
+        raw_runs = [
+            _run(101, "dynamic/dependency-graph/auto-submission", status="queued", created_at="2026-12-28T00:02:00Z"),
+            _run(102, "dynamic/github-code-scanning/codeql", status="in_progress", created_at="2026-12-28T00:01:00Z"),
+            _run(103, "dynamic/dependency-graph/auto-submission", status="completed", created_at="2026-12-28T00:00:00Z"),
+            # Repository workflows under .github/workflows/ must NEVER be selected even when include_in_progress=True.
+            _run(104, ".github/workflows/ci.yml", status="queued"),
+            _run(105, ".github/workflows/ci.yml", status="in_progress"),
+            _run(106, ".github/workflows/codeql.yml", status="in_progress"),
+        ]
+
+        plan_default = select_dynamic_runs_to_cancel(raw_runs, min_queued_threshold=0)
+        self.assertFalse(plan_default.include_in_progress)
+        self.assertEqual([r.run_id for r in plan_default.matching_runs], [101])
+        self.assertEqual(plan_default.queued_matching_count, 1)
+        self.assertEqual(plan_default.in_progress_matching_count, 0)
+
+        plan_both = select_dynamic_runs_to_cancel(
+            raw_runs,
+            min_queued_threshold=0,
+            include_in_progress=True,
+        )
+        self.assertTrue(plan_both.include_in_progress)
+        self.assertEqual(plan_both.total_queued_runs, 2)
+        self.assertEqual(plan_both.total_in_progress_runs, 3)
+        # Queued runs are ordered before in_progress runs, never including .github/workflows/* or completed runs.
+        self.assertEqual([r.run_id for r in plan_both.matching_runs], [101, 102])
+        self.assertEqual([r.status for r in plan_both.matching_runs], ["queued", "in_progress"])
+        self.assertEqual(plan_both.queued_matching_count, 1)
+        self.assertEqual(plan_both.in_progress_matching_count, 1)
+        self.assertTrue(plan_both.threshold_exceeded)
+
+        plan_filtered = select_dynamic_runs_to_cancel(
+            raw_runs,
+            min_queued_threshold=0,
+            workflow_path_filter="dynamic/github-code-scanning/codeql",
+            include_in_progress=True,
+        )
+        self.assertEqual([r.run_id for r in plan_filtered.matching_runs], [102])
+
+    def test_cli_include_in_progress_fetches_and_cancels_both_statuses(self) -> None:
+        script = str(Path(__file__).resolve().parent / "drain_dynamic_runs.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            queued_runs = [
+                _run(301, "dynamic/dependency-graph/auto-submission", status="queued", created_at="2026-12-28T00:01:00Z"),
+                _run(302, ".github/workflows/ci.yml", status="queued", created_at="2026-12-28T00:02:00Z"),
+            ]
+            in_progress_runs = [
+                _run(303, "dynamic/github-code-scanning/codeql", status="in_progress", created_at="2026-12-28T00:01:30Z"),
+                _run(304, ".github/workflows/ci.yml", status="in_progress", created_at="2026-12-28T00:02:30Z"),
+            ]
+
+            def run_cli(extra_args: list[str]) -> tuple[subprocess.CompletedProcess[str], dict, str]:
+                state_file = tmpdir / "state.json"
+                summary_file = tmpdir / "summary.md"
+                if summary_file.exists():
+                    summary_file.unlink()
+                state_file.write_text(
+                    json.dumps(
+                        {
+                            "queued_pages": [{"workflow_runs": queued_runs}],
+                            "in_progress_pages": [{"workflow_runs": in_progress_runs}],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                env = os.environ.copy()
+                env["PATH"] = f"{bin_dir}:{env['PATH']}"
+                env["FAKE_GH_STATE"] = str(state_file)
+                env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+                proc = subprocess.run(
+                    [sys.executable, script, "--repo", "Kaleaon/Linkpoint-Android", *extra_args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                after = json.loads(state_file.read_text(encoding="utf-8"))
+                summary = summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
+                return proc, after, summary
+
+            # Dry-run with --include-in-progress previews both 301 and 303, never 302/304.
+            proc_dry, after_dry, summary_dry = run_cli(
+                ["--min-queued-threshold", "0", "--include-in-progress"]
+            )
+            self.assertEqual(proc_dry.returncode, 0, msg=proc_dry.stderr)
+            self.assertEqual(after_dry.get("cancelled_ids", []), [])
+            self.assertIn("[dry-run] Would cancel queued dynamic run 301", proc_dry.stdout)
+            self.assertIn("[dry-run] Would cancel in_progress dynamic run 303", proc_dry.stdout)
+            self.assertIn("Total in-progress workflow runs:** 2", summary_dry)
+            self.assertIn("queued: 1, in-progress: 1", summary_dry)
+
+            # Live mode with --include-in-progress cancels 301 and 303, never .github/workflows/* runs.
+            proc_live, after_live, summary_live = run_cli(
+                ["--no-dry-run", "--min-queued-threshold", "0", "--include-in-progress"]
+            )
+            self.assertEqual(proc_live.returncode, 0, msg=proc_live.stderr)
+            self.assertEqual(after_live.get("cancelled_ids"), [301, 303])
+            self.assertNotIn(302, after_live.get("cancelled_ids", []))
+            self.assertNotIn(304, after_live.get("cancelled_ids", []))
+            self.assertIn("Cancelled **2** queued/in-progress `dynamic/*` run(s).", summary_live)
+            fetched_endpoints = [call[3] for call in after_live.get("calls", []) if call[:3] == ["api", "--paginate", "--slurp"]]
+            self.assertTrue(any("status=queued" in ep for ep in fetched_endpoints))
+            self.assertTrue(any("status=in_progress" in ep for ep in fetched_endpoints))
+
     def test_cli_dry_run_default_threshold_gating_and_live_cancellation(self) -> None:
         script = str(Path(__file__).resolve().parent / "drain_dynamic_runs.py")
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,6 +356,9 @@ class DrainDynamicRunsTest(unittest.TestCase):
         self.assertIn("dry_run", inputs)
         self.assertIs(inputs["dry_run"].get("default"), True)
         self.assertIn("min_queued_threshold", inputs)
+        self.assertIn("include_in_progress", inputs)
+        self.assertEqual(inputs["include_in_progress"].get("type"), "boolean")
+        self.assertIs(inputs["include_in_progress"].get("default"), False)
 
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
         concurrency = wf.get("concurrency") or {}
@@ -250,10 +369,17 @@ class DrainDynamicRunsTest(unittest.TestCase):
         self.assertEqual(list(jobs.keys()), ["drain-dynamic-runs"])
         job = jobs["drain-dynamic-runs"]
         self.assertEqual(job.get("permissions"), {"contents": "read", "actions": "write"})
-        for step in job.get("steps") or []:
+        steps = job.get("steps") or []
+        for step in steps:
             uses = str(step.get("uses") or "").strip()
             if uses and not uses.startswith("./"):
                 self.assertRegex(uses, PINNED_ACTION_RE)
+        run_step = steps[-1]
+        self.assertIn("INCLUDE_IN_PROGRESS", run_step.get("env") or {})
+        run_script = str(run_step.get("run") or "")
+        self.assertNotIn("${{", run_script)
+        self.assertIn("--include-in-progress", run_script)
+        self.assertIn("--no-include-in-progress", run_script)
 
     def test_format_drain_summary_markdown_covers_empty_and_populated_plans(self) -> None:
         empty_plan = select_dynamic_runs_to_cancel([], min_queued_threshold=10)

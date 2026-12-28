@@ -25,11 +25,17 @@ var Prefs.maxTextureDimension: Int
         )
     }
 
-/** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
+/** Max avatar render complexity (ARC) before JellyDoll fallback (`0` = Unlimited, `15k..350k`, default 120k). */
 var Prefs.maxAvatarComplexity: Int
-    get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
-        .coerceIn(20_000, 350_000)
-    set(v) = editPrefs { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAvatarComplexity(
+        sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity),
+    )
+    set(v) = editPrefs {
+        putInt(
+            "max_avatar_complexity",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAvatarComplexity(v),
+        )
+    }
 
 /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
 var Prefs.maxNonImpostorAvatars: Int
@@ -153,6 +159,19 @@ var Prefs.frameRateCapKey: String
     get() = sp.getString("frame_rate_cap", deviceTierDefaults.frameRateCapKey)
         ?: deviceTierDefaults.frameRateCapKey
     set(v) = editPrefs { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
+
+/** Adaptive frame governor degradation priority (`balanced`, `protect_avatars`, `protect_world`; default `balanced`). */
+var Prefs.governorDegradationPriorityKey: String
+    get() = sp.getString(
+        "governor_degradation_priority",
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT.key,
+    ) ?: app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT.key
+    set(v) = editPrefs {
+        putString(
+            "governor_degradation_priority",
+            app.linkpoint.core.scene.GovernorDegradationPriority.byKey(v).key,
+        )
+    }
 
 /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
 var Prefs.predictiveTexturePreloading: Boolean

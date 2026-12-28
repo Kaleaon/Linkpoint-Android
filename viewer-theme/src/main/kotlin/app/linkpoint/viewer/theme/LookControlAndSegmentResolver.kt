@@ -70,6 +70,7 @@ fun resolveControlAndSegmentTokens(
         CardStyle.CAP -> colorScheme.surfaceContainerHigh
         CardStyle.BOX -> if (!layout.uppercaseHeaders) colorScheme.surfaceContainerHigh else colorScheme.background
         CardStyle.CRT -> colorScheme.background
+        CardStyle.TONAL -> colorScheme.surfaceContainerHighest
         else -> colorScheme.surfaceContainerHigh
     }
     val frostedChipInactiveEnvelope = if (isFrosted) {
@@ -646,7 +647,6 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
-    NavChrome.WINAMP_CLASSIC,
     NavChrome.LEFT_RAIL,
     -> RectangleShape
 
@@ -664,6 +664,7 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.SKEUOMORPH,
     NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
     NavChrome.LIQUID_GLASS,
