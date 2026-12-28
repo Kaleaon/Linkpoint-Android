@@ -60,6 +60,9 @@ import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialInspectorViewportRenderer
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.StudioRenderSettings
+import app.linkpoint.viewer.world.VSyncMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -766,6 +769,7 @@ class ArSpatialInspectorSheetRobolectricTest {
 
     private class FakeArSpatialInspectorRenderer : ArSpatialInspectorViewportRenderer {
         val appliedTiers = ArrayList<DeviceTier>()
+        val appliedSettings = ArrayList<StudioRenderSettings>()
         val selectedLods = ArrayList<ArSpatialMeshLod>()
         val trimTiers = ArrayList<MemoryTrimTier>()
         var destroyCount: Int = 0
@@ -774,6 +778,10 @@ class ArSpatialInspectorSheetRobolectricTest {
         override fun attach(surfaceView: SurfaceView) = Unit
 
         override fun setPaused(paused: Boolean) = Unit
+
+        override fun updateSettings(settings: StudioRenderSettings) {
+            val _ = appliedSettings.add(settings)
+        }
 
         override fun setArModeEnabled(enabled: Boolean) = Unit
 
@@ -1388,5 +1396,105 @@ class ArSpatialInspectorSheetRobolectricTest {
             "Compact WindowLayoutClass should reduce top chrome padding (initial=${initialBounds.top}, compact=${compactBounds.top})",
             compactBounds.top < initialBounds.top,
         )
+    }
+
+    @Test
+    fun powerAndFramePacingSettingsPropagateLiveToArInspectorRendererWithoutRecreation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBatterySaver = host.batterySaverEnabled.value
+        val originalFrameRateCap = host.frameRateCap.value
+        val originalVsyncMode = host.vsyncMode.value
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        try {
+            host.batterySaverEnabled.value = true
+            host.setFrameRateCap(FrameRateCap.FPS_30)
+            host.vsyncMode.value = VSyncMode.STRICT
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        host = host,
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                        rendererFactory = { _, _ ->
+                            FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, createdRenderers.size)
+            val renderer = createdRenderers.single()
+            assertEquals(
+                StudioRenderSettings(
+                    batterySaverEnabled = true,
+                    frameRateCap = FrameRateCap.FPS_30,
+                    vsyncMode = VSyncMode.STRICT,
+                ),
+                renderer.appliedSettings.last(),
+            )
+
+            host.batterySaverEnabled.value = false
+            host.setFrameRateCap(FrameRateCap.FPS_45)
+            host.vsyncMode.value = VSyncMode.LOW_LATENCY
+            composeRule.waitForIdle()
+
+            assertEquals("Settings updates must not recreate AR Inspector renderer", 1, createdRenderers.size)
+            assertEquals(
+                StudioRenderSettings(
+                    batterySaverEnabled = false,
+                    frameRateCap = FrameRateCap.FPS_45,
+                    vsyncMode = VSyncMode.LOW_LATENCY,
+                ),
+                renderer.appliedSettings.last(),
+            )
+        } finally {
+            host.batterySaverEnabled.value = originalBatterySaver
+            host.setFrameRateCap(originalFrameRateCap)
+            host.vsyncMode.value = originalVsyncMode
+        }
+    }
+
+    @Test
+    fun nullHostFallsBackToDefaultStudioRenderSettingsInArInspectorSheet() {
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Preview Bench",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(2.0f, 1.0f, 1.0f),
+            landImpact = 4,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = {},
+                    host = null,
+                    availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                    rendererFactory = { _, _ ->
+                        FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, createdRenderers.size)
+        assertEquals(StudioRenderSettings(), createdRenderers.single().appliedSettings.last())
     }
 }
