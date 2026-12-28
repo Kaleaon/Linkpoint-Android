@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Fast pre-merge XML localization parity guardrail for :app Tier-1 catalogs.
+"""Fast pre-merge XML localization parity guardrail for :app and :wear Tier-1 catalogs.
 
-Aligned with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt
-and app/src/test/resources/localization/english_passthrough_allowlist.txt using only
+Aligned with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt,
+app/src/test/resources/localization/english_passthrough_allowlist.txt,
+wear/src/test/kotlin/app/linkpoint/wear/WearLocalizationParityTest.kt, and
+wear/src/test/resources/localization/english_passthrough_allowlist.txt using only
 the Python 3 standard library.
 
-Enforces four regression classes across app/src/main/res/values*/strings*.xml:
+Enforces regression classes across app/src/main/res/values*/strings*.xml and
+wear/src/main/res/values*/strings*.xml:
   1. Positional placeholder parity, no unnumbered format specifiers, and CLDR plural
      quantity parity for translated <string> and <plurals> entries.
   2. No literal '(s)' plural suffixes in base English <string> resources
      (e.g. 'argument(s)', while keeping standalone unit symbols like 'Ease-In (s)' exempt).
-  3. Compliance with app/src/test/resources/localization/english_passthrough_allowlist.txt
-     (no unallowlisted English passthroughs and no unknown allowlist sections).
+  3. Compliance with module english_passthrough_allowlist.txt files
+     (no unallowlisted English passthroughs, no malformed entries, and no unknown sections).
   4. Target-script presence in non-Latin Tier-1 locales (values-ar, values-ja,
      values-ko, values-ru, values-zh-rCN), respecting allowlist and 12h->24h time exemptions.
   5. Multi-sentence truncation detection (sentence-count parity and script-aware
@@ -31,9 +34,14 @@ import xml.etree.ElementTree as ET
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
+WEAR_ALLOWLIST_REL_PATH = Path("wear/src/test/resources/localization/english_passthrough_allowlist.txt")
+WEAR_RES_REL_PATH = Path("wear/src/main/res")
 DEFAULT_APP_TEST_REL_PATH = Path("app/src/test")
 SHARED_LOCALE_CATALOG_HELPER_REL_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ImportBuildGuardrailModeTest.kt"
+)
+ALLOWLIST_ENTRY_RE = re.compile(
+    r"^(?:string:[A-Za-z0-9_]+|plurals:[A-Za-z0-9_]+(?:\[(?:zero|one|two|few|many|other)\])?)$"
 )
 
 TIER1_LOCALES: dict[str, frozenset[str]] = {
@@ -550,6 +558,10 @@ def parse_english_passthrough_allowlist(allowlist_path: Path) -> dict[str, set[s
                 raise ValueError(
                     f"Allowlist entry before section header at {allowlist_path.name}:{idx}: {line}"
                 )
+            if ALLOWLIST_ENTRY_RE.match(line) is None:
+                raise ValueError(
+                    f"Malformed allowlist entry at {allowlist_path.name}:{idx}: {line}"
+                )
             sections[current_section].add(line)
     return sections
 
@@ -569,7 +581,11 @@ def check_xml_localization(
     allowlist_path: Path,
     *,
     require_tier1: bool = False,
+    location_prefix: str = "",
 ) -> list[LocalizationViolation]:
+    def _prefix_location(loc: str) -> str:
+        return f"{location_prefix}{loc}" if location_prefix else loc
+
     violations: list[LocalizationViolation] = []
     base_dir = res_dir / "values"
     xml_files = discover_base_string_catalogs(base_dir)
@@ -976,7 +992,14 @@ def check_xml_localization(
                             )
                         )
 
-    return violations
+    return [
+        LocalizationViolation(
+            category=v.category,
+            location=_prefix_location(v.location) if not Path(v.location).is_absolute() else v.location,
+            detail=v.detail,
+        )
+        for v in violations
+    ]
 
 
 def _strip_kotlin_comments(source: str) -> str:
@@ -1077,7 +1100,7 @@ def check_direct_split_catalog_opens(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Validate :app XML localization parity, placeholders, plural suffixes, "
+            "Validate :app and :wear XML localization parity, placeholders, plural suffixes, "
             "English passthrough allowlist compliance, and non-Latin target scripts."
         )
     )
@@ -1091,7 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
         "--res-dir",
         type=Path,
         default=None,
-        help="Optional override for app/src/main/res directory.",
+        help="Optional override for a single module res directory (disables multi-module default).",
     )
     parser.add_argument(
         "--allowlist",
@@ -1110,21 +1133,63 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail if Tier-1 locale directories are absent.",
     )
+    parser.add_argument(
+        "--require-wear",
+        action="store_true",
+        help="Fail if wear/src/main/res is absent when running in default multi-module mode.",
+    )
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
-    res_dir = args.res_dir.resolve() if args.res_dir is not None else (repo_root / DEFAULT_RES_REL_PATH)
-    allowlist_path = (
-        args.allowlist.resolve()
-        if args.allowlist is not None
-        else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
-    )
+    violations: list[LocalizationViolation] = []
+    validated_modules: list[tuple[str, int]] = []
 
-    violations = check_xml_localization(
-        res_dir=res_dir,
-        allowlist_path=allowlist_path,
-        require_tier1=args.require_tier1,
-    )
+    if args.res_dir is not None:
+        res_dir = args.res_dir.resolve()
+        allowlist_path = (
+            args.allowlist.resolve()
+            if args.allowlist is not None
+            else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
+        )
+        violations.extend(
+            check_xml_localization(
+                res_dir=res_dir,
+                allowlist_path=allowlist_path,
+                require_tier1=args.require_tier1,
+            )
+        )
+        validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
+    else:
+        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
+        app_allowlist_path = (
+            args.allowlist.resolve()
+            if args.allowlist is not None
+            else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
+        )
+        violations.extend(
+            check_xml_localization(
+                res_dir=app_res_dir,
+                allowlist_path=app_allowlist_path,
+                require_tier1=args.require_tier1,
+            )
+        )
+        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        wear_res_dir = repo_root / WEAR_RES_REL_PATH
+        if wear_res_dir.is_dir() or args.require_wear:
+            wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+            violations.extend(
+                check_xml_localization(
+                    res_dir=wear_res_dir,
+                    allowlist_path=wear_allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=f"{WEAR_RES_REL_PATH.as_posix()}/",
+                )
+            )
+            validated_modules.append(
+                (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
+            )
+
     if args.app_test_dir is not None:
         violations.extend(
             check_direct_split_catalog_opens(
@@ -1150,11 +1215,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ... and {len(violations) - 50} more violation(s).", file=sys.stderr)
         return 1
 
-    base_catalogs = discover_base_string_catalogs(res_dir / "values")
-    print(
-        f"[check_xml_localization_guardrails] OK: validated {len(base_catalogs)} base catalog(s) "
-        f"across Tier-1 XML localization guardrails."
-    )
+    total_catalogs = sum(count for _, count in validated_modules)
+    if args.res_dir is None and len(validated_modules) > 1:
+        module_summary = ", ".join(f"{name}={count}" for name, count in validated_modules)
+        print(
+            f"[check_xml_localization_guardrails] OK: validated {total_catalogs} base catalog(s) "
+            f"({module_summary}) across Tier-1 XML localization guardrails."
+        )
+    else:
+        print(
+            f"[check_xml_localization_guardrails] OK: validated {total_catalogs} base catalog(s) "
+            f"across Tier-1 XML localization guardrails."
+        )
     return 0
 
 

@@ -104,7 +104,7 @@ class ComposeSemanticsAuditTest {
 
         val violations = mutableListOf<String>()
         val switchRegex = Regex("""\b(ThemedSwitch|SkinSwitch|Switch)\s*\(""")
-        val sliderRegex = Regex("""\b(ThemedSlider|SkinSlider|Slider)\s*\(""")
+        val sliderRegex = Regex("""(?<!\.)(?<!class )\b(ThemedSlider|SkinSlider|Slider)\s*\(""")
         val clickableRegex = Regex("""\.clickable\s*[\(\{]""")
         val interactiveGestureRegex = Regex("""detect(Transform|Tap|Drag|HorizontalDrag|VerticalDrag)Gestures""")
         val statefulIconButtonRegex = Regex("""\bThemedIconButton\s*\(""")

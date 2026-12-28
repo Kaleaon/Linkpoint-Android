@@ -2,10 +2,12 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -1204,5 +1206,238 @@ class ProjectorShadowPassTest {
             withFallback.destroy(destroyRenderTarget = {}, destroyDepthTexture = {}, destroyColorTexture = {})
             assertEquals(0L, withFallback.allocatedTargetBytes)
         }
+    }
+
+    @Test
+    fun projectorShadowDepthOnlyOverrideSwapsSingleSidedOpaqueSkipsDoubleSidedAndRestoresBeforeBind() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = linkedMapOf(
+            (10 to 0) to "prim_lit_single_sided",
+            (10 to 1) to "prim_lit_double_sided",
+            (10 to 2) to "prim_lit_mask",
+            (20 to 0) to "terrain_chunk",
+            (30 to 0) to "instanced_opaque_single_sided",
+            (30 to 1) to "instanced_opaque_double_sided",
+            (40 to 0) to "avatar_skin_sss_single_sided",
+            (50 to 0) to "prim_lit_blend",
+        )
+        val primitives = listOf(
+            Triple(10 to 0, Materials.MATERIAL_PRIM_LIT, false),
+            Triple(10 to 1, Materials.MATERIAL_PRIM_LIT, true),
+            Triple(10 to 2, Materials.MATERIAL_PRIM_LIT_MASK, false),
+            Triple(20 to 0, Materials.MATERIAL_TERRAIN, false),
+            Triple(30 to 0, Materials.MATERIAL_PRIM_LIT_INSTANCED, false),
+            Triple(30 to 1, Materials.MATERIAL_PRIM_LIT_INSTANCED, true),
+            Triple(40 to 0, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, false),
+            Triple(50 to 0, "prim_lit_blend", false),
+        )
+        val expectedResult = ProjectorShadowPass.AtlasRenderResult(
+            slotSize = 512,
+            atlasWidth = 1024,
+            atlasHeight = 512,
+            lightSpaceMatrix0 = FloatArray(16) { it.toFloat() },
+            lightSpaceMatrix1 = null,
+            activeSlotCount = 1,
+        )
+        val snapshotDuringRender = linkedMapOf<Pair<Int, Int>, String>()
+        val events = mutableListOf<String>()
+
+        val actualResult = scope.withDepthOnlyOverrideResult(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+            swapPrimitives = {
+                for ((key, shaderPath, isDoubleSided) in primitives) {
+                    val (ri, primIdx) = key
+                    trySwap(
+                        renderableInstance = ri,
+                        primitiveIndex = primIdx,
+                        currentMaterial = bound[key],
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(shaderPath, isDoubleSided),
+                        setMaterial = { r, p, mi -> bound[r to p] = mi },
+                    )
+                }
+            },
+            render = {
+                events += "projectorShadowPass.render"
+                snapshotDuringRender.putAll(bound)
+                expectedResult
+            },
+        )
+        events += "materials.bindProjectorShadowMap"
+
+        assertSame(expectedResult, actualResult)
+        assertEquals(listOf("projectorShadowPass.render", "materials.bindProjectorShadowMap"), events)
+        assertEquals(0, scope.activeSwapCount)
+
+        // During projector shadow render: single-sided opaque casters use depth_only;
+        // double-sided opaque casters, alpha-masked cutouts, and blended materials keep originals.
+        assertEquals(depthOnly, snapshotDuringRender[10 to 0])
+        assertEquals("prim_lit_double_sided", snapshotDuringRender[10 to 1])
+        assertEquals("prim_lit_mask", snapshotDuringRender[10 to 2])
+        assertEquals(depthOnly, snapshotDuringRender[20 to 0])
+        assertEquals(depthOnly, snapshotDuringRender[30 to 0])
+        assertEquals("instanced_opaque_double_sided", snapshotDuringRender[30 to 1])
+        assertEquals(depthOnly, snapshotDuringRender[40 to 0])
+        assertEquals("prim_lit_blend", snapshotDuringRender[50 to 0])
+
+        // After scope exits (before bindProjectorShadowMap): all original materials are restored.
+        assertEquals("prim_lit_single_sided", bound[10 to 0])
+        assertEquals("prim_lit_double_sided", bound[10 to 1])
+        assertEquals("prim_lit_mask", bound[10 to 2])
+        assertEquals("terrain_chunk", bound[20 to 0])
+        assertEquals("instanced_opaque_single_sided", bound[30 to 0])
+        assertEquals("instanced_opaque_double_sided", bound[30 to 1])
+        assertEquals("avatar_skin_sss_single_sided", bound[40 to 0])
+        assertEquals("prim_lit_blend", bound[50 to 0])
+    }
+
+    @Test
+    fun projectorShadowDepthOnlyOverrideRestoresOriginalsOnRenderException() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = linkedMapOf(
+            (1 to 0) to "opaque_single_sided",
+            (2 to 0) to "opaque_double_sided",
+            (3 to 0) to "terrain_chunk",
+        )
+        var caught: IllegalStateException? = null
+
+        try {
+            val _ = scope.withDepthOnlyOverrideResult(
+                depthOnlyMaterial = depthOnly,
+                setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+                swapPrimitives = {
+                    trySwap(
+                        renderableInstance = 1,
+                        primitiveIndex = 0,
+                        currentMaterial = bound[1 to 0],
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_PRIM_LIT, isDoubleSided = false),
+                        setMaterial = { r, p, mi -> bound[r to p] = mi },
+                    )
+                    trySwap(
+                        renderableInstance = 2,
+                        primitiveIndex = 0,
+                        currentMaterial = bound[2 to 0],
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_PRIM_LIT, isDoubleSided = true),
+                        setMaterial = { r, p, mi -> bound[r to p] = mi },
+                    )
+                    trySwap(
+                        renderableInstance = 3,
+                        primitiveIndex = 0,
+                        currentMaterial = bound[3 to 0],
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_TERRAIN, isDoubleSided = false),
+                        setMaterial = { r, p, mi -> bound[r to p] = mi },
+                    )
+                },
+                render = {
+                    assertEquals(depthOnly, bound[1 to 0])
+                    assertEquals("opaque_double_sided", bound[2 to 0])
+                    assertEquals(depthOnly, bound[3 to 0])
+                    throw IllegalStateException("Simulated projector shadow render failure")
+                },
+            )
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertEquals("Simulated projector shadow render failure", caught.message)
+        assertEquals(0, scope.activeSwapCount)
+        assertEquals("opaque_single_sided", bound[1 to 0])
+        assertEquals("opaque_double_sided", bound[2 to 0])
+        assertEquals("terrain_chunk", bound[3 to 0])
+    }
+
+    @Test
+    fun projectorShadowDepthOnlyOverrideFallsBackCleanlyWhenDepthOnlyMissing() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        var setCalls = 0
+        var renderCalls = 0
+        val expectedResult = ProjectorShadowPass.AtlasRenderResult(
+            slotSize = 256,
+            atlasWidth = 512,
+            atlasHeight = 256,
+            lightSpaceMatrix0 = FloatArray(16),
+            lightSpaceMatrix1 = null,
+            activeSlotCount = 1,
+        )
+
+        val actualResult = scope.withDepthOnlyOverrideResult(
+            depthOnlyMaterial = null,
+            setMaterial = { _, _, _ -> setCalls++ },
+            swapPrimitives = {
+                trySwap(1, 0, "opaque_a", isOpaqueSwappable = true) { _, _, _ -> setCalls++ }
+            },
+            render = {
+                renderCalls++
+                expectedResult
+            },
+        )
+
+        assertSame(expectedResult, actualResult)
+        assertEquals(0, setCalls)
+        assertEquals(1, renderCalls)
+        assertEquals(0, scope.activeSwapCount)
+    }
+
+    @Test
+    fun projectorShadowAndSceneDepthPassesReuseSwapScopeSequentiallyWithoutStaleState() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = linkedMapOf(
+            (100 to 0) to "wall_opaque",
+            (200 to 0) to "curtain_double_sided",
+        )
+
+        // Pass 1: ProjectorShadowPass
+        val slotCount = scope.withDepthOnlyOverrideResult(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+            swapPrimitives = {
+                trySwap(
+                    100,
+                    0,
+                    bound[100 to 0],
+                    isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_PRIM_LIT, isDoubleSided = false),
+                ) { r, p, mi -> bound[r to p] = mi }
+                trySwap(
+                    200,
+                    0,
+                    bound[200 to 0],
+                    isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_PRIM_LIT, isDoubleSided = true),
+                ) { r, p, mi -> bound[r to p] = mi }
+            },
+            render = {
+                assertEquals(depthOnly, bound[100 to 0])
+                assertEquals("curtain_double_sided", bound[200 to 0])
+                2
+            },
+        )
+        assertEquals(2, slotCount)
+        assertEquals(0, scope.activeSwapCount)
+        assertEquals("wall_opaque", bound[100 to 0])
+        assertEquals("curtain_double_sided", bound[200 to 0])
+
+        // Pass 2: SceneDepthPass reusing the same scope sequentially in the same frame
+        val swappedInSceneDepth = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+            swapPrimitives = {
+                trySwap(
+                    100,
+                    0,
+                    bound[100 to 0],
+                    isOpaqueSwappable = isDepthOnlySwappablePrimitive(Materials.MATERIAL_PRIM_LIT, isDoubleSided = false),
+                ) { r, p, mi -> bound[r to p] = mi }
+            },
+            render = {
+                assertEquals(depthOnly, bound[100 to 0])
+                assertEquals("curtain_double_sided", bound[200 to 0])
+            },
+        )
+        assertEquals(1, swappedInSceneDepth)
+        assertEquals(0, scope.activeSwapCount)
+        assertEquals("wall_opaque", bound[100 to 0])
+        assertEquals("curtain_double_sided", bound[200 to 0])
     }
 }

@@ -22,7 +22,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -384,7 +383,7 @@ class RegionEstateAdminTest {
         val eqQueue = ScriptedEventQueue()
         val sim = FakeSim()
         val sessionId = UUID.randomUUID()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
 
         try {
             val http = object : Http {
