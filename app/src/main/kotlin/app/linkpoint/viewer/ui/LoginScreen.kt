@@ -613,7 +613,6 @@ fun LoginScreen(host: ViewerHost) {
         layoutKey = layoutKey, appLanguageTag = appLanguageTag, compactPane = compactPane,
         savedReports = savedReports, loginFormCard = loginFormCard,
         onOpenLanguagePicker = { showLanguagePicker = true },
-        onOpenSound = { startupOverlay = StartupOverlay.SOUND },
         onOpenAppearance = { showAppearance = true },
         onOpenSettings = { startupOverlay = StartupOverlay.SETTINGS },
         onCompactPaneChange = { compactPane = it },

@@ -4,6 +4,7 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.selectRezzedBoxCandidate
 import org.junit.Assert.assertEquals
@@ -241,7 +242,7 @@ class TaskInventoryUnpackTest {
             "unpackRezzedObject must target receivedItemsOrObjectsFolderId",
             unpackRezzedBody.contains("gateway.receivedItemsOrObjectsFolderId()"),
         )
-        val takeUnpackedBoxRef: (ViewerHost, Long) -> Unit = ViewerHost::takeUnpackedBox
+        val takeUnpackedBoxRef: (ViewerHost, UnpackProgressState.Unconfirmed) -> Unit = ViewerHost::takeUnpackedBox
         assertNotNull("ViewerHost must expose takeUnpackedBox", takeUnpackedBoxRef)
 
         val shoppingUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
