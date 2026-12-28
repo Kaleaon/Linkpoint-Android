@@ -5156,10 +5156,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleport_history_back">返回</string>
-    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
-    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
-    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>

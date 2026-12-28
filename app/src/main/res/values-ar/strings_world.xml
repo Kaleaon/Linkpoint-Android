@@ -6126,10 +6126,6 @@
     <string name="world_tools_snapshot">لقطة شاشة</string>
     <string name="world_tools_stats">الإحصائيات</string>
     <string name="world_tools_stats_on">:: نظام بشأن:</string>
-    <string name="world_tools_teleport_history_back">رجوع</string>
-    <string name="world_tools_teleport_history_open_full">فتح السجل الكامل</string>
-    <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
-    <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
     <string name="world_tools_terrain_sculpt">نحت التضاريس</string>
     <string name="world_tools_visual_comfort">الراحة البصرية</string>
