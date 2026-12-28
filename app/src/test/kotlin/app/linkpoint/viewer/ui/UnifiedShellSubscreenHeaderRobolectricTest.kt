@@ -163,6 +163,7 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
             NavChrome.STARGATE_COMMAND,
             NavChrome.LIQUID_GLASS,
             NavChrome.M3_EXPRESSIVE,
+            NavChrome.TOP_PIVOT,
         )
         val host = testHost()
         var activeChrome by mutableStateOf(chromesToVerify.first())

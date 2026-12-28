@@ -904,7 +904,6 @@ fun MoreScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                respectLookChips = true,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
