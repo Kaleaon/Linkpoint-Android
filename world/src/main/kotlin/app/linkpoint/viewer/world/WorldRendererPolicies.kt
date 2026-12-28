@@ -1439,8 +1439,10 @@ internal fun computeTrackedGpuTextureBytes(
     splitSpecularBytes: Long,
     splitTransmissionThicknessBytes: Long,
     terrainTextureBytes: Long,
+    ormRepackBytes: Long = 0L,
 ): Long = textureBytesUsed.coerceAtLeast(0L) +
     mediaTextureBytesUsed.coerceAtLeast(0L) +
     splitSpecularBytes.coerceAtLeast(0L) +
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
+    ormRepackBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)

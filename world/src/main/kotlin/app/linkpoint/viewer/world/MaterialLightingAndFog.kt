@@ -437,6 +437,7 @@ object LitMaterial {
 
     const val OCCLUSION_MODE_NONE: Float = 0f
     const val OCCLUSION_MODE_PACKED_ORM: Float = 1f
+    const val OCCLUSION_MODE_PACKED_MR_R: Float = OCCLUSION_MODE_PACKED_ORM
     const val OCCLUSION_MODE_SEPARATE: Float = 2f
 
     /**

@@ -107,6 +107,7 @@ internal class Drawn(
     val appliedThickness = arrayOfNulls<UUID>(faces.size)
     val appliedTransmissionThicknessChannelMask = FloatArray(faces.size)
     val appliedTransmissionThicknessPacked = BooleanArray(faces.size)
+    val appliedOrmPacked = BooleanArray(faces.size)
 
     /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
     val desiredBase = arrayOfNulls<UUID>(faces.size)

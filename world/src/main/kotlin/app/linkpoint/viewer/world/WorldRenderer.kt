@@ -28,6 +28,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
+import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -354,6 +355,18 @@ class WorldRenderer(
 
     internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
         splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val ormRepackPackCache: OrmRepackCache
+        get() = sharedPool.ormRepackPackCache
+    internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
+    internal val ormRepackGpuCache: FilamentOrmRepackCache
+        by ormRepackGpuCacheLazy
+
+    internal fun ormRepackGpuBytes(): Long = if (ormRepackGpuCacheLazy.isInitialized()) {
+        ormRepackGpuCache.estimatedGpuBytes
     } else {
         0L
     }

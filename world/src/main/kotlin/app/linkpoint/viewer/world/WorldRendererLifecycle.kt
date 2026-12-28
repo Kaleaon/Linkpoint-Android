@@ -104,6 +104,24 @@ internal fun WorldRenderer.createSplitTransmissionThicknessGpuCache(): FilamentS
     }
 }
 
+internal fun WorldRenderer.createOrmRepackGpuCache(): FilamentOrmRepackCache = FilamentOrmRepackCache(
+    engine = engine,
+    textureDestroyer = textureDestroyer,
+    maxEntries = lastResolvedBudget.gpuOrmRepackCacheEntries,
+    maxBytes = lastResolvedBudget.gpuOrmRepackCacheBytes,
+    stagingPool = sharedPool.textureStagingPool,
+).also { cache ->
+    cache.onBeforeDestroyTexture = { oldTexture ->
+        materials.onBeforeDestroyTexture(
+            oldTexture = oldTexture,
+            replacement = null,
+            replacementRequiresShaderSrgbDecode = false,
+            replacementIsRg8 = false,
+        )
+        forceSync = true
+    }
+}
+
 internal fun WorldRenderer.initializeWorldRenderer() {
     view.scene = scene
     view.camera = camera
@@ -158,6 +176,10 @@ internal fun WorldRenderer.initializeWorldRenderer() {
         rebindParticleBatchTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
         if (replacement == null) {
             invalidateEvictedTexture(textureId)
+            if (ormRepackGpuCacheLazy.isInitialized()) {
+                val _ = ormRepackGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = ormRepackPackCache.evictBySourceTextureId(textureId)
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }
