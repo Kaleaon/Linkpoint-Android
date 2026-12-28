@@ -234,6 +234,19 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
             WorldViewportLabelsAndReticle(boxScope = this)
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO &&
+                (buildBoxSelectMode || buildCopySelectionMode || buildMarqueeRect != null)
+            ) {
+                val marqueeSelectedCount = buildMultiSelectedIds.size.takeIf { it > 0 }
+                    ?: if (buildStudioTarget?.first?.obj != null) 1 else 0
+                BuildMarqueeOverlay(
+                    marqueeRect = buildMarqueeRect,
+                    boxSelectEnabled = buildBoxSelectMode,
+                    copySelectionEnabled = buildCopySelectionMode,
+                    selectedCount = marqueeSelectedCount,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             WorldStandardHudOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,

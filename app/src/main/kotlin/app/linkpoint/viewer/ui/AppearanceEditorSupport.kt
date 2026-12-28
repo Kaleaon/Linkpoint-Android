@@ -461,6 +461,19 @@ internal fun LazyGridScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
     }
 }
 
+internal fun syncWearableTintBomPreview(
+    host: ViewerHost,
+    state: BodyShapeEditorState,
+    slot: WearableType,
+    itemId: UUID?,
+) {
+    if (state.isSlotDirty(slot, itemId)) {
+        host.appearanceBomPreview.previewWearableChannels(slot)
+    } else {
+        host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
+    }
+}
+
 internal fun discardAppearanceEditorSlot(
     host: ViewerHost,
     context: Context,

@@ -51,6 +51,7 @@ import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SharedWorldLightResolver
 import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import java.util.UUID
 import kotlin.math.abs
@@ -125,6 +126,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         fallbackParentLocalId = selfAv?.parentId ?: 0L,
         nowNanos = nowNanos,
     )
+    cameraRig.updateSeatedAvatarRotation(if (seatTransform != null) selfTransform?.second else null)
     cameraRig.updateFocusTargetPosition(session.scene, nowNanos)
     val avatarPos = Vec3(targetX, targetY, targetZ)
     val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
@@ -540,12 +542,6 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             val hudSyncStartNs = System.nanoTime()
             glesTraceSection("Linkpoint.HudSync") { updateWornHuds() }
             frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-            if (regionChanged) {
-                lastBudgetedLightCount = 0
-                lastActiveProjectorCount = 0
-            }
-            val activeForward = (activePose.center - activePose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-            syncLights(activePose.eye, activeForward)
             syncWaterPrims(nowNanos / 1_000_000L)
             if (regionChanged) {
                 evictInactiveCachesOnRegionChange()
@@ -570,6 +566,18 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
+        if (regionChanged) {
+            lastBudgetedLightCount = 0
+            lastActiveProjectorCount = 0
+        }
+        val activeForward = (activePose.center - activePose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val lightNowNanos = if (frozen && lastSimFrameNanos != 0L) lastSimFrameNanos else nowNanos
+        syncLights(
+            eye = activePose.eye,
+            cameraForward = activeForward,
+            nowNanos = lightNowNanos,
+            allowPendingProjectorRetry = shouldRunSceneSync,
+        )
     }
     frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
@@ -1304,39 +1312,122 @@ internal fun GlesWorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: 
     return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
 }
 
-internal fun GlesWorldRenderer.syncLights(eye: Vec3, cameraForward: Vec3? = null) {
-    val entries = ArrayList<GlesLightSceneEntry>()
-    for (o in session.scene.lightObjects()) {
-        val l = o.light ?: continue
-        val wt = session.scene.worldTransform(o) ?: continue
-        entries += GlesLightSceneEntry(
-            localId = o.localId,
-            position = wt.first,
-            rotation = wt.second,
-            scale = o.scale,
-            light = l,
-            lightImage = o.lightImage,
-        )
-    }
+internal fun GlesWorldRenderer.syncLights(
+    eye: Vec3,
+    cameraForward: Vec3? = null,
+    nowNanos: Long = session.scene.currentTimeNanos(),
+    allowPendingProjectorRetry: Boolean = true,
+) {
     val effectsBudget = resolveEffectsBudget()
     val maxLights = resolveGlesMaxPointLights(
         maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
         isEs3 = useEs3Pipeline,
         deviceTier = deviceTier,
     )
+    val activeCubemapPose = activeFrameCubemapToken.pose
+    val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+    val pose = lastCameraPose
+    val activePose = activeCubemapPose ?: pose
+    val effectiveFovDegrees = if (activeCubemapPose != null) {
+        CubemapCaptureCoordinator.CUBEMAP_FOV_Y_DEGREES
+    } else {
+        fovDegrees
+    }
+    val effectiveAspect = if (activeCubemapPose != null) {
+        CubemapCaptureCoordinator.CUBEMAP_ASPECT
+    } else {
+        aspect.coerceAtLeast(0.1f)
+    }
+    val thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL
+    val gpuOverloaded = framePacing.isGpuOverloaded
+    val sceneVersion = session.scene.lightVersion
+    var dynamicLightRevision = SharedWorldLightResolver.computeDynamicLightRevision(
+        scene = session.scene,
+        poseCoordinator = avatarTracker,
+        nowNanos = nowNanos,
+    )
+    val studioState = cinematicLook.studioLight
+    dynamicLightRevision = SharedWorldLightResolver.mix64(
+        dynamicLightRevision xor if (studioState.enabled) 1L else 0L,
+    )
+    if (studioState.enabled) {
+        dynamicLightRevision = SharedWorldLightResolver.mix64(dynamicLightRevision xor studioState.hashCode().toLong())
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (
+                (pose.eye.x.toRawBits().toLong() shl 32) xor
+                    (pose.eye.y.toRawBits().toLong() and 0xFFFFFFFFL)
+                ),
+        )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (
+                (pose.eye.z.toRawBits().toLong() shl 32) xor
+                    (pose.up.x.toRawBits().toLong() and 0xFFFFFFFFL)
+                ),
+        )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (
+                (pose.up.y.toRawBits().toLong() shl 32) xor
+                    (pose.up.z.toRawBits().toLong() and 0xFFFFFFFFL)
+                ),
+        )
+    }
+    val es3Detail = if (useEs3Pipeline) 1 else 0
+    if (!lightSyncGate.shouldSync(
+            sceneVersion = sceneVersion,
+            camX = eye.x,
+            camY = eye.y,
+            camZ = eye.z,
+            targetX = activePose.center.x,
+            targetY = activePose.center.y,
+            targetZ = activePose.center.z,
+            maxLocalLights = maxLights,
+            maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
+            allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
+            effectiveSpotShadowDetail = es3Detail,
+            effectiveBatterySaver = effectiveBatterySaver,
+            gpuOverloaded = gpuOverloaded,
+            hasActiveFades = false,
+            allowPendingProjectorRetry = allowPendingProjectorRetry,
+            thermalThrottling = thermalThrottling,
+            dynamicLightRevision = dynamicLightRevision,
+            fovYDegrees = effectiveFovDegrees,
+            aspect = effectiveAspect,
+            stereoPreviewActive = stereoActive,
+            cubemapCaptureActive = activeCubemapPose != null,
+        )
+    ) {
+        return
+    }
+    val entries = lightEntriesScratch
+    entries.clear()
+    SharedWorldLightResolver.forEachResolvedWorldLight(
+        scene = session.scene,
+        poseCoordinator = avatarTracker,
+        ownerTransformCache = ownerTransformCache,
+        attachmentScratch = attachmentTransformScratch,
+        nowNanos = nowNanos,
+    ) { o, light, position, rotation ->
+        entries += GlesLightSceneEntry(
+            localId = o.localId,
+            position = position,
+            rotation = rotation,
+            scale = o.scale,
+            light = light,
+            lightImage = o.lightImage,
+        )
+    }
     // Client-only studio portrait light, resolved exactly as the
     // Filament renderer resolves it (same placement, color
     // temperature and thermal cap); it reserves one point-light
     // slot ahead of prim lights. A zero light budget emits no
     // studio light and must not claim a thermal cap.
-    val pose = lastCameraPose
     val resolvedStudio = if (maxLights > 0) {
         StudioLight.resolve(
-            state = cinematicLook.studioLight,
+            state = studioState,
             eye = pose.eye,
             forward = pose.center - pose.eye,
             up = pose.up,
-            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            thermalThrottling = thermalThrottling,
         )
     } else {
         null
@@ -1378,7 +1469,8 @@ internal fun GlesWorldRenderer.syncLights(eye: Vec3, cameraForward: Vec3? = null
             val _ = texCache.get(texId, highPriority = false, allowCompactRgb565 = false)
         }
     }
-    val candidates = ArrayList<Pair<Long, GlesLightUniform>>(entries.size)
+    val candidates = lightCandidatesScratch
+    candidates.clear()
     for (entry in entries) {
         val l = entry.light
         if (l.radius <= 0.05f || l.intensity <= 0.01f) continue
@@ -1433,6 +1525,30 @@ internal fun GlesWorldRenderer.syncLights(eye: Vec3, cameraForward: Vec3? = null
     activeProjectors.clear()
     activeProjectors += resolvedProjectors.projectors
     projectorUniformBuffers.pack(activeProjectors)
+    lightSyncGate.recordSynced(
+        sceneVersion = sceneVersion,
+        camX = eye.x,
+        camY = eye.y,
+        camZ = eye.z,
+        targetX = activePose.center.x,
+        targetY = activePose.center.y,
+        targetZ = activePose.center.z,
+        maxLocalLights = maxLights,
+        maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
+        allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
+        effectiveSpotShadowDetail = es3Detail,
+        effectiveBatterySaver = effectiveBatterySaver,
+        gpuOverloaded = gpuOverloaded,
+        hasPendingProjectorTextures = resolvedProjectors.prefetchTextureIds.isNotEmpty(),
+        thermalThrottling = thermalThrottling,
+        dynamicLightRevision = dynamicLightRevision,
+        fovYDegrees = effectiveFovDegrees,
+        aspect = effectiveAspect,
+        stereoPreviewActive = stereoActive,
+        cubemapCaptureActive = activeCubemapPose != null,
+    )
+    entries.clear()
+    candidates.clear()
 }
 
 internal fun GlesWorldRenderer.syncWaterPrims(nowMs: Long) {

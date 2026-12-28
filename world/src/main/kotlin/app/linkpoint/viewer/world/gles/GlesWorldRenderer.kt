@@ -315,6 +315,9 @@ class GlesWorldRenderer(
     internal var lastActiveProjectorIds = LongArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS)
     internal var lastActiveProjectorCount = 0
     internal val projectorUniformBuffers = GlesProjectorUniformBuffers()
+    internal val lightSyncGate = app.linkpoint.core.scene.LightSyncGate()
+    internal val lightEntriesScratch = ArrayList<GlesLightSceneEntry>()
+    internal val lightCandidatesScratch = ArrayList<Pair<Long, GlesLightUniform>>()
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()

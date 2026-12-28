@@ -1952,8 +1952,17 @@ internal class WorldRendererMaterialTextureDelegate(
 
     private fun destroyDrawnSkinningBuffer(d: Drawn) {
         with(host) {
+            val slice = d.skinningSlice
+            if (slice != null) {
+                d.skinningSlice = null
+                d.skinningBuffer = null
+                d.skinningBufferOffset = 0
+                avatarRenderer.releaseAttachmentSkinningSlice(slice)
+                return
+            }
             d.skinningBuffer?.let { sb ->
                 d.skinningBuffer = null
+                d.skinningBufferOffset = 0
                 engine.destroySkinningBuffer(sb)
             }
         }
