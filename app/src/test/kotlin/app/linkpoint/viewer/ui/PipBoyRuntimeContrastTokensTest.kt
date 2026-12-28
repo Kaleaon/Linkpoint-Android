@@ -12,11 +12,15 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.PIP_BOY_CHAT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_OUTGOING_FILL_MIN_SEPARATION
+import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
+import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.resolvePipBoyRadarRingColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
@@ -507,16 +511,17 @@ class PipBoyRuntimeContrastTokensTest {
             val crtRatio = ColorContrast.compositedContrastRatio(crtBorder, look.panelSurface)
             assertTrue("$key HC TERMINAL_CRT border contrast $crtRatio < $chromeFloor", crtRatio >= chromeFloor)
 
-            // 10. Minimap shout ring >= 4.5:1 over both shoutRingHalo and minimap backdrop
+            // 10. Minimap shout & whisper rings >= 4.5:1 over both their halo and minimap backdrop
             val radarColors = resolveMinimapRadarContrastColors(
                 colorScheme = cs,
                 extra = lp,
                 mapPalette = lp.mapCartographicPalette(),
                 highContrast = true,
             )
-            val shoutRing = resolvePipBoyMinimapShoutRingColor(
-                shoutRingColor = radarColors.shoutRingColor,
-                shoutRingHalo = radarColors.shoutRingHalo,
+            val shoutRing = resolvePipBoyMinimapRingColor(
+                ringColor = radarColors.shoutRingColor,
+                preferredAlpha = PIP_BOY_SHOUT_RING_ALPHA,
+                ringHalo = radarColors.shoutRingHalo,
                 minimapBackdrop = bg,
                 highContrast = true,
             )
@@ -524,6 +529,66 @@ class PipBoyRuntimeContrastTokensTest {
             val shoutOverBg = ColorContrast.compositedContrastRatio(shoutRing, bg)
             assertTrue("$key HC shout ring over halo $shoutOverHalo < $chromeFloor", shoutOverHalo >= chromeFloor)
             assertTrue("$key HC shout ring over backdrop $shoutOverBg < $chromeFloor", shoutOverBg >= chromeFloor)
+
+            val whisperRing = resolvePipBoyMinimapRingColor(
+                ringColor = radarColors.whisperRingColor,
+                preferredAlpha = PIP_BOY_WHISPER_RING_ALPHA,
+                ringHalo = radarColors.whisperRingHalo,
+                minimapBackdrop = bg,
+                highContrast = true,
+            )
+            val whisperOverHalo = ColorContrast.compositedContrastRatio(whisperRing, radarColors.whisperRingHalo)
+            val whisperOverBg = ColorContrast.compositedContrastRatio(whisperRing, bg)
+            assertTrue("$key HC whisper ring over halo $whisperOverHalo < $chromeFloor", whisperOverHalo >= chromeFloor)
+            assertTrue("$key HC whisper ring over backdrop $whisperOverBg < $chromeFloor", whisperOverBg >= chromeFloor)
+
+            // 11. People Radar rings (>= 4.5:1), ring legends (>= 7.0:1), and elevation tags (>= 7.0:1)
+            val radarSurface = look.tileSurface
+            val radarRings = resolvePipBoyRadarRingColors(
+                primary = cs.primary,
+                okColor = lp.ok,
+                tertiary = cs.tertiary,
+                radarSurfaceColor = radarSurface,
+                highContrast = true,
+            )
+            for ((ringLabel, ringColor) in listOf(
+                "whisperRing" to radarRings.whisperRing,
+                "chatRing" to radarRings.chatRing,
+                "shoutRing" to radarRings.shoutRing,
+            )) {
+                val ratio = ColorContrast.compositedContrastRatio(ringColor, radarSurface)
+                assertTrue("$key HC radar $ringLabel contrast $ratio < $chromeFloor", ratio >= chromeFloor)
+            }
+            val legendColors = resolveRadarRingLegendColors(
+                primary = cs.primary,
+                okColor = lp.ok,
+                tertiary = cs.tertiary,
+                legendSurfaceColor = cs.surfaceContainer,
+                highContrast = true,
+            )
+            for ((legendLabel, legendColor) in listOf(
+                "legendWhisper" to legendColors.whisper,
+                "legendChat" to legendColors.chat,
+                "legendShout" to legendColors.shout,
+            )) {
+                val ratio = ColorContrast.contrastRatio(legendColor, cs.surfaceContainer)
+                assertTrue("$key HC $legendLabel contrast $ratio < $textFloor", ratio >= textFloor)
+            }
+            val elevColors = resolveRadarElevationTagColors(
+                primary = cs.primary,
+                error = cs.error,
+                onSurfaceVariant = cs.onSurfaceVariant,
+                radarSurfaceColor = radarSurface,
+                highContrast = true,
+            )
+            for ((elevLabel, elevColor) in listOf(
+                "positiveElev" to elevColors.positive,
+                "negativeElev" to elevColors.negative,
+                "levelElev" to elevColors.level,
+            )) {
+                val ratio = ColorContrast.contrastRatio(elevColor, radarSurface)
+                assertTrue("$key HC $elevLabel contrast $ratio < $textFloor", ratio >= textFloor)
+            }
         }
     }
 
@@ -561,9 +626,10 @@ class PipBoyRuntimeContrastTokensTest {
                 mapPalette = lp.mapCartographicPalette(),
                 highContrast = false,
             )
-            val shoutRing = resolvePipBoyMinimapShoutRingColor(
-                shoutRingColor = radarColors.shoutRingColor,
-                shoutRingHalo = radarColors.shoutRingHalo,
+            val shoutRing = resolvePipBoyMinimapRingColor(
+                ringColor = radarColors.shoutRingColor,
+                preferredAlpha = PIP_BOY_SHOUT_RING_ALPHA,
+                ringHalo = radarColors.shoutRingHalo,
                 minimapBackdrop = bg,
                 highContrast = false,
             )
@@ -577,6 +643,105 @@ class PipBoyRuntimeContrastTokensTest {
                 "$key standard shout ring over backdrop $shoutOverBg < ${ColorContrast.WCAG_AA_CHROME}",
                 shoutOverBg >= ColorContrast.WCAG_AA_CHROME,
             )
+
+            val whisperRing = resolvePipBoyMinimapRingColor(
+                ringColor = radarColors.whisperRingColor,
+                preferredAlpha = PIP_BOY_WHISPER_RING_ALPHA,
+                ringHalo = radarColors.whisperRingHalo,
+                minimapBackdrop = bg,
+                highContrast = false,
+            )
+            val whisperOverHalo = ColorContrast.compositedContrastRatio(whisperRing, radarColors.whisperRingHalo)
+            val whisperOverBg = ColorContrast.compositedContrastRatio(whisperRing, bg)
+            assertTrue(
+                "$key standard whisper ring over halo $whisperOverHalo < ${ColorContrast.WCAG_AA_CHROME}",
+                whisperOverHalo >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$key standard whisper ring over backdrop $whisperOverBg < ${ColorContrast.WCAG_AA_CHROME}",
+                whisperOverBg >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val radarSurface = look.tileSurface
+            val radarRings = resolvePipBoyRadarRingColors(
+                primary = cs.primary,
+                okColor = lp.ok,
+                tertiary = cs.tertiary,
+                radarSurfaceColor = radarSurface,
+                highContrast = false,
+            )
+            for ((ringLabel, ringColor) in listOf(
+                "whisperRing" to radarRings.whisperRing,
+                "chatRing" to radarRings.chatRing,
+                "shoutRing" to radarRings.shoutRing,
+            )) {
+                val ratio = ColorContrast.compositedContrastRatio(ringColor, radarSurface)
+                assertTrue(
+                    "$key standard radar $ringLabel contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                    ratio >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            // Dark Pip-Boy palettes with >= 3.0:1 headroom preserve their dimmed phosphor composite untouched.
+            if (!lp.isLight) {
+                val expectedWhisper = ColorContrast.compositeOver(
+                    cs.primary.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA),
+                    radarSurface,
+                )
+                if (ColorContrast.contrastRatio(expectedWhisper, radarSurface) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "$key standard whisper ring should preserve phosphor composite when headroom permits",
+                        expectedWhisper,
+                        radarRings.whisperRing,
+                    )
+                }
+                val expectedChat = ColorContrast.compositeOver(
+                    lp.ok.copy(alpha = PIP_BOY_CHAT_RING_ALPHA),
+                    radarSurface,
+                )
+                if (ColorContrast.contrastRatio(expectedChat, radarSurface) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "$key standard chat ring should preserve phosphor composite when headroom permits",
+                        expectedChat,
+                        radarRings.chatRing,
+                    )
+                }
+            }
+            val legendColors = resolveRadarRingLegendColors(
+                primary = cs.primary,
+                okColor = lp.ok,
+                tertiary = cs.tertiary,
+                legendSurfaceColor = cs.surfaceContainer,
+                highContrast = false,
+            )
+            for ((legendLabel, legendColor) in listOf(
+                "legendWhisper" to legendColors.whisper,
+                "legendChat" to legendColors.chat,
+                "legendShout" to legendColors.shout,
+            )) {
+                val ratio = ColorContrast.contrastRatio(legendColor, cs.surfaceContainer)
+                assertTrue(
+                    "$key standard $legendLabel contrast $ratio < ${ColorContrast.WCAG_AA_TEXT}",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+            val elevColors = resolveRadarElevationTagColors(
+                primary = cs.primary,
+                error = cs.error,
+                onSurfaceVariant = cs.onSurfaceVariant,
+                radarSurfaceColor = radarSurface,
+                highContrast = false,
+            )
+            for ((elevLabel, elevColor) in listOf(
+                "positiveElev" to elevColors.positive,
+                "negativeElev" to elevColors.negative,
+                "levelElev" to elevColors.level,
+            )) {
+                val ratio = ColorContrast.contrastRatio(elevColor, radarSurface)
+                assertTrue(
+                    "$key standard $elevLabel contrast $ratio < ${ColorContrast.WCAG_AA_TEXT}",
+                    ratio >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -207,6 +209,8 @@ internal fun BuildStudioShapeTab(
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onRecordShapeEdit: ((PrimParams, SculptInfo?) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
+    onBufferedEditsDirtyChange: (Boolean) -> Unit = {},
+    resetRevision: Int = 0,
 ) {
     val resources = LocalContext.current.resources
     val cs = MaterialTheme.colorScheme
@@ -325,29 +329,48 @@ internal fun BuildStudioShapeTab(
     }
 
     val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
-    var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {
+    var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision, resetRevision) {
         mutableStateOf(initialIsSculpt)
     }
 
-    var sculptUuid by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptUuid by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf(
             sculptInfo?.takeIf { it.kind == SculptKind.SCULPT }?.assetId?.toString().orEmpty(),
         )
     }
-    var pickedSculptName by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var pickedSculptName by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var sculptUuidError by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptUuidError by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf<String?>(null)
     }
-    var sculptStitching by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptStitching by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableIntStateOf(BuildStudioShapeLogic.decodeStitchingCode(sculptInfo))
     }
-    var sculptMirror by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptMirror by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf(BuildStudioShapeLogic.decodeMirrorFlag(sculptInfo))
     }
-    var sculptInvert by remember(selectedObject.localId, sculptInfo, historyRevision) {
+    var sculptInvert by remember(selectedObject.localId, sculptInfo, historyRevision, resetRevision) {
         mutableStateOf(BuildStudioShapeLogic.decodeInvertFlag(sculptInfo))
+    }
+
+    val hasShapeDraftEdits = hasBufferedShapeEdits(
+        draftParams = shapeParams,
+        baselineParams = selectedObject.params,
+        draftSculpt = sculptInfo,
+        baselineSculpt = selectedObject.sculpt,
+        isMeshObject = isMeshObject,
+        isSculptMode = isSculptMode,
+        sculptUuid = sculptUuid,
+        sculptStitching = sculptStitching,
+        sculptMirror = sculptMirror,
+        sculptInvert = sculptInvert,
+    )
+    LaunchedEffect(hasShapeDraftEdits) {
+        onBufferedEditsDirtyChange(hasShapeDraftEdits)
+    }
+    DisposableEffect(selectedObject.localId) {
+        onDispose { onBufferedEditsDirtyChange(false) }
     }
 
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
@@ -961,6 +984,7 @@ internal fun BuildStudioShapeTab(
             enabled = canEdit,
             onClick = {
                 if (backend.updateObjectShape(selectedObject.localId, shapeParams, onError = { onStatus(it, true) })) {
+                    onBufferedEditsDirtyChange(false)
                     onRecordShapeEdit?.invoke(shapeParams, sculptInfo)
                     onStatus(resources.getString(R.string.world_build_studio_status_sent_shape_update), false)
                 }

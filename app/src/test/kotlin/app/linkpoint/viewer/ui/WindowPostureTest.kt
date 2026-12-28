@@ -2700,4 +2700,63 @@ class WindowPostureTest {
             shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = Float.NaN),
         )
     }
+
+    @Test
+    fun shouldStackCompactRosterActions_respectsRaisedThresholdsAndFontScale() {
+        // Moderation rows stack on 320dp phones and anything under 360dp, stay inline at 360dp+ at 1.0x.
+        assertTrue(shouldStackCompactRosterActions(containerWidth = 320.dp, canModerate = true, effectiveFontScale = 1.0f))
+        assertTrue(shouldStackCompactRosterActions(containerWidth = 359.dp, canModerate = true, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackCompactRosterActions(containerWidth = 360.dp, canModerate = true, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackCompactRosterActions(containerWidth = 480.dp, canModerate = true, effectiveFontScale = 1.0f))
+
+        // Non-moderation rows stack below 280dp, stay inline at 280dp+ at 1.0x.
+        assertTrue(shouldStackCompactRosterActions(containerWidth = 279.dp, canModerate = false, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackCompactRosterActions(containerWidth = 280.dp, canModerate = false, effectiveFontScale = 1.0f))
+
+        // Large text scale (>= 1.5x) forces stacking even on wide containers.
+        assertTrue(shouldStackCompactRosterActions(containerWidth = 480.dp, canModerate = true, effectiveFontScale = 1.5f))
+        assertTrue(shouldStackCompactRosterActions(containerWidth = 480.dp, canModerate = false, effectiveFontScale = 2.0f))
+        assertFalse(shouldStackCompactRosterActions(containerWidth = 480.dp, canModerate = true, effectiveFontScale = Float.NaN))
+    }
+
+    @Test
+    fun shoppingWishlistTwoColumnThreshold_keeps360dpPhonesSingleColumn() {
+        assertTrue(SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH >= 400.dp)
+        assertEquals(
+            1,
+            resolveAdaptiveColumnCount(
+                containerWidth = 320.dp,
+                effectiveFontScale = 1.0f,
+                maxColumns = 2,
+                minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveColumnCount(
+                containerWidth = 360.dp,
+                effectiveFontScale = 1.0f,
+                maxColumns = 2,
+                minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
+            ),
+        )
+        assertEquals(
+            2,
+            resolveAdaptiveColumnCount(
+                containerWidth = 400.dp,
+                effectiveFontScale = 1.0f,
+                maxColumns = 2,
+                minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
+            ),
+        )
+        assertEquals(
+            1,
+            resolveAdaptiveColumnCount(
+                containerWidth = 480.dp,
+                effectiveFontScale = 1.5f,
+                maxColumns = 2,
+                minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
+            ),
+        )
+    }
 }
