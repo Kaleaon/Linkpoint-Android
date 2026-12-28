@@ -2372,6 +2372,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Ползунки физики сброшены по умолчанию</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Ползунки физики сброшены по умолчанию</string>
     <string name="settings_outfits_appearance_physics_search_empty">Нет ползунков физики по запросу «%1$s».</string>
+    <string name="settings_outfits_appearance_physics_search_label">Поиск ползунков физики</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Поиск среди %1$d ползунка физики…</item>
         <item quantity="few">Поиск среди %1$d ползунков физики…</item>
@@ -2423,6 +2424,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
     <string name="settings_outfits_appearance_shape_search_empty">Нет ползунков формы для \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Подходящие ползунки не найдены</string>
+    <string name="settings_outfits_appearance_shape_search_label">Поиск ползунков фигуры</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Поиск среди %1$d ползунка формы…</item>
         <item quantity="few">Поиск среди %1$d ползунков формы…</item>
@@ -2891,6 +2893,7 @@
     <string name="settings_search_keywords_navigation_layout">навигация вкладки панель порядок обмен скрыть макет пресет компактный боковая панель</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
     <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт</string>
+    <string name="settings_search_label">Поиск настроек</string>
     <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
     <string name="settings_search_reset_action">Сбросить поиск</string>
     <string name="settings_security_biometric_account_summary_off">Выкл. — сохранённые аккаунты заполняются и переключаются без биометрического подтверждения</string>

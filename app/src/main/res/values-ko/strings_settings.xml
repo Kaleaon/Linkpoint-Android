@@ -2207,6 +2207,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">물리 슬라이더를 기본값으로 재설정했습니다</string>
     <string name="settings_outfits_appearance_physics_reset_undo">물리 슬라이더를 기본값으로 재설정했습니다</string>
     <string name="settings_outfits_appearance_physics_search_empty">“%1$s”와 일치하는 물리 슬라이더가 없습니다.</string>
+    <string name="settings_outfits_appearance_physics_search_label">물리 슬라이더 검색</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="other">%1$d개 물리 슬라이더 검색…</item>
     </plurals>
@@ -2252,6 +2253,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">검색하기</string>
     <string name="settings_outfits_appearance_shape_search_empty">모양 슬라이더 일치 \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">일치하는 슬라이더가 없습니다</string>
+    <string name="settings_outfits_appearance_shape_search_label">체형 슬라이더 검색</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 모양 슬라이더를 검색 …</item>
     </plurals>
@@ -2693,6 +2695,7 @@
     <string name="settings_search_keywords_navigation_layout">탐색 내비게이션 탭 바 순서 변경 위치 바꾸기 숨기기 레이아웃 프리셋 컴팩트 레일</string>
     <string name="settings_search_keywords_notifications">알림 메시지 그룹 음성 말풍선 소리 레이더 채널</string>
     <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정</string>
+    <string name="settings_search_label">설정 검색</string>
     <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>
     <string name="settings_search_reset_action">검색 재설정</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>

@@ -236,6 +236,7 @@
     <string name="chat_im_compose_meta_friend_offline">صديق · غير متصل</string>
     <string name="chat_im_compose_meta_friend_online">صديق · متصل</string>
     <string name="chat_im_compose_meta_nearby_resident">ساكن قريب</string>
+    <string name="chat_im_compose_search_people_label">البحث عن السكان</string>
     <string name="chat_im_compose_search_people_placeholder">اسم الساكن (حرفان على الأقل)</string>
     <string name="chat_im_compose_searching">جارٍ البحث في دليل الشبكة…</string>
     <string name="chat_im_compose_subtitle">اختر صديقًا أو ساكنًا قريبًا أو ابحث في دليل الشبكة</string>

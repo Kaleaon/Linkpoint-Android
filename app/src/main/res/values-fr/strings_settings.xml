@@ -2317,6 +2317,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Curseurs physiques réinitialisés par défaut</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Curseurs physiques réinitialisés par défaut</string>
     <string name="settings_outfits_appearance_physics_search_empty">Aucun curseur physique ne correspond à « %1$s ».</string>
+    <string name="settings_outfits_appearance_physics_search_label">Rechercher des curseurs physiques</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Rechercher %1$d curseur physique…</item>
         <item quantity="many">Rechercher %1$d curseurs physiques…</item>
@@ -2366,6 +2367,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Effacer la recherche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Aucun curseur de forme ne correspond à \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Aucun curseur correspondant</string>
+    <string name="settings_outfits_appearance_shape_search_label">Rechercher des curseurs de forme</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Recherche Slider de forme %1$d…</item>
         <item quantity="many">Rechercher les curseurs de forme %1$d…</item>
@@ -2825,6 +2827,7 @@
     <string name="settings_search_keywords_navigation_layout">navigation onglets barre réorganiser échanger masquer disposition préréglage compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alertes messages groupe voix bulles son radar canaux</string>
     <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte</string>
+    <string name="settings_search_label">Rechercher dans les paramètres</string>
     <string name="settings_search_placeholder">Rechercher des paramètres (ex. Maturité, Notifications, RLVa)</string>
     <string name="settings_search_reset_action">Réinitialiser la recherche</string>
     <string name="settings_security_biometric_account_summary_off">Désactivé — les comptes enregistrés se préremplissent et basculent sans confirmation biométrique</string>

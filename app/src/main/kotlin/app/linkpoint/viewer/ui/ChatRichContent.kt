@@ -1819,6 +1819,13 @@ internal fun ImComposeResidentSheet(
                 searchQuery = it
                 statusMessage = null
             },
+            accessibilityLabel = stringResource(
+                if (selectedTab == ImComposeTab.SEARCH) {
+                    R.string.chat_im_compose_search_people_label
+                } else {
+                    R.string.chat_im_compose_filter_placeholder
+                },
+            ),
             placeholder = {
                 Text(stringResource(searchPlaceholderRes))
             },
@@ -2396,6 +2403,7 @@ internal fun ConferenceParticipantPickerSheet(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.chat_conference_picker_search_placeholder),
                 placeholder = {
                     Text(stringResource(R.string.chat_conference_picker_search_placeholder))
                 },

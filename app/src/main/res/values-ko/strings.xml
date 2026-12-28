@@ -882,6 +882,7 @@
         <item quantity="other">+%1$d개 더</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
+    <string name="group_role_abilities_search_label">역할 권한 검색</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d개 권한 검색…</item>
     </plurals>

@@ -203,6 +203,7 @@
     <string name="chat_im_compose_meta_friend_offline">Ami · Hors ligne</string>
     <string name="chat_im_compose_meta_friend_online">Ami · En ligne</string>
     <string name="chat_im_compose_meta_nearby_resident">Résident à proximité</string>
+    <string name="chat_im_compose_search_people_label">Rechercher des résidents</string>
     <string name="chat_im_compose_search_people_placeholder">Nom du résident (2 car. min.)</string>
     <string name="chat_im_compose_searching">Recherche dans l’annuaire de la grille…</string>
     <string name="chat_im_compose_subtitle">Choisissez un ami, un résident à proximité ou recherchez dans l’annuaire de la grille</string>

@@ -1064,6 +1064,7 @@ internal fun AppearanceEditorTab(
                                 host.worldInput,
                             ).testTag("appearance_shape_search"),
                         singleLine = true,
+                        accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
                         placeholder = {
                             Text(
                                 pluralStringResource(
@@ -1335,6 +1336,7 @@ internal fun AppearanceEditorTab(
                             .worldTextInputFocus(host.worldInput)
                             .testTag("appearance_physics_search"),
                         singleLine = true,
+                        accessibilityLabel = stringResource(R.string.settings_outfits_appearance_physics_search_label),
                         placeholder = {
                             Text(
                                 pluralStringResource(

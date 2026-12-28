@@ -318,6 +318,7 @@ internal fun FavoriteWearablesTab(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.outfits_favorites_filter_placeholder),
                 placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },
                 leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {

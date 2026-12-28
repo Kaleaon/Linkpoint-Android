@@ -360,6 +360,7 @@ fun TextureConsoleSheet(
                 ThemedTextField(
                     value = uuidQuery,
                     onValueChange = { uuidQuery = it },
+                    accessibilityLabel = stringResource(R.string.texture_console_search_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.texture_console_search_placeholder),

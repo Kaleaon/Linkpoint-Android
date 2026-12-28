@@ -2482,6 +2482,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_reset_undo">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
     <string name="settings_outfits_appearance_physics_search_empty">لا توجد أشرطة فيزياء تطابق \"%1$s\".</string>
+    <string name="settings_outfits_appearance_physics_search_label">البحث في منزلقات الفيزياء</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للفيزياء…</item>
         <item quantity="one">البحث في شريط تمرير واحد للفيزياء (%1$d)…</item>
@@ -2537,6 +2538,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
     <string name="settings_outfits_appearance_shape_search_empty">لا توجد منزلقات شكل تطابق \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">لا توجد أشرطة تمرير مطابقة</string>
+    <string name="settings_outfits_appearance_shape_search_label">البحث في منزلقات الشكل</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="zero">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="one">البحث في شريط تمرير واحد للشكل (%1$d)…</item>
@@ -3023,6 +3025,7 @@
     <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
     <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب</string>
+    <string name="settings_search_label">البحث في الإعدادات</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
     <string name="settings_search_reset_action">إعادة تعيين البحث</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>

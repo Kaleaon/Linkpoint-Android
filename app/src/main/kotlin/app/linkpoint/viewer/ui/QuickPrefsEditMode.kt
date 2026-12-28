@@ -614,6 +614,7 @@ internal fun QuickPrefsAddSettingSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.world_quick_prefs_catalog_search_placeholder),
                 placeholder = { Text(stringResource(R.string.world_quick_prefs_catalog_search_placeholder)) },
                 leadingIcon = {
                     Icon(

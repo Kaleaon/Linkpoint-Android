@@ -1321,6 +1321,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.roleplay_persona_picker_search_hint),
                 placeholder = { Text(stringResource(R.string.roleplay_persona_picker_search_hint)) },
                 leadingIcon = {
                     Icon(

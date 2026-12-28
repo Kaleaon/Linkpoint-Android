@@ -2262,6 +2262,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Physik-Regler auf Standardwerte zurückgesetzt</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Physik-Regler auf Standardwerte zurückgesetzt</string>
     <string name="settings_outfits_appearance_physics_search_empty">Keine Physik-Regler entsprechen „%1$s“.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Physik-Regler durchsuchen</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">%1$d Physik-Regler durchsuchen…</item>
         <item quantity="other">%1$d Physik-Regler durchsuchen…</item>
@@ -2309,6 +2310,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Klare Suche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Keine Formschieber passen zu \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Keine passenden Regler</string>
+    <string name="settings_outfits_appearance_shape_search_label">Form-Regler durchsuchen</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Suche %1$d Shape Slider…</item>
         <item quantity="other">Suchen Sie %1$d Shape Slider…</item>
@@ -2759,6 +2761,7 @@
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs leiste sortieren tauschen ausblenden layout voreinstellung kompakt seitenleiste</string>
     <string name="settings_search_keywords_notifications">benachrichtigungen hinweise nachrichten gruppe sprache blasen ton radar kanäle</string>
     <string name="settings_search_keywords_security">sicherheit biometrie fingerabdruck zahlung entsperren konto</string>
+    <string name="settings_search_label">Einstellungen durchsuchen</string>
     <string name="settings_search_placeholder">Einstellungen suchen (z. B. Altersstufe, Benachrichtigungen, RLVa)</string>
     <string name="settings_search_reset_action">Suche zurücksetzen</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>
