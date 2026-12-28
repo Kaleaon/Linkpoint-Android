@@ -537,4 +537,86 @@ class LayoutInvariantCheckerRobolectricTest {
             verticalClippings.none { it.nodeDescriptor == "tag='ime_visible_button'" },
         )
     }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun collectSurfaceViolationsCatchesBookHingeCrossingAndIgnoresScrim() {
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("dialog_backdrop_scrim"),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(width = 240.dp, height = 160.dp)
+                        .testTag("hinge_crossing_card"),
+                ) {
+                    Text("Crosses hinge")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "book_hinge_test",
+            surfaceDisplayName = "BOOK Hinge Test",
+            configName = "foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for card crossing 24dp BOOK hinge, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='hinge_crossing_card'" &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge")
+            },
+        )
+        assertTrue(
+            "Expected backdrop scrim to be ignored by overlay hinge check, got: $violations",
+            violations.none { it.nodeDescriptor == "tag='dialog_backdrop_scrim'" },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun collectSurfaceViolationsCatchesTabletopHingeCrossingAndAcceptsSafePane() {
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("modal_scrim"),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .size(width = 300.dp, height = 240.dp)
+                        .testTag("hinge_safe_bottom_sheet_pane"),
+                ) {
+                    Text("Safe below tabletop hinge")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val safeViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "tabletop_safe_test",
+            surfaceDisplayName = "TABLETOP Safe Test",
+            configName = "foldable_tabletop_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "Expected no tabletop hinge violation for pane strictly below 24dp hinge, got: $safeViolations",
+            safeViolations.isEmpty(),
+        )
+    }
 }
