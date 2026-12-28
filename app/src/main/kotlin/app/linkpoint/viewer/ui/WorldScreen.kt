@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +35,6 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldScreen(
     host: ViewerHost,
@@ -59,6 +57,7 @@ fun WorldScreen(
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -331,6 +330,7 @@ fun WorldScreen(
         hasDesktopTaskbar = hasDesktopTaskbar,
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
+        desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
     )
 }
 

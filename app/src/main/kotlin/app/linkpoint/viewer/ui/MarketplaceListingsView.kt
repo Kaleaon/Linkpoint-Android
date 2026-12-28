@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +63,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -325,6 +323,7 @@ private fun MarketplaceSearchAndFilterHeader(
             onValueChange = onSearchQueryChange,
             enabled = !actionBusy,
             singleLine = true,
+            accessibilityLabel = stringResource(R.string.inventory_marketplace_search_placeholder),
             placeholder = {
                 Text(
                     text = stringResource(R.string.inventory_marketplace_search_placeholder),
@@ -341,7 +340,7 @@ private fun MarketplaceSearchAndFilterHeader(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
-                            Icons.Filled.Clear,
+                            LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                         )
                     }
@@ -439,7 +438,7 @@ private fun MarketplaceErrorBanner(
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
         borderColor = MaterialTheme.colorScheme.error,
         modifier = Modifier
             .fillMaxWidth()
@@ -527,7 +526,7 @@ private fun MarketplaceListingsBody(
         else -> {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_listings_list"),
@@ -582,7 +581,7 @@ private fun MarketplaceNotMerchantCard(
                     .testTag("marketplace_register_button"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -605,7 +604,6 @@ private fun MarketplaceListingCard(
 ) {
     val cardTag = "marketplace_card_${row.stableKey}"
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(cardTag),
@@ -631,12 +629,13 @@ private fun MarketplaceListingCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val stockCount = row.effectiveStockCount
+                    val listingId = row.listingId
                     val subtitle = when {
-                        row.listingId != null && stockCount != null ->
-                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, row.listingId, stockCount)
+                        listingId != null && stockCount != null ->
+                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, listingId, stockCount)
 
-                        row.listingId != null ->
-                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, row.listingId)
+                        listingId != null ->
+                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, listingId)
 
                         else ->
                             pluralStringResource(
@@ -694,7 +693,7 @@ private fun MarketplaceListingCard(
                                 .testTag("marketplace_web_${row.stableKey}"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -741,7 +740,7 @@ private fun MarketplaceListingCard(
                                 .testTag("marketplace_web_${row.stableKey}"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -779,7 +778,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         )
 
         MarketplaceListingStatus.INACTIVE -> Triple(
-            MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.TERTIARY),
+            MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.TERTIARY),
             MaterialTheme.colorScheme.tertiary,
             R.string.inventory_marketplace_status_inactive,
         )

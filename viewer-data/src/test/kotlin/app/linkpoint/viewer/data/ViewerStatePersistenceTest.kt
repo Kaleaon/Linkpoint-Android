@@ -251,6 +251,33 @@ class ViewerStatePersistenceTest {
     }
 
     @Test
+    fun avatarOverrideCodecDropsNilUuidButKeepsPartialZero() {
+        val nil = UUID(0L, 0L)
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val json = """{"v":1,"entries":[{"id":"$nil","override":"ALWAYS_RENDER"},""" +
+            """{"id":"$partialZero","override":"ALWAYS_JELLYDOLL"}]}"""
+        assertEquals(
+            mapOf(partialZero to AvatarRenderOverride.ALWAYS_JELLYDOLL),
+            AvatarOverrideCodec.decode(json),
+        )
+        assertTrue(
+            AvatarOverrideCodec.applyLruUpdate(
+                mapOf(nil to AvatarRenderOverride.ALWAYS_RENDER),
+                nil,
+                AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            ).isEmpty(),
+        )
+        assertFalse(
+            AvatarOverrideCodec.encode(
+                mapOf(
+                    nil to AvatarRenderOverride.ALWAYS_RENDER,
+                    partialZero to AvatarRenderOverride.ALWAYS_RENDER,
+                ),
+            ).contains(nil.toString()),
+        )
+    }
+
+    @Test
     fun avatarOverrideRecordsRoundTripWithNamesLegacyV1DecodeAndLruCap() {
         val sp = TestSharedPreferences()
         val prefs = Prefs(sp)
@@ -262,6 +289,15 @@ class ViewerStatePersistenceTest {
         assertEquals(
             SettingsCategory.GRAPHICS_PHOTOTOOLS,
             PrefsKeyRegistry.resolve("always_show_friends")?.category,
+        )
+
+        // Default renderFriendsOnly is false, persists true, and is registered for backup/restore.
+        assertFalse(prefs.renderFriendsOnly)
+        prefs.renderFriendsOnly = true
+        assertTrue(Prefs(sp).renderFriendsOnly)
+        assertEquals(
+            SettingsCategory.GRAPHICS_PHOTOTOOLS,
+            PrefsKeyRegistry.resolve("render_friends_only")?.category,
         )
 
         // Legacy v:1 payload without name/updatedAt decodes cleanly.

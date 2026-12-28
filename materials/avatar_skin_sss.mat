@@ -7,7 +7,7 @@ material {
     name : avatar_skin_sss,
     shadingModel : subsurface,
     vertexDomain : object,
-    reflections : screenspace,
+    reflections : default,
     blending : opaque,
     doubleSided : false,
     postLightingBlending : transparent,
