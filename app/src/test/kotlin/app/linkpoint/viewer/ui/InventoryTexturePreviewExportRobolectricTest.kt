@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -10,9 +13,12 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryItem
@@ -23,11 +29,14 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,16 +44,11 @@ import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class InventoryTexturePreviewExportRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
-    // The injected decoder returns a tiny in-memory image. Complete the real bitmap
-    // conversion without racing Compose's loading/idle loop against a worker thread.
-    private val bitmapDispatcher = UnconfinedTestDispatcher()
 
     private val folderId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
     private val assetId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
@@ -98,8 +102,8 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = item,
                     onDismiss = {},
-                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
+                    decodeDispatcher = Dispatchers.Main.immediate,
                 )
             }
         }
@@ -151,8 +155,8 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = noTransItem,
                     onDismiss = {},
-                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
+                    decodeDispatcher = Dispatchers.Main.immediate,
                 )
             }
         }
@@ -191,7 +195,6 @@ class InventoryTexturePreviewExportRobolectricTest {
                     host = app.host,
                     item = embeddedItem,
                     onDismiss = {},
-                    bitmapDispatcher = bitmapDispatcher,
                     loadTexture = { sampleTextureData() },
                 )
             }
@@ -235,5 +238,227 @@ class InventoryTexturePreviewExportRobolectricTest {
         assertEquals(2, decoded.height)
         assertEquals(Color.argb(255, 255, 0, 0), decoded.getPixel(0, 0))
         assertEquals(Color.argb(255, 0, 255, 0), decoded.getPixel(0, 1))
+    }
+
+    @Test
+    fun constrainedTierCapsPreviewPreservesMetadataAndEvictsOnMemoryTrim() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val previousTier = app.host._deviceTier.value
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Large Brick Albedo",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+            baseMask = InventoryPermissions.PERM_CMT,
+        )
+        setInventory(app.host, InventoryState(items = mapOf(folderId to listOf(item))))
+
+        val requestedDims = mutableListOf<Int>()
+        val allocatedBitmaps = mutableListOf<Bitmap>()
+        val largeTexture = TextureData(
+            width = 1024,
+            height = 1024,
+            hasAlpha = false,
+            levels = listOf(ByteArray(1024 * 1024 * 4) { 0x55.toByte() }),
+            isTopDown = true,
+        )
+
+        try {
+            app.host._deviceTier.value = DeviceTier.CONSTRAINED
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryTexturePreviewDialog(
+                        host = app.host,
+                        item = item,
+                        onDismiss = {},
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                        loadPreviewTexture = { _, targetMaxDim ->
+                            requestedDims.add(targetMaxDim)
+                            largeTexture
+                        },
+                        onPreviewBitmapAllocated = { allocatedBitmaps.add(it) },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                allocatedBitmaps.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(512), requestedDims)
+            val previewBmp = allocatedBitmaps.single()
+            assertEquals(512, previewBmp.width)
+            assertEquals(512, previewBmp.height)
+            assertFalse(previewBmp.isRecycled)
+            // Original asset dimensions remain displayed even though preview bitmap is downscaled.
+            val _ = composeRule.onNodeWithText("1024", substring = true).assertIsDisplayed()
+
+            app.host.trimMemory(MemoryTrimTier.NORMAL)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                previewBmp.isRecycled
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Expected preview bitmap recycled on memory trim", previewBmp.isRecycled)
+            composeRule.onNodeWithTag("texture_preview_save_as").assertDoesNotExist()
+        } finally {
+            app.host._deviceTier.value = previousTier
+        }
+    }
+
+    @Test
+    fun previewDialogRecyclesBitmapOnDismissAssetChangeAndReloadRetry() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val secondAssetId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
+        val firstItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Texture One",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+            baseMask = InventoryPermissions.PERM_CMT,
+        )
+        val secondItem = firstItem.copy(
+            id = UUID.randomUUID(),
+            name = "Texture Two",
+            assetId = secondAssetId,
+        )
+        setInventory(app.host, InventoryState(items = mapOf(folderId to listOf(firstItem, secondItem))))
+
+        var showDialog by mutableStateOf(true)
+        var activeItem by mutableStateOf(firstItem)
+        var failNextLoad = false
+        val allocatedBitmaps = mutableListOf<Bitmap>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    InventoryTexturePreviewDialog(
+                        host = app.host,
+                        item = activeItem,
+                        onDismiss = { showDialog = false },
+                        loadTexture = {
+                            if (failNextLoad) {
+                                failNextLoad = false
+                                null
+                            } else {
+                                sampleTextureData()
+                            }
+                        },
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                        onPreviewBitmapAllocated = { allocatedBitmaps.add(it) },
+                    )
+                }
+            }
+        }
+
+        // Initial load allocates first bitmap.
+        composeRule.waitUntil(timeoutMillis = 5_000) { allocatedBitmaps.size == 1 }
+        val firstBitmap = allocatedBitmaps[0]
+        assertFalse(firstBitmap.isRecycled)
+
+        // Switching to a second asset that fails first recycles the first bitmap and shows Retry.
+        failNextLoad = true
+        activeItem = secondItem
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("texture_preview_retry"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("Expected first preview bitmap recycled on asset change", firstBitmap.isRecycled)
+
+        // Clicking Retry increments reloadNonce and decodes a fresh second bitmap.
+        val _ = composeRule.onNodeWithTag("texture_preview_retry").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { allocatedBitmaps.size == 2 }
+        val secondBitmap = allocatedBitmaps[1]
+        assertFalse(secondBitmap.isRecycled)
+
+        // Dismissing the dialog recycles the active preview bitmap.
+        showDialog = false
+        composeRule.waitForIdle()
+        assertTrue("Expected second preview bitmap recycled on dismiss", secondBitmap.isRecycled)
+    }
+
+    @Test
+    fun exportFullResolutionTextureExportsFullResPngAndTgaAndRecyclesTempBitmap() {
+        val fullWidth = 600
+        val fullHeight = 600
+        val rgba = ByteArray(fullWidth * fullHeight * 4) { index ->
+            when (index % 4) {
+                0 -> 200.toByte()
+                1 -> 100.toByte()
+                2 -> 50.toByte()
+                else -> 255.toByte()
+            }
+        }
+        val fullResTexture = TextureData(
+            width = fullWidth,
+            height = fullHeight,
+            hasAlpha = true,
+            levels = listOf(rgba),
+            isTopDown = true,
+        )
+
+        var tempPngBitmap: Bitmap? = null
+        val pngBytes = ByteArrayOutputStream()
+        val pngResult = runBlocking {
+            exportFullResolutionTexture(
+                format = TextureExportFormat.PNG,
+                loadFullResTexture = { fullResTexture },
+                writeOutput = { writer ->
+                    writer(pngBytes)
+                    Result.success(Unit)
+                },
+                downloadFailedMessage = "download failed",
+                bufferEmptyMessage = "buffer empty",
+                encodeFailedMessage = "encode failed",
+                decodeDispatcher = Dispatchers.Main.immediate,
+                ioDispatcher = Dispatchers.Main.immediate,
+                onTempPngBitmapAllocated = { tempPngBitmap = it },
+            )
+        }
+        assertTrue(pngResult.isSuccess)
+        assertNotNull("Expected temporary PNG bitmap to be allocated", tempPngBitmap)
+        assertTrue("Expected temporary PNG bitmap recycled in finally", tempPngBitmap!!.isRecycled)
+        val decodedPng = BitmapFactory.decodeByteArray(pngBytes.toByteArray(), 0, pngBytes.size())
+        assertNotNull(decodedPng)
+        assertEquals(fullWidth, decodedPng.width)
+        assertEquals(fullHeight, decodedPng.height)
+        decodedPng.recycle()
+
+        var tgaTempBitmap: Bitmap? = null
+        val tgaBytes = ByteArrayOutputStream()
+        val tgaResult = runBlocking {
+            exportFullResolutionTexture(
+                format = TextureExportFormat.TGA,
+                loadFullResTexture = { fullResTexture },
+                writeOutput = { writer ->
+                    writer(tgaBytes)
+                    Result.success(Unit)
+                },
+                downloadFailedMessage = "download failed",
+                bufferEmptyMessage = "buffer empty",
+                encodeFailedMessage = "encode failed",
+                decodeDispatcher = Dispatchers.Main.immediate,
+                ioDispatcher = Dispatchers.Main.immediate,
+                onTempPngBitmapAllocated = { tgaTempBitmap = it },
+            )
+        }
+        assertTrue(tgaResult.isSuccess)
+        assertNull("TGA export should not allocate a temporary PNG Bitmap", tgaTempBitmap)
+        val rawTga = tgaBytes.toByteArray()
+        assertTrue("Expected valid TGA header + pixels", rawTga.size > 18)
+        val tgaWidth = (rawTga[12].toInt() and 0xFF) or ((rawTga[13].toInt() and 0xFF) shl 8)
+        val tgaHeight = (rawTga[14].toInt() and 0xFF) or ((rawTga[15].toInt() and 0xFF) shl 8)
+        assertEquals(fullWidth, tgaWidth)
+        assertEquals(fullHeight, tgaHeight)
     }
 }

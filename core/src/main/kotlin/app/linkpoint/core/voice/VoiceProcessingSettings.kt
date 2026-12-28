@@ -40,13 +40,22 @@ data class VoiceProcessingSettings(
      * default 4). Out-of-range values clamp on parse.
      */
     val noiseSuppressionLevel: Int = NS_VERY_HIGH,
+    /**
+     * Manual microphone input gain multiplier in `0.0f..2.0f`
+     * (Firestorm `AudioLevelMic`, default `1.0f` = 100%).
+     */
+    val micGain: Float = DEFAULT_MIC_GAIN,
 ) {
+    /** Returns [micGain] safely clamped to `[MIN_MIC_GAIN, MAX_MIC_GAIN]`, falling back to [DEFAULT_MIC_GAIN] if non-finite. */
+    fun clampedMicGain(): Float = micGain.takeIf { it.isFinite() }?.coerceIn(MIN_MIC_GAIN, MAX_MIC_GAIN) ?: DEFAULT_MIC_GAIN
+
     /** Serializes to the shell's per-account file format (D56.5 pattern). */
     fun serialize(): String = buildString {
         appendLine("# linkpoint-voice-processing-settings v1")
         appendLine("echo_cancellation=$echoCancellation")
         appendLine("automatic_gain_control=$automaticGainControl")
         appendLine("noise_suppression_level=$noiseSuppressionLevel")
+        appendLine("mic_gain=${clampedMicGain()}")
     }
 
     companion object {
@@ -56,19 +65,24 @@ data class VoiceProcessingSettings(
         const val NS_HIGH: Int = 3
         const val NS_VERY_HIGH: Int = 4
 
+        const val MIN_MIC_GAIN: Float = 0.0f
+        const val MAX_MIC_GAIN: Float = 2.0f
+        const val DEFAULT_MIC_GAIN: Float = 1.0f
+
         val DEFAULT = VoiceProcessingSettings()
 
         /**
          * Parses the per-account file format. Tolerant by design:
          * blank lines, `#` comments and unknown keys are ignored; a
          * missing or unparseable value fails safe to its default, and a
-         * noise level outside 0..4 clamps into range — a bad file can
-         * never silently disable processing.
+         * noise level outside 0..4 or mic gain outside 0.0..2.0 clamps
+         * into range — a bad file can never silently disable processing.
          */
         fun parse(text: String): VoiceProcessingSettings {
             var echo = DEFAULT.echoCancellation
             var agc = DEFAULT.automaticGainControl
             var ns = DEFAULT.noiseSuppressionLevel
+            var gain = DEFAULT.micGain
             for (rawLine in text.lines()) {
                 val line = rawLine.trim()
                 if (line.isEmpty() || line.startsWith("#")) continue
@@ -80,9 +94,10 @@ data class VoiceProcessingSettings(
                     "echo_cancellation" -> parseBool(value)?.let { echo = it }
                     "automatic_gain_control" -> parseBool(value)?.let { agc = it }
                     "noise_suppression_level" -> ns = value.toIntOrNull()?.coerceIn(NS_NONE, NS_VERY_HIGH) ?: DEFAULT.noiseSuppressionLevel
+                    "mic_gain" -> value.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(MIN_MIC_GAIN, MAX_MIC_GAIN)?.let { gain = it }
                 }
             }
-            return VoiceProcessingSettings(echo, agc, ns)
+            return VoiceProcessingSettings(echo, agc, ns, gain)
         }
 
         /** "true"/"1" → true, "false"/"0" → false, anything else → null (keep the default). */

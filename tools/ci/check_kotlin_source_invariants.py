@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-media-audio/src/main/kotlin/ that previously lived as source-scraping unit tests
-under app/src/test/kotlin/:
+Runs fast static checks across app/src/main/kotlin/, wear/src/main/kotlin/,
+world/src/main/kotlin/, viewer-contracts/src/main/kotlin/,
+viewer-data/src/main/kotlin/, media-audio/src/main/kotlin/, and
+viewer-host/src/main/kotlin/ (plus app and wear Kotlin test roots) that previously
+lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -20,9 +21,9 @@ under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
      app/src/main/kotlin/, world/src/main/kotlin/,
-     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-     media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
-     baseline).
+     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
+     media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ (enforcing
+     the Android 10 / minSdk >= 29 baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -34,7 +35,8 @@ under app/src/test/kotlin/:
   9. Scaffold(...) calls under app/src/main/kotlin/ missing an explicit
      contentWindowInsets argument (preventing default systemBars-only insets
      from clipping display cutouts and desktop caption bars).
- 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/ outside the
+ 10. Legacy .collectAsState(...) calls under app/src/main/kotlin/,
+     app/src/test/kotlin/, and app/src/androidTest/kotlin/ outside the
      shrinking allowlist in tools/ci/collect_as_state_allowlist.txt, exceeding
      an allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
@@ -48,15 +50,16 @@ under app/src/test/kotlin/:
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
      sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count shard files
-     behind.
+     allowlisted file's site budget, leaving excess budget slack or stale
+     zero-count shard files behind, or any raw Icons.* reference under
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
-     :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
-     wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
-     classes, and requires every immutable :world, :viewer-contracts,
-     :viewer-data, and :media-audio data/sealed model referenced as a direct
-     parameter in :app @Composable functions to be allowlisted (including
-     `Type.*` for sealed types).
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
+     package-level wildcards, forbids excluded mutable, Bitmap-backed, or
+     array-backed classes, and requires every immutable :world,
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host
+     data/sealed model referenced as a direct parameter in :app @Composable
+     functions to be allowlisted (including `Type.*` for sealed types).
  15. Parameterless hudOverlaySurface() declarations or calls under
      app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
      so Brutalist overlays stay opaque).
@@ -72,9 +75,19 @@ under app/src/test/kotlin/:
      predictivePreloadCoordinator.scheduleAsync()/run(), and
      FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
  18. CREATIVE_STUDIO ThemedBottomSheet(...) calls under app/src/main/kotlin/
-     must either read LocalAdaptiveSheetSpec.current or appear on the explicit
+     must either read LocalAdaptiveSheetSpec.current in their own content or appear on the explicit
      CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
      action pickers like ChangeThumbnailSheet from stretching to studio widths).
+ 19. Branded loading-state contracts: only the skin-aware shared controls may
+     import/call the Material fallback; inventory, profile and recovery
+     adoption remains wired to the localized, accessible loading states.
+ 20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
+     currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
+ 21. Promoted zero-allowlist UI semantic token invariants (47 zero-allowlist
+     rules plus mid-alpha container and sub-floor HUD surface fill checks)
+     backed by the shared exemption manifest at
+     tools/ci/ui_token_exemption_manifest.json.
 """
 
 from __future__ import annotations
@@ -86,19 +99,110 @@ import re
 import sys
 from pathlib import Path
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    COMPOSABLE_FUN_HEADER_RE as _COMPOSABLE_FUN_HEADER_RE,
+    KOTLIN_TOKEN_RE,
+    PACKAGE_DECL_RE as _PACKAGE_DECL_RE,
+    extract_class_body_after as _extract_class_body_after,
+    find_top_level_colon as _find_top_level_colon,
+    is_package_level_wildcard,
+    load_compose_stability_config,
+    mask_kotlin_strings_and_comments_fast,
+    skip_balanced_braces as _skip_balanced_braces,
+    skip_balanced_parens as _skip_balanced_parens,
+    split_top_level_commas as _split_top_level_commas,
+    strip_class_body_noise,
+    strip_top_level_default_value as _strip_top_level_default_value,
+)
+from ui_semantic_token_invariants import (  # noqa: E402
+    THEME_KOTLIN_REL_PATHS,
+    UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+    UiTokenExemptionManifest,
+    check_ui_semantic_token_invariants,
+    collect_lcars_branch_lines,
+    default_ui_token_exemption_manifest,
+    find_corner_large_clamp_and_percent_shape_violations,
+    find_density_adoption_violations,
+    find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations,
+    find_excessive_font_weight_violations,
+    find_fixed_chunked_two_grid_violations,
+    find_fixed_height_modifier_violations,
+    find_fixed_size_text_container_violations,
+    find_function_circle_shape_violations,
+    find_hardcoded_color_violations,
+    find_hardcoded_font_size_violations,
+    find_hardcoded_monospace_violations,
+    find_lcars_branch_violations,
+    find_lcars_isolation_import_violations,
+    find_literal_spaced_by_violations,
+    find_live_hud_container_alpha_violations,
+    find_look_resolver_raw_color_black_violations,
+    find_low_alpha_outline_variant_border_violations,
+    find_low_alpha_semantic_border_violations,
+    find_mid_alpha_container_fill_violations,
+    find_module_lcars_reference_violations,
+    find_non_exhaustive_nav_chrome_when_violations,
+    find_non_zero_literal_elevation_assignment_violations,
+    find_non_zero_shadow_elevation_literal_violations,
+    find_non_zero_tonal_elevation_literal_violations,
+    find_raw_border_stroke_violations,
+    find_raw_divider_violations,
+    find_raw_dropdown_menu_violations,
+    find_raw_font_scale_violations,
+    find_raw_material3_control_violations,
+    find_raw_modifier_border_violations,
+    find_raw_safe_area_inset_and_redundant_sheet_inset_violations,
+    find_raw_snackbar_host_violations,
+    find_raw_surface_violations,
+    find_root_panel_surface_override_violations,
+    find_sub_floor_hud_surface_fill_violations,
+    find_themed_button_material_small_shape_violations,
+    find_themed_button_on_container_low_alpha_text_violations,
+    find_unclamped_pipboy_low_alpha_strokes,
+    find_unconditional_rounded_corner_shape_dp_violations,
+    find_unshaped_modal_violations,
+    find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
+    find_viewport_overlay_violations,
+    find_zero_content_padding_violations,
+    is_live_hud_overlay_file,
+    load_ui_token_exemption_manifest,
+    strip_kotlin_comments_preserving_strings,
+)
+
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+WEAR_MAIN_KOTLIN_REL_PATH = Path("wear/src/main/kotlin")
+TEST_KOTLIN_REL_PATH = Path("app/src/test/kotlin")
+ANDROID_TEST_KOTLIN_REL_PATH = Path("app/src/androidTest/kotlin")
+WEAR_TEST_KOTLIN_REL_PATH = Path("wear/src/test/kotlin")
+TEST_KOTLIN_REL_PATHS = (
+    TEST_KOTLIN_REL_PATH,
+    ANDROID_TEST_KOTLIN_REL_PATH,
+    WEAR_TEST_KOTLIN_REL_PATH,
+)
+APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
+VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
+VIEWER_THEME_MAIN_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin")
+VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
+    VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH,
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
+    WEAR_MAIN_KOTLIN_REL_PATH,
     *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
 )
 STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
@@ -106,8 +210,14 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-contracts", VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH),
     (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
     (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
+    (":viewer-host", VIEWER_HOST_MAIN_KOTLIN_REL_PATH),
+    (":viewer-theme", VIEWER_THEME_MAIN_KOTLIN_REL_PATH),
+    (":viewer-ui-state", VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_UI_STATE_UI_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
@@ -150,15 +260,8 @@ ALLOWED_RAW_DIALOG_FILES = frozenset(
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
     {
         "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
     }
-)
-
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
 )
 
 _RAW_DIALOG_IMPORT_RE = re.compile(r"^\s*import\s+androidx\.compose\.ui\.window\.Dialog\b")
@@ -175,6 +278,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
+_LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
+    r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
+)
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
@@ -333,16 +439,8 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
 # Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
 # or WORLD_HUD_DRAWER instead of being added here.
-CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
-    }
-)
+CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
 
-_PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
     r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*(?:\.\*)?)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
     re.MULTILINE,
@@ -359,10 +457,6 @@ _WORLD_CLASS_DECL_RE = re.compile(
     r"^(?:public\s+)?(?:(?:open|abstract|final)\s+)?class\s+([A-Z][A-Za-z0-9_]*)\b",
     re.MULTILINE,
 )
-_COMPANION_OBJECT_RE = re.compile(r"\bcompanion\s+object\b")
-_FUN_KEYWORD_RE = re.compile(r"\bfun\b")
-_INIT_BLOCK_RE = re.compile(r"\binit\s*\{")
-_ACCESSOR_BLOCK_RE = re.compile(r"\b(?:get|set)\s*\([^)]*\)\s*\{")
 _MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
     r"\b(?:"
     r"var\s+"
@@ -375,56 +469,12 @@ _MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
     r"|MutableStateFlow|MutableSharedFlow"
     r")\b"
 )
-_COMPOSABLE_FUN_HEADER_RE = re.compile(
-    r"@Composable\b"
-    r"(?:(?![{};,]).|\n){0,400}?"
-    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
-)
 _TYPE_IDENT_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 _FQN_TYPE_RE = re.compile(r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*)\b")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        return "".join("\n" if ch == "\n" else " " for ch in token)
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
-
-
-def _skip_balanced_parens(masked: str, open_idx: int) -> int:
-    """Return index immediately after the matching ')' for masked[open_idx] == '(', or -1."""
-    depth = 0
-    i = open_idx
-    n = len(masked)
-    while i < n:
-        ch = masked[i]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
-
-
-def _skip_balanced_braces(masked: str, open_idx: int) -> int:
-    """Return index immediately after the matching '}' for masked[open_idx] == '{', or -1."""
-    depth = 0
-    i = open_idx
-    n = len(masked)
-    while i < n:
-        ch = masked[i]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
+    return mask_kotlin_strings_and_comments_fast(source)
 
 
 def find_raw_compose_dialog_violations(source: str, rel_path: str) -> list[str]:
@@ -586,7 +636,7 @@ def mask_kotlin_comments(source: str) -> str:
             return token
         return "".join("\n" if ch == "\n" else " " for ch in token)
 
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+    return KOTLIN_TOKEN_RE.sub(_replace, source)
 
 
 def find_raw_enum_label_or_routine_copy_violations(source: str, rel_path: str) -> list[str]:
@@ -749,7 +799,7 @@ def find_collect_as_state_violations(
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget .collectAsState(...) calls in a production Kotlin file.
+    """Find forbidden or over-budget .collectAsState(...) calls in a production or test Kotlin file.
 
     Returns (violations, observed_call_count).
     """
@@ -765,7 +815,7 @@ def find_collect_as_state_violations(
         for match in matches:
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
-                f"{repo_rel_path}:{line}: production Kotlin code must use "
+                f"{repo_rel_path}:{line}: Kotlin code must use "
                 f"collectAsStateWithLifecycle() instead of collectAsState()"
             )
         return violations, count
@@ -840,11 +890,36 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
     return violations
 
 
+def _creative_sheet_content_reads_spec(content: str) -> bool:
+    """Do not credit a nested sheet's own content to its enclosing sheet."""
+    content_parts: list[str] = []
+    cursor = 0
+    while True:
+        nested = _THEMED_BOTTOM_SHEET_CALL_RE.search(content, cursor)
+        if nested is None:
+            content_parts.append(content[cursor:])
+            break
+        content_parts.append(content[cursor:nested.start()])
+        end = _skip_balanced_parens(content, nested.end() - 1)
+        if end == -1:
+            break
+        body_open = end
+        while body_open < len(content) and content[body_open].isspace():
+            body_open += 1
+        if body_open < len(content) and content[body_open] == "{":
+            body_end = _skip_balanced_braces(content, body_open)
+            end = len(content) if body_end == -1 else body_end
+        # Replace the nested call with a separator, not a concatenation.
+        content_parts.append(" ")
+        cursor = end
+    return _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search("".join(content_parts)) is not None
+
+
 def find_creative_studio_sheet_spec_usage_violations(
     main_sources: Mapping[str, str],
     allowlist: frozenset[str] = CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
 ) -> list[str]:
-    """Ensure CREATIVE_STUDIO ThemedBottomSheet files read LocalAdaptiveSheetSpec or are allowlisted."""
+    """Require a spec read in each creative sheet content or an explicit file allowlist."""
     violations: list[str] = []
     observed_allowlisted: set[str] = set()
     app_prefix = f"{MAIN_KOTLIN_REL_PATH.as_posix()}/"
@@ -856,7 +931,7 @@ def find_creative_studio_sheet_spec_usage_violations(
         masked = mask_kotlin_strings_and_comments(source)
         n = len(masked)
         search_from = 0
-        creative_studio_lines: list[int] = []
+        creative_studio_calls: list[tuple[int, bool]] = []
 
         while search_from < n:
             match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
@@ -881,17 +956,41 @@ def find_creative_studio_sheet_spec_usage_violations(
                 and _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE.search(archetype_match.group(1))
                 is not None
             ):
-                creative_studio_lines.append(source.count("\n", 0, match.start()) + 1)
+                # A read in an unrelated function, argument callback, or sibling
+                # sheet is not evidence that this sheet's content adapts.
+                content = ""
+                if call_end > open_paren_idx:
+                    trailing_open = call_end
+                    while trailing_open < n and masked[trailing_open].isspace():
+                        trailing_open += 1
+                    if trailing_open < n and masked[trailing_open] == "{":
+                        body_end = _skip_balanced_braces(masked, trailing_open)
+                        if body_end != -1:
+                            content = masked[trailing_open + 1 : body_end - 1]
+                    else:
+                        content_arg = re.search(r"\bcontent\s*=", top_level_args)
+                        if content_arg is not None:
+                            body_open = open_paren_idx + 1 + content_arg.end()
+                            while body_open < call_end and masked[body_open].isspace():
+                                body_open += 1
+                            if body_open < call_end and masked[body_open] == "{":
+                                body_end = _skip_balanced_braces(masked, body_open)
+                                if body_end != -1 and body_end <= call_end:
+                                    content = masked[body_open + 1 : body_end - 1]
+                creative_studio_calls.append((
+                    source.count("\n", 0, match.start()) + 1,
+                    _creative_sheet_content_reads_spec(content),
+                ))
 
-        if not creative_studio_lines:
+        if not creative_studio_calls:
             continue
 
-        reads_spec = _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search(masked) is not None
-        if reads_spec:
+        unread_lines = [line for line, reads_spec in creative_studio_calls if not reads_spec]
+        if not unread_lines:
             if rel_repo in allowlist:
                 violations.append(
                     f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
-                    f"(file now reads LocalAdaptiveSheetSpec.current; remove it from the allowlist)"
+                    f"(all creative sheet contents now read LocalAdaptiveSheetSpec.current; remove it)"
                 )
             continue
 
@@ -899,7 +998,7 @@ def find_creative_studio_sheet_spec_usage_violations(
             observed_allowlisted.add(rel_repo)
             continue
 
-        for line in creative_studio_lines:
+        for line in unread_lines:
             violations.append(
                 f"{rel_repo}:{line}: ThemedBottomSheet(..., archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) "
                 f"does not read LocalAdaptiveSheetSpec.current and is not in "
@@ -909,168 +1008,15 @@ def find_creative_studio_sheet_spec_usage_violations(
             )
 
     for rel_repo in sorted(allowlist):
-        if rel_repo in main_sources and rel_repo not in observed_allowlisted:
+        if rel_repo not in observed_allowlisted:
             already_reported = any(v.startswith(f"{rel_repo}: stale ") for v in violations)
             if not already_reported:
                 violations.append(
                     f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
-                    f"(no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
+                    f"(source missing or no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
                 )
 
     return violations
-
-
-def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
-    """Parse compose_stability.conf into [(line_no, entry), ...] ignoring comments and blanks."""
-    entries: list[tuple[int, str]] = []
-    for line_no, raw_line in enumerate(
-        config_path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        entries.append((line_no, stripped))
-    return entries
-
-
-def is_package_level_wildcard(entry: str) -> bool:
-    """Return True if a compose_stability.conf entry is a forbidden package-level wildcard.
-
-    Type-level nested wildcards (e.g. ``app.linkpoint.core.model.AppearanceSyncState.*``)
-    are allowed because the segment before ``.*`` starts with an uppercase type identifier.
-    """
-    if "*" not in entry:
-        return False
-    if "**" in entry or not entry.endswith(".*"):
-        return True
-    prefix = entry[:-2]
-    last_segment = prefix.rsplit(".", 1)[-1] if "." in prefix else prefix
-    return not last_segment or not last_segment[0].isupper()
-
-
-def _extract_class_body_after(masked: str, start_idx: int) -> str:
-    """Extract the optional `{ ... }` class body immediately following a class header."""
-    n = len(masked)
-    pos = start_idx
-    while pos < n:
-        ch = masked[pos]
-        if ch == "{":
-            end_idx = _skip_balanced_braces(masked, pos)
-            return masked[pos + 1 : end_idx - 1] if end_idx > pos else masked[pos + 1 :]
-        if ch == "\n":
-            lookahead = pos + 1
-            while lookahead < n and masked[lookahead] in " \t\r\n":
-                lookahead += 1
-            if lookahead >= n:
-                return ""
-            if masked[lookahead] != "{":
-                line_end = masked.find("\n", lookahead)
-                next_line = masked[lookahead : n if line_end < 0 else line_end]
-                if re.match(
-                    r"^(?:public|internal|private|data|sealed|enum|value|open|abstract|class|interface|object|fun|val|var|typealias|@)\b",
-                    next_line,
-                ):
-                    return ""
-        pos += 1
-    return ""
-
-
-def _strip_companion_objects_and_method_bodies(body: str) -> str:
-    """Strip companion object blocks and method/init/accessor block bodies from a masked class body.
-
-    Preserves member property declarations and nested class headers/properties so mutability
-    checks inspect stored state rather than local variables or companion helper collections.
-    """
-    out: list[str] = []
-    i = 0
-    n = len(body)
-    while i < n:
-        prev_is_ident = i > 0 and (body[i - 1].isalnum() or body[i - 1] == "_")
-        if not prev_is_ident:
-            comp_match = _COMPANION_OBJECT_RE.match(body, i)
-            if comp_match is not None:
-                pos = comp_match.end()
-                while pos < n and body[pos] not in "{;\n":
-                    pos += 1
-                while pos < n and body[pos] in " \t\r\n":
-                    pos += 1
-                if pos < n and body[pos] == "{":
-                    end_idx = _skip_balanced_braces(body, pos)
-                    i = end_idx if end_idx > pos else n
-                    out.append(" ")
-                    continue
-
-            init_match = _INIT_BLOCK_RE.match(body, i)
-            if init_match is not None:
-                brace_idx = init_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
-                out.append(" ")
-                continue
-
-            accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
-            if accessor_match is not None:
-                brace_idx = accessor_match.end() - 1
-                end_idx = _skip_balanced_braces(body, brace_idx)
-                i = end_idx if end_idx > brace_idx else n
-                out.append(" ")
-                continue
-
-            fun_match = _FUN_KEYWORD_RE.match(body, i)
-            if fun_match is not None:
-                pos = fun_match.end()
-                # Skip optional type parameters, receiver/name, and parameter list up to '('
-                angle = 0
-                while pos < n:
-                    ch = body[pos]
-                    if ch == "<":
-                        angle += 1
-                    elif ch == ">":
-                        angle = max(0, angle - 1)
-                    elif ch == "(" and angle == 0:
-                        close_paren = _skip_balanced_parens(body, pos)
-                        pos = close_paren if close_paren > pos else n
-                        break
-                    elif ch in "{;\n" and angle == 0:
-                        break
-                    pos += 1
-                # Scan return type / where clause until '{' or '=' or next declaration
-                scan = pos
-                while scan < n:
-                    ch = body[scan]
-                    if ch == "{":
-                        end_idx = _skip_balanced_braces(body, scan)
-                        out.append(body[i:scan])
-                        out.append(" ")
-                        i = end_idx if end_idx > scan else n
-                        break
-                    if ch == "=" or ch == ";":
-                        out.append(body[i])
-                        i += 1
-                        break
-                    if ch == "\n":
-                        look = scan + 1
-                        while look < n and body[look] in " \t\r\n":
-                            look += 1
-                        if look < n and body[look] != "{":
-                            line_end = body.find("\n", look)
-                            next_line = body[look : n if line_end < 0 else line_end]
-                            if re.match(
-                                r"^(?:public|internal|private|protected|override|open|abstract|final|data|sealed|enum|value|class|interface|object|companion|fun|val|var|typealias|@|})\b",
-                                next_line,
-                            ):
-                                out.append(body[i])
-                                i += 1
-                                break
-                    scan += 1
-                else:
-                    out.append(body[i])
-                    i += 1
-                continue
-
-        out.append(body[i])
-        i += 1
-    return "".join(out)
 
 
 def collect_module_model_classes(
@@ -1108,7 +1054,7 @@ def collect_module_model_classes(
             close_paren = _skip_balanced_parens(masked, open_paren)
             params = masked[open_paren + 1 : close_paren - 1] if close_paren > open_paren else ""
             raw_body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(params) is not None
                 or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
@@ -1123,7 +1069,7 @@ def collect_module_model_classes(
             seen_model_types.add(fqn)
             header_slice = masked[match.end() : match.end() + 400].split("{", 1)[0]
             raw_body = _extract_class_body_after(masked, match.end())
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice) is not None
                 or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
@@ -1139,7 +1085,7 @@ def collect_module_model_classes(
             if fqn in seen_model_types:
                 continue
             raw_body = _extract_class_body_after(masked, match.end())
-            body = _strip_companion_objects_and_method_bodies(raw_body)
+            body = strip_class_body_noise(raw_body, strip_fun_declarations=False)
             header_slice = masked[match.end() : match.end() + 400]
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice.split("{", 1)[0]) is not None
@@ -1173,86 +1119,6 @@ def collect_world_model_classes(
     Backward-compatible wrapper around ``collect_library_model_classes()``.
     """
     return collect_library_model_classes(world_dir, source_rel_path)
-
-
-def _split_top_level_commas(text: str) -> list[tuple[int, str]]:
-    """Split text on top-level commas, returning (start_offset, segment) pairs."""
-    segments: list[tuple[int, str]] = []
-    paren = brace = bracket = angle = 0
-    seg_start = 0
-    for idx, ch in enumerate(text):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "," and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            segments.append((seg_start, text[seg_start:idx]))
-            seg_start = idx + 1
-    if seg_start < len(text):
-        segments.append((seg_start, text[seg_start:]))
-    return segments
-
-
-def _strip_top_level_default_value(param_decl: str) -> str:
-    """Strip any top-level `= defaultExpr` from a Kotlin parameter declaration."""
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "=" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return param_decl[:idx]
-    return param_decl
-
-
-def _find_top_level_colon(param_decl: str) -> int:
-    """Find the first top-level ':' separating a parameter name from its type."""
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == ":" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return idx
-    return -1
 
 
 def _is_function_type(type_expr: str) -> bool:
@@ -1678,18 +1544,23 @@ def find_stale_raw_material_icons_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
+    """Report allowlisted UI files that have 0 raw Icons.* calls or excess budget slack."""
     violations: list[str] = []
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
+        shard_rel = (
+            RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            / raw_material_icons_allowlist_shard_name(rel_path)
+        ).as_posix()
         if observed == 0:
-            shard_rel = (
-                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-                / raw_material_icons_allowlist_shard_name(rel_path)
-            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
                 f"delete {shard_rel}"
+            )
+        elif observed < budget:
+            violations.append(
+                f"{rel_path}: raw Icons.* allowlist budget ({budget}) exceeds observed count "
+                f"({observed}) by {budget - observed}; ratchet {shard_rel} down to {observed}"
             )
     return violations
 
@@ -1885,17 +1756,17 @@ _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] =
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt",
         "gizmoController.updateFrame",
         "farPlane",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.scheduleAsync",
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.run",
         "drawDistanceMeters",
     ),
@@ -1963,12 +1834,98 @@ def find_filament_effective_draw_distance_violations(
     return violations
 
 
+def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> list[str]:
+    """Migrate the legacy LinkpointLoadingStateTest repository checks without changing policy."""
+    app_prefix = MAIN_KOTLIN_REL_PATH.as_posix() + "/"
+    ui_prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+    wrapper = ui_prefix + "components/ThemedControls.kt"
+    permitted_import = (
+        "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
+    )
+    raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
+    material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
+    alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
+    errors: list[str] = []
+    for path, source in main_sources.items():
+        if not path.startswith(app_prefix):
+            continue
+        is_wrapper = path == wrapper
+        if raw_call.search(source):
+            errors.append(f"{path}: unbranded CircularProgressIndicator call")
+        imports = [m.group(0).strip() for m in material_import.finditer(source)]
+        if imports != ([permitted_import] if is_wrapper else []):
+            errors.append(f"{path}: only ThemedControls may import the Material loading fallback")
+        if len(alias_call.findall(source)) != (2 if is_wrapper else 0):
+            errors.append(f"{path}: only the two shared Material loading fallback calls are permitted")
+
+    info_paths = [
+        ui_prefix + name for name in (
+            "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
+        )
+    ]
+    profile = ui_prefix + "ProfileScreen.kt"
+    profile_extras = ui_prefix + "ProfileExtrasDialog.kt"
+    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    secondary_paths = [*info_paths, profile, profile_extras, recovery]
+    # A synthetic or sparse module fixture may contain none of these screens.
+    # Once any is present, require the entire original secondary-view contract.
+    if any(path in main_sources for path in secondary_paths):
+        for path in [wrapper, *secondary_paths]:
+            if path not in main_sources:
+                errors.append(f"{path}: missing required loading contract source")
+        info = "\n".join(main_sources.get(path, "") for path in info_paths)
+        required_groups = [
+            ("inventory/people screens", info, (
+                "LinkpointLoadingState(", "R.string.loading_folder_contents",
+                "R.plurals.inventory_folder_item_count", "LiveRegionMode.Polite",
+            )),
+            (profile, main_sources.get(profile, ""), (
+                "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
+            )),
+            (profile_extras, main_sources.get(profile_extras, ""), (
+                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
+            )),
+            (recovery, main_sources.get(recovery, ""), (
+                "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
+                "R.string.error_recovery_reconnecting", "R.string.error_recovery_retrying",
+            )),
+        ]
+        for path, source, tokens in required_groups:
+            for token in tokens:
+                if token not in source:
+                    errors.append(f"{path}: required loading contract missing {token!r}")
+    return errors
+
+
+def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Invariant 20: reject direct LocalConfiguration.current.screenWidthDp/screenHeightDp reads."""
+    masked = mask_kotlin_strings_and_comments(source)
+    lines = source.splitlines()
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _LOCAL_CONFIG_SCREEN_DIM_RE.search(masked_line):
+            raw_line = lines[line_idx].strip() if line_idx < len(lines) else ""
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line_idx + 1}: "
+                f"direct LocalConfiguration.current.screenWidthDp/screenHeightDp read "
+                f"(use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, "
+                f"or BoxWithConstraints instead): {raw_line}"
+            )
+    return violations
+
+
+def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
+    """Return True when LookResolver.kt exists under any candidate theme source path."""
+    return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
+    ui_token_manifest: UiTokenExemptionManifest | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all static Kotlin source invariants.
 
@@ -2030,23 +1987,35 @@ def check_repo(
         else:
             effective_registry_material_names = {}
 
-    ui_files = sorted(
-        (p for p in ui_dir.rglob("*.kt") if p.is_file()),
-        key=lambda p: p.relative_to(ui_dir).as_posix(),
-    )
+    ui_dirs = [
+        (rel_path, repo_root / rel_path)
+        for rel_path in UI_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    ui_files = [
+        (ui_rel_path, ui_root, kt_file)
+        for ui_rel_path, ui_root in ui_dirs
+        for kt_file in sorted(
+            (p for p in ui_root.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(ui_root).as_posix(),
+        )
+    ]
     observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
-    for kt_file in ui_files:
-        rel_ui = kt_file.relative_to(ui_dir).as_posix()
+    ui_display_paths: dict[str, str] = {}
+    for ui_rel_path, ui_root, kt_file in ui_files:
+        rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         ui_sources[rel_ui] = source
+        ui_display_paths[rel_ui] = rel_repo
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2058,7 +2027,7 @@ def check_repo(
             observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
+                f"{rel_repo}:{line}: "
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
@@ -2068,7 +2037,46 @@ def check_repo(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
+    viewer_ui_state_ui_dir = repo_root / VIEWER_UI_STATE_UI_KOTLIN_REL_PATH
+    if viewer_ui_state_ui_dir.is_dir():
+        for kt_file in sorted(
+            (p for p in viewer_ui_state_ui_dir.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(viewer_ui_state_ui_dir).as_posix(),
+        ):
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            state_raw_icon_violations, _ = find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                {},
+                registry_material_names=effective_registry_material_names,
+            )
+            violations.extend(state_raw_icon_violations)
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
+
+    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    if ui_token_manifest is not None:
+        effective_ui_token_manifest = ui_token_manifest
+        strict_manifest_checks = True
+    elif manifest_path.is_file():
+        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
+            manifest_path
+        )
+        violations.extend(manifest_errors)
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
+    else:
+        effective_ui_token_manifest = default_ui_token_exemption_manifest()
+        strict_manifest_checks = False
+
+    violations.extend(
+        check_ui_semantic_token_invariants(
+            repo_root,
+            ui_sources,
+            effective_ui_token_manifest,
+            strict_manifest_checks=strict_manifest_checks,
+            ui_display_paths=ui_display_paths,
+        )
+    )
 
     main_files = sorted(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
@@ -2092,6 +2100,25 @@ def check_repo(
         if collect_count > 0:
             observed_collect_as_state_counts[rel_repo] = collect_count
 
+    test_dirs = [
+        repo_root / rel_path
+        for rel_path in APP_TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    test_files = sorted(
+        (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    for kt_file in test_files:
+        rel_repo = kt_file.relative_to(repo_root).as_posix()
+        source = kt_file.read_text(encoding="utf-8")
+        collect_violations, collect_count = find_collect_as_state_violations(
+            source, rel_repo, effective_allowlist
+        )
+        violations.extend(collect_violations)
+        if collect_count > 0:
+            observed_collect_as_state_counts[rel_repo] = collect_count
+
     violations.extend(
         find_stale_collect_as_state_allowlist_entries(
             observed_collect_as_state_counts, effective_allowlist
@@ -2102,6 +2129,7 @@ def check_repo(
     )
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
+    violations.extend(find_branded_loading_state_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2125,9 +2153,16 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
         return 1
 
+    test_count = sum(
+        1
+        for rel_path in TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+        for p in (repo_root / rel_path).rglob("*.kt")
+        if p.is_file()
+    )
     print(
-        f"[check_kotlin_source_invariants] OK: all 18 static Kotlin source invariants passed "
-        f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
+        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
+        f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
 
