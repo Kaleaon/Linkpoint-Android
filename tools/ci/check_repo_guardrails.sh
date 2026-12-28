@@ -126,6 +126,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
@@ -826,6 +827,7 @@ for script_name, args in (
     ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
     ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
     ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
     ("sort_string_catalogs.py", ["--check"]),
@@ -2466,8 +2468,8 @@ else
     unless app_unit_strategy.is_a?(Hash) && app_unit_strategy["fail-fast"] == false
       errors << "reusable-verify.yml (job app-unit-tests): strategy.fail-fast must be false so all unit test shards report failures"
     end
-    if app_unit_shards != [0, 1, 2]
-      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{app_unit_shards.inspect})"
+    if app_unit_shards != [0, 1, 2, 3]
+      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3] (got #{app_unit_shards.inspect})"
     end
     app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
     app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
@@ -2481,8 +2483,8 @@ else
       if app_unit_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must not run :app:verifyRoborazziDebug (isolated in app-roborazzi)"
       end
-      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=3")
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=3"
+      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=4")
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=4"
       end
       unless app_unit_run.include?("-Plinkpoint.excludeRoborazzi=true")
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true"

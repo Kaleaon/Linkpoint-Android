@@ -630,6 +630,8 @@ android {
                 shard = configuredAppTestShard,
                 timingManifestFile = appTestShardTimingManifestFile,
                 timingManifestContent = appTestShardTimingManifestContent,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
             )
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))

@@ -211,14 +211,14 @@ def canonical_test_shard_key(classname):
 
 
 def discover_kotlin_test_keys(test_src_dir):
-    """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
+    """Return the set of canonical shard keys for all `*Test.kt` files (excluding `*BenchmarkTest.kt`) under `test_src_dir`."""
     keys = set()
     if not test_src_dir or not os.path.isdir(test_src_dir):
         return keys
     root = os.path.abspath(test_src_dir)
     for dirpath, _dirnames, filenames in os.walk(root):
         for filename in filenames:
-            if not filename.endswith(".kt"):
+            if not filename.endswith("Test.kt") or filename.endswith("BenchmarkTest.kt"):
                 continue
             rel = os.path.relpath(os.path.join(dirpath, filename), root)
             key = canonical_test_shard_key(rel)

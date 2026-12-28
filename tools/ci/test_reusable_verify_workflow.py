@@ -131,7 +131,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
-    "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-3",
+    "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-4",
 }
 
 EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
@@ -1612,10 +1612,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
 
         unit_job = self._jobs["app-unit-tests"]
+        self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
         self.assertEqual(unit_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
-        self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
+        self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2, 3])
         unit_steps = unit_job["steps"]
         unit_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(unit_steps) if isinstance(s, dict) and s.get("id")
@@ -1626,13 +1627,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         unit_run = str(unit_step.get("run") or "")
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', unit_run)
-        self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
+        self.assertIn("-Plinkpoint.testShardCount=4", unit_run)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
         self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
+        _, restore_config_step = unit_by_id["restore-config-cache"]
+        self.assertIn(
+            "-Plinkpoint.testShardCount=4",
+            str(restore_config_step.get("with", {}).get("task-signature") or ""),
+        )
 
         unit_junit_steps = [
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")

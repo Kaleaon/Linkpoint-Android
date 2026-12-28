@@ -3942,7 +3942,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         app_unit_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-unit-tests"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', app_unit_runs)
-        self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
+        self.assertIn("-Plinkpoint.testShardCount=4", app_unit_runs)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", app_unit_runs)
         self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)
         self.assertNotIn(":app:lintDebug", app_unit_runs)

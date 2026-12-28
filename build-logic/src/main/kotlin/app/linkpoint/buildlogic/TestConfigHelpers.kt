@@ -9,6 +9,7 @@ import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileTreeElement
+import org.gradle.api.file.RelativePath
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.specs.Spec
@@ -21,6 +22,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.TestDescriptor
 import org.gradle.api.tasks.testing.TestListener
 import org.gradle.api.tasks.testing.TestResult
+import org.gradle.api.tasks.util.PatternSet
 import org.gradle.process.CommandLineArgumentProvider
 import org.slf4j.LoggerFactory
 import java.io.File
@@ -139,6 +141,79 @@ fun normalizeTimingManifestKey(rawKey: String): String {
     val withoutExtension = trimmed.removeSuffix(".class").removeSuffix(".kt")
     val outerOnly = withoutExtension.substringBefore('$')
     return if ('/' in outerOnly) outerOnly else outerOnly.replace('.', '/')
+}
+
+private val ROBORAZZI_TEST_CLASS_SPEC: Spec<FileTreeElement> =
+    PatternSet().include(ROBORAZZI_TEST_CLASS_PATTERNS).asSpec
+
+private class RelativeClassPathFileTreeElement(
+    relativeClassPath: String,
+) : FileTreeElement {
+    private val parsedPath = RelativePath.parse(true, relativeClassPath)
+
+    override fun getFile(): File = File(relativeClassPathPath())
+
+    private fun relativeClassPathPath(): String = parsedPath.pathString
+
+    override fun isDirectory(): Boolean = false
+
+    override fun getLastModified(): Long = 0L
+
+    override fun getSize(): Long = 0L
+
+    override fun open() = throw UnsupportedOperationException()
+
+    override fun copyTo(output: java.io.OutputStream) = throw UnsupportedOperationException()
+
+    override fun copyTo(target: File): Boolean = throw UnsupportedOperationException()
+
+    override fun getName(): String = parsedPath.lastName
+
+    override fun getPath(): String = parsedPath.pathString
+
+    override fun getRelativePath(): RelativePath = parsedPath
+
+    override fun getPermissions() = throw UnsupportedOperationException()
+}
+
+/**
+ * Returns true if [rawKey] (normalized to a canonical `<pkg>/<OuterClass>` key) matches
+ * [ROBORAZZI_TEST_CLASS_PATTERNS].
+ */
+fun isRoborazziTestClassKey(rawKey: String): Boolean {
+    val canonicalKey = normalizeTimingManifestKey(rawKey)
+    if (canonicalKey.isEmpty()) return false
+    return ROBORAZZI_TEST_CLASS_SPEC.isSatisfiedBy(
+        RelativeClassPathFileTreeElement("$canonicalKey.class"),
+    )
+}
+
+/**
+ * Filters a timing manifest map against [ROBORAZZI_TEST_CLASS_PATTERNS] before weighted LPT
+ * bin packing so excluded test classes do not distort shard weight allocation.
+ */
+fun filterTestShardTimingsForRoborazzi(
+    classTimingsSeconds: Map<String, Double>,
+    roborazziOnly: Boolean = false,
+    excludeRoborazzi: Boolean = false,
+): Map<String, Double> {
+    if (roborazziOnly && excludeRoborazzi) {
+        throw GradleException(
+            "$ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY cannot both be true.",
+        )
+    }
+    if (!roborazziOnly && !excludeRoborazzi) {
+        return classTimingsSeconds
+    }
+    val filtered = LinkedHashMap<String, Double>(classTimingsSeconds.size)
+    for ((rawKey, duration) in classTimingsSeconds) {
+        val matchesRoborazzi = isRoborazziTestClassKey(rawKey)
+        val keep = if (roborazziOnly) matchesRoborazzi else !matchesRoborazzi
+        if (keep) {
+            val _ = filtered.put(rawKey, duration)
+        }
+    }
+    return filtered
 }
 
 private fun parseJsonStringLiteral(
@@ -368,13 +443,28 @@ fun configureTestSharding(
     shard: TestShardConfig?,
     timingManifestFile: File? = null,
     timingManifestContent: String? = null,
+    roborazziOnly: Boolean = false,
+    excludeRoborazzi: Boolean = false,
 ) {
+    if (roborazziOnly && excludeRoborazzi) {
+        throw GradleException(
+            "$ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY cannot both be true.",
+        )
+    }
     val _ = test.inputs.property("linkpoint.testShard", shard?.let { "${it.index}/${it.count}" } ?: "all")
+    val _ = test.inputs.property(ROBORAZZI_ONLY_PROPERTY, roborazziOnly)
+    val _ = test.inputs.property(EXCLUDE_ROBORAZZI_PROPERTY, excludeRoborazzi)
     if (shard != null) {
         val manifestText =
             timingManifestContent
                 ?: timingManifestFile?.takeIf { it.isFile }?.readText(Charsets.UTF_8)
-        val timings = manifestText?.let { parseTestShardTimingManifest(it) }.orEmpty()
+        val parsedTimings = manifestText?.let { parseTestShardTimingManifest(it) }.orEmpty()
+        val timings =
+            filterTestShardTimingsForRoborazzi(
+                classTimingsSeconds = parsedTimings,
+                roborazziOnly = roborazziOnly,
+                excludeRoborazzi = excludeRoborazzi,
+            )
         val weightedAssignments =
             if (timings.isNotEmpty()) {
                 computeWeightedTestShardAssignments(timings, shard.count)
