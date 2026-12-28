@@ -177,6 +177,7 @@
     <string name="contact_sheet_grid_4x2">4x2 360°</string>
     <string name="contact_sheet_retake_angle">Retake Angle</string>
     <string name="contact_sheet_retaking_angle">Retaking…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Contact sheet closed to free memory.</string>
     <string name="contact_sheet_status_save_failed">Could not save contact sheet.</string>
     <string name="contact_sheet_status_saved_frames">Saved %1$d frames to Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
@@ -2496,6 +2497,7 @@
     <string name="phototools_turnaround_action_cancel">Cancel Sheet</string>
     <string name="phototools_turnaround_action_capture">Capture Sheet</string>
     <string name="phototools_turnaround_backdrop_title">Studio Backdrop</string>
+    <string name="phototools_turnaround_constrained_cap">This device limits turnaround captures to 4-Angle Lookbook.</string>
     <string name="phototools_turnaround_preset_4">4-Angle Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Angle Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Angle 360° (4x2)</string>

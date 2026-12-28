@@ -134,7 +134,26 @@ class TurnaroundCaptureTest {
         assertEquals(
             TurnaroundPreset.LOOKBOOK_4,
             TurnaroundCapture.resolveEffectivePreset(
+                requested = TurnaroundPreset.VENDOR_6,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertEquals(
+            TurnaroundPreset.LOOKBOOK_4,
+            TurnaroundCapture.resolveEffectivePreset(
                 requested = TurnaroundPreset.ORBIT_360_8,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertEquals(
+            TurnaroundPreset.LOOKBOOK_4,
+            TurnaroundCapture.resolveEffectivePreset(
+                requested = TurnaroundPreset.ORBIT_360_8,
+                deviceTier = DeviceTier.HIGH_END,
                 batterySaverEnabled = true,
                 thermalProtectionActive = false,
             ),
@@ -143,18 +162,31 @@ class TurnaroundCaptureTest {
             TurnaroundPreset.LOOKBOOK_4,
             TurnaroundCapture.resolveEffectivePreset(
                 requested = TurnaroundPreset.VENDOR_6,
+                deviceTier = DeviceTier.STANDARD,
                 batterySaverEnabled = false,
                 thermalProtectionActive = true,
             ),
         )
-        assertEquals(
-            TurnaroundPreset.ORBIT_360_8,
-            TurnaroundCapture.resolveEffectivePreset(
-                requested = TurnaroundPreset.ORBIT_360_8,
-                batterySaverEnabled = false,
-                thermalProtectionActive = false,
-            ),
-        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                TurnaroundPreset.VENDOR_6,
+                TurnaroundCapture.resolveEffectivePreset(
+                    requested = TurnaroundPreset.VENDOR_6,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                ),
+            )
+            assertEquals(
+                TurnaroundPreset.ORBIT_360_8,
+                TurnaroundCapture.resolveEffectivePreset(
+                    requested = TurnaroundPreset.ORBIT_360_8,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                ),
+            )
+        }
 
         assertEquals(
             TurnaroundCapture.MAX_TILE_LONG_EDGE_CONSTRAINED_PX,

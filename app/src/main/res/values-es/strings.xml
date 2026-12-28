@@ -159,6 +159,7 @@
     <string name="contact_sheet_grid_4x2">Cuadrícula 4x2 360°</string>
     <string name="contact_sheet_retake_angle">Repetir ángulo</string>
     <string name="contact_sheet_retaking_angle">Repitiendo…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Hoja de contacto cerrada para liberar memoria.</string>
     <string name="contact_sheet_status_save_failed">No se pudo guardar la hoja de contactos.</string>
     <string name="contact_sheet_status_saved_frames">Se guardaron %1$d cuadros en Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Hoja de contactos guardada: %1$s</string>
@@ -2538,6 +2539,7 @@
     <string name="phototools_turnaround_action_cancel">Cancelar hoja</string>
     <string name="phototools_turnaround_action_capture">Capturar hoja</string>
     <string name="phototools_turnaround_backdrop_title">Fondo de estudio</string>
+    <string name="phototools_turnaround_constrained_cap">Este dispositivo limita las capturas de giro al Lookbook de 4 ángulos.</string>
     <string name="phototools_turnaround_preset_4">Lookbook de 4 ángulos (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrina de 6 ángulos (3x2)</string>
     <string name="phototools_turnaround_preset_8">Órbita 360° de 8 ángulos (4x2)</string>

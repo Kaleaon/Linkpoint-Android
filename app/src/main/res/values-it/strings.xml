@@ -159,6 +159,7 @@
     <string name="contact_sheet_grid_4x2">Griglia 4x2 360°</string>
     <string name="contact_sheet_retake_angle">Ripeti angolazione</string>
     <string name="contact_sheet_retaking_angle">Ripetizione…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Provino a contatto chiuso per liberare memoria.</string>
     <string name="contact_sheet_status_save_failed">Impossibile salvare il provino fotografico.</string>
     <string name="contact_sheet_status_saved_frames">%1$d fotogrammi salvati in Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Provino salvato: %1$s</string>
@@ -2538,6 +2539,7 @@
     <string name="phototools_turnaround_action_cancel">Annulla provino</string>
     <string name="phototools_turnaround_action_capture">Cattura provino</string>
     <string name="phototools_turnaround_backdrop_title">Sfondo studio</string>
+    <string name="phototools_turnaround_constrained_cap">Questo dispositivo limita le acquisizioni multi-angolo al Lookbook a 4 angoli.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 angolazioni (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vetrina 6 angolazioni (3x2)</string>
     <string name="phototools_turnaround_preset_8">Orbita 360° 8 angolazioni (4x2)</string>

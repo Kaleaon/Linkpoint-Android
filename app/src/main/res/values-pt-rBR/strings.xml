@@ -159,6 +159,7 @@
     <string name="contact_sheet_grid_4x2">Grade 4x2 360°</string>
     <string name="contact_sheet_retake_angle">Refazer ângulo</string>
     <string name="contact_sheet_retaking_angle">Refazendo…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Folha de contato fechada para liberar memória.</string>
     <string name="contact_sheet_status_save_failed">Não foi possível salvar a folha de contato.</string>
     <string name="contact_sheet_status_saved_frames">%1$d quadros salvos em Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Folha de contato salva: %1$s</string>
@@ -2538,6 +2539,7 @@
     <string name="phototools_turnaround_action_cancel">Cancelar folha</string>
     <string name="phototools_turnaround_action_capture">Capturar folha</string>
     <string name="phototools_turnaround_backdrop_title">Fundo de estúdio</string>
+    <string name="phototools_turnaround_constrained_cap">Este dispositivo limita as capturas de giro ao Lookbook de 4 ângulos.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 ângulos (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrine 6 ângulos (3x2)</string>
     <string name="phototools_turnaround_preset_8">Órbita 360° 8 ângulos (4x2)</string>

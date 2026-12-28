@@ -151,6 +151,7 @@
     <string name="contact_sheet_grid_4x2">4×2 360°表示</string>
     <string name="contact_sheet_retake_angle">アングル撮り直し</string>
     <string name="contact_sheet_retaking_angle">撮り直し中…</string>
+    <string name="contact_sheet_status_cleared_low_memory">メモリを解放するためコンタクトシートを閉じました。</string>
     <string name="contact_sheet_status_save_failed">コンタクトシートを保存できませんでした。</string>
     <string name="contact_sheet_status_saved_frames">%1$d枚をPictures/Linkpointに保存しました</string>
     <string name="contact_sheet_status_saved_sheet">コンタクトシートを保存しました: %1$s</string>
@@ -2320,6 +2321,7 @@
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
     <string name="phototools_turnaround_action_capture">シートを撮影</string>
     <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
+    <string name="phototools_turnaround_constrained_cap">この端末ではターンアラウンド撮影は4アングル・ルックブックに制限されます。</string>
     <string name="phototools_turnaround_preset_4">4アングル・ルックブック (2×2)</string>
     <string name="phototools_turnaround_preset_6">6アングル・ベンダー (3×2)</string>
     <string name="phototools_turnaround_preset_8">8アングル 360° (4×2)</string>

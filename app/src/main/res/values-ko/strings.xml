@@ -151,6 +151,7 @@
     <string name="contact_sheet_grid_4x2">4×2 360° 보기</string>
     <string name="contact_sheet_retake_angle">각도 재촬영</string>
     <string name="contact_sheet_retaking_angle">재촬영 중…</string>
+    <string name="contact_sheet_status_cleared_low_memory">메모리를 확보하기 위해 콘택트 시트를 닫았습니다.</string>
     <string name="contact_sheet_status_save_failed">컨택트 시트를 저장할 수 없습니다.</string>
     <string name="contact_sheet_status_saved_frames">%1$d개 프레임을 Pictures/Linkpoint에 저장했습니다</string>
     <string name="contact_sheet_status_saved_sheet">컨택트 시트 저장됨: %1$s</string>
@@ -2320,6 +2321,7 @@
     <string name="phototools_turnaround_action_cancel">시트 취소</string>
     <string name="phototools_turnaround_action_capture">시트 촬영</string>
     <string name="phototools_turnaround_backdrop_title">스튜디오 배경</string>
+    <string name="phototools_turnaround_constrained_cap">이 기기에서는 턴어라운드 촬영이 4각도 룩북으로 제한됩니다.</string>
     <string name="phototools_turnaround_preset_4">4각도 룩북 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6각도 벤더 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8각도 360° (4×2)</string>

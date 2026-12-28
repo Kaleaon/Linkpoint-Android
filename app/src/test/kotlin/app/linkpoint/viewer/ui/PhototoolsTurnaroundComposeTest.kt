@@ -23,6 +23,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundCapture
@@ -34,11 +36,15 @@ import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PhototoolsTurnaroundComposeTest {
@@ -128,6 +134,113 @@ class PhototoolsTurnaroundComposeTest {
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("phototools_capture_turnaround").assertIsNotEnabled()
+    }
+
+    @Test
+    fun constrainedDeviceDisables6And8TileChipsAndDisplaysCapNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        host._deviceTier.value = DeviceTier.CONSTRAINED
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(640.dp)) {
+                        PhototoolsDrawer(
+                            host = host,
+                            cameraRig = CameraRig(),
+                            captureMode = PhototoolsCaptureMode.TURNAROUND,
+                            selectedTurnaroundPreset = TurnaroundPreset.ORBIT_360_8,
+                        )
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_constrained_cap")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_lookbook_4")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_vendor_6")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_orbit_360_8")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+        } finally {
+            host._deviceTier.value = previousTier
+        }
+    }
+
+    @Test
+    fun contactSheetStudioSynchronizesCanDismissDuringRetakeAndUploadQuote() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rig = CameraRig()
+        val plan = TurnaroundCapture.buildPlan(TurnaroundPreset.LOOKBOOK_4, rig.captureRailAnchorPose())
+        val tiles = plan.angles.map { angle ->
+            val bmp = createBitmap(64, 80, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(Color.DKGRAY)
+            ContactSheetTile(index = angle.index, label = angle.label, pose = angle, bitmap = bmp)
+        }
+
+        var retakingIndex by mutableStateOf<Int?>(null)
+        var latestCanDismiss = true
+        val quoteGate = CompletableDeferred<AssetUploadQuote>()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContactSheetStudioSheet(
+                        host = host,
+                        tiles = tiles,
+                        preset = TurnaroundPreset.LOOKBOOK_4,
+                        studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                        snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                        selectedFormat = SnapshotFormat.PNG,
+                        retakingTileIndex = retakingIndex,
+                        onDismiss = {},
+                        onCanDismissChange = { latestCanDismiss = it },
+                        quoteProviderOverride = { _, _ -> quoteGate.await() },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue("Idle ContactSheetStudioSheet must allow dismissal", latestCanDismiss)
+
+            retakingIndex = 1
+            composeRule.waitForIdle()
+            assertFalse("Active tile retake must set canDismiss to false", latestCanDismiss)
+            val _ = composeRule.onNodeWithTag("contact_sheet_close").assertIsNotEnabled()
+
+            retakingIndex = null
+            composeRule.waitForIdle()
+            assertTrue("Completing tile retake must restore canDismiss to true", latestCanDismiss)
+
+            val _ = composeRule.onNodeWithTag("contact_sheet_upload_sl").performClick()
+            composeRule.waitForIdle()
+            assertFalse("Active upload encoding/quoting must set canDismiss to false", latestCanDismiss)
+            val _ = composeRule.onNodeWithTag("contact_sheet_close").assertIsNotEnabled()
+
+            val _ = quoteGate.complete(
+                AssetUploadQuote(
+                    uploaderUrl = "https://example.invalid/upload",
+                    uploadPrice = 10,
+                    folderId = UUID(0L, 1L),
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) { latestCanDismiss }
+            assertTrue("Completing upload quote must restore canDismiss to true", latestCanDismiss)
+        } finally {
+            quoteGate.cancel()
+            ContactSheetComposer.recycleTiles(tiles)
+        }
     }
 
     @Test

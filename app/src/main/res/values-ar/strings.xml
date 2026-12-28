@@ -171,6 +171,7 @@
     <string name="contact_sheet_grid_4x2">دوران 360° (4×2)</string>
     <string name="contact_sheet_retake_angle">إعادة التقاط الزاوية</string>
     <string name="contact_sheet_retaking_angle">جارٍ إعادة الالتقاط…</string>
+    <string name="contact_sheet_status_cleared_low_memory">تم إغلاق ورقة الصور لتحرير الذاكرة.</string>
     <string name="contact_sheet_status_save_failed">تعذّر حفظ لوحة الاتصال.</string>
     <string name="contact_sheet_status_saved_frames">تم حفظ %1$d إطارًا في Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الاتصال: %1$s</string>
@@ -2865,6 +2866,7 @@
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
     <string name="phototools_turnaround_action_capture">التقاط اللوحة</string>
     <string name="phototools_turnaround_backdrop_title">خلفية الاستوديو</string>
+    <string name="phototools_turnaround_constrained_cap">يحد هذا الجهاز التقاط الزوايا المتعددة إلى وضع 4 زوايا.</string>
     <string name="phototools_turnaround_preset_4">عرض 4 زوايا (2×2)</string>
     <string name="phototools_turnaround_preset_6">عرض متجر 6 زوايا (3×2)</string>
     <string name="phototools_turnaround_preset_8">دوران 360° بـ 8 زوايا (4×2)</string>

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
@@ -28,7 +29,26 @@ internal fun WorldScreenState.clearContactSheetStudio() {
     contactSheetTiles = emptyList()
     retakingTurnaroundTileIndex = null
     contactSheetCanDismiss = true
+    contactSheetPendingMemoryTrim = false
     ContactSheetComposer.recycleTiles(oldTiles)
+}
+
+internal fun WorldScreenState.handleContactSheetMemoryTrim(tier: MemoryTrimTier) {
+    val hasActiveStudioOrTiles = showContactSheetStudio ||
+        contactSheetTiles.isNotEmpty() ||
+        turnaroundCaptureJob != null
+    applyContactSheetMemoryTrim(
+        tier = tier,
+        canDismiss = contactSheetCanDismiss,
+        hasActiveStudioOrTiles = hasActiveStudioOrTiles,
+        clearContactSheet = {
+            clearContactSheetStudio()
+            captureStatus = ctx.getString(R.string.contact_sheet_status_cleared_low_memory)
+        },
+        markTrimPending = {
+            contactSheetPendingMemoryTrim = true
+        },
+    )
 }
 
 internal fun WorldScreenState.cancelTurnaroundCapture() {
@@ -79,18 +99,20 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
     if (host.cinematicLookComparison.value.splitWipeEnabled) {
         host.setCinematicLookSplitWipeEnabled(false)
     }
+    val currentDeviceTier = host.deviceTierState.value
     val effectivePreset = TurnaroundCapture.resolveEffectivePreset(
         requested = selectedTurnaroundPreset,
+        deviceTier = currentDeviceTier,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = thermalProtectionActive,
     )
-    val currentDeviceTier = host.deviceTierState.value
     val tileMaxLongEdgePx = TurnaroundCapture.resolveTileMaxLongEdgePx(
         deviceTier = currentDeviceTier,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = thermalProtectionActive,
         preset = effectivePreset,
     )
+    contactSheetPendingMemoryTrim = false
     val savedBackdrop = host.cinematicLook.value.studioBackdrop
     val metadata = currentSnapshotMetadata()
     capturingPhoto = true
@@ -215,6 +237,7 @@ internal fun WorldScreenState.retakeTurnaroundTile(tileIndex: Int) {
         preset = contactSheetPreset,
     )
     retakingTurnaroundTileIndex = tileIndex
+    contactSheetCanDismiss = false
     captureStatus = ctx.getString(R.string.phototools_turnaround_retake_step, tile.label)
     turnaroundCaptureJob = scope.launch {
         val savedBackdrop = host.cinematicLook.value.studioBackdrop
@@ -292,6 +315,9 @@ internal fun WorldScreenState.retakeTurnaroundTile(tileIndex: Int) {
             isSuppressingHudForSnapshot = false
             retakingTurnaroundTileIndex = null
             turnaroundCaptureJob = null
+            if (!showContactSheetStudio) {
+                contactSheetCanDismiss = true
+            }
         }
     }
 }

@@ -151,6 +151,7 @@
     <string name="contact_sheet_grid_4x2">4×2 360° 网格</string>
     <string name="contact_sheet_retake_angle">重拍角度</string>
     <string name="contact_sheet_retaking_angle">正在重拍…</string>
+    <string name="contact_sheet_status_cleared_low_memory">已关闭样片表以释放内存。</string>
     <string name="contact_sheet_status_save_failed">无法保存样片表。</string>
     <string name="contact_sheet_status_saved_frames">已将 %1$d 帧保存到 Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
@@ -2320,6 +2321,7 @@
     <string name="phototools_turnaround_action_cancel">取消样片</string>
     <string name="phototools_turnaround_action_capture">拍摄样片</string>
     <string name="phototools_turnaround_backdrop_title">影棚背景</string>
+    <string name="phototools_turnaround_constrained_cap">此设备将多角度环拍限制为 4 角度造型集。</string>
     <string name="phototools_turnaround_preset_4">4 角度造型表 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6 角度商品表 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8 角度 360° (4×2)</string>

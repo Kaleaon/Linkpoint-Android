@@ -159,6 +159,7 @@
     <string name="contact_sheet_grid_4x2">Grille 4x2 360°</string>
     <string name="contact_sheet_retake_angle">Reprendre l\'angle</string>
     <string name="contact_sheet_retaking_angle">Reprise en cours…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Planche-contact fermée pour libérer de la mémoire.</string>
     <string name="contact_sheet_status_save_failed">Impossible d\'enregistrer la planche contact.</string>
     <string name="contact_sheet_status_saved_frames">%1$d vues enregistrées dans Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Planche contact enregistrée : %1$s</string>
@@ -2538,6 +2539,7 @@
     <string name="phototools_turnaround_action_cancel">Annuler la planche</string>
     <string name="phototools_turnaround_action_capture">Capturer la planche</string>
     <string name="phototools_turnaround_backdrop_title">Fond de studio</string>
+    <string name="phototools_turnaround_constrained_cap">Cet appareil limite les captures multi-angles au Lookbook 4 angles.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 angles (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrine 6 angles (3x2)</string>
     <string name="phototools_turnaround_preset_8">Orbite 360° 8 angles (4x2)</string>

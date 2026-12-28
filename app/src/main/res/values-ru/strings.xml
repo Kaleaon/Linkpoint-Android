@@ -163,6 +163,7 @@
     <string name="contact_sheet_grid_4x2">Сетка 4×2 360°</string>
     <string name="contact_sheet_retake_angle">Переснять ракурс</string>
     <string name="contact_sheet_retaking_angle">Пересъёмка…</string>
+    <string name="contact_sheet_status_cleared_low_memory">Контактный лист закрыт для освобождения памяти.</string>
     <string name="contact_sheet_status_save_failed">Не удалось сохранить контрольный лист.</string>
     <string name="contact_sheet_status_saved_frames">Сохранено кадров: %1$d в Pictures/Linkpoint</string>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
@@ -2647,6 +2648,7 @@
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>
     <string name="phototools_turnaround_action_capture">Снять лист</string>
     <string name="phototools_turnaround_backdrop_title">Студийный фон</string>
+    <string name="phototools_turnaround_constrained_cap">Это устройство ограничивает круговую съёмку 4-ракурсным лукбуком.</string>
     <string name="phototools_turnaround_preset_4">Лукбук 4 ракурса (2×2)</string>
     <string name="phototools_turnaround_preset_6">Витрина 6 ракурсов (3×2)</string>
     <string name="phototools_turnaround_preset_8">Орбита 360° 8 ракурсов (4×2)</string>

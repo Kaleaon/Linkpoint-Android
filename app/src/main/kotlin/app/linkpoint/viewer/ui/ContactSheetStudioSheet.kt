@@ -154,7 +154,7 @@ fun ContactSheetStudioSheet(
         uploadState is SnapshotUploadState.Uploading
     val isRetaking = retakingTileIndex != null
     val isBusy = savingSheet || savingFrames || isUploading || isRetaking
-    val canDismiss = uploadState !is SnapshotUploadState.Uploading && !savingSheet && !savingFrames
+    val canDismiss = !isBusy
 
     LaunchedEffect(canDismiss) {
         onCanDismissChange(canDismiss)
@@ -174,6 +174,7 @@ fun ContactSheetStudioSheet(
         onDispose {
             activeUploadJob?.cancel()
             activeUploadJob = null
+            onCanDismissChange(true)
         }
     }
 
@@ -223,9 +224,11 @@ fun ContactSheetStudioSheet(
     val headerFocusRequester = remember { FocusRequester() }
 
     val dismissSheet = {
-        activeUploadJob?.cancel()
-        activeUploadJob = null
-        onDismiss()
+        if (canDismiss) {
+            activeUploadJob?.cancel()
+            activeUploadJob = null
+            onDismiss()
+        }
     }
 
     ThemedBottomSheet(
@@ -427,6 +430,7 @@ fun ContactSheetStudioSheet(
                         onClick = {
                             if (isBusy || tiles.isEmpty()) return@ThemedButton
                             savingSheet = true
+                            onCanDismissChange(false)
                             inlineStatus = null
                             inlineStatusIsError = false
                             scope.launch {
@@ -500,6 +504,7 @@ fun ContactSheetStudioSheet(
                         onClick = {
                             if (isBusy || tiles.isEmpty()) return@ThemedButton
                             savingFrames = true
+                            onCanDismissChange(false)
                             inlineStatus = null
                             inlineStatusIsError = false
                             scope.launch {
@@ -590,6 +595,7 @@ fun ContactSheetStudioSheet(
                             }
                             if (quoted != null) {
                                 uploadState = SnapshotUploadState.Uploading
+                                onCanDismissChange(false)
                                 inlineStatus = null
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {
@@ -629,6 +635,7 @@ fun ContactSheetStudioSheet(
                                 }
                             } else {
                                 uploadState = SnapshotUploadState.EncodingAndQuoting
+                                onCanDismissChange(false)
                                 inlineStatus = null
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {

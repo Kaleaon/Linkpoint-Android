@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SpatialPinRenderScope
@@ -359,11 +360,13 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     DisposableEffect(ctx) {
         val trimCallbacks = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (mapTrimMemoryLevel(level, deviceTier) != null) {
+                val tier = mapTrimMemoryLevel(level, deviceTier)
+                if (tier != null) {
                     clearHudLoupeSession()
                     if (cameraPassthroughState.isCameraXActive) {
                         passthroughMemoryTrimPaused = true
                     }
+                    handleContactSheetMemoryTrim(tier)
                 }
             }
 
@@ -375,6 +378,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 if (cameraPassthroughState.isCameraXActive) {
                     passthroughMemoryTrimPaused = true
                 }
+                handleContactSheetMemoryTrim(MemoryTrimTier.AGGRESSIVE)
             }
         }
         ctx.registerComponentCallbacks(trimCallbacks)
@@ -459,6 +463,19 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 },
                 clearPreview = { clearSnapshotPreview() },
             )
+            handleContactSheetMemoryTrim(event.tier)
+        }
+    }
+    LaunchedEffect(contactSheetCanDismiss, contactSheetPendingMemoryTrim) {
+        if (contactSheetCanDismiss && contactSheetPendingMemoryTrim) {
+            contactSheetPendingMemoryTrim = false
+            val hasActiveStudioOrTiles = showContactSheetStudio ||
+                contactSheetTiles.isNotEmpty() ||
+                turnaroundCaptureJob != null
+            if (hasActiveStudioOrTiles) {
+                clearContactSheetStudio()
+                captureStatus = ctx.getString(R.string.contact_sheet_status_cleared_low_memory)
+            }
         }
     }
     DisposableEffect(owner) {
