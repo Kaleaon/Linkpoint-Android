@@ -666,6 +666,7 @@ internal fun Win95ClassicShell(
                                 }
                             },
                             modifier = Modifier
+                                .padding(3.dp)
                                 .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
