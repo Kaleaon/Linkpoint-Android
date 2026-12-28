@@ -3433,8 +3433,9 @@ class ThemeAndLayoutTest {
         assertFalse("BRUTALIST ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.BRUTALIST)))
         assertFalse("FRUTIGER_AERO ResolvedLook must not be sharp bevel", LookResolver.isSharpBevel(resolveLook(LayoutPacks.FRUTIGER_AERO)))
 
+        val roundedAdaptation = LayoutPacks.POLISHED.desktopAdaptation
         val sharpChrome = LookResolver.resolveDesktopMenuBarChrome(
-            desktopAdaptation = win95Adaptation,
+            desktopAdaptation = roundedAdaptation,
             isSharpBevel = true,
         )
         assertEquals(
@@ -3448,8 +3449,23 @@ class ThemeAndLayoutTest {
             sharpChrome.dropdownShadowElevation,
         )
 
-        val roundedChrome = LookResolver.resolveDesktopMenuBarChrome(
+        val win95Chrome = LookResolver.resolveDesktopMenuBarChrome(
             desktopAdaptation = win95Adaptation,
+            isSharpBevel = true,
+        )
+        assertEquals(
+            "Win95 sharp bevel desktop dropdown must use RectangleShape",
+            RectangleShape,
+            win95Chrome.dropdownShape,
+        )
+        assertEquals(
+            "Win95 sharp bevel desktop dropdown must suppress shadow elevation to 0.dp",
+            0.dp,
+            win95Chrome.dropdownShadowElevation,
+        )
+
+        val roundedChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = roundedAdaptation,
             isSharpBevel = false,
         )
         assertTrue(
@@ -3462,7 +3478,7 @@ class ThemeAndLayoutTest {
         )
 
         val flatOverlayChrome = LookResolver.resolveDesktopMenuBarChrome(
-            desktopAdaptation = win95Adaptation,
+            desktopAdaptation = roundedAdaptation,
             isSharpBevel = false,
             flatOverlayChrome = true,
         )

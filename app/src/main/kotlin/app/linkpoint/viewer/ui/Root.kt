@@ -1102,11 +1102,14 @@ internal fun Main(
                                 blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
                             ),
                     ) {
+                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
+                        val bookBarModifier = subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
                         if (showFavoritesBar) {
-                            FavoritesBar(host = host)
+                            FavoritesBar(host = host, modifier = bookBarModifier)
                         }
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
-                            LovenseConsentBanner(host)
+                            LovenseConsentBanner(host = host, modifier = bookBarModifier)
                         }
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -1117,8 +1120,6 @@ internal fun Main(
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
-                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
-                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
                         val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
@@ -1363,6 +1364,7 @@ internal fun Main(
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
     val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
+    val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
     LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
         val current = automationBanner ?: return@LaunchedEffect
@@ -1374,10 +1376,18 @@ internal fun Main(
                 onUndo = { host.stopQuickRoutine() },
             )
         } else if (current.canUndo) {
+            val actionLabel = if (
+                current.isVenueProfile &&
+                current.actionLabel == app.linkpoint.viewer.ParcelVenueProfileController.ACTION_KEEP
+            ) {
+                venueKeepLabel
+            } else {
+                automationUndoLabel
+            }
             val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
                 hostState = snack,
                 message = current.message,
-                undoLabel = automationUndoLabel,
+                undoLabel = actionLabel,
                 onUndo = { host.undoLastAutomationExecution() },
             )
         }

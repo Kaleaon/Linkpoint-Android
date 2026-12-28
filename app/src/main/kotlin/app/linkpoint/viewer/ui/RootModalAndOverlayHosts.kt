@@ -219,6 +219,7 @@ internal fun RootModalDialogs(
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
     UriSpatialPinImportSheetHost(host)
+    ShoppingWishlistDrawerHost(host)
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     val pendingMove = (unpackProgress as? UnpackProgressState.Working)?.moveConfirmation
     if (pendingMove != null) {
