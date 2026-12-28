@@ -15,6 +15,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -319,6 +320,14 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
+    // Sync CameraRig mouselook transitions reactively to Client AO and ViewerSession even while overlays suppress world input.
+    LaunchedEffect(renderer, host) {
+        collectCameraMouselookMode(renderer.cameraRig.modeFlow) { isMouselook ->
+            host.setMouselookActive(isMouselook)
+            host.session.setMouselook(isMouselook)
+        }
+    }
+
     // Non-input 10 Hz stats/HUD state sync and simulator forced-yaw collection stay active while resumed even when overlays suppress world input.
     LaunchedEffect(isWorldResumed, renderer) {
         if (!isWorldResumed) return@LaunchedEffect
@@ -367,7 +376,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         var lastTurn = 0
         var lastFly = host.session.isFlying.value
         var lastFast = false
-        var lastMouselook = renderer.cameraRig.mode == CameraMode.MOUSELOOK
+        var lastMouselook = host.session.isMouselookActive
         var lastPrimaryFire = false
         lastDispatchedAvatarYaw = host.session.bodyYawRadians
         cameraTurnPulseActive = false
@@ -518,6 +527,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 currentFly != lastFly ||
                 fastMove != lastFast ||
                 isMouselook != lastMouselook ||
+                isMouselook != host.session.isMouselookActive ||
                 primaryFireActive != lastPrimaryFire
 
             moveRefreshAccumMs += stepMs
@@ -549,7 +559,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastDispatchedAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
-                host.setMouselookActive(isMouselook)
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -568,7 +577,6 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 lastFast = fastMove
                 lastMouselook = isMouselook
                 cameraTurnPulseActive = false
-                host.setMouselookActive(isMouselook)
             }
             delay(stepMs)
         }
@@ -613,5 +621,19 @@ internal fun resolveDiscreteWorldActionSound(
         WorldAction.OPEN_QUICK_MENU -> null
 
         else -> null
+    }
+}
+
+/**
+ * Observes [modeFlow] and forwards whether the active camera mode is [CameraMode.MOUSELOOK]
+ * so Client AO stand suppression and [app.linkpoint.core.ViewerSession] stay synchronized
+ * across overlay-driven switches, forced-mouselook sits, and input pauses.
+ */
+internal suspend fun collectCameraMouselookMode(
+    modeFlow: StateFlow<CameraMode>,
+    onMouselookChanged: (Boolean) -> Unit,
+) {
+    modeFlow.collect { mode ->
+        onMouselookChanged(mode == CameraMode.MOUSELOOK)
     }
 }

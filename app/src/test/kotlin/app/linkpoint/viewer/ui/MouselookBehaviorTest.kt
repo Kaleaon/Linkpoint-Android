@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraMode
@@ -11,9 +14,21 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.AoAnimEntry
+import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -597,6 +612,110 @@ class MouselookBehaviorTest {
         assertTrue("Turn right" in orbitActions)
         assertFalse("Strafe left" in orbitActions)
         assertFalse("Strafe right" in orbitActions)
+    }
+
+    @Test
+    fun reactiveCameraModeFlowSyncsAoMouselookStandDisableAndSessionAcrossOverlayAndForcedSit() = runBlocking {
+        val rig = CameraRig()
+        val standItemId = UUID.fromString("20000000-0000-4000-8000-000000000000")
+        val standAnimId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val aoProfile = AoProfile(
+            enabled = true,
+            activeSetId = "ml",
+            sets = listOf(
+                AoSet(
+                    id = "ml",
+                    name = "Default",
+                    mouselookStandDisable = true,
+                    slots = mapOf(
+                        AoSlot.STAND to listOf(AoAnimEntry(itemId = standItemId, assetId = standAnimId, name = "Idle Stand")),
+                    ),
+                ),
+            ),
+        )
+        val aoController = ClientAoController()
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(http = stubHttp, scope = sessionScope)
+            var aoMouselookActive = false
+
+            val collectorJob = collectorScope.launch {
+                collectCameraMouselookMode(rig.modeFlow) { isMouselook ->
+                    aoMouselookActive = isMouselook
+                    session.setMouselook(isMouselook)
+                }
+            }
+
+            // Initial ORBIT state: Stand AO plays and session mouselook is false.
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+            val (_, initialRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 1_000L,
+            )
+            assertEquals(standAnimId, initialRuntime.playingAssetId)
+
+            // Overlay sheet selects MOUSELOOK while world input is inactive: AO stand suppresses and session updates immediately.
+            rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0f)
+            assertTrue(aoMouselookActive)
+            assertTrue(session.isMouselookActive)
+            val (mlUpdates, mlRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 2_000L,
+            )
+            assertTrue("Entering mouselook must stop Stand AO animation", mlUpdates.any { it.first == standAnimId && !it.second })
+            assertEquals(null, mlRuntime.playingAssetId)
+
+            // Overlay sheet selects ORBIT: AO stand resumes and session mouselook clears immediately.
+            rig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+            val (_, orbitRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 3_000L,
+            )
+            assertEquals(standAnimId, orbitRuntime.playingAssetId)
+
+            // Forced-mouselook sit transitions CameraRig without manual input: both AO and session update immediately.
+            rig.applySitCamera(
+                eyeOffset = Vec3(0f, 0f, 0.5f),
+                atOffset = Vec3(1f, 0f, 0.5f),
+                forceMouselook = true,
+                targetId = UUID.randomUUID(),
+            )
+            assertTrue(aoMouselookActive)
+            assertTrue(session.isMouselookActive)
+
+            rig.clearSitCamera()
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+
+            collectorJob.cancel()
+        } finally {
+            collectorScope.cancel()
+            sessionScope.cancel()
+        }
     }
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(

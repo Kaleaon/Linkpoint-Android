@@ -3581,6 +3581,12 @@ class ViewerSession(
 
     fun updateDrawDistance(meters: Float) = updateDrawDistanceImpl(meters)
     fun setFlying(enabled: Boolean) = setFlyingImpl(enabled)
+
+    /** True when `AgentControl.MOUSELOOK` is currently set in the session's outgoing control flags. */
+    val isMouselookActive: Boolean get() = (controlFlags and AgentControl.MOUSELOOK) != 0L
+
+    /** Updates `AgentControl.MOUSELOOK` and sends an `AgentUpdate` when connected without cancelling Auto-Pilot. */
+    fun setMouselook(active: Boolean) = setMouselookImpl(active)
     fun haltMovement() = haltMovementImpl()
 
     fun setMovement(
