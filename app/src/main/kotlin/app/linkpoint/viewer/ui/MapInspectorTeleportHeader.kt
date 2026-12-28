@@ -31,8 +31,10 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -310,6 +312,22 @@ internal fun MapInspectorTeleportHeader(
                 scope.launch { snack.showSnackbar(message) }
             },
         )
+        var showShareOverflowSheet by rememberSaveable { mutableStateOf(false) }
+        val copySlurlAction: () -> Unit = {
+            val slurlToCopy = destination.trim().ifBlank {
+                val pos = host.session.agentPosition.value
+                val sx = pos?.x?.toInt() ?: 128
+                val sy = pos?.y?.toInt() ?: 128
+                val sz = pos?.z?.toInt() ?: 30
+                "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
+            }
+            scope.launch {
+                clipboard.setClipEntry(
+                    ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
+                )
+                snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
+            }
+        }
         if (!isCompactPortrait) {
             val destinationError = if (
                 destination.isNotBlank() &&
@@ -328,21 +346,7 @@ internal fun MapInspectorTeleportHeader(
                 destinationError = destinationError,
                 isConnected = isConnected,
                 isSearching = isSearching,
-                onCopySlurl = {
-                    val slurlToCopy = destination.trim().ifBlank {
-                        val pos = host.session.agentPosition.value
-                        val sx = pos?.x?.toInt() ?: 128
-                        val sy = pos?.y?.toInt() ?: 128
-                        val sz = pos?.z?.toInt() ?: 30
-                        "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
-                    }
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipData.newPlainText("SLurl", slurlToCopy).toClipEntry(),
-                        )
-                        snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
-                    }
-                },
+                onCopySlurl = null,
                 onFind = {
                     if (parsedLocalCoordinates != null) {
                         onJumpToCoordinates(parsedLocalCoordinates)
@@ -354,6 +358,7 @@ internal fun MapInspectorTeleportHeader(
                 inputModifier = Modifier.worldTextInputFocus(host.worldInput),
             )
         }
+        val density = LocalLinkpointDensity.current
         val qrActionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -361,26 +366,87 @@ internal fun MapInspectorTeleportHeader(
             verticalArrangement = Arrangement.spacedBy(qrActionSpacing),
         ) {
             ThemedButton(
-                onClick = { showSlurlQrSheet = true },
+                onClick = { showShareOverflowSheet = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("map_show_qr_button"),
+                    .testTag("map_share_button"),
             ) {
-                Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.qr_action_show))
+                Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(density.compactSpacing))
+                Text(stringResource(R.string.visual_lens_action_share))
             }
-            ThemedButton(
-                onClick = launchMapQrScanner,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("map_scan_qr_button"),
+        }
+
+        if (showShareOverflowSheet) {
+            @OptIn(ExperimentalMaterial3Api::class)
+            val shareSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            @OptIn(ExperimentalMaterial3Api::class)
+            ThemedBottomSheet(
+                onDismissRequest = { showShareOverflowSheet = false },
+                sheetState = shareSheetState,
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                paneTitleText = stringResource(R.string.visual_lens_action_share),
             ) {
-                Icon(LinkpointIcons.Action.QrScan, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.qr_action_scan))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = density.listSpacing)
+                        .padding(bottom = density.sectionSpacing)
+                        .testTag("map_share_sheet"),
+                    verticalArrangement = Arrangement.spacedBy(qrActionSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.visual_lens_action_share),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                    )
+                    ThemedButton(
+                        onClick = {
+                            showShareOverflowSheet = false
+                            copySlurlAction()
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("map_copy_slurl"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.world_places_action_copy_slurl))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            showShareOverflowSheet = false
+                            showSlurlQrSheet = true
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("map_show_qr_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.qr_action_show))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            showShareOverflowSheet = false
+                            launchMapQrScanner()
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("map_scan_qr_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.QrScan, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.qr_action_scan))
+                    }
+                }
             }
         }
 

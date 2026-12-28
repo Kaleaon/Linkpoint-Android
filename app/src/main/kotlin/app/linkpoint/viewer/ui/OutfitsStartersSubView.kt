@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -275,9 +276,9 @@ internal fun OutfitsStartersSubView(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = 840.dp,
+        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
         lookMeasure = look.measure,
-        respectLookMeasure = false,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
     )
 
     var searchQuery by rememberSaveable { mutableStateOf("") }

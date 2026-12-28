@@ -153,11 +153,16 @@ object WallClockPollingScanner {
     )
 
     fun resolveModuleTestRoot(moduleName: String): File {
+        val cwd = File(".").canonicalFile
         val candidates =
-            listOf(
-                File("src/test/kotlin"),
-                File("$moduleName/src/test/kotlin"),
-            )
+            buildList {
+                if (cwd.name == moduleName) {
+                    add(File("src/test/kotlin"))
+                }
+                add(File("$moduleName/src/test/kotlin"))
+                add(File("..", "$moduleName/src/test/kotlin"))
+                add(File("src/test/kotlin"))
+            }
         return candidates.firstOrNull { it.isDirectory }
             ?: error("Could not locate $moduleName/src/test/kotlin from ${File(".").absolutePath}")
     }

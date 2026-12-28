@@ -1156,4 +1156,126 @@ class RlvaRegionCrossingTest {
             }
         }
     }
+
+    @Test fun rapidCrossingPreservesUnstreamedReconcilerAttachmentLocksWhileReleasingWorldAndDetachedObjects() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val unstreamedAttachItemId = UUID.fromString("10000000-0000-4000-8000-000000000961")
+                    val unstreamedAttachObjId = UUID.fromString("10000000-0000-4000-8000-000000000962")
+                    val detachedAttachItemId = UUID.fromString("10000000-0000-4000-8000-000000000963")
+                    val detachedAttachObjId = UUID.fromString("10000000-0000-4000-8000-000000000964")
+                    val worldObjId = UUID.fromString("10000000-0000-4000-8000-000000000965")
+                    val otherAvatarId = UUID.fromString("10000000-0000-4000-8000-000000000966")
+                    val otherAttachId = UUID.fromString("10000000-0000-4000-8000-000000000967")
+
+                    // selfAvatar IS already present in scene, while unstreamedAttachObjId has NOT streamed into scene yet.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 1L,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 901L,
+                            fullId = worldObjId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 902L,
+                            fullId = otherAvatarId,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 903L,
+                            fullId = otherAttachId,
+                            parentId = 902L,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = 1,
+                        ),
+                    )
+
+                    // Track worn attachment in attachmentStateReconciler without adding it to SceneStore.
+                    s.attachmentStateReconciler.onSimulatorAttached(
+                        attachItemId = unstreamedAttachItemId,
+                        fullId = unstreamedAttachObjId,
+                        attachmentPoint = 2,
+                        expandIds = s::expandAttachmentItemIds,
+                    )
+                    // Track and then detach another attachment to verify detached IDs are pruned before crossing.
+                    s.attachmentStateReconciler.onSimulatorAttached(
+                        attachItemId = detachedAttachItemId,
+                        fullId = detachedAttachObjId,
+                        attachmentPoint = 3,
+                        expandIds = s::expandAttachmentItemIds,
+                    )
+                    s.attachmentStateReconciler.onSimulatorDetached(
+                        idsToClear = setOf(detachedAttachItemId, detachedAttachObjId),
+                    )
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(unstreamedAttachObjId, "Unstreamed Collar", "@detach=n,fly=n")
+                    val _ = s.rlva.processCommand(detachedAttachObjId, "Detached Cuff", "@shownames=n")
+                    val _ = s.rlva.processCommand(worldObjId, "World Post", "@tploc=n")
+                    val _ = s.rlva.processCommand(otherAttachId, "Other HUD", "@sendim=n")
+
+                    assertTrue(s.rlva.isObjectDetachLocked(unstreamedAttachObjId))
+                    assertFalse(s.rlva.canFly())
+                    assertFalse(s.rlva.canShowNames())
+                    assertFalse(s.rlva.canTeleportLocation())
+                    assertFalse(s.rlva.canSendIm())
+
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+
+                    assertTrue(
+                        "Unstreamed reconciler attachment @detach=n must survive rapid crossing when selfAvatar is present",
+                        s.rlva.isObjectDetachLocked(unstreamedAttachObjId),
+                    )
+                    assertFalse(
+                        "Unstreamed reconciler attachment @fly=n must survive rapid crossing when selfAvatar is present",
+                        s.rlva.canFly(),
+                    )
+                    assertTrue(
+                        "Detached attachment pruned from reconciler must not keep stale @shownames=n across crossing",
+                        s.rlva.canShowNames(),
+                    )
+                    assertTrue(
+                        "World object @tploc=n must still be released on region crossing",
+                        s.rlva.canTeleportLocation(),
+                    )
+                    assertTrue(
+                        "Other avatar's attachment @sendim=n must still be released on region crossing",
+                        s.rlva.canSendIm(),
+                    )
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
 }

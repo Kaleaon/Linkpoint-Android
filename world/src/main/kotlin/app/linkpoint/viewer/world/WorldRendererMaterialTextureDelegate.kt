@@ -4,12 +4,10 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
-import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SILHOUETTE_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
-import app.linkpoint.viewer.world.shared.AvatarRevealSnapshot
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
@@ -25,7 +23,7 @@ import com.google.android.filament.*
 import java.util.UUID
 
 internal class WorldRendererMaterialTextureDelegate(
-    private val host: WorldRenderer,
+    internal val host: WorldRenderer,
 ) {
     fun refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false, distMeters: Float = 0f) {
         with(host) {
@@ -273,21 +271,14 @@ internal class WorldRendererMaterialTextureDelegate(
                         localBomOverride = ownerBomOverride,
                     )
                 }
-                val refractTransformsPackable = pbr?.let {
-                    canPackTransmissionThicknessTransforms(it.transmissionTextureTransform, it.thicknessTextureTransform)
-                } == true
-                val refractNeedsPacked = transmissionId != null && thicknessId != null &&
-                    transmissionId != thicknessId && refractTransformsPackable
-                val expectedRefractMask = when {
-                    transmissionId != null && thicknessId != null && (transmissionId == thicknessId || refractNeedsPacked) ->
-                        TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
-
-                    transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
-
-                    thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
-
-                    else -> TransmissionThicknessChannelMask.NONE
-                }
+                val refractPlan = resolveRefractPackingPlan(
+                    transmissionTransform = pbr?.transmissionTextureTransform,
+                    thicknessTransform = pbr?.thicknessTextureTransform,
+                    transmissionId = transmissionId,
+                    thicknessId = thicknessId,
+                )
+                val refractNeedsPacked = refractPlan.needsPacked
+                val expectedRefractMask = refractPlan.expectedMask
                 val extPlan = sceneSyncDelegate.resolveExtendedPbrPlan(
                     pbr = pbr,
                     mediaId = mediaId,
@@ -784,7 +775,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         targetDim = secondaryTargetDim,
                     )
                 }
-                val splitRefractKey = if (refractNeedsPacked) {
+                val splitRefractKey = if (refractNeedsPacked && pbr != null && transmissionId != null && thicknessId != null) {
                     SplitTransmissionThicknessKey(
                         transmissionTextureId = transmissionId,
                         transmissionTransform = pbr.transmissionTextureTransform,
@@ -1731,126 +1722,6 @@ internal class WorldRendererMaterialTextureDelegate(
             } else {
                 destroyAvatarSilhouetteOverlay(o.localId)
             }
-        }
-    }
-
-    private fun obtainLoadingAvatarSilhouetteMaterial(
-        avatarLocalId: Long,
-        snap: AvatarRevealSnapshot,
-    ): Pair<MaterialInstance, Boolean> {
-        with(host) {
-            val existing = loadingAvatarSilhouetteMaterials[avatarLocalId]
-            if (existing != null) {
-                if (existing.second) {
-                    materials.updateAvatarSilhouetteInstance(
-                        mi = existing.first,
-                        revealHeight = SharedAvatarRevealCoordinator.NO_CLIP_REVEAL_Z,
-                        lightweightMode = snap.useLightweightFallback,
-                        normalOffset = 0f,
-                        pulsePhase = snap.pulsePhase,
-                    )
-                    return existing
-                }
-                // Upgrade from fallback primBlend once optional avatar_silhouette finishes attaching.
-                if (materials.avatarSilhouette != null) {
-                    val _ = loadingAvatarSilhouetteMaterials.remove(avatarLocalId)
-                } else {
-                    return existing
-                }
-            }
-            val custom = materials.createAvatarSilhouetteInstance(
-                revealHeight = SharedAvatarRevealCoordinator.NO_CLIP_REVEAL_Z,
-                lightweightMode = snap.useLightweightFallback,
-                normalOffset = 0f,
-                pulsePhase = snap.pulsePhase,
-            )
-            val created = if (custom != null) {
-                custom to true
-            } else {
-                materials.face(AVATAR_SILHOUETTE_FALLBACK, null, blend = true, light = lighting) to false
-            }
-            loadingAvatarSilhouetteMaterials[avatarLocalId] = created
-            return created
-        }
-    }
-
-    private fun syncAvatarSilhouetteOverlay(
-        avatarLocalId: Long,
-        d: Drawn,
-        snap: AvatarRevealSnapshot,
-    ) {
-        with(host) {
-            // A replacement body may reference a newly-created shared morph buffer.
-            val previous = avatarSilhouetteOverlays[avatarLocalId]
-            if (previous != null && previous.morphTargetBuffer !== d.morphTargetBuffer) {
-                destroyAvatarSilhouetteOverlay(avatarLocalId)
-            }
-            val existing = avatarSilhouetteOverlays[avatarLocalId]
-            val _ = AvatarSilhouetteLifecycle.syncRevealOverlay(
-                faceCount = d.faces.size,
-                appliedHidden = d.appliedHidden,
-                hasExistingOverlay = existing != null,
-                existingHiddenMask = existing?.appliedHiddenMask,
-                destroyExistingOverlay = {
-                    destroyAvatarSilhouetteOverlay(avatarLocalId)
-                },
-                updateExistingOverlay = {
-                    val overlay = existing ?: return@syncRevealOverlay
-                    if (overlay.ownsMaterialInstance) {
-                        materials.updateAvatarSilhouetteInstance(
-                            mi = overlay.materialInstance,
-                            revealHeight = snap.revealWorldZ,
-                            lightweightMode = snap.useLightweightFallback,
-                            normalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
-                            pulsePhase = snap.pulsePhase,
-                        )
-                    }
-                    syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
-                },
-                buildOverlay = { visibleFaceIndices, hiddenMaskSnapshot ->
-                    val customMi = materials.createAvatarSilhouetteInstance(
-                        revealHeight = snap.revealWorldZ,
-                        lightweightMode = snap.useLightweightFallback,
-                        normalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
-                        pulsePhase = snap.pulsePhase,
-                    ) ?: return@syncRevealOverlay
-                    val entity = EntityManager.get().create()
-                    tm.create(entity)
-                    val b = RenderableManager.Builder(visibleFaceIndices.size)
-                    if (d.isGpuSkinned && d.boneCount > 0) {
-                        b.skinning(d.boneCount)
-                    }
-                    val morphBuffer = d.morphTargetBuffer
-                    if (morphBuffer != null) {
-                        b.morphing(morphBuffer)
-                    }
-                    for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
-                        val f = d.faces[faceIndex]
-                        b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
-                        b.material(primIndex, customMi)
-                        if (morphBuffer != null) {
-                            b.morphing(0, primIndex, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null))
-                        }
-                    }
-                    b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
-                        .priority(5)
-                        .culling(true)
-                        .castShadows(false)
-                        .receiveShadows(false)
-                    b.build(engine, entity)
-                    scene.addEntity(entity)
-                    avatarSilhouetteOverlays[avatarLocalId] = AvatarSilhouetteOverlay(
-                        entity = entity,
-                        materialInstance = customMi,
-                        ownsMaterialInstance = true,
-                        isGpuSkinned = d.isGpuSkinned,
-                        boneCount = d.boneCount,
-                        appliedHiddenMask = hiddenMaskSnapshot,
-                        morphTargetBuffer = morphBuffer,
-                    )
-                    syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
-                },
-            )
         }
     }
 

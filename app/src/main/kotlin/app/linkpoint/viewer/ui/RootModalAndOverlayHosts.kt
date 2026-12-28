@@ -65,7 +65,10 @@ internal fun shouldSuppressFloatingTeleportError(
     currentDestination: NavDestination,
     activeMoreSubscreen: String?,
 ): Boolean = currentDestination == NavDestination.MAP ||
-    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+    (
+        currentDestination == NavDestination.MORE &&
+            (activeMoreSubscreen == MoreScreen.PLACES.name || activeMoreSubscreen.equals("TELEPORT", ignoreCase = true))
+        )
 
 @Composable
 internal fun BoxScope.RootModalAndStatusOverlays(
@@ -157,6 +160,7 @@ internal fun BoxScope.RootModalAndStatusOverlays(
             },
         )
     }
+    ReaderModelDownloadConfirmationHost(controller = host.chatTranslationController)
 }
 
 @Composable
@@ -219,6 +223,7 @@ internal fun RootModalDialogs(
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
     UriSpatialPinImportSheetHost(host)
+    ShoppingWishlistDrawerHost(host)
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     val pendingMove = (unpackProgress as? UnpackProgressState.Working)?.moveConfirmation
     if (pendingMove != null) {

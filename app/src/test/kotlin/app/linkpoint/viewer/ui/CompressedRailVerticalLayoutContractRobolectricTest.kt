@@ -12,12 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -65,6 +67,17 @@ class CompressedRailVerticalLayoutContractRobolectricTest {
         NavChrome.WINAMP_CLASSIC,
         NavChrome.FRUTIGER_AERO,
         NavChrome.PSP_XMB,
+    )
+
+    private val sharedRailBadgeChromes: List<NavChrome> = listOf(
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
     )
 
     private fun testApp(): TestLinkpointApp = ApplicationProvider.getApplicationContext()
@@ -207,6 +220,126 @@ class CompressedRailVerticalLayoutContractRobolectricTest {
         assertVerticalCompressedRailGeometry(
             viewportWidth = 1280.dp,
             viewportHeight = 800.dp,
+        )
+    }
+
+    @Test
+    fun sharedRailShells_centerBadgedIconGlyphsAndKeepBadgesInsideTabBoundsInLtrAndRtl() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidth = 1024.dp
+        val viewportHeight = 768.dp
+        var activeChrome by mutableStateOf(sharedRailBadgeChromes.first())
+        var activeLayoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(LocalLayoutDirection provides activeLayoutDirection) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(pack = pack, viewportWidthDp = viewportWidth),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("shared_rail_badge_contract_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+        val badgedDestinations = listOf(NavDestination.CHAT, NavDestination.FRIENDS)
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            for (chrome in sharedRailBadgeChromes) {
+                composeRule.runOnUiThread {
+                    activeLayoutDirection = direction
+                    activeChrome = chrome
+                }
+                composeRule.waitForIdle()
+
+                val unbadgedGlyphBounds = composeRule
+                    .onNodeWithTag("nav_tab_icon_glyph_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val unbadgedGlyphCenterX = (unbadgedGlyphBounds.left.value + unbadgedGlyphBounds.right.value) / 2f
+
+                for (dest in badgedDestinations) {
+                    val key = dest.testTagKey
+                    val ctx = "$chrome/$direction[$key]"
+                    val tabBounds = composeRule
+                        .onNodeWithTag("nav_tab_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val iconBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val glyphBounds = composeRule
+                        .onNodeWithTag("nav_tab_icon_glyph_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val badgeBounds = composeRule
+                        .onNodeWithTag("nav_tab_badge_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    val labelBounds = composeRule
+                        .onNodeWithTag("nav_tab_label_$key", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+
+                    if (iconBounds.left < tabBounds.left - 0.5.dp ||
+                        iconBounds.right > tabBounds.right + 0.5.dp ||
+                        iconBounds.top < tabBounds.top - 0.5.dp ||
+                        iconBounds.bottom > tabBounds.bottom + 0.5.dp
+                    ) {
+                        violations += "$ctx: icon container ($iconBounds) clips outside tab ($tabBounds)"
+                    }
+                    if (glyphBounds.left < tabBounds.left - 0.5.dp ||
+                        glyphBounds.right > tabBounds.right + 0.5.dp ||
+                        glyphBounds.top < tabBounds.top - 0.5.dp ||
+                        glyphBounds.bottom > tabBounds.bottom + 0.5.dp
+                    ) {
+                        violations += "$ctx: icon glyph ($glyphBounds) clips outside tab ($tabBounds)"
+                    }
+                    if (badgeBounds.left < tabBounds.left - 0.5.dp ||
+                        badgeBounds.right > tabBounds.right + 0.5.dp ||
+                        badgeBounds.top < tabBounds.top - 0.5.dp ||
+                        badgeBounds.bottom > tabBounds.bottom + 0.5.dp
+                    ) {
+                        violations += "$ctx: badge ($badgeBounds) clips outside tab ($tabBounds)"
+                    }
+                    if (badgeBounds.bottom > labelBounds.top + 1.dp) {
+                        violations += "$ctx: badge bottom (${badgeBounds.bottom}) overlaps label top (${labelBounds.top})"
+                    }
+
+                    val glyphCenterX = (glyphBounds.left.value + glyphBounds.right.value) / 2f
+                    if (abs(glyphCenterX - unbadgedGlyphCenterX) > 1.0f) {
+                        violations += "$ctx: badged glyph center ($glyphCenterX) drifted from unbadged center ($unbadgedGlyphCenterX)"
+                    }
+
+                    if (chrome == NavChrome.STARGATE_COMMAND) {
+                        val chevronBounds = composeRule
+                            .onNodeWithTag("stargate_chevron_lock_$key", useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                        if (chevronBounds.left < tabBounds.left - 0.5.dp ||
+                            chevronBounds.right > tabBounds.right + 0.5.dp ||
+                            chevronBounds.top < tabBounds.top - 0.5.dp ||
+                            chevronBounds.bottom > tabBounds.bottom + 0.5.dp
+                        ) {
+                            violations += "$ctx: StargateChevronLockBar ($chevronBounds) clips outside tab ($tabBounds)"
+                        }
+                        if (chevronBounds.bottom > glyphBounds.top + 0.5.dp) {
+                            violations += "$ctx: StargateChevronLockBar bottom (${chevronBounds.bottom}) overlaps icon glyph top (${glyphBounds.top})"
+                        }
+                        if (chevronBounds.bottom > badgeBounds.top + 0.5.dp) {
+                            violations += "$ctx: StargateChevronLockBar bottom (${chevronBounds.bottom}) overlaps badge top (${badgeBounds.top})"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Shared rail badge geometry violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
         )
     }
 }

@@ -373,8 +373,8 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
- * thermal throttling, and Picture-in-Picture state, returning `1.0f` on [DeviceTier.STANDARD]
- * and [DeviceTier.HIGH_END] when no power, thermal, or PiP cap is active.
+ * thermal throttling, Picture-in-Picture, and the mandatory frame-governor ceiling.
+ * Returns native scale on STANDARD/HIGH_END when none of those caps is active.
  */
 internal fun resolveGlesSurfaceScale(
     deviceTier: DeviceTier,

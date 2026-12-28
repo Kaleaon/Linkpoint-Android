@@ -23,6 +23,7 @@ import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -394,5 +395,184 @@ class RlvaTeleportAndForceSitLockTest {
         val seatedErrors = notices.value.filterIsInstance<ViewerNotice.Error>()
         assertEquals(errorsBeforeAutoRetry + 1, seatedErrors.size)
         assertEquals(SessionNoticeReason.RlvaTeleportSeatedRestricted, seatedErrors.last().typedReason)
+    }
+
+    @Test
+    fun failedTeleportLureRetryEnforcesTplureAndAcceptTpInsteadOfTploc() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope = scope,
+            )
+            try {
+                val notices = session.notices.recordIn(scope)
+                session.connect(fakeSimLogin(sim))
+                val _ = session.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+                val senderId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tploc=n")
+                assertFalse(session.rlva.canTeleportLocation())
+                assertTrue(session.rlva.canAcceptTeleportLure(senderId))
+
+                injectLure(sim, senderId, "Alice Resident", "Come visit!")
+                val lure = session.offers.awaitStateValue(what = "pending lure offer") { list ->
+                    list.filterIsInstance<PendingOffer.Lure>().firstOrNull { it.fromAgentId == senderId }
+                }
+                session.acceptOffer(lure)
+                assertEquals(senderId, session.preservedFailedTeleportLureSenderId)
+                val initialLureRequests = sim.awaitState(what = "initial TeleportLureRequest") {
+                    sim.packets.count { it.first == Msg.TeleportLureRequest }.takeIf { it >= 1 }
+                }
+
+                // Fail the lure teleport and retry while @tploc=n is active: must be allowed because it is a lure.
+                session.handleTeleportFailedForTest("teleport_failed")
+                assertEquals(senderId, session.preservedFailedTeleportLureSenderId)
+                assertNotNull("Expected preservedFailedTeleportRequest after failure", session.preservedFailedTeleportRequest)
+                assertEquals(TeleportPhase.FAILED, session.teleportSession.value?.phase)
+                session.retryTeleport()
+                val afterFirstRetryRequests = sim.awaitState(what = "first retried TeleportLureRequest under @tploc=n") {
+                    sim.packets.count { it.first == Msg.TeleportLureRequest }.takeIf { it > initialLureRequests }
+                }
+                assertTrue(
+                    "Lure retry under @tploc=n must not emit RlvaTeleportLocationRestricted",
+                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                        .none { it.typedReason == SessionNoticeReason.RlvaTeleportLocationRestricted },
+                )
+
+                // Fail the retried lure again and activate @tplure=n: retry must now be blocked with RlvaTeleportLureRestricted.
+                session.handleTeleportFailedForTest("teleport_failed")
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tplure=n")
+                assertFalse(session.rlva.canAcceptTeleportLure(senderId))
+                session.retryTeleport()
+                assertEquals(TeleportPhase.FAILED, session.teleportSession.value?.phase)
+                val blockedError = notices.awaitStateValue(what = "RlvaTeleportLureRestricted notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .lastOrNull { it.typedReason == SessionNoticeReason.RlvaTeleportLureRestricted }
+                }
+                assertEquals(SessionNoticeReason.RlvaTeleportLureRestricted, blockedError.typedReason)
+                assertEquals(
+                    "Blocked lure retry must not send TeleportLureRequest",
+                    afterFirstRetryRequests,
+                    sim.packets.count { it.first == Msg.TeleportLureRequest },
+                )
+
+                // Grant @accepttp:<senderId>=add: retry must now succeed again.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@accepttp:$senderId=add")
+                assertTrue(session.rlva.canAcceptTeleportLure(senderId))
+                session.retryTeleport()
+                val _ = sim.awaitState(what = "retried TeleportLureRequest under @accepttp") {
+                    sim.packets.count { it.first == Msg.TeleportLureRequest }.takeIf { it > afterFirstRetryRequests }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun fourPartTptoBypassesTplocEnforcesUnsitAndFailsCleanlyOnLookupTimeoutOrMissingRegion() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                scope = scope,
+            )
+            try {
+                session.connect(fakeSimLogin(sim))
+                val _ = session.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                session.setRlvaEnabled(true)
+                val lockerId = UUID.randomUUID()
+                val intruderId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(lockerId, "Locker", "@tploc=n")
+                assertFalse(session.rlva.canTeleportLocation())
+
+                // Same-region 4-part @tpto bypasses @tploc=n and dispatches TeleportLocationRequest.
+                val beforeTpCount = sim.packets.count { it.first == Msg.TeleportLocationRequest }
+                assertTrue(
+                    session.forceTeleportByName(
+                        regionName = "Origin",
+                        localX = 64f,
+                        localY = 96f,
+                        localZ = 32f,
+                        sourceObjectId = lockerId,
+                    ),
+                )
+                val _ = sim.awaitState(what = "same-region 4-part @tpto TeleportLocationRequest") {
+                    sim.packets.count { it.first == Msg.TeleportLocationRequest }.takeIf { it > beforeTpCount }
+                }
+
+                // Seated under @unsit=n: foreign object blocked, owning object allowed.
+                session._isSeated.value = true
+                val _ = session.rlva.processCommand(lockerId, "Locker", "@unsit=n")
+                val afterSameRegionCount = sim.packets.count { it.first == Msg.TeleportLocationRequest }
+                assertFalse(
+                    "Different object must be blocked by @unsit=n during 4-part @tpto",
+                    session.forceTeleportByName(
+                        regionName = "Origin",
+                        localX = 40f,
+                        localY = 50f,
+                        localZ = 22f,
+                        sourceObjectId = intruderId,
+                    ),
+                )
+                assertEquals(
+                    afterSameRegionCount,
+                    sim.packets.count { it.first == Msg.TeleportLocationRequest },
+                )
+                assertTrue(
+                    "Lock owner must be allowed to override own @unsit=n during 4-part @tpto",
+                    session.forceTeleportByName(
+                        regionName = "Origin",
+                        localX = 40f,
+                        localY = 50f,
+                        localZ = 22f,
+                        sourceObjectId = lockerId,
+                    ),
+                )
+                val _ = session.rlva.processCommand(lockerId, "Locker", "@unsit=y")
+                session._isSeated.value = false
+
+                // Region lookup timeout fails cleanly without throwing.
+                assertFalse(
+                    session.forceTeleportByName(
+                        regionName = "UnresponsiveRegion",
+                        localX = 128f,
+                        localY = 128f,
+                        localZ = 25f,
+                        sourceObjectId = lockerId,
+                        lookupTimeoutMs = 80L,
+                    ),
+                )
+                assertEquals(TeleportPhase.FAILED, session.teleportSession.value?.phase)
+
+                // Empty MapBlockReply (missing region) fails cleanly without throwing.
+                val missingRegionJob = scope.launch {
+                    sim.awaitState(what = "MapNameRequest for MissingRegion") {
+                        Unit.takeIf { sim.packets.any { it.first == Msg.MapNameRequest } }
+                    }
+                    session.mapReply?.complete(emptyList())
+                }
+                assertFalse(
+                    session.forceTeleportByName(
+                        regionName = "MissingRegion",
+                        localX = 128f,
+                        localY = 128f,
+                        localZ = 25f,
+                        sourceObjectId = lockerId,
+                        lookupTimeoutMs = 2_000L,
+                    ),
+                )
+                missingRegionJob.join()
+                assertEquals(TeleportPhase.FAILED, session.teleportSession.value?.phase)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -287,11 +286,13 @@ internal fun ResidentPickerDialog(
         return
     }
 
+    val shareBodyHeaderReserve = (if (selectedTab == 2) 220.dp else 140.dp) +
+        (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
     ThemedDialog(
         title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
         onDismissRequest = onDismiss,
         scrollableBody = false,
-        compactBodyHeaderReserve = 196.dp,
+        compactBodyHeaderReserve = shareBodyHeaderReserve,
         modifier = Modifier.testTag("inventory_resident_picker_dialog"),
         confirmButton = if (selectedTab == 2 && parsedFallbackUuid != null) {
             {
@@ -330,11 +331,11 @@ internal fun ResidentPickerDialog(
             }
         },
     ) {
-        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (isVerifyingShare) {
@@ -454,18 +455,14 @@ internal fun ResidentPickerDialog(
                 CompactChromeAdaptiveList(
                     items = activeList,
                     key = { it.id },
-                    modifier =
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (isUnifiedScroll) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .weight(1f, fill = false)
-                                    .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp)
-                            },
-                        ),
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = if (selectedTab == 2) 190.dp else 260.dp,
+                            boundHeightInUnifiedScroll = false,
+                        )
+                        .testTag("inventory_share_recipient_list"),
                 ) { option ->
                     val recipientAllowed = canSelectRecipient?.invoke(option.id) != false
                     val rowEnabled = canConfirmRecipient && recipientAllowed

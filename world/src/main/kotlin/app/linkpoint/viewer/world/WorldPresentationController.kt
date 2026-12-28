@@ -477,6 +477,8 @@ internal fun resolveExternalDisplayMirrorMode(
  * Pure-Kotlin, zero-allocation cadence tracker for secondary external-display mirror frames.
  */
 internal class ExternalDisplayMirrorPacer {
+    private val mirrorBackoff = FilamentBeginFrameBackoff()
+
     var pacedFrameCounter: Int = 0
         private set
 
@@ -492,57 +494,61 @@ internal class ExternalDisplayMirrorPacer {
         return when (mode) {
             ExternalDisplayMirrorMode.PAUSED -> {
                 pacedFrameCounter = 0
+                mirrorBackoff.reset()
                 false
             }
 
             ExternalDisplayMirrorMode.FULL -> {
                 pacedFrameCounter = 0
-                true
+                mirrorBackoff.shouldAttemptBeginFrame()
             }
 
             ExternalDisplayMirrorMode.PACED -> {
                 val interval = mode.frameInterval.coerceAtLeast(2)
                 val shouldRender = pacedFrameCounter == 0
                 pacedFrameCounter = (pacedFrameCounter + 1) % interval
-                shouldRender
+                shouldRender && mirrorBackoff.shouldAttemptBeginFrame()
             }
         }
     }
 
-    /** Reset cadence phase after an external `beginFrame` stall so recovery renders immediately. */
+    /** A failed secondary beginFrame arms only the secondary cooldown. */
     fun onMirrorFrameSkipped() {
+        mirrorBackoff.onBeginFrameSkipped()
         pacedFrameCounter = 0
+    }
+
+    fun onMirrorFrameAccepted() {
+        mirrorBackoff.onBeginFrameAccepted()
     }
 
     /** Reset all cadence state on external surface attach/detach and renderer lifecycle transitions. */
     fun reset() {
         pacedFrameCounter = 0
         lastMode = ExternalDisplayMirrorMode.PAUSED
+        mirrorBackoff.reset()
     }
 }
 
 /**
  * Zero-allocation coordinator for a single secondary external-display mirror pass:
  * invokes [beginFrame], runs [renderPass] and measures [endFrame] swap duration on success,
- * or notifies [beginFrameBackoff] and [mirrorPacer] when [beginFrame] returns `false`.
+ * or updates only [mirrorPacer] when [beginFrame] returns `false`.
  *
  * Returns the measured swap duration in nanoseconds (`0L` if [beginFrame] returned `false`).
  */
 internal inline fun executeSecondaryExternalMirrorPass(
-    beginFrameBackoff: FilamentBeginFrameBackoff,
     mirrorPacer: ExternalDisplayMirrorPacer,
     nanoTime: () -> Long = System::nanoTime,
     beginFrame: () -> Boolean,
     renderPass: () -> Unit,
     endFrame: () -> Unit,
-    onConsecutiveSkipsUpdated: (Long) -> Unit = {},
 ): Long {
     if (!beginFrame()) {
-        beginFrameBackoff.onBeginFrameSkipped()
-        onConsecutiveSkipsUpdated(beginFrameBackoff.consecutiveSkippedFrames)
         mirrorPacer.onMirrorFrameSkipped()
         return 0L
     }
+    mirrorPacer.onMirrorFrameAccepted()
     var secondarySwapPhaseNs = 0L
     try {
         renderPass()

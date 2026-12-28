@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
@@ -140,6 +141,7 @@ fun QuickPrefsDrawer(
     val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
+    val developerModeEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     val presenceCfg by host.session.presenceConfig.collectAsStateWithLifecycle()
     val phototoolsSky by host.phototoolsSkyState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -160,6 +162,7 @@ fun QuickPrefsDrawer(
     var showAddSettingSheet by remember { mutableStateOf(false) }
     var editingPinnedControl by remember { mutableStateOf<QuickPrefsPinnedControl?>(null) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var lookAtExpanded by rememberSaveable { mutableStateOf(false) }
     var audioChimesExpanded by rememberSaveable { mutableStateOf(false) }
     var skyPresetsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -251,7 +254,11 @@ fun QuickPrefsDrawer(
                 onToggleSectionHidden = { sectionId -> host.updateQuickPrefsLayoutSettings { it.toggleSectionHidden(sectionId) } },
             )
         } else {
-            val visibleSections = normalizedLayout.visibleSectionOrder()
+            val visibleSections = normalizedLayout.visibleSectionOrder().filter { sectionId ->
+                sectionId != QuickPrefsLayoutSettings.SECTION_BEACONS ||
+                    developerModeEnabled ||
+                    renderDebugFilter.hasActiveDiagnosticOverlays
+            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -361,8 +368,23 @@ fun QuickPrefsDrawer(
                         }
 
                         QuickPrefsLayoutSettings.SECTION_AUDIO -> {
-                            // Audio & Chimes quick mute controls
+                            // Audio & Chimes quick mute controls + unified Sound sheet shortcut
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_audio_section))
+                            ThemedButton(
+                                onClick = { showSoundSheet = true },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quick_prefs_open_sound_sheet"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Media.VolumeOn,
+                                    contentDescription = null,
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
+                                Text(stringResource(R.string.shell_login_sound))
+                            }
                             ThemedSwitchRow(
                                 title = stringResource(R.string.world_quick_prefs_audio_master_mute),
                                 checked = audioCfg.masterMuted,
@@ -803,6 +825,7 @@ fun QuickPrefsDrawer(
                                 onToggle = { parcelExpanded = !parcelExpanded },
                                 modifier = Modifier.testTag("quick_prefs_accordion_parcel"),
                             ) {
+                                ParcelVenueQuickPrefsCard(host = host)
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_quick_prefs_property_lines),
                                     checked = showPropertyLines,
@@ -845,90 +868,92 @@ fun QuickPrefsDrawer(
                         }
 
                         QuickPrefsLayoutSettings.SECTION_BEACONS -> {
-                            val activeOverlayCount = BeaconCategory.entries.count {
-                                renderDebugFilter.isBeaconCategoryEnabled(it)
-                            } +
-                                (if (renderDebugFilter.showWireframe) 1 else 0) +
-                                (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
-                                (if (renderDebugFilter.highlightTransparent) 1 else 0)
-                            ThemedAccordionSection(
-                                title = stringResource(R.string.world_beacons_highlights_section),
-                                icon = LinkpointIcons.World.LocateSelf,
-                                count = activeOverlayCount.takeIf { it > 0 },
-                                expanded = beaconsExpanded,
-                                onToggle = { beaconsExpanded = !beaconsExpanded },
-                                modifier = Modifier.testTag("quick_prefs_accordion_beacons"),
-                            ) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.world_wireframe_mode_title),
-                                    summary = stringResource(R.string.world_wireframe_mode_summary),
-                                    checked = renderDebugFilter.showWireframe,
-                                    onCheckedChange = host::setShowWireframe,
-                                    modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
-                                )
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.world_physics_shapes_title),
-                                    summary = stringResource(R.string.world_physics_shapes_summary),
-                                    checked = renderDebugFilter.showPhysicsShapes,
-                                    onCheckedChange = host::setShowPhysicsShapes,
-                                    modifier = Modifier.testTag("quick_prefs_physics_shapes"),
-                                )
-                                if (renderDebugFilter.showPhysicsShapes) {
-                                    PhysicsShapesLegendRow(
-                                        modifier = Modifier.testTag("quick_prefs_physics_legend"),
-                                    )
-                                    ThemedLabeledSlider(
-                                        label = stringResource(R.string.world_physics_range_label),
-                                        value = renderDebugFilter.physicsOverlayRangeMeters,
-                                        onValueChange = host::setPhysicsOverlayRangeMeters,
-                                        valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
-                                        unit = SliderValueUnit.METERS,
-                                        valueFormatter = { "${it.roundToInt()} m" },
-                                        sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
-                                    )
-                                }
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.world_highlight_transparent_title),
-                                    summary = stringResource(R.string.world_highlight_transparent_summary),
-                                    checked = renderDebugFilter.highlightTransparent,
-                                    onCheckedChange = host::setHighlightTransparent,
-                                    modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
-                                )
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            if (developerModeEnabled) {
+                                val activeOverlayCount = BeaconCategory.entries.count {
+                                    renderDebugFilter.isBeaconCategoryEnabled(it)
+                                } +
+                                    (if (renderDebugFilter.showWireframe) 1 else 0) +
+                                    (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
+                                    (if (renderDebugFilter.highlightTransparent) 1 else 0)
+                                ThemedAccordionSection(
+                                    title = stringResource(R.string.world_beacons_highlights_section),
+                                    icon = LinkpointIcons.World.LocateSelf,
+                                    count = activeOverlayCount.takeIf { it > 0 },
+                                    expanded = beaconsExpanded,
+                                    onToggle = { beaconsExpanded = !beaconsExpanded },
+                                    modifier = Modifier.testTag("quick_prefs_accordion_beacons"),
                                 ) {
-                                    val beaconCategories = listOf(
-                                        BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
-                                        BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
-                                        BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
-                                        BeaconCategory.SOUND to R.string.world_beacon_sound,
-                                        BeaconCategory.PARTICLE to R.string.world_beacon_particle,
-                                        BeaconCategory.MEDIA to R.string.world_beacon_media,
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_wireframe_mode_title),
+                                        summary = stringResource(R.string.world_wireframe_mode_summary),
+                                        checked = renderDebugFilter.showWireframe,
+                                        onCheckedChange = host::setShowWireframe,
+                                        modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
                                     )
-                                    for ((category, labelRes) in beaconCategories) {
-                                        val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
-                                        ThemedChip(
-                                            selected = enabled,
-                                            onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
-                                            label = { Text(stringResource(labelRes)) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_physics_shapes_title),
+                                        summary = stringResource(R.string.world_physics_shapes_summary),
+                                        checked = renderDebugFilter.showPhysicsShapes,
+                                        onCheckedChange = host::setShowPhysicsShapes,
+                                        modifier = Modifier.testTag("quick_prefs_physics_shapes"),
+                                    )
+                                    if (renderDebugFilter.showPhysicsShapes) {
+                                        PhysicsShapesLegendRow(
+                                            modifier = Modifier.testTag("quick_prefs_physics_legend"),
+                                        )
+                                        ThemedLabeledSlider(
+                                            label = stringResource(R.string.world_physics_range_label),
+                                            value = renderDebugFilter.physicsOverlayRangeMeters,
+                                            onValueChange = host::setPhysicsOverlayRangeMeters,
+                                            valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                                            unit = SliderValueUnit.METERS,
+                                            valueFormatter = { "${it.roundToInt()} m" },
+                                            sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
                                         )
                                     }
-                                }
-                                if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-                                    ThemedChip(
-                                        selected = false,
-                                        onClick = { host.clearDiagnosticOverlays() },
-                                        label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("quick_prefs_clear_overlays"),
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_highlight_transparent_title),
+                                        summary = stringResource(R.string.world_highlight_transparent_summary),
+                                        checked = renderDebugFilter.highlightTransparent,
+                                        onCheckedChange = host::setHighlightTransparent,
+                                        modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
                                     )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                    ) {
+                                        val beaconCategories = listOf(
+                                            BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
+                                            BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
+                                            BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
+                                            BeaconCategory.SOUND to R.string.world_beacon_sound,
+                                            BeaconCategory.PARTICLE to R.string.world_beacon_particle,
+                                            BeaconCategory.MEDIA to R.string.world_beacon_media,
+                                        )
+                                        for ((category, labelRes) in beaconCategories) {
+                                            val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
+                                            ThemedChip(
+                                                selected = enabled,
+                                                onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
+                                                label = { Text(stringResource(labelRes)) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+                                ThemedChip(
+                                    selected = false,
+                                    onClick = { host.clearDiagnosticOverlays() },
+                                    label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("quick_prefs_clear_overlays"),
+                                )
                             }
                         }
 
@@ -1000,6 +1025,13 @@ fun QuickPrefsDrawer(
                 host.resetQuickPrefsLayoutSettings()
                 showResetConfirmDialog = false
             },
+        )
+    }
+
+    if (showSoundSheet) {
+        UnifiedSoundSheetDialog(
+            host = host,
+            onDismiss = { showSoundSheet = false },
         )
     }
 }

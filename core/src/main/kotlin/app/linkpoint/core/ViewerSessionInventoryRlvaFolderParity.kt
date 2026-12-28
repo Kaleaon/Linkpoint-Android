@@ -75,6 +75,35 @@ internal suspend fun ViewerSession.dispatchRlvaDetachThisSharedFolder(
 }
 
 /**
+ * Dispatch non-force `@attachthis`, `@attachoverthis`, `@attachallthis`, `@attachalloverthis`,
+ * `@detachthis`, and `@detachallthis` lock/unlock commands by resolving target `#RLV` paths and
+ * registering or releasing the equivalent canonical folder locks owned by [eff.sourceObjectId].
+ */
+internal suspend fun ViewerSession.dispatchRlvaSharedFolderThisLock(
+    eff: RlvaEffect.SharedFolderThisLock,
+) {
+    withOutfitMutationLock {
+        val isRelease = eff.param.equals("y", ignoreCase = true) || eff.param.equals("rem", ignoreCase = true)
+        val paths = if (isConnectedForOutfitAction()) {
+            resolveSharedFolderPathsForTarget(eff.sourceObjectId, eff.option)
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        if (isRelease || paths.isNotEmpty()) {
+            rlva.applyResolvedThisFolderLock(
+                objectId = eff.sourceObjectId,
+                sourceBehaviour = eff.behaviour,
+                sourceOption = eff.option,
+                canonicalBehaviour = eff.canonicalBehaviour,
+                resolvedPaths = paths,
+                param = eff.param,
+            )
+        }
+    }
+}
+
+/**
  * Resolve visible (non-dot) `#RLV` relative folder path(s) for either:
  * - the issuing object ([sourceObjectId]) when [option] is empty,
  * - attachments worn on a named attachment point, or

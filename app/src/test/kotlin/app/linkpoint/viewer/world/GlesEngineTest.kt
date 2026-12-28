@@ -581,16 +581,10 @@ class GlesEngineTest {
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
             "GlesWorldRenderer must delegate decoded mesh skinning to the bounded planner",
-            glesRenderer.contains("planGlesRiggedMeshSkinning(") &&
-                glesRenderer.contains("faces = decoded.faces"),
+            glesRenderer.contains("planGlesRiggedMeshSkinning("),
         )
-        assertTrue(
-            "Shared mesh GPU paths require all faces rigged; mixed meshes need per-face fallback",
-            glesRenderer.contains("val allFacesRigged = faces.all { it.isRigged }") &&
-                glesRenderer.contains("if (allFacesRigged && skinJointCount <= maxBonesSupported)") &&
-                glesRenderer.contains("if (allFacesRigged) {") &&
-                glesRenderer.contains("allFacesCompacted = allFacesRigged && compacted.all { it != null }"),
-        )
+        // Mixed-face / all-rigged GPU skinning and compaction rules are verified behaviorally
+        // in GlesBoneUboAndMeshCompactionTest.
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
             glesRenderer.contains("AvatarBodyMesh.FACE_TO_BAKED_SLOT"),

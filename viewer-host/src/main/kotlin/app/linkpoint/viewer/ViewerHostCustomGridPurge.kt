@@ -98,6 +98,8 @@ internal suspend fun ViewerHost.drainPendingGridStoragePurgesLocked(): Boolean {
         purgedAny = true
     }
     if (purgedAny) {
+        // Invalidate sweeps taken while pending deleted-grid stores were being purged.
+        val _ = advanceCacheTopologyEpoch()
         publishCacheOverview(caches.overview())
     }
     return purgedAny
