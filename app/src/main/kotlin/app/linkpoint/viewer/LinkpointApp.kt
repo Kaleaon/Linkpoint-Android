@@ -15,6 +15,7 @@ import app.linkpoint.core.diagnostics.CoreTrace
 import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.diagnostics.TraceBridge
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -143,6 +144,9 @@ open class LinkpointApp : Application() {
         }
         NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
         lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+        val _ = appIoScope.launch(Dispatchers.IO) {
+            val _ = SafPendingActionStore.sweepExpired(cacheDir)
+        }
     }
 
     private fun ensureHostInitialized(): ViewerHost = synchronized(hostLock) {

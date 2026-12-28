@@ -41,7 +41,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
@@ -105,8 +104,6 @@ internal fun BackupRestoreResetSection(
     // Export state
     var showExportSheet by remember { mutableStateOf(false) }
     var exportSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
-    var pendingExportJson by remember { mutableStateOf<String?>(null) }
-    var pendingExportName by remember { mutableStateOf("") }
 
     // Restore preview state
     var pendingRestoreDoc by remember { mutableStateOf<SettingsBackupDocument?>(null) }
@@ -163,38 +160,26 @@ internal fun BackupRestoreResetSection(
         }
     }
 
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(SettingsBackupCodec.MIME_TYPE_JSON),
-    ) { uri: Uri? ->
-        val json = pendingExportJson
-        val fileName = pendingExportName
-        pendingExportJson = null
-        pendingExportName = ""
-        if (uri != null && json != null) {
-            scope.launch {
-                val writeOutcome = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeText(ctx, uri, json)
-                }
-                writeOutcome.fold(
-                    onSuccess = {
-                        statusIsError = false
-                        statusBanner = ctx.getString(R.string.settings_backup_export_success, fileName)
-                    },
-                    onFailure = { err ->
-                        statusIsError = true
-                        statusBanner = ctx.getString(
-                            R.string.settings_backup_export_failed,
-                            err.toUserFacingError(
-                                context = ctx,
-                                fallbackResId = R.string.core_error_generic,
-                                logTag = "BackupRestore",
-                            ),
-                        )
-                    },
-                )
-            }
-        }
-    }
+    val createDocLauncher = rememberSafStagedExportLauncher(
+        mimeType = SettingsBackupCodec.MIME_TYPE_JSON,
+        encodeMetadata = { it },
+        decodeMetadata = { it },
+        onSuccess = { _, fileName ->
+            statusIsError = false
+            statusBanner = ctx.getString(R.string.settings_backup_export_success, fileName.orEmpty())
+        },
+        onFailure = { err, _ ->
+            statusIsError = true
+            statusBanner = ctx.getString(
+                R.string.settings_backup_export_failed,
+                err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.core_error_generic,
+                    logTag = "BackupRestore",
+                ),
+            )
+        },
+    )
 
     val openDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -418,14 +403,27 @@ internal fun BackupRestoreResetSection(
                             val selected = exportSelectedCategories
                             showExportSheet = false
                             val suggestedName = SettingsBackupCodec.defaultBackupFileName()
-                            pendingExportName = suggestedName
-                            pendingExportJson = host.exportSettingsBackupJson(selected)
-                            val _ = createDocLauncher.safeLaunch(suggestedName) {
-                                pendingExportJson = null
-                                pendingExportName = ""
-                                statusIsError = true
-                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
-                            }
+                            val backupJson = host.exportSettingsBackupJson(selected)
+                            createDocLauncher.launchText(
+                                suggestedFileName = suggestedName,
+                                text = backupJson,
+                                metadata = suggestedName,
+                                onUnavailable = {
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                                },
+                                onStageError = { err ->
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(
+                                        R.string.settings_backup_export_failed,
+                                        err.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.core_error_generic,
+                                            logTag = "BackupRestore",
+                                        ),
+                                    )
+                                },
+                            )
                         },
                         enabled = exportSelectedCategories.isNotEmpty(),
                         shape = buttonShape,

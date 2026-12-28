@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +76,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.autoAcceptFriendTp
 import app.linkpoint.viewer.data.autoAwayOnBackground
@@ -911,18 +911,35 @@ fun ChatLogHistorySheet(
         icOnly = icOnly,
         startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it },
     )
-    var pendingExport by remember { mutableStateOf<ChatLogExportRequest?>(null) }
-
     val exportLauncher =
-        rememberLauncherForActivityResult(
+        rememberSafPendingMetadataLauncher(
             contract = ActivityResultContracts.CreateDocument("text/plain"),
-        ) { uri ->
-            val request = pendingExport
-            pendingExport = null
-            if (uri == null || request == null || request.account != host.captureChatLogAccountScope()) {
-                return@rememberLauncherForActivityResult
+            encodeMetadata = ChatLogExportRequest::encodeMetadata,
+            decodeMetadata = ChatLogExportRequest::decodeMetadata,
+        ) { uri, request ->
+            if (uri == null) {
+                return@rememberSafPendingMetadataLauncher
             }
-            scope.launch {
+            if (request == null) {
+                val _ = scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        SafPendingActionStore.deleteEmptyDocumentBestEffort(context, uri)
+                    }
+                    statusMessage =
+                        context.getString(
+                            R.string.social_logs_status_export_failed,
+                            context.getString(R.string.shell_saf_open_destination_failed),
+                        )
+                }
+                return@rememberSafPendingMetadataLauncher
+            }
+            if (request.account != host.captureChatLogAccountScope()) {
+                val _ = scope.launch(Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteEmptyDocumentBestEffort(context, uri)
+                }
+                return@rememberSafPendingMetadataLauncher
+            }
+            val _ = scope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
                         SafDocumentWriter.writeStream(
@@ -995,13 +1012,11 @@ fun ChatLogHistorySheet(
                                     onDismiss()
                                     return@ThemedIconButton
                                 }
-                                pendingExport = request
                                 val safeName =
                                     request.account.accountLabel
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                         .ifBlank { "linkpoint" }
-                                val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
-                                    pendingExport = null
+                                val _ = exportLauncher.launch("linkpoint_chat_$safeName.txt", request) {
                                     statusMessage = context.getString(R.string.picker_file_unavailable)
                                 }
                             },

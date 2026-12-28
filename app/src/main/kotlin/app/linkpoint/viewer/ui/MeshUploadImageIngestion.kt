@@ -48,7 +48,6 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -123,8 +122,6 @@ fun AssetUploadScreen(
     var colladaOptions by remember { mutableStateOf(ColladaToGltfOptions()) }
     var meshUploadOptions by remember { mutableStateOf(MeshUploadOptions()) }
     var meshReencodeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var pendingCustomLodTier by remember { mutableStateOf<MeshLodTier?>(null) }
-    var pendingCustomPhysicsPick by remember { mutableStateOf(false) }
     var meshStage by remember { mutableStateOf(MeshConversionStage.NO_FILE) }
 
     // BVH -> .anim v1.0 encoding options
@@ -973,14 +970,16 @@ fun AssetUploadScreen(
     }
 
     // Zero-permission SAF picker for custom per-LOD or custom physics mesh files (.dae/.glb/.gltf)
-    val customMeshSlotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val targetTier = pendingCustomLodTier
-        val targetPhysics = pendingCustomPhysicsPick
-        pendingCustomLodTier = null
-        pendingCustomPhysicsPick = false
-        if (uri == null || (targetTier == null && !targetPhysics)) return@rememberLauncherForActivityResult
+    val customMeshSlotPicker = rememberSafPendingMetadataLauncher(
+        contract = ActivityResultContracts.OpenDocument(),
+        encodeMetadata = PendingCustomMeshSlotPick::encodeMetadata,
+        decodeMetadata = PendingCustomMeshSlotPick::decodeMetadata,
+    ) { uri, target ->
+        if (uri == null || target == null) return@rememberSafPendingMetadataLauncher
+        val targetPhysics = target is PendingCustomMeshSlotPick.Physics
+        val targetTier = (target as? PendingCustomMeshSlotPick.Lod)?.tier
         parseError = null
-        scope.launch {
+        val _ = scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     val metadata = queryPickedUriMetadata(
@@ -1083,32 +1082,26 @@ fun AssetUploadScreen(
     }
 
     // Zero-permission SAF export for saving converted glTF 2.0 (.glb) locally
-    val glbSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { uri ->
-        val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
-        if (uri == null || glb == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeBytes(
+    val glbSaver = rememberSafStagedExportLauncher(
+        mimeType = "model/gltf-binary",
+        openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
+        onSuccess = { bytesWritten ->
+            statusNotice = ctx.getString(
+                R.string.commerce_upload_notice_saved_glb,
+                AssetUploadLogic.formatByteSize(bytesWritten.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+            )
+        },
+        onFailure = { err ->
+            uploadError = ctx.getString(
+                R.string.commerce_upload_error_save_glb,
+                err.toUserFacingError(
                     context = ctx,
-                    uri = uri,
-                    bytes = glb,
-                    openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
-                )
-            }
-            saved.onSuccess {
-                statusNotice = ctx.getString(R.string.commerce_upload_notice_saved_glb, AssetUploadLogic.formatByteSize(glb.size))
-            }.onFailure { err ->
-                uploadError = ctx.getString(
-                    R.string.commerce_upload_error_save_glb,
-                    err.toUserFacingError(
-                        context = ctx,
-                        fallbackResId = R.string.commerce_upload_error_write_failed,
-                        logTag = "MeshUploadDialog",
-                    ),
-                )
-            }
-        }
-    }
+                    fallbackResId = R.string.commerce_upload_error_write_failed,
+                    logTag = "MeshUploadDialog",
+                ),
+            )
+        },
+    )
 
     val targetFolderId: UUID? = if (useCurrentFolder) initialFolderId else null
     val isDetectedScript = (inspection as? AssetInspection.Text)?.isScript == true
@@ -1464,18 +1457,18 @@ fun AssetUploadScreen(
                         applyMeshUploadOptions(nextMeshOpts)
                     },
                     onPickCustomLodFile = { tier ->
-                        pendingCustomPhysicsPick = false
-                        pendingCustomLodTier = tier
-                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                            pendingCustomLodTier = null
+                        val _ = customMeshSlotPicker.launch(
+                            mimeFilterForKind(UploadAssetKind.MESH),
+                            PendingCustomMeshSlotPick.Lod(tier),
+                        ) {
                             parseError = ctx.getString(R.string.picker_file_unavailable)
                         }
                     },
                     onPickCustomPhysicsFile = {
-                        pendingCustomLodTier = null
-                        pendingCustomPhysicsPick = true
-                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                            pendingCustomPhysicsPick = false
+                        val _ = customMeshSlotPicker.launch(
+                            mimeFilterForKind(UploadAssetKind.MESH),
+                            PendingCustomMeshSlotPick.Physics,
+                        ) {
                             parseError = ctx.getString(R.string.picker_file_unavailable)
                         }
                     },
@@ -1486,8 +1479,26 @@ fun AssetUploadScreen(
                         }
                     },
                     onExportGlb = {
-                        val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
-                        val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+                        val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
+                        if (glb != null) {
+                            val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
+                            glbSaver.launchBytes(
+                                suggestedFileName = suggested,
+                                bytes = glb,
+                                metadata = Unit,
+                                onUnavailable = { uploadError = ctx.getString(R.string.picker_file_unavailable) },
+                                onStageError = { err ->
+                                    uploadError = ctx.getString(
+                                        R.string.commerce_upload_error_save_glb,
+                                        err.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.commerce_upload_error_write_failed,
+                                            logTag = "MeshUploadDialog",
+                                        ),
+                                    )
+                                },
+                            )
+                        }
                     },
                     onPreviewInAr = {
                         val mesh = inspection as? AssetInspection.Mesh
@@ -1782,4 +1793,31 @@ fun AssetUploadScreen(
         onDismiss = { showPbrScannerDialog = false },
         onPbrCaptured = { maps, label -> ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
     )
+}
+
+private sealed interface PendingCustomMeshSlotPick {
+    data class Lod(val tier: MeshLodTier) : PendingCustomMeshSlotPick
+
+    data object Physics : PendingCustomMeshSlotPick
+
+    companion object {
+        private const val PHYSICS_TOKEN = "PHYSICS"
+        private const val LOD_PREFIX = "LOD:"
+
+        fun encodeMetadata(target: PendingCustomMeshSlotPick): String = when (target) {
+            Physics -> PHYSICS_TOKEN
+            is Lod -> "$LOD_PREFIX${target.tier.name}"
+        }
+
+        fun decodeMetadata(encoded: String): PendingCustomMeshSlotPick? = when {
+            encoded == PHYSICS_TOKEN -> Physics
+
+            encoded.startsWith(LOD_PREFIX) -> {
+                val tierName = encoded.removePrefix(LOD_PREFIX)
+                MeshLodTier.entries.firstOrNull { it.name == tierName }?.let(::Lod)
+            }
+
+            else -> null
+        }
+    }
 }

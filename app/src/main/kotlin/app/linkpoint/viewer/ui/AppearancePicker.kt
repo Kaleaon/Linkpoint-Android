@@ -29,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -218,7 +217,6 @@ fun AppearanceBottomSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var validationErrors by remember { mutableStateOf<List<ThemeValidationError>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -312,38 +310,27 @@ fun AppearanceBottomSheet(
         )
     }
 
-    val exportDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? ->
-        val json = pendingExportJson
-        pendingExportJson = null
-        if (uri != null && json != null) {
-            scope.launch {
-                val writeOutcome = withContext(Dispatchers.IO) {
-                    writeThemeTextToUri(context, uri, json)
-                }
-                writeOutcome.fold(
-                    onSuccess = {
-                        errorMessage = null
-                        validationErrors = emptyList()
-                        statusMessage = context.getString(R.string.theme_studio_status_exported)
-                    },
-                    onFailure = { err ->
-                        statusMessage = null
-                        validationErrors = emptyList()
-                        errorMessage = context.getString(
-                            R.string.theme_studio_error_export_failed,
-                            err.toUserFacingError(
-                                context = context,
-                                fallbackResId = R.string.core_error_generic,
-                                logTag = "ThemeStudio",
-                            ),
-                        )
-                    },
-                )
-            }
-        }
-    }
+    val exportDocLauncher = rememberSafStagedExportLauncher(
+        mimeType = "application/json",
+        openErrorMessage = context.getString(R.string.theme_studio_error_unable_open_dest),
+        onSuccess = { _ ->
+            errorMessage = null
+            validationErrors = emptyList()
+            statusMessage = context.getString(R.string.theme_studio_status_exported)
+        },
+        onFailure = { err ->
+            statusMessage = null
+            validationErrors = emptyList()
+            errorMessage = context.getString(
+                R.string.theme_studio_error_export_failed,
+                err.toUserFacingError(
+                    context = context,
+                    fallbackResId = R.string.core_error_generic,
+                    logTag = "ThemeStudio",
+                ),
+            )
+        },
+    )
 
     val importDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -548,13 +535,28 @@ fun AppearanceBottomSheet(
                             },
                             onExportJson = {
                                 val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
-                                pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
-                                val _ = exportDocLauncher.safeLaunch(CustomThemeCodec.exportFileName(toExport)) {
-                                    pendingExportJson = null
-                                    statusMessage = null
-                                    validationErrors = emptyList()
-                                    errorMessage = context.getString(R.string.picker_file_unavailable)
-                                }
+                                exportDocLauncher.launchText(
+                                    suggestedFileName = CustomThemeCodec.exportFileName(toExport),
+                                    text = CustomThemeCodec.toJsonString(toExport, pretty = true),
+                                    metadata = Unit,
+                                    onUnavailable = {
+                                        statusMessage = null
+                                        validationErrors = emptyList()
+                                        errorMessage = context.getString(R.string.picker_file_unavailable)
+                                    },
+                                    onStageError = { err ->
+                                        statusMessage = null
+                                        validationErrors = emptyList()
+                                        errorMessage = context.getString(
+                                            R.string.theme_studio_error_export_failed,
+                                            err.toUserFacingError(
+                                                context = context,
+                                                fallbackResId = R.string.core_error_generic,
+                                                logTag = "ThemeStudio",
+                                            ),
+                                        )
+                                    },
+                                )
                             },
                             onImportJson = {
                                 errorMessage = null
@@ -835,13 +837,6 @@ fun AppearanceBottomSheet(
         )
     }
 }
-
-private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Result<Unit> = SafDocumentWriter.writeText(
-    context = context,
-    uri = uri,
-    content = text,
-    openErrorMessage = context.getString(R.string.theme_studio_error_unable_open_dest),
-)
 
 private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
     val input = context.contentResolver.openInputStream(uri)

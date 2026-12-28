@@ -2,6 +2,11 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +43,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -899,17 +905,57 @@ class VoiceLiveCaptionUiRobolectricTest {
 
     @Test
     fun pendingTranscriptExportCannotBeReplacedByNewSessionText() {
-        val export = PendingVoiceCaptionExport()
-        assertFalse(export.begin(""))
-        assertTrue(export.begin("Transcript selected when Save was pressed"))
-        assertFalse(export.begin("New session transcript"))
-        assertEquals("Transcript selected when Save was pressed", export.take())
-        assertEquals(null, export.take())
+        var lastRequestCode: Int? = null
+        var launchCount = 0
+        val registry = object : ActivityResultRegistry() {
+            override fun <I : Any?, O : Any?> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                lastRequestCode = requestCode
+                launchCount++
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = registry
+        }
+        var launcher: SafStagedExportLauncher<Unit>? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                launcher = rememberSafStagedExportLauncher(
+                    mimeType = "text/plain",
+                    onSuccess = { _ -> },
+                    onFailure = { _ -> },
+                )
+            }
+        }
 
-        assertTrue(export.begin("Cancelled transcript"))
-        export.cancel()
-        assertEquals(null, export.take())
-        assertTrue(export.begin("Next explicit request"))
-        assertEquals("Next explicit request", export.take())
+        fun tryBegin(content: String): Boolean {
+            val activeLauncher = requireNotNull(launcher)
+            if (content.isBlank() || activeLauncher.hasPending) return false
+            activeLauncher.launchText("linkpoint-voice-transcript.txt", content, Unit)
+            return true
+        }
+
+        composeRule.runOnIdle {
+            assertFalse(tryBegin(""))
+            assertTrue(tryBegin("Transcript selected when Save was pressed"))
+            assertFalse(tryBegin("New session transcript"))
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { launchCount == 1 }
+        composeRule.runOnIdle {
+            assertFalse(tryBegin("New session transcript"))
+            val _ = registry.dispatchResult(requireNotNull(lastRequestCode), null as Uri?)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { !requireNotNull(launcher).hasPending }
+        composeRule.runOnIdle {
+            assertTrue(tryBegin("Next explicit request"))
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { launchCount == 2 }
+        composeRule.runOnIdle {
+            val _ = registry.dispatchResult(requireNotNull(lastRequestCode), null as Uri?)
+        }
     }
 }

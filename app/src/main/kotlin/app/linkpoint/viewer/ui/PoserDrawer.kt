@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +55,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -85,9 +82,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.PoserPublishDialog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -975,37 +970,35 @@ private fun PoserPublishAndCaptureSection(
 
     val showPublishDialog = rememberSaveable { mutableStateOf(false) }
     val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
-    val pendingExportAnim = remember { mutableStateOf<CompiledPoseAnim?>(null) }
 
-    val exportAnimLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        val compiled = pendingExportAnim.value
-        pendingExportAnim.value = null
-        if (uri == null || compiled == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val writeResult = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeBytes(
-                    context = ctx,
-                    uri = uri,
-                    bytes = compiled.animBytes,
-                    openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
-                )
-            }
+    val exportAnimLauncher = rememberSafStagedExportLauncher(
+        mimeType = "application/octet-stream",
+        encodeMetadata = { jointCount: Int -> jointCount.toString() },
+        decodeMetadata = { encoded -> encoded.toIntOrNull() },
+        openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
+        onSuccess = { _, jointCount ->
             if (snack != null) {
-                val msg = writeResult.fold(
-                    onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
-                    onFailure = { err ->
+                val count = jointCount ?: 0
+                val _ = scope.launch {
+                    val _ = snack.showSnackbar(
+                        ctx.resources.getQuantityString(R.plurals.world_poser_export_success, count, count),
+                    )
+                }
+            }
+        },
+        onFailure = { err, _ ->
+            if (snack != null) {
+                val _ = scope.launch {
+                    val _ = snack.showSnackbar(
                         ctx.getString(
                             R.string.world_poser_export_failed,
                             err.message ?: ctx.getString(R.string.world_poser_export_io_error),
-                        )
-                    },
-                )
-                val _ = snack.showSnackbar(msg)
+                        ),
+                    )
+                }
             }
-        }
-    }
+        },
+    )
 
     val publishActions = publishActionsOverride ?: remember(host) {
         object : PoserPublishActions {
@@ -1073,20 +1066,35 @@ private fun PoserPublishAndCaptureSection(
                     }
                     return@ThemedButton
                 }
-                pendingExportAnim.value = compiled
                 val baseName = suggestedFileBaseName
                     .trim()
                     .replace(Regex("[^A-Za-z0-9_-]+"), "_")
                     .trim('_')
                     .ifBlank { "custom_pose" }
-                val _ = exportAnimLauncher.safeLaunch("$baseName.anim") {
-                    pendingExportAnim.value = null
-                    if (snack != null) {
-                        scope.launch {
-                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                exportAnimLauncher.launchBytes(
+                    suggestedFileName = "$baseName.anim",
+                    bytes = compiled.animBytes,
+                    metadata = compiled.jointCount,
+                    onUnavailable = {
+                        if (snack != null) {
+                            val _ = scope.launch {
+                                val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                            }
                         }
-                    }
-                }
+                    },
+                    onStageError = { err ->
+                        if (snack != null) {
+                            val _ = scope.launch {
+                                val _ = snack.showSnackbar(
+                                    ctx.getString(
+                                        R.string.world_poser_export_failed,
+                                        err.message ?: ctx.getString(R.string.world_poser_export_io_error),
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
             },
             enabled = hasActiveBones,
             variant = ThemedButtonVariant.OUTLINED,

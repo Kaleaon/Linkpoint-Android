@@ -110,7 +110,19 @@ private data class LocalMeshSafSnapshot(
 private data class PendingLodPickRequest(
     val localMeshId: UUID,
     val tier: MeshLodTier,
-)
+) {
+    fun encodeMetadata(): String = "$localMeshId|${tier.name}"
+
+    companion object {
+        fun decodeMetadata(encoded: String): PendingLodPickRequest? {
+            val parts = encoded.split('|')
+            if (parts.size != 2) return null
+            val id = runCatching { UUID.fromString(parts[0]) }.getOrNull() ?: return null
+            val tier = MeshLodTier.entries.firstOrNull { it.name == parts[1] } ?: return null
+            return PendingLodPickRequest(localMeshId = id, tier = tier)
+        }
+    }
+}
 
 private data class PendingMeshRemoval(
     val entry: LocalMeshEntry,
@@ -324,8 +336,6 @@ internal fun LocalMeshManagerSheet(
     var isBusy by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
-    var pendingLodPick by remember { mutableStateOf<PendingLodPickRequest?>(null) }
-    var pendingReloadEntry by remember { mutableStateOf<LocalMeshEntry?>(null) }
     var pendingRemoval by remember { mutableStateOf<PendingMeshRemoval?>(null) }
     var pendingRemovalJob by remember { mutableStateOf<Job?>(null) }
     val safSnapshots = remember { HashMap<UUID, LocalMeshSafSnapshot>() }
@@ -472,15 +482,16 @@ internal fun LocalMeshManagerSheet(
         }
     }
 
-    val lodSlotPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val req = pendingLodPick
-        pendingLodPick = null
-        if (uri == null || req == null || isBusy) return@rememberLauncherForActivityResult
+    val lodSlotPicker = rememberSafPendingMetadataLauncher(
+        contract = ActivityResultContracts.OpenDocument(),
+        encodeMetadata = PendingLodPickRequest::encodeMetadata,
+        decodeMetadata = PendingLodPickRequest::decodeMetadata,
+    ) { uri, req ->
+        val liveEntry = req?.let { request -> latestEntries.firstOrNull { it.id == request.localMeshId } }
+        if (uri == null || req == null || liveEntry == null || isBusy) return@rememberSafPendingMetadataLauncher
         isBusy = true
         statusError = null
-        scope.launch {
+        val _ = scope.launch {
             try {
                 val maxFileBytes = maxFileBytesProvider()
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
@@ -500,7 +511,7 @@ internal fun LocalMeshManagerSheet(
                 val pickedName = picked.displayName
                 val bytes = picked.bytes
                 val updated = withContext(Dispatchers.Default) {
-                    onAssignLod(req.localMeshId, req.tier, pickedName, bytes, uri.toString())
+                    onAssignLod(liveEntry.id, req.tier, pickedName, bytes, uri.toString())
                 }
                 if (updated != null) {
                     if (req.tier == MeshLodTier.HIGH) {
@@ -530,15 +541,16 @@ internal fun LocalMeshManagerSheet(
         }
     }
 
-    val reloadFilePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val targetEntry = pendingReloadEntry
-        pendingReloadEntry = null
-        if (uri == null || targetEntry == null || isBusy) return@rememberLauncherForActivityResult
+    val reloadFilePicker = rememberSafPendingMetadataLauncher(
+        contract = ActivityResultContracts.OpenDocument(),
+        encodeMetadata = { id: UUID -> id.toString() },
+        decodeMetadata = { encoded -> runCatching { UUID.fromString(encoded) }.getOrNull() },
+    ) { uri, targetEntryId ->
+        val targetEntry = targetEntryId?.let { id -> latestEntries.firstOrNull { it.id == id } }
+        if (uri == null || targetEntry == null || isBusy) return@rememberSafPendingMetadataLauncher
         isBusy = true
         statusError = null
-        scope.launch {
+        val _ = scope.launch {
             try {
                 val maxFileBytes = maxFileBytesProvider()
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri, maxFileBytes) }
@@ -608,9 +620,7 @@ internal fun LocalMeshManagerSheet(
 
                             SafMeshReadResult.Unreadable -> {
                                 isBusy = false
-                                pendingReloadEntry = entry
-                                val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
-                                    pendingReloadEntry = null
+                                val _ = reloadFilePicker.launch(arrayOf("*/*"), entry.id) {
                                     statusError = ctx.getString(R.string.picker_file_unavailable)
                                 }
                                 return@launch
@@ -642,9 +652,7 @@ internal fun LocalMeshManagerSheet(
                 return
             }
         }
-        pendingReloadEntry = entry
-        val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
-            pendingReloadEntry = null
+        val _ = reloadFilePicker.launch(arrayOf("*/*"), entry.id) {
             statusError = ctx.getString(R.string.picker_file_unavailable)
         }
     }
@@ -1096,9 +1104,10 @@ internal fun LocalMeshManagerSheet(
                                 if (onRequestLodPickOverride != null) {
                                     onRequestLodPickOverride(entry.id, tier)
                                 } else {
-                                    pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
-                                        pendingLodPick = null
+                                    val _ = lodSlotPicker.launch(
+                                        arrayOf("*/*"),
+                                        PendingLodPickRequest(entry.id, tier),
+                                    ) {
                                         statusError = ctx.getString(R.string.picker_file_unavailable)
                                     }
                                 }
