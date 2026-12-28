@@ -45,6 +45,28 @@ internal fun Materials.retireInstancedTintMaterial(assetName: String) {
     val _ = failedInstancedTintMaterials.remove(assetName)
 }
 
+internal fun Materials.getOrLoadDepthOnlyInstanceImpl(): MaterialInstance? {
+    if (destroyed) return null
+    depthOnlyMaterial?.let { mat ->
+        return if (safeMaterialObjectNativeHandle(mat) != 0L) mat.defaultInstance else null
+    }
+    if (depthOnlyLoadFailed) return null
+    val loaded = runCatching {
+        MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = Materials.MATERIAL_DEPTH_ONLY,
+            targetApi = targetApi,
+        )
+    }.getOrNull()
+    if (loaded != null) {
+        depthOnlyMaterial = loaded
+        return loaded.defaultInstance
+    }
+    depthOnlyLoadFailed = true
+    return null
+}
+
 internal fun Materials.faceImpl(
     app: FaceAppearance,
     texture: Texture?,
@@ -248,8 +270,8 @@ internal fun Materials.faceLitBlendImpl(
     }
     return resolveLitFaceInstance(
         material = baseMaterial,
-        extendedMaterial = primLitExtBlend,
-        extendedProbeMaterial = primLitExtProbeBlend,
+        extendedMaterial = if (useTwoPass) (primLitExtBlend2Pass ?: primLitExtBlend) else primLitExtBlend,
+        extendedProbeMaterial = if (useTwoPass) (primLitExtProbeBlend2Pass ?: primLitExtProbeBlend) else primLitExtProbeBlend,
         instancedTintBaseName = if (useTwoPass) {
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS
         } else {
@@ -629,23 +651,49 @@ internal fun Materials.resolveLitFaceInstance(
             validSheen != null ||
             validAnisotropy != null
         )
-    val useExtendedPbrProbe = wantsExtendedPbr && validAnisotropy == null && extendedProbeMaterial != null
-    val useExtendedPbr = useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
-    val instancedTintMaterial = if (stripTint && !useExtendedPbr && instancedTintBaseName != null) {
-        Materials.resolveInstancedTintMaterialName(instancedTintBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
+    val twoPassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && useTwoPass) {
+        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = true)
     } else {
         null
     }
-    val useInstancedTint = instancedTintMaterial != null
-    val effectiveStripTint = stripTint && useInstancedTint
+    val singlePassExtendedProjMaterial = if (wantsExtendedPbr && validAnisotropy == null && hasActiveProjector && twoPassExtendedProjMaterial == null) {
+        resolveExtendedProjectorMaterial(cacheKind, useTwoPass = false)
+    } else {
+        null
+    }
+    val extendedProjMaterial = twoPassExtendedProjMaterial ?: singlePassExtendedProjMaterial
+    val useExtendedPbrProj = extendedProjMaterial != null
+    val useExtendedPbrProbe = wantsExtendedPbr && !useExtendedPbrProj && validAnisotropy == null && extendedProbeMaterial != null
+    val useExtendedPbr = useExtendedPbrProj || useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
+    val instancedSelection = resolveLitInstancedTintSelection(
+        cacheKind = cacheKind,
+        useExtendedPbr = useExtendedPbr,
+        useExtendedPbrProbe = useExtendedPbrProbe,
+        useExtendedPbrProj = useExtendedPbrProj,
+        defaultBaseName = instancedTintBaseName,
+        stripTint = stripTint,
+        deviceTier = activeDeviceTier,
+        loadInstancedTintMaterial = ::ensureInstancedTintMaterial,
+    )
+    val instancedTintMaterial = instancedSelection.instancedTintMaterial
+    val useInstancedTint = instancedSelection.useInstancedTint
+    val effectiveStripTint = instancedSelection.effectiveStripTint
     val activeMaterial = when {
+        useInstancedTint -> checkNotNull(instancedTintMaterial)
+        useExtendedPbrProj -> checkNotNull(extendedProjMaterial)
         useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
         useExtendedPbr -> checkNotNull(extendedMaterial)
-        useInstancedTint -> checkNotNull(instancedTintMaterial)
         else -> material
     }
     val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId
-    val effectiveTwoPass = useTwoPass && !useExtendedPbr
+    val effectiveTwoPass = when {
+        !useTwoPass -> false
+        useInstancedTint -> true
+        useExtendedPbrProj -> twoPassExtendedProjMaterial != null
+        useExtendedPbrProbe -> extendedProbeMaterial === primLitExtProbeBlend2Pass
+        useExtendedPbr -> extendedMaterial === primLitExtBlend2Pass
+        else -> true
+    }
     val k = khr ?: TextureTransform()
     val kn = normalKhr ?: TextureTransform()
     val km = mrKhr ?: TextureTransform()
@@ -707,6 +755,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -750,6 +799,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -793,6 +843,7 @@ internal fun Materials.resolveLitFaceInstance(
             specularChannelMask = effectiveSpecularChannelMask,
             useExtendedPbr = useExtendedPbr,
             useExtendedPbrProbe = useExtendedPbrProbe,
+            useExtendedPbrProjector = useExtendedPbrProj,
             clearcoatNative = clearcoatNative,
             khrClearcoat = kcc,
             clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -925,6 +976,7 @@ internal fun Materials.resolveLitFaceInstance(
                 skipDoubleSidedOverride = cacheKind == CacheKind.LIT_BLEND && effectiveTwoPass,
                 useExtendedPbr = useExtendedPbr,
                 useExtendedPbrProbe = useExtendedPbrProbe,
+                useExtendedPbrProj = useExtendedPbrProj,
                 clearcoatTexture = if (useExtendedPbr) validClearcoat else null,
                 kcc = kcc,
                 clearcoatChannelMask = effectiveClearcoatChannelMask,
@@ -1011,6 +1063,7 @@ internal fun Materials.applyLitParams(
     skipDoubleSidedOverride: Boolean = false,
     useExtendedPbr: Boolean = false,
     useExtendedPbrProbe: Boolean = false,
+    useExtendedPbrProj: Boolean = false,
     clearcoatTexture: Texture? = null,
     kcc: TextureTransform = TextureTransform(),
     clearcoatChannelMask: Float = 0f,
@@ -1180,7 +1233,14 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uSheenMap", boundSheen ?: white, sampler)
         trackTextureBinding(boundSheen, mi, cacheKind, cacheKey, "uSheenMap", "uUseSheenMap")
 
-        if (useExtendedPbrProbe) {
+        mi.setParameter("uUseProjector", 0f)
+        mi.setParameter("uUseProjector1", 0f)
+        mi.setParameter("uProjShadow", 1f)
+        if (useExtendedPbrProj) {
+            mi.setParameter("uProjMap", white, sampler)
+            mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+            mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+        } else if (useExtendedPbrProbe) {
             applyLocalBoxProbeToInstance(mi, null, null)
             applyIblDiffuseShToInstance(mi)
         } else {
@@ -1196,6 +1256,8 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uUseProjector1", 0f)
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
+        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
         applyLocalBoxProbeToInstance(mi, null, null)
         applyIblDiffuseShToInstance(mi)
         if (cacheKind == CacheKind.LIT_REFRACT) {
@@ -1350,7 +1412,7 @@ internal fun Materials.faceMirrorImpl(
             if (aerialFogStateCache.ready && mat.hasParameter("uAerialFogParams")) {
                 applyAerialFogParams(created)
             }
-            if (underwaterCausticsStateCache.strength > 0f && mat.hasParameter("uUnderwaterCausticsStrength")) {
+            if (underwaterCausticsStateCache.strength > 0f && hasUnderwaterCausticsParam(mat)) {
                 applyUnderwaterCausticsParams(created)
             }
 

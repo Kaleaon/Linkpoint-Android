@@ -16,12 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
@@ -39,6 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -97,9 +97,13 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
-    val density = LocalDensity.current
-    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
+    val windowClass = currentLinkpointWindowClass()
+    val bannerStartPadding = if (
+        shouldUseCompactTopBannerStartPadding(
+            windowClass = windowClass,
+            effectiveFontScale = currentEffectiveFontScale(),
+        )
+    ) {
         64.dp
     } else {
         12.dp
@@ -171,7 +175,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 )
         }
         Box(
-            modifier = outerModifier,
+            modifier = outerModifier.zIndex(1f),
             contentAlignment = slotAlignment,
         ) {
             Box(
@@ -282,6 +286,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         )
                     }
 
+                    TopCenterBannerKind.FRIENDS_ONLY -> {
+                        ShowFriendsOnlyHudBanner(
+                            onShowAll = { host.setRenderFriendsOnly(false) },
+                        )
+                    }
+
                     TopCenterBannerKind.RENDER_FALLBACK -> {
                         RenderFallbackModeBanner(
                             fallbackMessage = renderBackendStatus.fallbackReason?.formatLocalized()
@@ -326,10 +336,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     }
 
                     TopCenterBannerKind.TRY_ON_SANDBOX -> {
-                        TryOnSandboxBannerHost(
-                            host = host,
-                            maxWidth = effectiveMaxWidth,
-                        )
+                        if (!rememberRlvaInventoryLocked(host)) {
+                            TryOnSandboxBannerHost(
+                                host = host,
+                                maxWidth = effectiveMaxWidth,
+                            )
+                        }
                     }
 
                     TopCenterBannerKind.CAMERA_RESET -> {

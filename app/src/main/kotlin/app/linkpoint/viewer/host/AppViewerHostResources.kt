@@ -72,6 +72,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
@@ -445,6 +446,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC -> R.string.quick_routine_trigger_source_nfc
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI -> R.string.quick_routine_trigger_source_uri
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT -> R.string.service_action_disconnect
+        ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL -> R.string.service_action_disconnect_all
         ViewerHostStringKey.SERVICE_ACTION_EVACUATE -> R.string.service_action_evacuate
         ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO -> R.string.service_action_mute_audio
         ViewerHostStringKey.SERVICE_ACTION_MUTE_READOUT -> R.string.service_action_mute_readout
@@ -496,9 +498,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL -> R.string.settings_cache_operation_already_external
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL -> R.string.settings_cache_operation_already_internal
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED -> R.string.settings_cache_operation_clear_all_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING -> R.string.settings_cache_operation_clear_all_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_all_relog_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING -> R.string.settings_cache_operation_clear_all_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS -> R.string.settings_cache_operation_clear_all_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED -> R.string.settings_cache_operation_clear_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING -> R.string.settings_cache_operation_clear_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED -> R.string.settings_cache_operation_clear_relog_sign_in_required
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_relog_success
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT -> R.string.settings_cache_operation_clear_relog_timeout
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING -> R.string.settings_cache_operation_clear_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED -> R.string.settings_cache_operation_clear_skipped
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS -> R.string.settings_cache_operation_clear_success
@@ -568,6 +576,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_MCP_HUD_UNTRUSTED_RELAY_IDENTITY -> R.string.settings_mcp_hud_untrusted_relay_identity
         ViewerHostStringKey.SETTINGS_MCP_HUD_WANTS_TO_RUN -> R.string.settings_mcp_hud_wants_to_run
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE -> R.string.settings_outfits_appearance_body_shape
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_FAVORITES -> R.string.settings_outfits_appearance_favorites
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SAVED -> R.string.settings_outfits_appearance_saved
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS -> R.string.settings_outfits_appearance_starters
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_WORN -> R.string.settings_outfits_appearance_worn
@@ -616,6 +625,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_MORE_MUTE_FLAG_SOUNDS -> R.string.shell_more_mute_flag_sounds
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH -> R.string.shell_split_cockpit_pane_search
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE -> R.string.shell_split_cockpit_pane_voice
+        ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND -> R.string.shell_split_cockpit_pane_sound
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT -> R.string.shell_subview_build_align_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CONTENTS_SHORT -> R.string.shell_subview_build_contents_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> R.string.shell_subview_build_create_short
@@ -688,6 +698,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED -> R.string.social_chat_translation_error_download_failed
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE -> R.string.social_chat_translation_error_insufficient_storage
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE_DOWNLOAD -> R.string.social_chat_translation_error_insufficient_storage_download
+        ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE -> R.string.social_chat_translation_error_language_detection_unavailable
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED -> R.string.social_chat_translation_error_offline_pack_required
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
         ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> R.string.social_group_tab_notices
@@ -819,6 +830,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE -> R.string.crowd_diet_notice_rlva_blocked_restore
         ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_SHED -> R.string.crowd_diet_notice_rlva_blocked_shed
         ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE -> R.string.crowd_diet_notice_try_on_active
+        ViewerHostStringKey.CROWD_DIET_RLVA_DETACH_RESTRICTED -> R.string.crowd_diet_rlva_detach_restricted
+        ViewerHostStringKey.ENUM_ATTACHMENT_POINT_GENERIC -> R.string.enum_attachment_point_generic
         ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
         ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
         ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on
@@ -831,6 +844,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM -> R.string.notecard_asset_type_item
         ViewerHostStringKey.OFFLINE_HUB_INVENTORY_TYPE_OUTFIT -> R.string.offline_hub_inventory_type_outfit
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_DONE -> R.string.roleplay_persona_switch_done
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_AO_NOT_FOUND -> R.string.roleplay_persona_switch_error_ao_not_found
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_FAILED -> R.string.roleplay_persona_switch_error_outfit_failed
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_NOT_CONNECTED -> R.string.roleplay_persona_switch_error_outfit_not_connected
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_FAILED -> R.string.roleplay_persona_switch_error_titler_failed
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_NOT_CONNECTED -> R.string.roleplay_persona_switch_error_titler_not_connected
+        ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_ZERO_CHANNEL -> R.string.roleplay_persona_switch_error_titler_zero_channel
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL -> R.string.roleplay_persona_switch_partial
         ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK -> R.string.shortcut_fallback_favorite_landmark
         ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> R.string.social_info_my_inventory
@@ -843,6 +862,362 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
         ViewerHostStringKey.UNPACK_MOVED_AND_WEARING -> R.string.unpack_moved_and_wearing
         ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED -> R.string.unpack_summary_with_skipped
+        ViewerHostStringKey.ENUM_CORNER_PROFILE_PILLED -> R.string.enum_corner_profile_pilled
+        ViewerHostStringKey.ENUM_CORNER_PROFILE_ROUNDED -> R.string.enum_corner_profile_rounded
+        ViewerHostStringKey.ENUM_CORNER_PROFILE_SHARP -> R.string.enum_corner_profile_sharp
+        ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMFORTABLE -> R.string.enum_density_profile_comfortable
+        ViewerHostStringKey.ENUM_DENSITY_PROFILE_COMPACT -> R.string.enum_density_profile_compact
+        ViewerHostStringKey.ENUM_DENSITY_PROFILE_STANDARD -> R.string.enum_density_profile_standard
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_ALL -> R.string.enum_palette_family_all
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_CONSOLE_AMBER -> R.string.enum_palette_family_console_amber
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_DAYLIGHT -> R.string.enum_palette_family_daylight
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_DYNAMIC -> R.string.enum_palette_family_dynamic
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL -> R.string.enum_palette_family_metal_jewel
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON -> R.string.enum_palette_family_terminal_neon
+        ViewerHostStringKey.ENUM_SHADOW_POLICY_BEVEL -> R.string.enum_shadow_policy_bevel
+        ViewerHostStringKey.ENUM_SHADOW_POLICY_ELEVATED -> R.string.enum_shadow_policy_elevated
+        ViewerHostStringKey.ENUM_SHADOW_POLICY_NONE -> R.string.enum_shadow_policy_none
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_ART_DECO_GOLD_LABEL -> R.string.settings_theme_combo_art_deco_gold_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_CYBERPUNK_VAPORWAVE_LABEL -> R.string.settings_theme_combo_cyberpunk_vaporwave_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_FRUTIGER_AERO_GLASS_LABEL -> R.string.settings_theme_combo_frutiger_aero_glass_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_LCARS_TNG_LABEL -> R.string.settings_theme_combo_lcars_tng_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_LIQUID_GLASS_LIGHT_LABEL -> R.string.settings_theme_combo_liquid_glass_light_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_M3_EXPRESSIVE_DARK_LABEL -> R.string.settings_theme_combo_m3_expressive_dark_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_MAC_AQUA_GEL_LABEL -> R.string.settings_theme_combo_mac_aqua_gel_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_MATERIAL_YOU_LABEL -> R.string.settings_theme_combo_material_you_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_METRO_ZUNE_HD_LABEL -> R.string.settings_theme_combo_metro_zune_hd_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_MOJAVE_AMBER_LABEL -> R.string.settings_theme_combo_mojave_amber_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_3000_LABEL -> R.string.settings_theme_combo_pipboy_3000_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_FIELD_MANUAL_LABEL -> R.string.settings_theme_combo_pipboy_field_manual_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_MONOCHROME_LABEL -> R.string.settings_theme_combo_pipboy_monochrome_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_PIPBOY_VAULT_BLUE_LABEL -> R.string.settings_theme_combo_pipboy_vault_blue_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_PSP_XMB_WAVE_LABEL -> R.string.settings_theme_combo_psp_xmb_wave_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_SKEUOMORPH_CASSETTE_LABEL -> R.string.settings_theme_combo_skeuomorph_cassette_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_STARGATE_ATLANTIS_LABEL -> R.string.settings_theme_combo_stargate_atlantis_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_TERMINAL_INK_LABEL -> R.string.settings_theme_combo_terminal_ink_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_WIN95_DESKTOP_LABEL -> R.string.settings_theme_combo_win95_desktop_label
+        ViewerHostStringKey.SETTINGS_THEME_COMBO_WINAMP_CLASSIC_COMBO_LABEL -> R.string.settings_theme_combo_winamp_classic_combo_label
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_BG -> R.string.theme_studio_contrast_err_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF -> R.string.theme_studio_contrast_err_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF2 -> R.string.theme_studio_contrast_err_surf2
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_BG -> R.string.theme_studio_contrast_ink2_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF -> R.string.theme_studio_contrast_ink2_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF2 -> R.string.theme_studio_contrast_ink2_surf2
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER -> R.string.theme_studio_contrast_ink2_surface_container
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_HIGH -> R.string.theme_studio_contrast_ink2_surface_container_high
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_LOW -> R.string.theme_studio_contrast_ink2_surface_container_low
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_BG -> R.string.theme_studio_contrast_ink_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC -> R.string.theme_studio_contrast_ink_pric
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF -> R.string.theme_studio_contrast_ink_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF2 -> R.string.theme_studio_contrast_ink_surf2
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER -> R.string.theme_studio_contrast_ink_surface_container
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_HIGH -> R.string.theme_studio_contrast_ink_surface_container_high
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_LOW -> R.string.theme_studio_contrast_ink_surface_container_low
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_BG -> R.string.theme_studio_contrast_muted_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF -> R.string.theme_studio_contrast_muted_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF2 -> R.string.theme_studio_contrast_muted_surf2
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_BG -> R.string.theme_studio_contrast_ok_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF -> R.string.theme_studio_contrast_ok_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF2 -> R.string.theme_studio_contrast_ok_surf2
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONERR_ERR -> R.string.theme_studio_contrast_onerr_err
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONOK_OK -> R.string.theme_studio_contrast_onok_ok
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONWARN_WARN -> R.string.theme_studio_contrast_onwarn_warn
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_BG -> R.string.theme_studio_contrast_pri_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_SURF -> R.string.theme_studio_contrast_pri_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_BG -> R.string.theme_studio_contrast_sec2_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_SURF -> R.string.theme_studio_contrast_sec2_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_BG -> R.string.theme_studio_contrast_sec_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_SURF -> R.string.theme_studio_contrast_sec_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_BG -> R.string.theme_studio_contrast_warn_bg
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF -> R.string.theme_studio_contrast_warn_surf
+        ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF2 -> R.string.theme_studio_contrast_warn_surf2
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_ALL_FACES -> R.string.world_build_studio_all_faces
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_BLEND -> R.string.world_build_studio_alpha_mode_blend
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_EMISSIVE -> R.string.world_build_studio_alpha_mode_emissive
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_MASK -> R.string.world_build_studio_alpha_mode_mask
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_ALPHA_MODE_NONE -> R.string.world_build_studio_alpha_mode_none
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BARK -> R.string.world_build_studio_bumpiness_bark
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BRICKS -> R.string.world_build_studio_bumpiness_bricks
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_BRIGHTNESS -> R.string.world_build_studio_bumpiness_brightness
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CHECKER -> R.string.world_build_studio_bumpiness_checker
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CONCRETE -> R.string.world_build_studio_bumpiness_concrete
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CRUSTYTILE -> R.string.world_build_studio_bumpiness_crustytile
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_CUTSTONE -> R.string.world_build_studio_bumpiness_cutstone
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_DARKNESS -> R.string.world_build_studio_bumpiness_darkness
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_DISKS -> R.string.world_build_studio_bumpiness_disks
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_GRAVEL -> R.string.world_build_studio_bumpiness_gravel
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_NONE -> R.string.world_build_studio_bumpiness_none
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_PETRIDISH -> R.string.world_build_studio_bumpiness_petridish
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_SIDING -> R.string.world_build_studio_bumpiness_siding
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_STONETILE -> R.string.world_build_studio_bumpiness_stonetile
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_STUCCO -> R.string.world_build_studio_bumpiness_stucco
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_SUCTION -> R.string.world_build_studio_bumpiness_suction
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_WEAVE -> R.string.world_build_studio_bumpiness_weave
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_BUMPINESS_WOODGRAIN -> R.string.world_build_studio_bumpiness_woodgrain
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_FACE_INDEXED -> R.string.world_build_studio_face_indexed
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_BUMPINESS -> R.string.world_build_studio_legacy_channel_bumpiness
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_DIFFUSE -> R.string.world_build_studio_legacy_channel_diffuse
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_LEGACY_CHANNEL_SHININESS -> R.string.world_build_studio_legacy_channel_shininess
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_MAPPING_DEFAULT -> R.string.world_build_studio_mapping_default
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_MAPPING_PLANAR -> R.string.world_build_studio_mapping_planar
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_BASE_ONLY -> R.string.world_build_studio_pbr_state_base_only
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_BLANK -> R.string.world_build_studio_pbr_state_blank
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_NO_MATERIAL -> R.string.world_build_studio_pbr_state_no_material
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_OVERRIDE -> R.string.world_build_studio_pbr_state_override
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_HIGH -> R.string.world_build_studio_shininess_high
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_LOW -> R.string.world_build_studio_shininess_low
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM -> R.string.world_build_studio_shininess_medium
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_NONE -> R.string.world_build_studio_shininess_none
+        ViewerHostStringKey.BOM_LAYER_ATTACHMENT_POINT_ATTACHED -> R.string.bom_layer_attachment_point_attached
+        ViewerHostStringKey.BOM_WARDROBE_TYPE_BODY_PART -> R.string.bom_wardrobe_type_body_part
+        ViewerHostStringKey.BOM_WARDROBE_TYPE_CLOTHING -> R.string.bom_wardrobe_type_clothing
+        ViewerHostStringKey.BOM_WARDROBE_TYPE_ITEM -> R.string.bom_wardrobe_type_item
+        ViewerHostStringKey.BOM_WARDROBE_TYPE_MESH -> R.string.bom_wardrobe_type_mesh
+        ViewerHostStringKey.BOM_WARDROBE_TYPE_OBJECT -> R.string.bom_wardrobe_type_object
+        ViewerHostStringKey.COMMERCE_AREA_SEARCH_BULK_STATUS_PURCHASED -> R.string.commerce_area_search_bulk_status_purchased
+        ViewerHostStringKey.COMMERCE_OBJECT_BUY_INSUFFICIENT_BALANCE -> R.string.commerce_object_buy_insufficient_balance
+        ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_ALL -> R.string.enum_layer_manager_category_all
+        ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_ATTACHMENTS -> R.string.enum_layer_manager_category_attachments
+        ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_BODY_PARTS -> R.string.enum_layer_manager_category_body_parts
+        ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_BOM -> R.string.enum_layer_manager_category_bom
+        ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_CLOTHING -> R.string.enum_layer_manager_category_clothing
+        ViewerHostStringKey.MORE_GESTURES_LABEL -> R.string.more_gestures_label
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_CREATE -> R.string.offline_build_edit_kind_create
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_DELETE -> R.string.offline_build_edit_kind_delete
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_POSITION -> R.string.offline_build_edit_kind_position
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS -> R.string.offline_build_edit_kind_prim_params
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION -> R.string.offline_build_edit_kind_rotation
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE -> R.string.offline_build_edit_kind_scale
+        ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX -> R.string.offline_build_shape_box
+        ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER -> R.string.offline_build_shape_cylinder
+        ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM -> R.string.offline_build_shape_prism
+        ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE -> R.string.offline_build_shape_sphere
+        ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS -> R.string.offline_build_shape_torus
+        ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION -> R.string.planet_viewport_content_description
+        ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION_NAMED -> R.string.planet_viewport_content_description_named
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_CLASSIC_MORPH_NO_PREVIEW -> R.string.settings_outfits_appearance_classic_morph_no_preview
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_ARMS -> R.string.settings_outfits_appearance_shape_category_arms
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY -> R.string.settings_outfits_appearance_shape_category_body
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_CHIN -> R.string.settings_outfits_appearance_shape_category_chin
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EARS -> R.string.settings_outfits_appearance_shape_category_ears
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EXTREMITIES -> R.string.settings_outfits_appearance_shape_category_extremities
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EYES -> R.string.settings_outfits_appearance_shape_category_eyes
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_HEAD -> R.string.settings_outfits_appearance_shape_category_head
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_LEGS -> R.string.settings_outfits_appearance_shape_category_legs
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_MOUTH -> R.string.settings_outfits_appearance_shape_category_mouth
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_NOSE -> R.string.settings_outfits_appearance_shape_category_nose
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_TORSO -> R.string.settings_outfits_appearance_shape_category_torso
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_FEMALE_SLIDERS -> R.string.settings_outfits_appearance_showing_female_sliders
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHOWING_MALE_SLIDERS -> R.string.settings_outfits_appearance_showing_male_sliders
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO -> R.string.shell_desktop_dock_ao
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO_CD -> R.string.shell_desktop_dock_ao_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD -> R.string.shell_desktop_dock_build
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD_CD -> R.string.shell_desktop_dock_build_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY -> R.string.shell_desktop_dock_fly
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY_CD -> R.string.shell_desktop_dock_fly_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME -> R.string.shell_desktop_dock_home
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME_CD -> R.string.shell_desktop_dock_home_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV -> R.string.shell_desktop_dock_inv
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV_CD -> R.string.shell_desktop_dock_inv_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP -> R.string.shell_desktop_dock_map
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP_CD -> R.string.shell_desktop_dock_map_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI -> R.string.shell_desktop_dock_mini
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI_CD -> R.string.shell_desktop_dock_mini_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR -> R.string.shell_desktop_dock_radar
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR_CD -> R.string.shell_desktop_dock_radar_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT -> R.string.shell_desktop_dock_sit
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT_CD -> R.string.shell_desktop_dock_sit_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP -> R.string.shell_desktop_dock_snap
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP_CD -> R.string.shell_desktop_dock_snap_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN -> R.string.shell_desktop_dock_sun
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN_CD -> R.string.shell_desktop_dock_sun_cd
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE -> R.string.shell_desktop_dock_voice
+        ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE_CD -> R.string.shell_desktop_dock_voice_cd
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CACHE -> R.string.shell_desktop_floater_cache
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_CHAT -> R.string.shell_desktop_floater_chat
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_DIAGNOSTICS -> R.string.shell_desktop_floater_diagnostics
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_FRIENDS -> R.string.shell_desktop_floater_friends
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GRID_CONSOLE -> R.string.shell_desktop_floater_grid_console
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_GROUPS -> R.string.shell_desktop_floater_groups
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_INVENTORY -> R.string.shell_desktop_floater_inventory
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MAP -> R.string.shell_desktop_floater_map
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_MUTE_LIST -> R.string.shell_desktop_floater_mute_list
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_NOTICES -> R.string.shell_desktop_floater_notices
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OBJECTS -> R.string.shell_desktop_floater_objects
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OFFLINE_GRID -> R.string.shell_desktop_floater_offline_grid
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_OUTFITS -> R.string.shell_desktop_floater_outfits
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PARCEL -> R.string.shell_desktop_floater_parcel
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_PROFILE -> R.string.shell_desktop_floater_profile
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_RADAR -> R.string.shell_desktop_floater_radar
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SEARCH -> R.string.shell_desktop_floater_search
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SETTINGS -> R.string.shell_desktop_floater_settings
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TELEPORT -> R.string.shell_desktop_floater_teleport
+        ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TRANSACTIONS -> R.string.shell_desktop_floater_transactions
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD -> R.string.shell_desktop_menu_build
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT -> R.string.shell_desktop_menu_edit
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_FILE -> R.string.shell_desktop_menu_file
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP -> R.string.shell_desktop_menu_help
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_AREA_SEARCH -> R.string.shell_desktop_menu_item_build_area_search
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_FOCUS -> R.string.shell_desktop_menu_item_build_focus
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_MOVE -> R.string.shell_desktop_menu_item_build_move
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_ROTATE -> R.string.shell_desktop_menu_item_build_rotate
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_SCRIPT_DEBUG -> R.string.shell_desktop_menu_item_build_script_debug
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_STRETCH -> R.string.shell_desktop_menu_item_build_stretch
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_TOOLS -> R.string.shell_desktop_menu_item_build_tools
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_AO -> R.string.shell_desktop_menu_item_edit_ao
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_GESTURES -> R.string.shell_desktop_menu_item_edit_gestures
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_OUTFITS -> R.string.shell_desktop_menu_item_edit_outfits
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_PROFILE -> R.string.shell_desktop_menu_item_edit_profile
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_REDO -> R.string.shell_desktop_menu_item_edit_redo
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_EDIT_UNDO -> R.string.shell_desktop_menu_item_edit_undo
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_APPEARANCE -> R.string.shell_desktop_menu_item_file_appearance
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_LOGOUT -> R.string.shell_desktop_menu_item_file_logout
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_PREFERENCES -> R.string.shell_desktop_menu_item_file_preferences
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_SNAPSHOT -> R.string.shell_desktop_menu_item_file_snapshot
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_UPLOAD -> R.string.shell_desktop_menu_item_file_upload
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_ABOUT -> R.string.shell_desktop_menu_item_help_about
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_AVATAR_HEALTH -> R.string.shell_desktop_menu_item_help_avatar_health
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_CACHE -> R.string.shell_desktop_menu_item_help_cache
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_DIAGNOSTICS -> R.string.shell_desktop_menu_item_help_diagnostics
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_HELP_SHORTCUTS -> R.string.shell_desktop_menu_item_help_shortcuts
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT -> R.string.shell_desktop_menu_item_world_environment
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_FLY -> R.string.shell_desktop_menu_item_world_fly
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MAP -> R.string.shell_desktop_menu_item_world_map
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MINIMAP -> R.string.shell_desktop_menu_item_world_minimap
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL -> R.string.shell_desktop_menu_item_world_parcel
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PLACES -> R.string.shell_desktop_menu_item_world_places
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_SIT -> R.string.shell_desktop_menu_item_world_sit
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_TELEPORT_HOME -> R.string.shell_desktop_menu_item_world_teleport_home
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_VIEW -> R.string.shell_desktop_menu_view
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_WORLD -> R.string.shell_desktop_menu_world
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_BUILD_FOCUS -> R.string.shell_desktop_shortcut_build_focus
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_BUILD_MOVE -> R.string.shell_desktop_shortcut_build_move
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_BUILD_ROTATE -> R.string.shell_desktop_shortcut_build_rotate
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_BUILD_STRETCH -> R.string.shell_desktop_shortcut_build_stretch
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_COMMAND_PALETTE -> R.string.shell_desktop_shortcut_command_palette
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_CYCLE_SIDE_PANE -> R.string.shell_desktop_shortcut_cycle_side_pane
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_CYCLE_WINDOWS_PANES_REVERSE -> R.string.shell_desktop_shortcut_cycle_windows_panes_reverse
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_DIAGNOSTICS_STATS -> R.string.shell_desktop_shortcut_diagnostics_stats
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_FOCUS_MENU_BAR -> R.string.shell_desktop_shortcut_focus_menu_bar
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_FRIENDS -> R.string.shell_desktop_shortcut_friends
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_GROUP_BUILD_MODE -> R.string.shell_desktop_shortcut_group_build_mode
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_GROUP_DESKTOP_MENU -> R.string.shell_desktop_shortcut_group_desktop_menu
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_GROUP_FLOATERS_WINDOWS -> R.string.shell_desktop_shortcut_group_floaters_windows
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_GROUPS -> R.string.shell_desktop_shortcut_groups
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_INVENTORY -> R.string.shell_desktop_shortcut_inventory
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_MINI_MAP -> R.string.shell_desktop_shortcut_mini_map
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_MY_PROFILE -> R.string.shell_desktop_shortcut_my_profile
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_NEARBY_CHAT -> R.string.shell_desktop_shortcut_nearby_chat
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_OBJECTS -> R.string.shell_desktop_shortcut_objects
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_OUTFITS_APPEARANCE -> R.string.shell_desktop_shortcut_outfits_appearance
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_PLACES_LANDMARKS -> R.string.shell_desktop_shortcut_places_landmarks
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_PREFERENCES -> R.string.shell_desktop_shortcut_preferences
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_RADAR -> R.string.shell_desktop_shortcut_radar
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SEARCH -> R.string.shell_desktop_shortcut_search
+        ViewerHostStringKey.AVATAR_RENDER_SETTINGS_SHOW_FRIENDS_ONLY_TITLE -> R.string.avatar_render_settings_show_friends_only_title
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SHOW_FRIENDS_ONLY -> R.string.shell_desktop_shortcut_show_friends_only
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SIT_STAND -> R.string.shell_desktop_shortcut_sit_stand
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TAKE_SNAPSHOT -> R.string.shell_desktop_shortcut_take_snapshot
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TELEPORT -> R.string.shell_desktop_shortcut_teleport
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TELEPORT_HOME -> R.string.shell_desktop_shortcut_teleport_home
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_THEME_STUDIO -> R.string.shell_desktop_shortcut_theme_studio
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TOGGLE_BUILD_TOOLS -> R.string.shell_desktop_shortcut_toggle_build_tools
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_UPLOAD_ASSET -> R.string.shell_desktop_shortcut_upload_asset
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_WORLD_MAP -> R.string.shell_desktop_shortcut_world_map
+        ViewerHostStringKey.SHELL_DESKTOP_THEME_STUDIO -> R.string.shell_desktop_theme_studio
+        ViewerHostStringKey.SHELL_DEST_OAR_IMPORT_FAILED -> R.string.shell_dest_oar_import_failed
+        ViewerHostStringKey.SHELL_DEST_OAR_LIMIT_ENTRIES -> R.string.shell_dest_oar_limit_entries
+        ViewerHostStringKey.SHELL_DEST_OAR_LIMIT_ENTRY_SIZE -> R.string.shell_dest_oar_limit_entry_size
+        ViewerHostStringKey.SHELL_DEST_OAR_LIMIT_PRIMS -> R.string.shell_dest_oar_limit_prims
+        ViewerHostStringKey.SHELL_DEST_OAR_LIMIT_TOTAL_SIZE -> R.string.shell_dest_oar_limit_total_size
+        ViewerHostStringKey.SHELL_DEST_UNKNOWN_ERROR -> R.string.shell_dest_unknown_error
+        ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_NOT_ENROLLED -> R.string.shell_login_biometric_readiness_not_enrolled
+        ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_OFF -> R.string.shell_login_biometric_readiness_off
+        ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_READY -> R.string.shell_login_biometric_readiness_ready
+        ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_SECURITY_UPDATE -> R.string.shell_login_biometric_readiness_security_update
+        ViewerHostStringKey.SHELL_LOGIN_BIOMETRIC_READINESS_UNAVAILABLE -> R.string.shell_login_biometric_readiness_unavailable
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_GRID_TOS -> R.string.shell_login_blocker_accept_grid_tos
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ACCEPT_TOS -> R.string.shell_login_blocker_accept_tos
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_MFA_CODE -> R.string.shell_login_blocker_enter_mfa_code
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME -> R.string.shell_login_blocker_enter_name
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_NAME_AND_PASSWORD -> R.string.shell_login_blocker_enter_name_and_password
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_ENTER_PASSWORD -> R.string.shell_login_blocker_enter_password
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_INVALID_START_LOCATION -> R.string.shell_login_blocker_invalid_start_location
+        ViewerHostStringKey.SHELL_LOGIN_BLOCKER_SIGNING_IN -> R.string.shell_login_blocker_signing_in
+        ViewerHostStringKey.SHELL_LOGIN_HOME -> R.string.shell_login_home
+        ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION -> R.string.shell_login_last_location
+        ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER -> R.string.shell_login_start_custom_placeholder
+        ViewerHostStringKey.SHELL_REDO_ACTION -> R.string.shell_redo_action
+        ViewerHostStringKey.SHELL_ROOT_LOG_OUT -> R.string.shell_root_log_out
+        ViewerHostStringKey.SHELL_UNDO_ACTION -> R.string.shell_undo_action
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_ABOUT -> R.string.social_profile_tab_about
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS -> R.string.social_profile_tab_classifieds
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_GROUPS -> R.string.social_profile_tab_groups
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES -> R.string.social_profile_tab_notes
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_EAST -> R.string.social_radar_compass_east
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH -> R.string.social_radar_compass_north
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_EAST -> R.string.social_radar_compass_north_east
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_WEST -> R.string.social_radar_compass_north_west
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH -> R.string.social_radar_compass_south
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_EAST -> R.string.social_radar_compass_south_east
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_SOUTH_WEST -> R.string.social_radar_compass_south_west
+        ViewerHostStringKey.SOCIAL_RADAR_COMPASS_WEST -> R.string.social_radar_compass_west
+        ViewerHostStringKey.SOCIAL_RADAR_EMPTY_AVATARS -> R.string.social_radar_empty_avatars
+        ViewerHostStringKey.SOCIAL_RADAR_EMPTY_OBJECTS -> R.string.social_radar_empty_objects
+        ViewerHostStringKey.SOCIAL_RADAR_LIST_JOIN -> R.string.social_radar_list_join
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_BASE -> R.string.social_radar_summary_base
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST -> R.string.social_radar_summary_nearest
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING -> R.string.social_radar_summary_nearest_bearing
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_BEARING_ROLES -> R.string.social_radar_summary_nearest_bearing_roles
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE -> R.string.social_radar_summary_nearest_here
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_HERE_ROLES -> R.string.social_radar_summary_nearest_here_roles
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_NEAREST_ROLES -> R.string.social_radar_summary_nearest_roles
+        ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_WITH_ROLES -> R.string.social_radar_summary_with_roles
+        ViewerHostStringKey.SPLIT_DETAIL_INVENTORY_TRASH_FAILED -> R.string.split_detail_inventory_trash_failed
+        ViewerHostStringKey.TAB_CHAT_COMPACT -> R.string.tab_chat_compact
+        ViewerHostStringKey.TAB_MORE -> R.string.tab_more
+        ViewerHostStringKey.TAB_PEOPLE -> R.string.tab_people
+        ViewerHostStringKey.TAB_PEOPLE_COMPACT -> R.string.tab_people_compact
+        ViewerHostStringKey.TELEPORT_MILESTONE_STATE_COMPLETED -> R.string.teleport_milestone_state_completed
+        ViewerHostStringKey.TELEPORT_MILESTONE_STATE_FAILED -> R.string.teleport_milestone_state_failed
+        ViewerHostStringKey.TELEPORT_MILESTONE_STATE_IN_PROGRESS -> R.string.teleport_milestone_state_in_progress
+        ViewerHostStringKey.TELEPORT_MILESTONE_STATE_PENDING -> R.string.teleport_milestone_state_pending
+        ViewerHostStringKey.WORLD_ACTION_SHEET_SIT_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_sit_blocked_rlva_max
+        ViewerHostStringKey.WORLD_ACTION_SHEET_TOUCH_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_touch_blocked_rlva_max
+        ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA -> R.string.world_action_sit_blocked_rlva
+        ViewerHostStringKey.WORLD_ATTACHMENT_POINT_FALLBACK -> R.string.world_attachment_point_fallback
+        ViewerHostStringKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED -> R.string.world_build_align_already_aligned
+        ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND -> R.string.world_build_align_edit_kind
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES -> R.string.world_build_edit_kind_features
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL -> R.string.world_build_edit_kind_legacy_material
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS -> R.string.world_build_edit_kind_object_flags
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE -> R.string.world_build_edit_kind_object_sale
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE -> R.string.world_build_edit_kind_texture
+        ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM -> R.string.world_build_edit_kind_transform
+        ViewerHostStringKey.WORLD_BUILD_REDO_KIND_CD -> R.string.world_build_redo_kind_cd
+        ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD -> R.string.world_build_undo_kind_cd
+        ViewerHostStringKey.WORLD_DROP_REZZED_IN_WORLD -> R.string.world_drop_rezzed_in_world
+        ViewerHostStringKey.WORLD_DROP_TARGET_OUT_OF_RANGE -> R.string.world_drop_target_out_of_range
+        ViewerHostStringKey.WORLD_DROP_WEARING_ITEM -> R.string.world_drop_wearing_item
+        ViewerHostStringKey.WORLD_INSPECTOR_STATUS_DERENDERED -> R.string.world_inspector_status_derendered
+        ViewerHostStringKey.WORLD_INSPECTOR_STATUS_NO_SCRIPTS -> R.string.world_inspector_status_no_scripts
+        ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE -> R.string.world_shared_media_error_touch_rlva_unknown_distance
+        ViewerHostStringKey.MORE_PROFILE_LABEL -> R.string.more_profile_label
+        ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
+        ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
+        ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
+        ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
+        ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED -> R.string.hud_layout_edit_2d_nudge_moved
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_LEFT -> R.string.hud_layout_edit_2d_nudge_blocked_left
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_RIGHT -> R.string.hud_layout_edit_2d_nudge_blocked_right
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_UP -> R.string.hud_layout_edit_2d_nudge_blocked_up
+        ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_DOWN -> R.string.hud_layout_edit_2d_nudge_blocked_down
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE -> R.string.world_build_studio_status_object_uuid_unavailable
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL -> R.string.world_build_studio_swatch_object_face_label
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
     }
 
     @PluralsRes
@@ -881,12 +1256,10 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_FAILED -> R.plurals.social_inventory_bulk_failed
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL -> R.plurals.social_inventory_bulk_partial
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_SUCCEEDED -> R.plurals.social_inventory_bulk_succeeded
-        ViewerHostPluralKey.UNPACK_ACCEPTED_UNCONFIRMED_FROM -> R.plurals.unpack_accepted_unconfirmed_from
         ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED -> R.plurals.unpack_copied_and_returned
         ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER -> R.plurals.unpack_copied_into_folder
         ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY -> R.plurals.unpack_copying_to_inventory
         ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING -> R.plurals.unpack_creating_folder_and_copying
-        ViewerHostPluralKey.UNPACK_DELIVERED_FROM -> R.plurals.unpack_delivered_from
         ViewerHostPluralKey.UNPACK_ITEM_COUNT -> R.plurals.unpack_item_count
         ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED -> R.plurals.unpack_moved_and_returned
         ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER -> R.plurals.unpack_moved_into_folder
@@ -894,6 +1267,20 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.UNPACK_PARTIAL_TIMEOUT -> R.plurals.unpack_partial_timeout
         ViewerHostPluralKey.UNPACK_SKIPPED_ITEM_COUNT -> R.plurals.unpack_skipped_item_count
         ViewerHostPluralKey.UNPACK_UNCONFIRMED_TIMEOUT -> R.plurals.unpack_unconfirmed_timeout
+        ViewerHostPluralKey.WORLD_BUILD_STUDIO_ALL_FACES_COUNT -> R.plurals.world_build_studio_all_faces_count
+        ViewerHostPluralKey.SHELL_DEST_OAR_IMPORTED -> R.plurals.shell_dest_oar_imported
+        ViewerHostPluralKey.SHELL_DEST_OAR_IMPORTED_WITH_SKIPPED -> R.plurals.shell_dest_oar_imported_with_skipped
+        ViewerHostPluralKey.SOCIAL_ALT_MONITOR_LIMIT_REACHED -> R.plurals.social_alt_monitor_limit_reached
+        ViewerHostPluralKey.SOCIAL_RADAR_AVATARS_NEARBY -> R.plurals.social_radar_avatars_nearby
+        ViewerHostPluralKey.SOCIAL_RADAR_BLOCKED_COUNT -> R.plurals.social_radar_blocked_count
+        ViewerHostPluralKey.SOCIAL_RADAR_FRIENDS_COUNT -> R.plurals.social_radar_friends_count
+        ViewerHostPluralKey.SOCIAL_RADAR_METERS -> R.plurals.social_radar_meters
+        ViewerHostPluralKey.SOCIAL_RADAR_OBJECTS_NEARBY -> R.plurals.social_radar_objects_nearby
+        ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALL_LOCKED -> R.plurals.world_build_align_all_locked
+        ViewerHostPluralKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED_WITH_SKIPPED -> R.plurals.world_build_align_already_aligned_with_skipped
+        ViewerHostPluralKey.WORLD_BUILD_ALIGN_REDO_APPLIED -> R.plurals.world_build_align_redo_applied
+        ViewerHostPluralKey.WORLD_BUILD_ALIGN_UNDO_APPLIED -> R.plurals.world_build_align_undo_applied
+        ViewerHostPluralKey.WORLD_INSPECTOR_STATUS_SCRIPTS_RESET -> R.plurals.world_inspector_status_scripts_reset
     }
 
     @DrawableRes

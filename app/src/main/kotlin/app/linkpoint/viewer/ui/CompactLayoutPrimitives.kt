@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -392,21 +396,141 @@ internal fun AdaptiveCompactActionRow(
     primaryAction: @Composable (Modifier) -> Unit,
     secondaryAction: @Composable (Modifier) -> Unit,
 ) {
-    if (!isUltraCompact) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            primaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
-            secondaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            primaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
-            secondaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+    // Pane-aware: stack paired buttons vertically when the pane is narrower than
+    // SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT and either ultra-compact width or scaled font is active,
+    // keeping standard 1.0x viewports and wide tabletop panes horizontal.
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveUltraCompact =
+            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+        if (!effectiveUltraCompact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                primaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
+                secondaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                primaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+                secondaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+            }
         }
     }
 }
+
+/**
+ * Pane-aware leading-media + text block. Keeps [leading] beside [content] on standard viewports,
+ * and stacks [leading] above [content] on narrow scaled panes so titles retain full width.
+ */
+@Composable
+internal fun AdaptiveCompactLeadingMediaRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    leading: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stackLeadingAbove =
+            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+        if (stackLeadingAbove) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            ) {
+                leading()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    content()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = verticalAlignment,
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                leading()
+                Column(modifier = Modifier.weight(1f)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared 3-slot (preview, 1dp divider, content) measurement policy that places the preview beside
+ * content on standard viewports and stacks a full-width top preview banner above content on narrow
+ * scaled panes so action buttons and titles never mid-word wrap.
+ */
+internal fun MeasureScope.measureAdaptivePreviewCard(
+    measurables: List<Measurable>,
+    constraints: Constraints,
+    fontScale: Float,
+    previewWidth: Dp = 96.dp,
+    stackedPreviewHeight: Dp = 72.dp,
+    minHorizontalHeight: Dp = 128.dp,
+): MeasureResult {
+    val dividerThicknessPx = 1.dp.roundToPx()
+    val previewWidthPx = previewWidth.roundToPx()
+    val minHeightPx = minHorizontalHeight.roundToPx()
+    val totalWidth = if (constraints.hasBoundedWidth) {
+        constraints.maxWidth
+    } else {
+        maxOf(constraints.minWidth, previewWidthPx + dividerThicknessPx + 200.dp.roundToPx())
+    }
+    val stackPreviewAbove =
+        totalWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT.roundToPx() &&
+            fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+    if (stackPreviewAbove) {
+        val previewHeightPx = stackedPreviewHeight.roundToPx()
+        val previewPlaceable = measurables[0].measure(Constraints.fixed(totalWidth, previewHeightPx))
+        val dividerPlaceable = measurables[1].measure(Constraints.fixed(totalWidth, dividerThicknessPx))
+        val contentPlaceable = measurables[2].measure(
+            Constraints(
+                minWidth = totalWidth,
+                maxWidth = totalWidth,
+                minHeight = 0,
+                maxHeight = constraints.maxHeight,
+            ),
+        )
+        val cardHeight = (previewHeightPx + dividerThicknessPx + contentPlaceable.height)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        return layout(totalWidth, cardHeight) {
+            previewPlaceable.placeRelative(0, 0)
+            dividerPlaceable.placeRelative(0, previewHeightPx)
+            contentPlaceable.placeRelative(0, previewHeightPx + dividerThicknessPx)
+        }
+    }
+    val contentWidthPx = (totalWidth - previewWidthPx - dividerThicknessPx).coerceAtLeast(0)
+    val contentPlaceable = measurables[2].measure(
+        Constraints(
+            minWidth = contentWidthPx,
+            maxWidth = contentWidthPx,
+            minHeight = 0,
+            maxHeight = constraints.maxHeight,
+        ),
+    )
+    val cardHeight = maxOf(minHeightPx, contentPlaceable.height).coerceIn(
+        constraints.minHeight,
+        constraints.maxHeight,
+    )
+    val previewPlaceable = measurables[0].measure(Constraints.fixed(previewWidthPx, cardHeight))
+    val dividerPlaceable = measurables[1].measure(Constraints.fixed(dividerThicknessPx, cardHeight))
+    return layout(totalWidth, cardHeight) {
+        previewPlaceable.placeRelative(0, 0)
+        dividerPlaceable.placeRelative(previewWidthPx, 0)
+        contentPlaceable.placeRelative(previewWidthPx + dividerWidthPx(dividerThicknessPx), 0)
+    }
+}
+
+private fun dividerWidthPx(thicknessPx: Int): Int = thicknessPx

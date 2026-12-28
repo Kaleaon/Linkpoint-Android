@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -10,39 +11,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ReflectionsManagerAsyncTest {
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `async cubemap scheduler dispatches without blocking and drops stale worker results`() {
@@ -259,8 +234,8 @@ class ReflectionsManagerAsyncTest {
 
     @Test
     fun `worldRenderer wires async reflections drain, pooled staging, and refraction throttling`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
-        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val reflectionsSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue(
             "WorldRenderer passes sharedPool.textureStagingPool to ReflectionsManager",

@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -184,5 +185,24 @@ class LocalGridPrimitiveUpdateTest {
         assertEquals(2f, decoded.textureAnim!!.rate, 0.001f)
         assertEquals("Child Prim", decoded.text)
         assertEquals(0xFF112233.toInt(), decoded.textColor)
+        assertEquals(PhysicalMaterial.WOOD, decoded.physicalMaterial)
+    }
+
+    @Test
+    fun primitiveUpdateEncodesMaskedPhysicalMaterialByte() {
+        val prim = LocalScenePrim(
+            localId = 77L,
+            name = "Metal Crate",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = 0xB0 or PhysicalMaterial.METAL,
+        )
+        val outgoing = LocalGridServer.encodePrimitiveUpdate(prim)
+        val decoded = (ObjectDecoder.decode(Msg.ObjectUpdate, outgoing.body).single() as ObjectChange.Full).obj
+        assertEquals(PhysicalMaterial.METAL, decoded.physicalMaterial)
     }
 }

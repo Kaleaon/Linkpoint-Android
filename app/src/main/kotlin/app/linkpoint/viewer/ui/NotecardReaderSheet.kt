@@ -16,12 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,19 +49,22 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
@@ -117,16 +115,16 @@ internal object NotecardReaderLogic {
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
         0 -> LinkpointIcons.Inventory.Texture
-        1 -> Icons.Filled.MusicNote
+        1 -> LinkpointIcons.Media.MusicNote
         2 -> Icons.Filled.ContactPage
-        3 -> Icons.Filled.Place
+        3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
         6, 49 -> LinkpointIcons.Inventory.Object
         7 -> LinkpointIcons.Inventory.Notecard
         8 -> LinkpointIcons.Inventory.Folder
         10, 11 -> LinkpointIcons.Inventory.LslScript
-        20 -> Icons.Filled.Animation
-        21 -> Icons.Filled.RecordVoiceOver
+        20 -> LinkpointIcons.Avatar.Animation
+        21 -> LinkpointIcons.Comms.VoiceSpeaking
         56 -> LinkpointIcons.World.EnvironmentSun
         57 -> LinkpointIcons.System.ThemeStudio
         else -> LinkpointIcons.Inventory.Object
@@ -278,9 +276,48 @@ internal fun NotecardReaderBottomSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_notecard_close_icon_button",
         closeContentDescription = stringResource(R.string.notecard_close_cd),
+        enableReaderTypographyToggle = true,
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_notecard_reader_modal"),
+        footer = {
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_notecard_close_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_inventory_shopping_too_close))
+                }
+                if (error != null && !loading) {
+                    ThemedButton(
+                        onClick = onRetryLoad,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_notecard_retry_button"),
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                } else if (!loading && body != null && canEdit) {
+                    ThemedButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("inventory_notecard_edit_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.social_info_edit))
+                    }
+                }
+            }
+        },
     ) {
         val isSideSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
             !LocalCompactChromeUnifiedScroll.current
@@ -303,19 +340,26 @@ internal fun NotecardReaderBottomSheet(
             ) {
                 when {
                     loading -> {
-                        LinkpointLoadingState(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
-                            layout = LinkpointLoadingLayout.Block,
-                            label = stringResource(R.string.notecard_loading),
-                        )
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            LinkpointLoadingState(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
+                                layout = LinkpointLoadingLayout.Block,
+                                label = stringResource(R.string.notecard_loading),
+                            )
+                        }
                     }
 
                     error != null -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .semantics { liveRegion = LiveRegionMode.Polite },
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -351,16 +395,16 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedItems.isNotEmpty()) {
-                                ThemedHorizontalDivider()
+                                if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
+                                    ThemedHorizontalDivider()
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = cs.onSurface,
+                                    ThemedSectionTitle(
+                                        title = stringResource(R.string.notecard_embedded_items_header, embeddedItems.size),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("notecard_embedded_items_header"),
@@ -388,13 +432,28 @@ internal fun NotecardReaderBottomSheet(
                                 }
 
                                 statusMessage?.let { feedback ->
-                                    Text(
-                                        text = feedback,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (statusIsError) cs.error else cs.onSurfaceVariant,
+                                    // Mirror c1179 / iOS s2113 (40f09687):
+                                    // notecard copy status migrates to
+                                    // ThemedInline banner -- error
+                                    // assertive, neutral polite, no
+                                    // bottom/trailing action, explicit
+                                    // bodySmall (footnote analog),
+                                    // notecard_copy_status_banner kept.
+                                    ThemedInlineStatusBanner(
+                                        message = feedback,
+                                        tone = if (statusIsError) {
+                                            StatusBadgeTone.ERROR
+                                        } else {
+                                            StatusBadgeTone.NEUTRAL
+                                        },
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        liveRegionMode = if (statusIsError) {
+                                            LiveRegionMode.Assertive
+                                        } else {
+                                            LiveRegionMode.Polite
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
                                             .testTag("notecard_copy_status_banner"),
                                     )
                                 }
@@ -573,56 +632,20 @@ internal fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedSlurls.isNotEmpty()) {
-                                ThemedHorizontalDivider()
+                                if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
+                                    ThemedHorizontalDivider()
+                                }
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
-                                        icon = Icons.Filled.TravelExplore,
+                                        icon = LinkpointIcons.World.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },
                                     )
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            ThemedHorizontalDivider()
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_notecard_close_button"),
-                ) {
-                    Text(stringResource(R.string.commerce_inventory_shopping_too_close))
-                }
-                if (error != null && !loading) {
-                    ThemedButton(
-                        onClick = onRetryLoad,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_notecard_retry_button"),
-                    ) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                } else if (!loading && body != null && canEdit) {
-                    ThemedButton(
-                        onClick = onEdit,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_notecard_edit_button"),
-                    ) {
-                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.social_info_edit))
                     }
                 }
             }

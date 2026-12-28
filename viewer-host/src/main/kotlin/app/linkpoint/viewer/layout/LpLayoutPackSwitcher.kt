@@ -121,6 +121,20 @@ object LpLayoutPackSwitcher {
         currentPaletteKey: String = "ink",
     ): LpLayoutState = LpLayoutModel.fromPropertiesForPack(stored, packKey, viewport, currentPaletteKey)
 
+    /** Load the unclamped canonical persisted layout state for [packKey], preserving desktop
+     *  floating geometry and `RIGHT` dock slots regardless of the active viewport width. */
+    fun loadCanonicalForPack(
+        stored: Map<String, String>,
+        packKey: String,
+        viewport: LpViewport,
+        currentPaletteKey: String = "ink",
+    ): LpLayoutState = LpLayoutModel.fromPropertiesForPackUnclamped(
+        map = stored,
+        packKey = packKey,
+        viewport = viewport,
+        currentPaletteKey = currentPaletteKey,
+    )
+
     /** Persist a layout state with a MERGE, never an overwrite (O5 C-O5-7):
      *  the store holds one namespaced state per pack, and a plain
      *  overwrite would destroy every other pack's stored state on the
@@ -135,6 +149,33 @@ object LpLayoutPackSwitcher {
         return out
     }
 
+    /** Canonical (unclamped) pack switch: loads the target pack's canonical persisted state
+     *  without clamping floating rects or demoting `RIGHT` docks so [mergeSave] always
+     *  serializes intact desktop geometry regardless of the live viewport. */
+    fun switchPackCanonical(
+        current: LpLayoutState,
+        requestedKey: String,
+        stored: Map<String, String>,
+        viewport: LpViewport = current.viewport,
+        paletteKey: String = current.paletteKey,
+    ): SwitchOutcome {
+        val key = LpLayoutModel.resolvedPackKey(requestedKey)
+        if (key == current.packKey) {
+            return SwitchOutcome(current, false, "Layout: $key")
+        }
+        val loaded = loadCanonicalForPack(stored, key, viewport, paletteKey)
+        val next = loaded.copy(zen = current.zen, paletteKey = paletteKey)
+        val isKnown = LpLayoutModel.isKnownPackKey(requestedKey)
+        val note = if (!isKnown) {
+            "Layout: $key (unknown pack \"$requestedKey\" fell back to polished)"
+        } else if (current.zen) {
+            "Layout: $key (applies when Zen is off)"
+        } else {
+            "Layout: $key"
+        }
+        return SwitchOutcome(next, true, note)
+    }
+
     /** The O5 switch (spec §3.1, model steps 1–5; steps 6–8 theme /
      *  chrome / sync belong to the UI call site and run after this
      *  returns):
@@ -142,9 +183,8 @@ object LpLayoutPackSwitcher {
      *  2. No-op check — the current pack returns unchanged.
      *  3. Load the target pack's stored state (or its defaults on first
      *     use, D-O5-3/D-O5-4).
-     *  4. Repair pass — applyPack, a no-op on the switch path by
-     *     construction (C-O5-8); the call pins the sequence so a future
-     *     geometry-record change that needs a repair pass has its hook.
+     *  4. Project canonical state onto [viewport] (clamping floaters and
+     *     applying the narrow rule for display).
      *  5. Zen + palette carry across (D-O5-7, D-O5-9): the switch never
      *     changes the palette and never flips Zen; Zen stays on and the
      *     new pack's geometry shows when Zen toggles off.
@@ -156,28 +196,15 @@ object LpLayoutPackSwitcher {
         viewport: LpViewport = current.viewport,
         paletteKey: String = current.paletteKey,
     ): SwitchOutcome {
-        val key = LpLayoutModel.resolvedPackKey(requestedKey)
-        if (key == current.packKey) {
-            return SwitchOutcome(current, false, "Layout: $key")
-        }
-        val loaded = loadForPack(stored, key, viewport, paletteKey)
-        // Step-4 repair pass (O5 §3.1, C-O5-8): applyPack is a no-op here
-        // by construction — the forced loader already returns the
-        // requested pack's state with clamped rects — but the call pins
-        // the sequence, so a future geometry-record change that needs a
-        // repair pass has its hook.
-        val next = LpLayoutModel.applyPack(
-            loaded.copy(zen = current.zen, paletteKey = paletteKey),
-            key,
+        val canonicalOutcome = switchPackCanonical(
+            current = current,
+            requestedKey = requestedKey,
+            stored = stored,
+            viewport = viewport,
+            paletteKey = paletteKey,
         )
-        val isKnown = LpLayoutModel.isKnownPackKey(requestedKey)
-        val note = if (!isKnown) {
-            "Layout: $key (unknown pack \"$requestedKey\" fell back to polished)"
-        } else if (current.zen) {
-            "Layout: $key (applies when Zen is off)"
-        } else {
-            "Layout: $key"
-        }
-        return SwitchOutcome(next, true, note)
+        if (!canonicalOutcome.switched) return canonicalOutcome
+        val projected = LpLayoutModel.projectToViewport(canonicalOutcome.state, viewport)
+        return canonicalOutcome.copy(state = projected)
     }
 }

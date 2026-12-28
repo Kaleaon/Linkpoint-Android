@@ -33,6 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -130,6 +132,7 @@ class MigratedTabStripsMetroRobolectricTest {
     @Test
     fun iconBearingSelectorRendersBorderlessMetroPivotUnderlineAndRetainsNonMetroIcons() {
         var metroTokens: SegmentedSelectorVisualTokens? = null
+        var metroStandardTokens: SegmentedSelectorVisualTokens? = null
         var m3Tokens: SegmentedSelectorVisualTokens? = null
         var metroActiveUnderlineColor: Color = Color.Unspecified
         var hostView: View? = null
@@ -173,6 +176,15 @@ class MigratedTabStripsMetroRobolectricTest {
                         isLight = lp.isLight,
                         trackOutline = lp.trackOutline,
                         glassEnabled = LocalGlassEffectsEnabled.current,
+                        compactMetroPivot = true,
+                    )
+                    metroStandardTokens = resolveSegmentedSelectorVisualTokens(
+                        look = look,
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        trackOutline = lp.trackOutline,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                        compactMetroPivot = false,
                     )
                     metroActiveUnderlineColor = look.segActiveContent
                     Box(
@@ -218,14 +230,27 @@ class MigratedTabStripsMetroRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Verify Metro SegStyle.PIVOT tokens: borderless, transparent container, 2dp active underline.
+        // Verify compact Metro SegStyle.PIVOT tokens: borderless, transparent container, 2dp active underline.
         val resolvedMetro = metroTokens
         assertNotNull(resolvedMetro)
-        assertEquals(Color.Transparent, resolvedMetro!!.containerColor)
+        assertTrue(resolvedMetro!!.isCompactMetroPivot)
+        assertEquals(Color.Transparent, resolvedMetro.containerColor)
         assertNull(resolvedMetro.containerBorder)
         assertEquals(Color.Transparent, resolvedMetro.activeContainer)
         assertEquals(Color.Transparent, resolvedMetro.inactiveContainer)
         assertEquals(2.dp, resolvedMetro.activeUnderlineDp)
+        assertEquals(FontWeight.SemiBold, resolvedMetro.selectedFontWeight)
+        assertEquals(FontWeight.Normal, resolvedMetro.unselectedFontWeight)
+
+        // Verify standard Metro SegStyle.PIVOT tokens: 3dp active underline and Normal/Light font weights.
+        val resolvedStandardMetro = metroStandardTokens
+        assertNotNull(resolvedStandardMetro)
+        assertFalse(resolvedStandardMetro!!.isCompactMetroPivot)
+        assertEquals(Color.Transparent, resolvedStandardMetro.containerColor)
+        assertNull(resolvedStandardMetro.containerBorder)
+        assertEquals(3.dp, resolvedStandardMetro.activeUnderlineDp)
+        assertEquals(FontWeight.Normal, resolvedStandardMetro.selectedFontWeight)
+        assertEquals(FontWeight.Light, resolvedStandardMetro.unselectedFontWeight)
 
         // Verify M3 retains SegStyle.FILL chrome (no pivot underline).
         val resolvedM3 = m3Tokens

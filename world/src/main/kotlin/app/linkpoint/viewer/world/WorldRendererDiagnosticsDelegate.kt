@@ -25,14 +25,13 @@ internal class WorldRendererDiagnosticsDelegate(
             if (destroyed) {
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
-            val geometryBytes = totalTrackedGeometryBytes()
+            val gpuMem = computeGpuMemoryBreakdown(
+                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
+                includeShadowAndPassBuffers = false,
+            )
             return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes =
-                gpuTextures.textureBytesUsed +
-                    splitSpecularGpuBytes() +
-                    splitTransmissionThicknessGpuBytes() +
-                    terrain.estimatedGpuTextureBytes,
-                gpuGeometryBytes = geometryBytes,
+                gpuTextureBytes = gpuMem.textureBytes,
+                gpuGeometryBytes = gpuMem.geometryBytes,
                 pendingTrim = pendingTrim.isPending,
                 drawnCount = drawn.size,
             )
@@ -169,6 +168,7 @@ internal class WorldRendererDiagnosticsDelegate(
                         projectorShadowAvatarMoved = false
                         projectorShadowPass.releaseTargets()
                     },
+                    unbindAndReleaseProjectorGoboAtlas = { unbindAndReleaseProjectorGoboAtlas() },
                     unbindAndReleaseRefraction = ::releaseRefractionTargets,
                     unbindAndReleaseSceneDepth = ::releaseSceneDepthTarget,
                     unbindPlanarMirror = {
@@ -234,15 +234,13 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun refreshGpuMemoryStatsAfterTrim() {
+    internal fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes = totalTrackedGpuTextureBytes()
-            val geometryBytes = totalTrackedGeometryBytes()
-            val shadowBufferBytes = estimateShadowAndPassBufferBytes()
+            val gpuMem = computeGpuMemoryBreakdown()
             frameTelemetry.recordGpuMemory(
-                textureBytes = textureBytes,
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = shadowBufferBytes,
+                textureBytes = gpuMem.textureBytes,
+                geometryBytes = gpuMem.geometryBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
             )
             val snap = frameTelemetry.snapshot(System.nanoTime())
             stats = stats.copy(
@@ -618,7 +616,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveGpuFaces(): Set<GpuFace> {
+    internal fun collectActiveGpuFaces(): Set<GpuFace> {
         with(host) {
             val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
@@ -634,7 +632,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
+    internal fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
         with(host) {
             val active: MutableSet<MorphTargetBuffer> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {

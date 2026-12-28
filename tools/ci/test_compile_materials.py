@@ -371,6 +371,30 @@ class CompileMaterialsScriptTest(unittest.TestCase):
                 self.assertNotIn("//!ifdef", content, f"Unexpanded //!ifdef left in {mat_path.name}")
                 self.assertNotIn("//!endif", content, f"Unexpanded //!endif left in {mat_path.name}")
 
+            # The unlit particle/prim consumers must not expand lit-only caustics
+            # or material fields; actual matc rejects these undeclared symbols.
+            for name in ("particle", "particle_add", "particle_multiply", "particle_screen",
+                         "prim", "prim_mask", "prim_blend", "prim_blend_2pass",
+                         "prim_instanced", "prim_mask_instanced", "prim_blend_instanced",
+                         "prim_blend_2pass_instanced"):
+                expanded = (out_dir / f"{name}.filamat").read_text(encoding="utf-8")
+                self.assertIn("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));", expanded, name)
+                self.assertNotIn("material.baseColor.rgb *= spectralTint;", expanded, name)
+                if name == "particle_multiply":
+                    self.assertIn("transmittance = mix(vec3(1.0), transmittance, beerTrans);", expanded, name)
+                elif name in ("particle_add", "particle_screen"):
+                    self.assertIn("c.rgb *= beerTrans;", expanded, name)
+                elif name == "particle":
+                    self.assertIn("c.rgb = c.rgb * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;", expanded, name)
+                else:
+                    self.assertIn("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;", expanded, name)
+                for forbidden in ("materialParams.uAmblitLightDir", "material.emissive", "postAdd"):
+                    self.assertNotIn(forbidden, expanded, name)
+            lit = (out_dir / "prim_lit.filamat").read_text(encoding="utf-8")
+            self.assertIn("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));", lit)
+            self.assertIn("postAdd *= spectralTint;", lit)
+            self.assertIn("uUnderwaterCausticsStrength > 0.001", lit)
+
             for low_name in ("prim_lit_low", "prim_lit_mask_low"):
                 low_content = (out_dir / f"{low_name}.filamat").read_text(encoding="utf-8")
                 self.assertIn("quality : low", low_content, f"{low_name} must declare quality : low")
@@ -392,6 +416,44 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             self.assertIn("name : uComposition, precision : high", terrain_low)
             self.assertNotIn("reflections : screenspace", terrain_low)
 
+    def test_vsm_filter_only_on_classified_non_casters(self) -> None:
+        # Filament: variantFilter [vsm] removes depth-moment (MNT|DEP)
+        # programs. A renderable that casts shadows with VSM enabled then
+        # SIGABRTs in prepareProgramSlow (prim Dec 23, avatar_silhouette
+        # Dec 26, 2026). Every material filtering vsm must therefore be a
+        # classified non-caster (castShadows(false) at every bind site);
+        # adding vsm to any other material fails here until classified.
+        # depth_only is bound exclusively by SceneDepthPass.kt, which disables
+        # shadowing on the depth-pass view (SceneDepthPass.kt:L361) and restores
+        # every entity's original material in finally (SceneDepthPass.kt:L695-L765).
+        non_casters = {
+            "ar_camera_bg", "aurora_sky", "beacon", "clouds", "depth_only", "flat",
+            "god_rays", "particle", "particle_add", "particle_multiply",
+            "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
+            "sky", "stars", "underwater", "water", "weather_precip",
+        }
+        materials = sorted((REPO_ROOT / "materials").glob("*.mat"))
+        self.assertTrue(materials, "No canonical material sources found")
+        names = {p.stem for p in materials}
+        self.assertFalse(non_casters - names,
+                         f"Unknown non-caster materials: {sorted(non_casters - names)}")
+        for path in materials:
+            match = re.search(r"variantFilter\s*:\s*\[([^\]]*)\]",
+                              path.read_text(encoding="utf-8"))
+            filters = {f.strip() for f in match.group(1).split(",")} if match else set()
+            with self.subTest(material=path.stem):
+                if "vsm" in filters:
+                    self.assertIn(path.stem, non_casters,
+                                  f"{path.stem} filters vsm (no MNT|DEP) but is "
+                                  "not a classified non-caster")
+                if path.stem.startswith(("prim", "avatar_")):
+                    self.assertNotIn("vsm", filters,
+                                     f"{path.stem} casts shadows; vsm filter "
+                                     "removes its depth-moment variant")
+                    if path.stem != "prim_mirror":  # unskinned mirror surface
+                        self.assertNotIn("skinning", filters,
+                                         f"{path.stem} must support skinned "
+                                         "shadow casting (MNT|DEP|SKN)")
     def test_conditional_directives_strip_guarded_params_in_includes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

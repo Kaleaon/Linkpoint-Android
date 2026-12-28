@@ -18,7 +18,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -557,7 +556,7 @@ class AgentUpdateCoordinatorTest {
     @Test
     fun seatedAvatarOnMovingVehicleUpdatesWorldPositionImmediatelyOnObjectUpdates() = runBlocking {
         FakeSim("VehicleSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(loginResult(sim))
 
@@ -605,7 +604,7 @@ class AgentUpdateCoordinatorTest {
     @Test
     fun arrivalMessagesApplyLookAtHeadingAndPositionBeforeSendingAgentUpdate() = runBlocking {
         FakeSim("ArrivalSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(loginResult(sim))
 
@@ -678,7 +677,7 @@ class AgentUpdateCoordinatorTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("North", 1001, 1002).use { north ->
                     val caps = ScriptedCaps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     s.connect(loginResult(west, caps.seed("west")))
                     val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
@@ -763,7 +762,7 @@ class AgentUpdateCoordinatorTest {
         FakeSim("RootSim", 1000, 1001).use { root ->
             FakeSim("ChildSim", 1001, 1001).use { child ->
                 val caps = ScriptedCaps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(root, caps.seed("root")))
                 val _ = s.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
@@ -871,7 +870,7 @@ class AgentUpdateCoordinatorTest {
         FakeSim("RootSim", 1000, 1001).use { root ->
             FakeSim("EastSim", 1001, 1001).use { east ->
                 val caps = ScriptedCaps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(loginResult(root, caps.seed("root")))
                 val _ = s.region.awaitStateValue(what = "RootSim region") { it?.takeIf { r -> r.name == "RootSim" } }
@@ -1014,7 +1013,7 @@ class AgentUpdateCoordinatorTest {
             FakeSim("MiddleSim", 1001, 1001).use { middle ->
                 FakeSim("EastSim", 1002, 1001).use { east ->
                     val caps = ScriptedCaps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                     s.connect(loginResult(west, caps.seed("west")))
                     val _ = s.region.awaitStateValue(what = "WestSim region") { it?.takeIf { r -> r.name == "WestSim" } }
@@ -1457,6 +1456,7 @@ class AgentUpdateCoordinatorTest {
                     sim.awaitState(what = "initial AgentUpdate") {
                         sim.agentUpdates.firstOrNull()
                     }
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle completed") { it.completed > 0L }
                 assertEquals(30_000L, s.agentUpdateDelayMs())
 
                 // Push an initial pose (emits immediately) followed immediately by throttled poses
@@ -1469,6 +1469,7 @@ class AgentUpdateCoordinatorTest {
                 val eyeFinal = Vec3(140f, 115f, 38f)
                 val targetFinal = Vec3(140f, 116f, 39f)
 
+                val completedBeforePoses = s._agentUpdateCycleProgress.value.completed
                 s.updateCameraPose(eye1, target1)
                 s.updateCameraPose(eye2, target2)
                 s.updateCameraPose(eyeFinal, targetFinal)
@@ -1485,6 +1486,10 @@ class AgentUpdateCoordinatorTest {
                     }
                 assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
                 assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
+                // The simulator can receive the queued datagram before the sender records the pose.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "trailing AgentUpdate cycle recorded final camera pose") {
+                    it.completed > completedBeforePoses && !s.agentUpdateCoordinator.hasPendingCameraPose()
+                }
                 assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
                 assertEquals(30_000L, s.agentUpdateDelayMs())
 

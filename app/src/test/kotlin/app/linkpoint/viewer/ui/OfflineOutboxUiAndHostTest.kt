@@ -38,6 +38,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.R
@@ -53,6 +54,10 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -212,7 +217,7 @@ class OfflineOutboxUiAndHostTest {
         host.offlineOutboxGatewayOverride = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = aliceScope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 sentTitles += title
             }
@@ -447,7 +452,7 @@ class OfflineOutboxUiAndHostTest {
         host.offlineOutboxGatewayOverride = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = aliceScope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 if (title == "Fails") {
                     throw IOException(rawExceptionText)
@@ -910,6 +915,43 @@ class OfflineOutboxUiAndHostTest {
     }
 
     @Test
+    fun outboxItemCardRendersBuildLinksetWarningsError() {
+        val linksetWarningItem = OfflineOutboxItem(
+            id = "build-linkset-warn-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p3",
+                projectName = "Timber Bridge",
+                pfsFilePath = "/tmp/bridge.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxItemCard(
+                    item = linksetWarningItem,
+                    selectable = false,
+                    selected = false,
+                    enabled = true,
+                    onToggleSelected = null,
+                    onEdit = {},
+                    onDiscard = {},
+                    onRetry = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-warn-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_linkset_warnings))
+    }
+
+    @Test
     fun validateStudioBuildSyncTargetEnforcesParcelNameAndHostUpdateClearsStaleTarget() {
         val payload = OfflineOutboxPayload.DeferredStudioBuildSync(
             projectId = "proj-parcel",
@@ -959,12 +1001,13 @@ class OfflineOutboxUiAndHostTest {
             host.queueOfflineStudioBuildSync(
                 projectId = "proj-host-retarget",
                 projectName = "Dock",
-                pfsFilePath = "/tmp/dock.pfs",
                 targetRegionName = "Ahern",
                 targetRegionHandle = 42L,
                 targetParcelName = "South Pier",
                 conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
-            ) as OfflineOutboxResult.Ok
+            ) { out ->
+                out.write("dock-pfs-bytes".toByteArray())
+            } as OfflineOutboxResult.Ok
             ).value
         val updated = host.updatePendingOutboxStudioBuild(
             itemId = item.id,

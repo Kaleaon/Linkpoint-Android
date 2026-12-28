@@ -77,6 +77,7 @@ enum class GraphicsPreset(
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
     val avatarPhysicsDetail: Float = 0.5f,
+    val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val summaryRes: Int,
@@ -366,6 +367,7 @@ enum class GraphicsPreset(
         auroraSkyEnabled = auroraSkyEnabled,
         pbrMaterialsEnabled = pbrMaterialsEnabled,
         avatarPhysicsDetail = avatarPhysicsDetail,
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
     )
 
     companion object {
@@ -1093,14 +1095,16 @@ object WorldRenderOptimization {
     /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
-     * back to `TEMPORAL`.
+     * back to `TEMPORAL`. The current shared view policy is a hard cap, not a fallback for a missing grading profile.
      */
     fun resolveViewDithering(
         viewQualityDithering: FilamentDithering,
         colorGradingTemporalDitheringEnabled: Boolean,
         cubemapCaptureActive: Boolean = false,
+        sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
     ): FilamentDithering = if (
         !cubemapCaptureActive &&
+        sharedViewDithering == FilamentDithering.TEMPORAL &&
         viewQualityDithering == FilamentDithering.TEMPORAL &&
         colorGradingTemporalDitheringEnabled
     ) {
@@ -1813,9 +1817,15 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
     const val SHADER_PATH_PRIM_LIT_EXT_BLEND = "prim_lit_ext_blend"
+    const val SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1893,66 +1903,40 @@ object WorldRenderOptimization {
      * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
      * scene faces re-evaluate their shader binding on the next sync pass.
      */
-    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = when (materialName) {
-        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
-        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
-        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
-        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
-        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
-        -> true
+    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = shouldForceSyncOnOptionalMaterialAttachImpl(materialName)
 
-        else -> false
-    }
-
-    /**
-     * Resolve the effective lit shader label, routing to the 9-sampler probe-capable extended PBR
-     * variant (`prim_lit_ext_probe*`) when an extension texture is present without an anisotropy
-     * texture and its deferred bundle is loaded, or to `prim_lit_ext*` when an anisotropy texture
-     * is bound (or as fallback while `prim_lit_ext_probe*` is not yet ready).
-     */
+    /** Resolve the effective lit shader label across extended PBR projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
         extMaterialReady: Boolean,
         hasAnisotropyTexture: Boolean = false,
         extProbeMaterialReady: Boolean = false,
-    ): String {
-        if (!hasExtendedTexture) return baseShaderPath
-        val useProbeVariant = !hasAnisotropyTexture && extProbeMaterialReady
-        if (!useProbeVariant && !extMaterialReady) return baseShaderPath
-        return when (baseShaderPath) {
-            "prim_lit" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE else SHADER_PATH_PRIM_LIT_EXT
-
-            "prim_lit_mask" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK else SHADER_PATH_PRIM_LIT_EXT_MASK
-
-            SHADER_PATH_PRIM_LIT_BLEND,
-            SHADER_PATH_PRIM_LIT_BLEND_2PASS,
-            -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND else SHADER_PATH_PRIM_LIT_EXT_BLEND
-
-            else -> baseShaderPath
-        }
-    }
+        hasActiveProjector: Boolean = false,
+        extProjMaterialReady: Boolean = false,
+        extTwoPassMaterialReady: Boolean = extMaterialReady,
+        extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
+        extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
+    ): String = selectLitExtShaderPathImpl(
+        baseShaderPath,
+        hasExtendedTexture,
+        extMaterialReady,
+        hasAnisotropyTexture,
+        extProbeMaterialReady,
+        hasActiveProjector,
+        extProjMaterialReady,
+        extTwoPassMaterialReady,
+        extProbeTwoPassMaterialReady,
+        extProjTwoPassMaterialReady,
+    )
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
-     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`,
-     * `prim_lit_ext_probe_blend`), and the unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
+     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend*`,
+     * `prim_lit_ext_probe_blend*`, `prim_lit_ext_proj_blend*`), and the unlit Highlight Transparent
+     * diagnostic shader (`prim_blend_highlight`).
      */
-    fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
-        path == SHADER_PATH_PRIM_LIT_BLEND ||
-        path == SHADER_PATH_PRIM_BLEND_2PASS ||
-        path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
-        path == SHADER_PATH_PRIM_LIT_EXT_BLEND ||
-        path == SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND ||
-        path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
+    fun isBlendShaderPath(path: String): Boolean = isBlendShaderPathImpl(path)
 
     /**
      * Partitioning plan for a multi-face Filament renderable.

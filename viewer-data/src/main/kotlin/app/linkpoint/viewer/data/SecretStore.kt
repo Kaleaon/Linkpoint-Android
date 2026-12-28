@@ -45,25 +45,21 @@ class SecretStore internal constructor(
             Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(stored)
         } catch (_: Exception) {
             keyManager.evictCachedKey()
-            remove(key)
+            removeIfUnchanged(key, stored)
             return ""
         }
         if (blob.size <= IV) {
             keyManager.evictCachedKey()
-            remove(key)
+            removeIfUnchanged(key, stored)
             return ""
         }
         val loadResult = try {
             keyManager.getOrCreateKey()
         } catch (_: Exception) {
             keyManager.evictCachedKey()
-            remove(key)
             return ""
         }
-        if (loadResult.aliasWasReset) {
-            remove(key)
-            return ""
-        }
+        if (loadResult.aliasWasReset) return ""
         val cipher = try {
             Cipher.getInstance(TRANSFORMATION).apply {
                 init(Cipher.DECRYPT_MODE, loadResult.key, GCMParameterSpec(GCM_TAG_BITS, blob, 0, IV))
@@ -74,18 +70,15 @@ class SecretStore internal constructor(
             } else {
                 keyManager.evictCachedKey()
             }
-            remove(key)
             return ""
         }
         return try {
-            String(cipher.doFinal(blob, IV, blob.size - IV), Charsets.UTF_8)
-        } catch (e: Exception) {
-            if (AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = false)) {
-                val _ = keyManager.resetAndRegenerateKey(loadResult.key)
-            } else {
-                keyManager.evictCachedKey()
-            }
-            remove(key)
+            val plaintext = String(cipher.doFinal(blob, IV, blob.size - IV), Charsets.UTF_8)
+            keyManager.withCurrentKey(loadResult.key) { plaintext }.orEmpty()
+        } catch (_: Exception) {
+            // Authentication failure can also mean the alias was changed externally.
+            // Keep ciphertext for recovery rather than erasing a possibly valid credential.
+            keyManager.evictCachedKey()
             ""
         }
     }
@@ -100,7 +93,6 @@ class SecretStore internal constructor(
             keyManager.getOrCreateKey()
         } catch (_: Exception) {
             keyManager.evictCachedKey()
-            remove(key)
             return
         }
         var activeKey = loadResult.key
@@ -110,7 +102,10 @@ class SecretStore internal constructor(
                 val c = Cipher.getInstance(TRANSFORMATION)
                 c.init(Cipher.ENCRYPT_MODE, activeKey)
                 val blob = c.iv + c.doFinal(plaintext)
-                sp.edit { putString(key, Base64.Default.encode(blob)) }
+                // The previous ciphertext remains intact if this handle was superseded.
+                val _ = keyManager.withCurrentKey(activeKey) {
+                    synchronized(sp) { sp.edit { putString(key, Base64.Default.encode(blob)) } }
+                }
                 return
             } catch (e: Exception) {
                 if (canRetryAfterReset &&
@@ -124,15 +119,20 @@ class SecretStore internal constructor(
                     }
                 }
                 keyManager.evictCachedKey()
-                remove(key)
                 return
             }
         }
     }
 
+    private fun removeIfUnchanged(key: String, stored: String) {
+        synchronized(sp) {
+            if (sp.getString(key, null) == stored) sp.edit { remove(key) }
+        }
+    }
+
     fun contains(key: String): Boolean = sp.contains(key)
 
-    fun remove(key: String) = sp.edit { remove(key) }
+    fun remove(key: String) = synchronized(sp) { sp.edit { remove(key) } }
 
     fun removeWithPrefix(prefix: String) {
         val matchingKeys = sp.all.keys.filter { it.startsWith(prefix) }
