@@ -5,10 +5,12 @@ import android.content.Intent
 import androidx.core.net.toUri
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.hasNotificationToneReference
+import java.util.IdentityHashMap
 
 /**
  * Shared reference-counting releaser for app-wide persisted SAF read URI grants across
- * notification tones, session-scoped Local Meshes, and the LSL local `#include` folder.
+ * notification tones, active Undo rollback snapshots, session-scoped Local Meshes,
+ * and the LSL local `#include` folder.
  *
  * Releases a persisted `content://` read grant only when no active feature still references
  * the URI and `ContentResolver.persistedUriPermissions` currently holds a matching read grant.
@@ -16,18 +18,48 @@ import app.linkpoint.viewer.data.hasNotificationToneReference
 internal class SafUriGrantReleaser(
     private val host: ViewerHost,
 ) {
+    private val rollbackHoldLock = Any()
+    private val rollbackToneHolds = IdentityHashMap<Any, Set<String>>()
+
+    /**
+     * Retains all normalized `content://` URIs in [uris] under [token] until the matching
+     * rollback is restored or finalized.
+     */
+    fun registerRollbackHold(token: Any, uris: Collection<String>) {
+        val normalized = uris.mapNotNull(::normalizeContentUri).toSet()
+        if (normalized.isEmpty()) return
+        synchronized(rollbackHoldLock) {
+            rollbackToneHolds[token] = normalized
+        }
+    }
+
+    /** Removes any active rollback hold for [token] and returns the URIs it held. */
+    fun clearRollbackHold(token: Any): Set<String> = synchronized(rollbackHoldLock) {
+        rollbackToneHolds.remove(token).orEmpty()
+    }
+
+    /**
+     * Removes any active rollback hold for [token] and releases each previously held URI
+     * that is no longer referenced by any active feature or other rollback hold.
+     */
+    fun releaseRollbackHold(token: Any) {
+        val heldUris = clearRollbackHold(token)
+        for (uri in heldUris) {
+            val _ = releaseIfUnreferenced(uri)
+        }
+    }
+
     /**
      * Releases the persisted SAF read grant for [uriString] if it is a `content://` URI,
-     * is not referenced by any active tone slot, active Local Mesh entry, or LSL include folder,
-     * and currently has a persisted read grant in [ContentResolver.persistedUriPermissions].
+     * is not referenced by any active tone slot, rollback hold, active Local Mesh entry, or
+     * LSL include folder, and currently has a persisted read grant in
+     * [ContentResolver.persistedUriPermissions].
      *
      * Returns `true` if `releasePersistableUriPermission` was called and succeeded, `false` otherwise.
      */
     fun releaseIfUnreferenced(uriString: String?): Boolean {
-        val cleanUri = uriString?.trim()?.takeIf(String::isNotEmpty) ?: return false
-        if (Prefs.isSilentNotificationTone(cleanUri)) return false
+        val cleanUri = normalizeContentUri(uriString) ?: return false
         val uri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
-        if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) return false
         if (isStillReferenced(cleanUri)) return false
 
         val resolver = host.app.contentResolver
@@ -53,9 +85,22 @@ internal class SafUriGrantReleaser(
 
     internal fun isStillReferenced(cleanUri: String): Boolean {
         if (hasToneReference(cleanUri)) return true
+        if (hasRollbackHoldReference(cleanUri)) return true
         if (hasLocalMeshReference(cleanUri)) return true
         if (hasLslIncludeFolderReference(cleanUri)) return true
         return false
+    }
+
+    private fun normalizeContentUri(uriString: String?): String? {
+        val cleanUri = uriString?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        if (Prefs.isSilentNotificationTone(cleanUri)) return null
+        val uri = runCatching { cleanUri.toUri() }.getOrNull() ?: return null
+        if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) return null
+        return cleanUri
+    }
+
+    private fun hasRollbackHoldReference(cleanUri: String): Boolean = synchronized(rollbackHoldLock) {
+        rollbackToneHolds.values.any { cleanUri in it }
     }
 
     private fun hasToneReference(cleanUri: String): Boolean {

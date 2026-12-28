@@ -1038,11 +1038,6 @@
         <item quantity="other">Mostrando las primeras %1$d de %2$d texturas</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Aceptado de %1$s (%2$d objeto); entrega aún no confirmada — revisa tu inventario.</item>
-        <item quantity="many">Aceptado de %1$s (%2$d objetos); entrega aún no confirmada — revisa tu inventario.</item>
-        <item quantity="other">Aceptado de %1$s (%2$d objetos); entrega aún no confirmada — revisa tu inventario.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s desempaquetado</string>
     <string name="unpack_banner_error_title">No se pudo desempaquetar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia sin confirmar — caja conservada en el mundo</string>
@@ -1076,11 +1071,6 @@
         <item quantity="one">Creando carpeta y copiando %1$d objeto…</item>
         <item quantity="many">Creando carpeta y copiando %1$d objetos…</item>
         <item quantity="other">Creando carpeta y copiando %1$d objetos…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Entregado por %1$s (%2$d objeto).</item>
-        <item quantity="many">Entregado por %1$s (%2$d objetos).</item>
-        <item quantity="other">Entregado por %1$s (%2$d objetos).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caja devuelta al inventario.</string>
     <string name="unpack_fallback_item">Elemento desempaquetado</string>

@@ -407,19 +407,18 @@ class ParticlesBenchmarkTest {
             if (allocBean != null) {
                 val measuredPasses = passAllocBytes.filter { it >= 0L }
                 if (measuredPasses.isNotEmpty()) {
-                    val minAllocBytes = measuredPasses.min()
-                    BenchmarkReporter.recordValue(
+                    val maxAllocBytes = measuredPasses.max()
+                    BenchmarkReporter.recordSamples(
                         suite = "ParticlesBenchmarkTest",
                         metric = "steady_state_alloc_bytes_budget_$budget",
                         unit = "bytes",
-                        value = minAllocBytes.toDouble(),
-                        sampleCount = measuredPasses.size,
+                        samples = measuredPasses.map { it.toDouble() },
                     )
                     assertEquals(
                         "Expected zero heap allocations during steady-state particle step & pack at budget=$budget " +
                             "(passAllocBytes=${passAllocBytes.contentToString()})",
                         0L,
-                        minAllocBytes,
+                        maxAllocBytes,
                     )
                 }
             }
