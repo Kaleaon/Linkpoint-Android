@@ -10,11 +10,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -23,6 +28,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
@@ -238,6 +244,163 @@ class AdaptiveSocialTwoPaneLayoutComposeRobolectricTest {
             "Expected group roster pane capped at 280dp at 1000dp container, got ${roster1000.width}",
             roster1000.width in 279.dp..281.dp,
         )
+    }
+
+    @Test
+    fun chatScreenGroupRoster_stacksModeratorControlsUnclippedAt600And672() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000211")
+        val memberId = UUID.fromString("00000000-0000-0000-0000-000000000212")
+        val participantName = "Alice Builder"
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = groupId,
+                    name = "Builders Guild",
+                    acceptNotices = true,
+                    powers = GroupPowers.SESSION_MODERATE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 1L,
+                        groupId = groupId,
+                        fromId = memberId,
+                        fromName = participantName,
+                        text = "Hello everyone in group chat!",
+                        timestampMs = 1_700_000_000_000L,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    memberId to GroupSessionParticipant(agentId = memberId, name = participantName),
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        var containerWidthDp by mutableStateOf(600.dp)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = containerWidthDp.value,
+                    heightDp = 700f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(containerWidthDp).height(700.dp)) {
+                        ChatScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_thread_chip_$groupId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_roster_toggle").performClick()
+        composeRule.waitForIdle()
+
+        fun assertStackedModeratorRowUnclipped(widthLabel: Dp) {
+            val _ = composeRule.onNodeWithTag("group_roster_sheet").assertIsDisplayed()
+            val rosterBounds = composeRule.onNodeWithTag("group_roster_pane").getUnclippedBoundsInRoot()
+
+            val nameNode = composeRule.onNode(
+                hasText(participantName) and hasAnyAncestor(hasTestTag("group_roster_row_$memberId")),
+            )
+            val _ = nameNode.assertIsDisplayed()
+            val nameBounds = nameNode.getUnclippedBoundsInRoot()
+
+            val muteTextNode = composeRule.onNodeWithTag("group_roster_mute_text_$memberId")
+            val muteVoiceNode = composeRule.onNodeWithTag("group_roster_mute_voice_$memberId")
+            val moreNode = composeRule.onNodeWithTag("group_roster_more_$memberId")
+            val _ = muteTextNode.assertIsDisplayed()
+            val _ = muteVoiceNode.assertIsDisplayed()
+            val _ = moreNode.assertIsDisplayed()
+
+            val muteTextBounds = muteTextNode.getUnclippedBoundsInRoot()
+            val muteVoiceBounds = muteVoiceNode.getUnclippedBoundsInRoot()
+            val moreBounds = moreNode.getUnclippedBoundsInRoot()
+
+            // Stacked layout places all three moderation actions below the participant name.
+            assertTrue(
+                "Expected text mute button (${muteTextBounds.top}) below participant name (${nameBounds.bottom}) at $widthLabel",
+                muteTextBounds.top >= nameBounds.bottom - 1.dp,
+            )
+            assertTrue(
+                "Expected voice mute button (${muteVoiceBounds.top}) below participant name (${nameBounds.bottom}) at $widthLabel",
+                muteVoiceBounds.top >= nameBounds.bottom - 1.dp,
+            )
+            assertTrue(
+                "Expected overflow button (${moreBounds.top}) below participant name (${nameBounds.bottom}) at $widthLabel",
+                moreBounds.top >= nameBounds.bottom - 1.dp,
+            )
+
+            // Participant name and all three buttons stay inside group_roster_pane horizontally.
+            listOf(
+                "participant name" to nameBounds,
+                "text mute button" to muteTextBounds,
+                "voice mute button" to muteVoiceBounds,
+                "overflow button" to moreBounds,
+            ).forEach { (label, bounds) ->
+                assertTrue(
+                    "Expected $label left (${bounds.left}) >= roster left (${rosterBounds.left}) at $widthLabel",
+                    bounds.left >= rosterBounds.left - 1.dp,
+                )
+                assertTrue(
+                    "Expected $label right (${bounds.right}) <= roster right (${rosterBounds.right}) at $widthLabel",
+                    bounds.right <= rosterBounds.right + 1.dp,
+                )
+            }
+
+            // Left-to-right non-overlapping order across the three moderation buttons.
+            assertTrue(
+                "Expected voice mute (${muteVoiceBounds.left}) to sit right of text mute (${muteTextBounds.right}) at $widthLabel",
+                muteVoiceBounds.left >= muteTextBounds.right - 1.dp,
+            )
+            assertTrue(
+                "Expected overflow (${moreBounds.left}) to sit right of voice mute (${muteVoiceBounds.right}) at $widthLabel",
+                moreBounds.left >= muteVoiceBounds.right - 1.dp,
+            )
+
+            // Both mute buttons preserve the 48dp minimum touch target in both dimensions.
+            assertTrue(
+                "Expected text mute width >= 48dp at $widthLabel, got ${muteTextBounds.width}",
+                muteTextBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected text mute height >= 48dp at $widthLabel, got ${muteTextBounds.height}",
+                muteTextBounds.height >= 48.dp,
+            )
+            assertTrue(
+                "Expected voice mute width >= 48dp at $widthLabel, got ${muteVoiceBounds.width}",
+                muteVoiceBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected voice mute height >= 48dp at $widthLabel, got ${muteVoiceBounds.height}",
+                muteVoiceBounds.height >= 48.dp,
+            )
+        }
+
+        assertStackedModeratorRowUnclipped(600.dp)
+
+        composeRule.runOnUiThread { containerWidthDp = 672.dp }
+        composeRule.waitForIdle()
+        assertStackedModeratorRowUnclipped(672.dp)
     }
 
     @Test
