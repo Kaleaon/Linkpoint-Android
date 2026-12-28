@@ -82,6 +82,11 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         val rendererFrameDurationsMs = ArrayList<Double>()
         val rendererRenderDurationsMs = ArrayList<Double>()
         val rendererGpuSwapDurationsMs = ArrayList<Double>()
+        val rendererSceneSyncDurationsMs = ArrayList<Double>()
+        val rendererAvatarSkinDurationsMs = ArrayList<Double>()
+        val rendererGpuTextureUploadDurationsMs = ArrayList<Double>()
+        val rendererTextureDecodeDurationsMs = ArrayList<Double>()
+        val rendererMeshDecodeDurationsMs = ArrayList<Double>()
 
         for (slice in rawSlices) {
             when {
@@ -111,6 +116,26 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
 
                 slice.name == SLICE_LINKPOINT_GPU_SUBMIT_SWAP -> {
                     val _ = rendererGpuSwapDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_SCENE_SYNC -> {
+                    val _ = rendererSceneSyncDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_AVATAR_SKIN -> {
+                    val _ = rendererAvatarSkinDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD -> {
+                    val _ = rendererGpuTextureUploadDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_TEXTURE_DECODE -> {
+                    val _ = rendererTextureDecodeDurationsMs.add(slice.dur / NS_PER_MS)
+                }
+
+                slice.name == SLICE_LINKPOINT_MESH_DECODE -> {
+                    val _ = rendererMeshDecodeDurationsMs.add(slice.dur / NS_PER_MS)
                 }
             }
         }
@@ -215,7 +240,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         lastRendererFrameCount = rendererFrames
         val _ = accumulatedRendererFrameCount.addAndGet(rendererFrames)
 
-        val measurements = ArrayList<Measurement>(9)
+        val measurements = ArrayList<Measurement>(14)
         val _ = measurements.add(Measurement("frameDurationCpuMs", cpuDurationsMs))
         val _ = measurements.add(Measurement("frameOverrunMs", overrunsMs))
         val _ = measurements.add(Measurement("frameCount", cpuDurationsMs.size.toDouble()))
@@ -231,6 +256,21 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         if (rendererGpuSwapDurationsMs.isNotEmpty()) {
             val _ = measurements.add(Measurement(METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS, rendererGpuSwapDurationsMs))
         }
+        if (rendererSceneSyncDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_SCENE_SYNC_DURATION_MS, rendererSceneSyncDurationsMs))
+        }
+        if (rendererAvatarSkinDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_AVATAR_SKIN_DURATION_MS, rendererAvatarSkinDurationsMs))
+        }
+        if (rendererGpuTextureUploadDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_GPU_TEXTURE_UPLOAD_DURATION_MS, rendererGpuTextureUploadDurationsMs))
+        }
+        if (rendererTextureDecodeDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_TEXTURE_DECODE_DURATION_MS, rendererTextureDecodeDurationsMs))
+        }
+        if (rendererMeshDecodeDurationsMs.isNotEmpty()) {
+            val _ = measurements.add(Measurement(METRIC_RENDERER_MESH_DECODE_DURATION_MS, rendererMeshDecodeDurationsMs))
+        }
         return measurements
     }
 
@@ -240,6 +280,11 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         internal const val METRIC_RENDERER_FRAME_COUNT = "rendererFrameCount"
         internal const val METRIC_RENDERER_RENDER_DURATION_MS = "rendererRenderDurationMs"
         internal const val METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS = "rendererGpuSubmitSwapDurationMs"
+        internal const val METRIC_RENDERER_SCENE_SYNC_DURATION_MS = "rendererSceneSyncDurationMs"
+        internal const val METRIC_RENDERER_AVATAR_SKIN_DURATION_MS = "rendererAvatarSkinDurationMs"
+        internal const val METRIC_RENDERER_GPU_TEXTURE_UPLOAD_DURATION_MS = "rendererGpuTextureUploadDurationMs"
+        internal const val METRIC_RENDERER_TEXTURE_DECODE_DURATION_MS = "rendererTextureDecodeDurationMs"
+        internal const val METRIC_RENDERER_MESH_DECODE_DURATION_MS = "rendererMeshDecodeDurationMs"
         private const val TAG = "ResilientFrameTiming"
         const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
@@ -249,6 +294,11 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         private const val SLICE_LINKPOINT_FRAME = "Linkpoint.Frame"
         private const val SLICE_LINKPOINT_RENDER = "Linkpoint.Render"
         private const val SLICE_LINKPOINT_GPU_SUBMIT_SWAP = "Linkpoint.GpuSubmitSwap"
+        private const val SLICE_LINKPOINT_SCENE_SYNC = "Linkpoint.SceneSync"
+        private const val SLICE_LINKPOINT_AVATAR_SKIN = "Linkpoint.AvatarSkin"
+        private const val SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD = "Linkpoint.GpuTextureUpload"
+        private const val SLICE_LINKPOINT_TEXTURE_DECODE = "Linkpoint.TextureDecode"
+        private const val SLICE_LINKPOINT_MESH_DECODE = "Linkpoint.MeshDecode"
         private const val NS_PER_MS = 1_000_000.0
         private const val DEFAULT_VSYNC_BUDGET_MS = 1_000.0 / 60.0
 
@@ -270,7 +320,12 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                     ( slice.name LIKE "DrawFrame%" AND thread.name LIKE "RenderThread" ) OR
                     ( slice.name = "$SLICE_LINKPOINT_FRAME" ) OR
                     ( slice.name = "$SLICE_LINKPOINT_RENDER" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_GPU_SUBMIT_SWAP" )
+                    ( slice.name = "$SLICE_LINKPOINT_GPU_SUBMIT_SWAP" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_SCENE_SYNC" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_AVATAR_SKIN" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_TEXTURE_DECODE" ) OR
+                    ( slice.name = "$SLICE_LINKPOINT_MESH_DECODE" )
                 ) AND $pkgPredicate
                 UNION
                 SELECT

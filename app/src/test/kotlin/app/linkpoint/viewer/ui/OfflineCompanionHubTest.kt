@@ -2,6 +2,13 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -44,6 +51,11 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotVec3
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -958,6 +970,71 @@ class OfflineCompanionHubTest {
         val resolvedAccount = requireNotNull(handedOffAccount)
         assertEquals(customGrid.key, resolvedAccount.gridKey)
         assertEquals(canonicalGridKey, resolvedAccount.gridCacheKey)
+    }
+
+    @Test
+    fun imeShrinkingInnerHeightKeepsStandardLayoutWhenWindowLayoutClassIsNotCompactHeight() {
+        host.savedAccounts.value = emptyList()
+        host.prefs.rememberedName = ""
+
+        val regularLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 412f, heightDp = 420f, posture = WindowPostureState.FLAT)
+        assertFalse(regularLayout.isCompactHeight)
+        assertTrue(compactHeightLayout.isCompactHeight)
+
+        var innerHeightDp by mutableStateOf(800.dp)
+        var layoutClass by mutableStateOf(regularLayout)
+
+        fun hasVerticalScrollAncestor(tag: String): Boolean {
+            var current = composeRule.onNodeWithTag(tag).fetchSemanticsNode().parent
+            while (current != null) {
+                if (SemanticsProperties.VerticalScrollAxisRange in current.config) {
+                    return true
+                }
+                current = current.parent
+            }
+            return false
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    Box(modifier = Modifier.size(width = 412.dp, height = innerHeightDp)) {
+                        OfflineCompanionHubScreen(
+                            host = host,
+                            currentGridKey = Grid.AGNI.key,
+                            currentResidentName = "",
+                            onConnectAndTeleport = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Standard window height should not wrap OfflineCompanionHubScreen in unified compact scroll",
+            hasVerticalScrollAncestor("offline_hub_no_accounts"),
+        )
+
+        // Simulate an open IME shrinking inner BoxWithConstraints.maxHeight below 480.dp
+        // while WindowLayoutClass.isCompactHeight remains false.
+        innerHeightDp = 360.dp
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Opening an IME must not flip OfflineCompanionHubScreen into unified compact scroll when WindowLayoutClass.isCompactHeight is false",
+            hasVerticalScrollAncestor("offline_hub_no_accounts"),
+        )
+
+        // Switching to a genuinely compact-height window class should activate unified compact scroll.
+        layoutClass = compactHeightLayout
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Compact WindowLayoutClass should enable unified compact scroll in OfflineCompanionHubScreen",
+            hasVerticalScrollAncestor("offline_hub_no_accounts"),
+        )
     }
 
     private fun awaitComposeCondition(predicate: () -> Boolean) {

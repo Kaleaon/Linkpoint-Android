@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import org.junit.Assert.assertEquals
@@ -28,6 +29,8 @@ class HeadingSemanticsContractTest {
             ?: error("Could not locate viewer source root from ${File(".").absolutePath}")
     }
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
@@ -35,6 +38,7 @@ class HeadingSemanticsContractTest {
         val files = when (file.name) {
             "MapScreen.kt" -> listOf(
                 file,
+                File(file.parentFile, "MapInspectorUi.kt"),
                 File(file.parentFile, "MapInspectorTeleportHeader.kt"),
             )
 
@@ -86,13 +90,13 @@ class HeadingSemanticsContractTest {
 
     @Test
     fun themedAlertDialogWrapsTitleWithHeadingSemanticsAndEnforcesMinTouchTarget() {
-        val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
-        val dialogFn = themedControls
+        val themedComponents = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val dialogFn = themedComponents
             .substringAfter("fun ThemedAlertDialog(")
             .substringBefore("\n/**")
         assertTrue(
-            "ThemedAlertDialog must exist in ThemedControls.kt",
-            themedControls.contains("fun ThemedAlertDialog("),
+            "ThemedAlertDialog must exist in app.linkpoint.viewer.ui.components",
+            themedComponents.contains("fun ThemedAlertDialog("),
         )
         assertTrue(
             "ThemedAlertDialog must wrap its title slot with Modifier.semantics { heading() }",
@@ -156,7 +160,7 @@ class HeadingSemanticsContractTest {
 
     @Test
     fun systemSheetsAndCoreScreensExposeProgrammaticHeadings() {
-        val systemDialogSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSource
             .substringAfter("private fun SystemDialogSheetContainer(")
             .substringBefore("private fun RegionRestartSheetContent(")
@@ -173,7 +177,7 @@ class HeadingSemanticsContractTest {
             regionRestartFn.contains(".linkpointHeading()"),
         )
 
-        val rootSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val accountHubSection = rootSource
             .substringAfter("if (showAccountHub)")
             .substringBefore("// Presence Quick-Switch Strip")
@@ -184,7 +188,7 @@ class HeadingSemanticsContractTest {
         )
 
         assertScreenExposesProgrammaticHeadings(
-            screenFile = "LoginScreen.kt",
+            screenFile = "LoginHeaderAndBanners.kt",
             minHeadings = 2,
             description = "attach linkpointHeading() to brandHeader and auto-reconnect title",
         )
@@ -237,7 +241,7 @@ class HeadingSemanticsContractTest {
             description = "expose programmatic headings on gesture steps and local preview headers",
         )
         assertScreenExposesProgrammaticHeadings(
-            screenFile = "DestinationScreens.kt",
+            screenFile = "OfflineGridScreen.kt",
             minHeadings = 2,
             allowThemedSectionTitle = true,
             description = "expose programmatic headings on cached grids and password-reset card headers",

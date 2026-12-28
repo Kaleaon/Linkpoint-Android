@@ -10,17 +10,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -28,6 +34,9 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -35,7 +44,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,9 +64,29 @@ class FrutigerAeroShellGeometryRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousSessionState: ConnectionState? = null
+
     @Before
     fun configureViewportQualifiers() {
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val stateFlow = sessionStateFlow(host.session)
+        previousSessionState = stateFlow.value
+        stateFlow.value = ConnectionState.CONNECTED
+    }
+
+    @After
+    fun restoreSessionState() {
+        val prev = previousSessionState ?: return
+        sessionStateFlow(testHost().session).value = prev
+        previousSessionState = null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun sessionStateFlow(session: ViewerSession): MutableStateFlow<ConnectionState> {
+        val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        return field.get(session) as MutableStateFlow<ConnectionState>
     }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
@@ -86,6 +117,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
     private fun makeAeroState(
         isWide: Boolean,
         isCompactHeight: Boolean,
+        viewportWidthDp: Dp? = null,
         onOpenBalance: () -> Unit = {},
         onOpenMyProfile: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
@@ -98,6 +130,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
             balance = "L$1,250",
             isWide = isWide,
             isCompactHeight = isCompactHeight,
+            viewportWidthDp = viewportWidthDp,
             snack = SnackbarHostState(),
             host = testHost(),
             onOpenBalance = onOpenBalance,
@@ -236,7 +269,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
             rawUnobstructedFraction >= 0.87f,
         )
 
-        // Short landscape viewport must still activate horizontal compressed Row tabs.
+        // Short landscape viewport keeps vertical icon-over-label stacking in compressed tabs.
         for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -246,12 +279,12 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Landscape compressed tab ${dest.name} must lay out icon left of label (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
-                iconBounds.right <= labelBounds.left + 1.dp,
+                "Landscape compressed tab ${dest.name} must stack icon above label (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             assertTrue(
-                "Landscape compressed tab ${dest.name} icon and label must overlap vertically (icon=${iconBounds.top}..${iconBounds.bottom}, label=${labelBounds.top}..${labelBounds.bottom})",
-                iconBounds.top < labelBounds.bottom && labelBounds.top < iconBounds.bottom,
+                "Landscape compressed tab ${dest.name} icon and label must fit inside tab bounds (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
+                iconBounds.top >= tabBounds.top - 0.5.dp && labelBounds.bottom <= tabBounds.bottom + 0.5.dp,
             )
         }
 
@@ -384,8 +417,8 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Pass 1 tablet rail tab ${dest.name} must use compact horizontal row layout (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
-                iconBounds.right <= labelBounds.left + 1.dp,
+                "Pass 1 tablet rail tab ${dest.name} must keep vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             assertTrue(
                 "Pass 1 tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
@@ -611,6 +644,64 @@ class FrutigerAeroShellGeometryRobolectricTest {
             portraitViewportBounds.right.value - cutoutRightDp,
             portraitSafeProbeBounds.right.value,
             1.5f,
+        )
+    }
+
+    @Test
+    fun bookFoldable720_clampsDockToLeadingPaneAndEnablesHorizontalScroll() {
+        RuntimeEnvironment.setQualifiers("w720dp-h600dp-land")
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val viewportWidth = 720.dp
+        val viewportHeight = 600.dp
+        val hingeLeftDp = 352.dp
+        val hingeRightDp = 368.dp
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.roundToPx() },
+                    bottom = with(density) { viewportHeight.roundToPx() },
+                ),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        FrutigerAeroShell(
+                            state = makeAeroState(
+                                isWide = false,
+                                isCompactHeight = false,
+                                viewportWidthDp = viewportWidth,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("aero_book_viewport_content"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_frutiger_aero_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "720dp BOOK dock ($dockBounds) must stay inside leading pane before hinge left ($hingeLeftDp)",
+            dockBounds.left.value >= -1.5f && dockBounds.right.value <= hingeLeftDp.value + 1.5f,
+        )
+
+        val _ = composeRule
+            .onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("shell_frutiger_aero_dock")))
+            .assertExists()
+
+        val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "720dp BOOK Start orb must keep >= 48.dp touch target (width=${startOrbBounds.width}, height=${startOrbBounds.height})",
+            startOrbBounds.width >= 47.5.dp && startOrbBounds.height >= 47.5.dp,
         )
     }
 }

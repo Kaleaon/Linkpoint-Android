@@ -7,6 +7,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
@@ -21,6 +22,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.HopItinerary
@@ -34,6 +36,7 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -41,13 +44,29 @@ import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.clearCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.saveAvatarOverrides
+import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.saveChatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.saveCustomGrids
+import app.linkpoint.viewer.data.saveGroupChatMuteRules
+import app.linkpoint.viewer.data.saveRlvaTrustedOwners
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -83,11 +102,16 @@ class GridSelectionAndCacheIsolationRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {
@@ -131,6 +155,21 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         field.isAccessible = true
         val flow = field.get(host.session) as MutableStateFlow<T>
         flow.value = value
+    }
+
+    private fun awaitConnectedPersistenceScope(host: ViewerHost) {
+        val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
+        trackerField.isAccessible = true
+        val tracker = trackerField.get(host)
+        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
+        currentOrNull.isAccessible = true
+        runBlocking {
+            withTimeout(10_000L) {
+                while (currentOrNull.invoke(tracker) == null) {
+                    kotlinx.coroutines.delay(10L)
+                }
+            }
+        }
     }
 
     private fun awaitPersistedTeleportRegion(
@@ -738,6 +777,13 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.parcelAudio.bindAccountScope(agniBobScope)
             assertEquals(1, host.parcelAudio.trackJournal.value.size)
             host.clearAllGridCaches()
+            // The guarded clear-all job is not tracked by awaitGridCacheIdle. Wait for
+            // its terminal operation state before inspecting disk and in-memory data.
+            awaitCacheOperationIdleBlocking(host)
+            assertTrue(
+                "Clear-all cache operation did not succeed: ${host.cacheOperationState.value}",
+                host.cacheOperationState.value is CacheOperationState.Succeeded,
+            )
             awaitGridCacheIdleBlocking(host)
             runBlocking { host.withGridCacheLock {} }
             assertTrue(host.trackJournalStore.load(agniBobScope).isEmpty())
@@ -1382,7 +1428,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         )
         val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Preservation Resident")
         val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
-        val draft = NotecardDraft(draftKey, "Important Draft", "Do not evict on routine sweep", 1_000L)
+        val draft = NotecardDraft(
+            draftKey,
+            "Important Draft",
+            "Do not evict on routine sweep " + "x".repeat(120 * 1024),
+            1_000L,
+        )
         val ledgerRecord = LindenLedgerRecord(
             recordKey = "tx_preserve_1",
             direction = PaymentDirection.OUTGOING,
@@ -1422,12 +1473,17 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 4 },
             )
-            host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 })
+            assertTrue(
+                "Initial active-grid texture write should succeed",
+                host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 }),
+            )
             assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).isFile)
             assertTrue(host.caches.textures.bytesUsed() >= 32L * 1024L)
 
-            // 1. Lower budget below preserved user store size and call enforceGlobalBudget():
-            //    expendable thumbnails and active-grid textures reclaim, preserved user stores stay intact.
+            // 1. Lower budget below preserved user store size while keeping the TEXTURES bucket
+            //    share (0.30f * 128 KiB = 39,322 B) above 32 KiB so textures remain cached until
+            //    enforceGlobalBudget() runs: expendable thumbnails and active-grid textures reclaim,
+            //    while preserved user stores stay intact.
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = 0L,
@@ -1437,7 +1493,11 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                     maxAssetAgeMs = 0L,
                 ),
             )
-            host.caches.setTotalLimitBytes(128L)
+            host.caches.setTotalLimitBytes(128L * 1024L)
+            assertTrue(
+                "Active-grid texture should remain cached before enforceGlobalBudget",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.enforceGlobalBudget()
 
             assertFalse(
@@ -1460,7 +1520,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 meta,
                 ByteArray(32 * 1024) { 5 },
             )
-            host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 })
+            assertTrue(
+                "Active-grid texture write should succeed before CACHE_HIGH_WATER sweep",
+                host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before CACHE_HIGH_WATER sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             val highWaterSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
             assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
             assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry2.id).exists())
@@ -1477,7 +1544,14 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
 
             // 3. Under critical LOW_DISK_SPACE emergency, active-grid caches drain first and Tier 4 preserved stores can reclaim.
-            host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 })
+            assertTrue(
+                "Active-grid texture write should succeed before LOW_DISK_SPACE sweep",
+                host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 }),
+            )
+            assertTrue(
+                "Active-grid texture should be cached before LOW_DISK_SPACE sweep",
+                host.caches.textures.bytesUsed() >= 32L * 1024L,
+            )
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = Long.MAX_VALUE / 4L,
@@ -1701,10 +1775,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(Grid.AGNI.key)
             awaitGridCacheIdleBlocking(host)
 
-            // Simulate an active Linden session pinned to Agni.
+            // Simulate an active connected Linden session pinned to Agni.
             setRetainedGrid(host, Grid.AGNI)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Agni Traveler")
+            setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
             host.loginUi.value = LoginUi.Working
 
             // User changes prefs.gridKey to OSGrid via selectActiveGrid while Agni session is active.
@@ -1742,6 +1818,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
         } finally {
             setSessionFlow(host, "_teleportHistory", TeleportHistoryState())
+            setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
             setRetainedGrid(host, null)
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "")
@@ -1807,6 +1884,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             setActiveSessionGridKey(host, Grid.AGNI.key)
             setActiveSessionResidentName(host, "Outgoing Resident")
             setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+            awaitConnectedPersistenceScope(host)
 
             // Initiate switchToSavedAccount targeting OSGrid (no saved password -> lands disconnected on OSGrid).
             // switchToSavedAccount immediately mutates prefs.gridKey = OSGRID and clears retainedGrid,
@@ -1823,47 +1901,33 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(Grid.OSGRID, host.activeGrid.value)
 
             // 1) Emit a teleport history update while the outgoing Agni session is disconnecting.
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Bonifacio") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
-                )
-            }
-
-            assertEquals(
-                listOf("Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
-            )
-            assertEquals(
-                listOf("OSGrid Plaza"),
-                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).map { it.regionName },
-            )
-            assertFalse(
-                "recentTeleportLocations must not be overwritten by outgoing Agni emission",
-                host.recentTeleportLocations.value.any { it.regionName == "Bonifacio" },
+            //    Because switchToSavedAccount invalidates the session and disconnects, outgoing
+            //    emissions must not leak into OSGrid or overwrite recentTeleportLocations.
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniDuringDisconnect)),
             )
 
             // 2) Once disconnect completes and disconnected UI reloads OSGrid teleports, a buffered
-            //    emission from the outgoing Agni session still persists under Agni without
-            //    polluting OSGrid prefs or overwriting disconnected UI state.
+            //    emission while disconnected is dropped instead of persisting to a stale grid key
+            //    or polluting OSGrid prefs / disconnected UI state.
             awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.OSGRID))
             assertEquals(
                 listOf("OSGrid Plaza"),
                 host.recentTeleportLocations.value.map { it.regionName },
             )
 
-            awaitPersistedTeleportRegion(host, Grid.AGNI.key, "Dore") {
-                setSessionFlow(
-                    host,
-                    "_teleportHistory",
-                    TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
-                )
-            }
+            setSessionFlow(
+                host,
+                "_teleportHistory",
+                TeleportHistoryState(recentLocations = listOf(agniAfterDisconnect)),
+            )
+            awaitGridCacheIdleBlocking(host)
 
-            assertEquals(
-                listOf("Dore", "Bonifacio", "Ahern"),
-                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+            assertFalse(
+                "Disconnected teleport emission must not persist to stale Agni grid key",
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).any { it.regionName == "Dore" },
             )
             assertEquals(
                 listOf("OSGrid Plaza"),
@@ -1884,6 +1948,438 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.prefs.clearRecentTeleportLocations(Grid.OSGRID.key)
             host.selectActiveGrid(Grid.AGNI.key)
             awaitGridCacheIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun spatialPinAndPerformanceDeckStoresAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Pin Deck Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val pinsLabel = app.getString(R.string.settings_cache_shared_spatial_pins_label)
+            val deckLabel = app.getString(R.string.settings_cache_shared_performance_deck_label)
+            assertTrue(pinsLabel.isNotBlank())
+            assertTrue(deckLabel.isNotBlank())
+            assertNotEquals(pinsLabel, deckLabel)
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Pin Deck Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val _ = host.spatialPinStore.upsertPin(
+                accountScope = customScope,
+                pin = SpatialPin(
+                    gridScope = resolvedCustomKey,
+                    regionName = "Custom Plaza",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    title = "Custom Pin",
+                ),
+            )
+            val _ = host.spatialPinStore.upsertPin(
+                accountScope = agniScope,
+                pin = SpatialPin(
+                    gridScope = agniKey,
+                    regionName = "Ahern",
+                    x = 64f,
+                    y = 64f,
+                    z = 25f,
+                    title = "Agni Pin",
+                ),
+            )
+            assertTrue(
+                host.performanceDeckStore.save(
+                    customScope,
+                    PerformanceDeckConfig(announceChannel = 3, autoAnnounceEnabled = true, cooldownSeconds = 30),
+                ),
+            )
+            assertTrue(
+                host.performanceDeckStore.save(
+                    agniScope,
+                    PerformanceDeckConfig(announceChannel = 4, autoAnnounceEnabled = false, cooldownSeconds = 45),
+                ),
+            )
+
+            val expectedPinBytes = host.spatialPinStore.perGridBytesOnDisk()
+            val expectedDeckBytes = host.performanceDeckStore.perGridBytesOnDisk()
+            val customPinBytes = expectedPinBytes[resolvedCustomKey] ?: 0L
+            val agniPinBytes = expectedPinBytes[agniKey] ?: 0L
+            val customDeckBytes = expectedDeckBytes[resolvedCustomKey] ?: 0L
+            val agniDeckBytes = expectedDeckBytes[agniKey] ?: 0L
+            assertTrue(customPinBytes > 0L)
+            assertTrue(agniPinBytes > 0L)
+            assertTrue(customDeckBytes > 0L)
+            assertTrue(agniDeckBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customPinBytes + agniPinBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS],
+            )
+            assertEquals(
+                customDeckBytes + agniDeckBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS])
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customPinBytes + customDeckBytes)
+            assertTrue(agniSummary.preservedBytes >= agniPinBytes + agniDeckBytes)
+
+            // Manual cache clears must preserve both SpatialPinStore and PerformanceDeckStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(1, host.spatialPinStore.loadPins(customScope).size)
+            assertEquals(1, host.spatialPinStore.loadPins(agniScope).size)
+            assertEquals(3, host.performanceDeckStore.load(customScope).announceChannel)
+            assertEquals(4, host.performanceDeckStore.load(agniScope).announceChannel)
+
+            // Deleting the custom grid clears its spatial pins and performance deck config while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.spatialPinStore.loadPins(customScope).isEmpty())
+            assertEquals(PerformanceDeckConfig(), host.performanceDeckStore.load(customScope))
+            assertEquals(null, host.spatialPinStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(null, host.performanceDeckStore.perGridBytesOnDisk()[resolvedCustomKey])
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniPinBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS],
+            )
+            assertEquals(
+                agniDeckBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.spatialPinStore.clearGrid(it)
+                val _ = host.performanceDeckStore.clearGrid(it)
+            }
+            val _ = host.spatialPinStore.clearGrid(agniKey)
+            val _ = host.performanceDeckStore.clearGrid(agniKey)
+        }
+    }
+
+    @Test
+    fun gestureSoundboardStoreAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Soundboard Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val label = app.getString(R.string.settings_cache_shared_gesture_soundboard_label)
+            assertTrue(label.isNotBlank())
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Soundboard Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customGesture = UUID.randomUUID()
+            val agniGesture = UUID.randomUUID()
+            val _ = host.gestureSoundboardStore.setFavorite(customScope, customGesture, true)
+            val _ = host.gestureSoundboardStore.setFavorite(agniScope, agniGesture, true)
+
+            val expectedBytes = host.gestureSoundboardStore.perGridBytesOnDisk()
+            val customBytes = expectedBytes[resolvedCustomKey] ?: 0L
+            val agniBytes = expectedBytes[agniKey] ?: 0L
+            assertTrue(customBytes > 0L)
+            assertTrue(agniBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customBytes)
+            assertTrue(agniSummary.preservedBytes >= agniBytes)
+
+            // Manual cache clears must preserve GestureSoundboardStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(listOf(customGesture), host.gestureSoundboardStore.load(customScope).favoriteIds)
+            assertEquals(listOf(agniGesture), host.gestureSoundboardStore.load(agniScope).favoriteIds)
+
+            // Deleting the custom grid clears its soundboard data while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.gestureSoundboardStore.load(customScope).favoriteIds.isEmpty())
+            assertEquals(null, host.gestureSoundboardStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(listOf(agniGesture), host.gestureSoundboardStore.load(agniScope).favoriteIds)
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.gestureSoundboardStore.clearGrid(it)
+            }
+            val _ = host.gestureSoundboardStore.clearGrid(agniKey)
+        }
+    }
+
+    @Test
+    fun deleteCustomGridSharedCacheKeyBranchPurgesOnlyRemovedGridGestureSoundboard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aliasGrid = Grid(
+            key = "custom_agni_soundboard_alias",
+            label = "Agni Soundboard Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        try {
+            host.prefs.saveCustomGrids(host.prefs.loadCustomGrids().filterNot { it.key == aliasGrid.key } + aliasGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            assertNotEquals(Grid.AGNI.key, aliasGrid.key)
+            assertEquals(agniKey, GridCacheKey.fromGrid(aliasGrid))
+
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(aliasGrid.key, aliasGrid.label, "Alice Soundboard"))
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Soundboard"))
+            val aliasScope = host.prefs.canonicalAccountScope(aliasGrid.key, "Alice Soundboard")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Soundboard")
+
+            val aliasGesture = UUID.randomUUID()
+            val bobGesture = UUID.randomUUID()
+            val _ = host.gestureSoundboardStore.setFavorite(aliasScope, aliasGesture, true)
+            val _ = host.gestureSoundboardStore.setFavorite(agniBobScope, bobGesture, true)
+
+            host.deleteCustomGrid(aliasGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.gestureSoundboardStore.load(aliasScope).favoriteIds.isEmpty())
+            assertEquals(listOf(bobGesture), host.gestureSoundboardStore.load(agniBobScope).favoriteIds)
+        } finally {
+            val _ = host.gestureSoundboardStore.clearGrid(agniKey)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun scriptDialogShortcutsStoreAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Shortcuts Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val label = app.getString(R.string.settings_cache_shared_script_dialog_shortcuts_label)
+            assertTrue(label.isNotBlank())
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Shortcuts Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customObjectId = UUID.randomUUID()
+            val agniObjectId = UUID.randomUUID()
+            val ownerId = UUID.randomUUID()
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = customScope,
+                objectId = customObjectId,
+                objectName = "Vendor",
+                ownerId = ownerId,
+                label = "Buy",
+            )
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = agniScope,
+                objectId = agniObjectId,
+                objectName = "Teleporter",
+                ownerId = ownerId,
+                label = "Home",
+            )
+
+            val expectedBytes = host.scriptDialogShortcutsStore.perGridBytesOnDisk()
+            val customBytes = expectedBytes[resolvedCustomKey] ?: 0L
+            val agniBytes = expectedBytes[agniKey] ?: 0L
+            assertTrue(customBytes > 0L)
+            assertTrue(agniBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customBytes + agniBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customBytes)
+            assertTrue(agniSummary.preservedBytes >= agniBytes)
+
+            // Manual cache clears must preserve ScriptDialogShortcutsStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(
+                listOf("Buy"),
+                host.scriptDialogShortcutsStore.loadForDialog(customScope, customObjectId, "Vendor", ownerId).pinnedButtons.map { it.label },
+            )
+            assertEquals(
+                listOf("Home"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniScope, agniObjectId, "Teleporter", ownerId).pinnedButtons.map { it.label },
+            )
+
+            // Deleting the custom grid clears its shortcuts while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(
+                host.scriptDialogShortcutsStore.loadForDialog(customScope, customObjectId, "Vendor", ownerId).pinnedButtons.isEmpty(),
+            )
+            assertEquals(null, host.scriptDialogShortcutsStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(
+                listOf("Home"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniScope, agniObjectId, "Teleporter", ownerId).pinnedButtons.map { it.label },
+            )
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.scriptDialogShortcutsStore.clearGrid(it)
+            }
+            val _ = host.scriptDialogShortcutsStore.clearGrid(agniKey)
+        }
+    }
+
+    @Test
+    fun deleteCustomGridSharedCacheKeyBranchPurgesOnlyRemovedGridScriptDialogShortcuts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aliasGrid = Grid(
+            key = "custom_agni_shortcuts_alias",
+            label = "Agni Shortcuts Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        try {
+            host.prefs.saveCustomGrids(host.prefs.loadCustomGrids().filterNot { it.key == aliasGrid.key } + aliasGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            assertNotEquals(Grid.AGNI.key, aliasGrid.key)
+            assertEquals(agniKey, GridCacheKey.fromGrid(aliasGrid))
+
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(aliasGrid.key, aliasGrid.label, "Alice Shortcuts"))
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Shortcuts"))
+            val aliasScope = host.prefs.canonicalAccountScope(aliasGrid.key, "Alice Shortcuts")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Shortcuts")
+
+            val aliasObjectId = UUID.randomUUID()
+            val bobObjectId = UUID.randomUUID()
+            val ownerId = UUID.randomUUID()
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = aliasScope,
+                objectId = aliasObjectId,
+                objectName = "Alias HUD",
+                ownerId = ownerId,
+                label = "Dance",
+            )
+            val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                accountScope = agniBobScope,
+                objectId = bobObjectId,
+                objectName = "Bob HUD",
+                ownerId = ownerId,
+                label = "Sit",
+            )
+
+            host.deleteCustomGrid(aliasGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(
+                host.scriptDialogShortcutsStore.loadForDialog(aliasScope, aliasObjectId, "Alias HUD", ownerId).pinnedButtons.isEmpty(),
+            )
+            assertEquals(
+                listOf("Sit"),
+                host.scriptDialogShortcutsStore.loadForDialog(agniBobScope, bobObjectId, "Bob HUD", ownerId).pinnedButtons.map { it.label },
+            )
+        } finally {
+            val _ = host.scriptDialogShortcutsStore.clearGrid(agniKey)
             host.webViewStorage.backend = originalBackend
         }
     }

@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -17,9 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -64,7 +67,7 @@ internal fun ColumnScope.DestinationsGuidePane(
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
 
     BoxWithConstraints(
         modifier = modifier
@@ -72,7 +75,11 @@ internal fun ColumnScope.DestinationsGuidePane(
             .fillMaxWidth()
             .testTag(paneTestTag),
     ) {
-        val useOwnVerticalScroll = !unifiedScroll && (fontScale >= 1.5f || maxHeight < 460.dp)
+        val useOwnVerticalScroll = shouldUseOwnDestinationsScroll(
+            unifiedScroll = unifiedScroll,
+            availableHeight = maxHeight,
+            effectiveFontScale = fontScale,
+        )
         val fixedWebViewHeight = unifiedScroll || useOwnVerticalScroll
         Column(
             modifier = Modifier
@@ -157,12 +164,20 @@ internal fun ColumnScope.DestinationsGuidePane(
                 ),
                 appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                 onSlurlSelected = onSlurlSelected,
-                modifier = (if (fixedWebViewHeight) Modifier.height(200.dp) else Modifier.weight(1f))
+                modifier = (if (fixedWebViewHeight) Modifier.heightIn(min = 200.dp, max = 240.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
                     .testTag(webViewTestTag),
             )
             if (footerContent != null) {
-                footerContent()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shellOverlayBottomPadding(),
+                ) {
+                    CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                        footerContent()
+                    }
+                }
             }
         }
     }

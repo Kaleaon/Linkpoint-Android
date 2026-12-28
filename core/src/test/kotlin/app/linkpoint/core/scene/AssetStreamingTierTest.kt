@@ -5,14 +5,12 @@ import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -190,7 +188,7 @@ class AssetStreamingTierTest {
 
     @Test
     fun standardTierPreservesExactLegacyDefaultsAcrossAllNonTextureFetchers() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = StubHttp()
             val cap = { "https://sim.example/cap" }
@@ -250,7 +248,7 @@ class AssetStreamingTierTest {
 
     @Test
     fun constrainedTierScalesAllNonTextureFetchers() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = StubHttp()
             val cap = { "https://sim.example/cap" }
@@ -296,7 +294,7 @@ class AssetStreamingTierTest {
     fun meshFetcherDecodeSemaphoreCapsConcurrentDecodesAcrossRequestAndPeekNonBlocking() = runBlocking {
         val asset = twoLodMeshAsset()
         val http = StubHttp(onGet = { _, _ -> HttpResponse(200, asset) })
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher.forStreamingTier(
                 tier = AssetStreamingTier.CONSTRAINED,
@@ -372,7 +370,7 @@ class AssetStreamingTierTest {
     fun meshFetcherClearCancelsQueuedDecodesWithoutLeakingPermits() = runBlocking {
         val asset = twoLodMeshAsset()
         val http = StubHttp(onGet = { _, _ -> HttpResponse(200, asset) })
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher.forStreamingTier(
                 tier = AssetStreamingTier.CONSTRAINED,
@@ -440,7 +438,7 @@ class AssetStreamingTierTest {
                 HttpResponse(200, byteArrayOf(1))
             },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -492,7 +490,7 @@ class AssetStreamingTierTest {
                 HttpResponse(200, asset)
             },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // Tight maxInflatedBytes fails decode in MeshFetcher.
             val inflatedCapped = MeshFetcher(
@@ -541,8 +539,8 @@ class AssetStreamingTierTest {
                 }
             },
         )
-        val constrainedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val tightResponseScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val constrainedScope = liveIoTestScope()
+        val tightResponseScope = liveIoTestScope()
         try {
             val constrained = SculptFetcher.forStreamingTier(
                 tier = AssetStreamingTier.CONSTRAINED,
@@ -629,7 +627,7 @@ class AssetStreamingTierTest {
             },
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cap = { "https://sim.example/cap" }
             val mesh = MeshFetcher.forStreamingTier(AssetStreamingTier.STANDARD, http, scope, cap)
@@ -742,7 +740,7 @@ class AssetStreamingTierTest {
             onPost = { _, _ -> HttpResponse(200, legacyResponse) },
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cap = { "https://sim.example/cap" }
             val legacy = LegacyMaterialFetcher(http, scope, cap, maxEntries = 10, batchDelayMs = 0L)

@@ -43,6 +43,9 @@ class BeaconsAndHighlightsUiTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_beacons").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val highlightNode = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
         val _ = highlightNode.performScrollTo().performClick()
         composeRule.waitForIdle()
