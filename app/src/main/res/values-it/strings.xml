@@ -484,6 +484,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossibile sostituire l\'allegato bloccato su %1$s a causa delle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">La sostituzione di allegati su %1$s è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Il rez di oggetti è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">La modifica del gruppo attivo o del titolo è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modifica della forma è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Troppo lontano per sedersi (limite RLVa: %1$s).</string>

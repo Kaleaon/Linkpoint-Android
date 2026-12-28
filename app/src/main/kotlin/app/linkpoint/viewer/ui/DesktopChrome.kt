@@ -1565,6 +1565,8 @@ internal fun DesktopTaskbar(
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
+                                highContrast = state.look.highContrast,
+                                minRimRatio = state.look.chromeFloor,
                             )
                         } else if (isWin95Classic) {
                             val startSelected = if (state.isWide) state.isDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
@@ -1579,6 +1581,7 @@ internal fun DesktopTaskbar(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
                                     .background(cs.surface)
+                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .retroBevelChrome(state.look, startBevelPolarity)
                                     .semantics { selected = startSelected }
                                     .themedInteractiveState(
@@ -1588,7 +1591,6 @@ internal fun DesktopTaskbar(
                                         pointerIcon = PointerIcon.Hand,
                                         drawBorder = false,
                                     )
-                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .audioClickable(
                                         interactionSource = startInteractionSource,
                                         indication = ripple(),
