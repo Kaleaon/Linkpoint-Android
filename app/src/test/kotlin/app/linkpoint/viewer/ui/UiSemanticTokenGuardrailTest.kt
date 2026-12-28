@@ -4883,4 +4883,54 @@ class UiSemanticTokenGuardrailTest {
         )
         assertEquals(5, violations.size)
     }
+
+    private val localIndicationCurrentRegex = Regex("""\bLocalIndication\.current\b""")
+
+    private fun findDesktopChromeLocalIndicationViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (localIndicationCurrentRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: DesktopChromeControls must use ripple() instead of LocalIndication.current: $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
+        val controlsFile = File(resolveUiDir(), "components/DesktopChromeControls.kt")
+        assertTrue(
+            "Expected DesktopChromeControls.kt at ${controlsFile.absolutePath}",
+            controlsFile.isFile,
+        )
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = readSourceLines(controlsFile),
+        )
+        assertTrue(
+            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopChromeLocalIndicationGuardrailDetectsReintroduction() {
+        val violations = findDesktopChromeLocalIndicationViolations(
+            relPath = "components/DesktopChromeControls.kt",
+            lines = listOf(
+                ".linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)",
+                ".audioClickable(interactionSource = interactionSource, indication = LocalIndication.current, onClick = onClick)",
+                ".audioClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)",
+                "// LocalIndication.current in comment is ignored",
+            ),
+        )
+        assertEquals(1, violations.size)
+    }
 }
