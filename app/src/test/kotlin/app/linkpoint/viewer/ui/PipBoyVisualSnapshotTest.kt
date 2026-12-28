@@ -105,6 +105,7 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyInventoryTerminal",
         "compactPhone360dpPipBoyInventoryTerminalManualLight",
         "compactPhone360dpPipBoyInventoryTerminalMultiSelect",
+        "compactPhone360dpPipBoyLoginFontScale200",
         "compactPhone360dpPipBoyShell",
         "compactPhone360dpPipBoyShellFontScale150",
         "compactPhone360dpPipBoyShellFontScale200",
@@ -1625,6 +1626,26 @@ class PipBoyVisualSnapshotTest {
             frameCount = 6,
             postureKind = DevicePostureKind.TABLETOP,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyLoginFontScale200() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        host.networkMonitor.setOnlineStatus(true)
+        host.setLayout(pipBoyPack.key)
+        host.setPalette(pipBoyGreenPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyGreenPalette,
+                fontScale = 2.0f,
+                crtEffectsEnabled = true,
+            ) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(fontScale = 2.0f)
     }
 
     @Test
