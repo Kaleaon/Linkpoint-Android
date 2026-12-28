@@ -910,100 +910,6 @@ fun RoutinesAndRulesContent(
 }
 
 @Composable
-private fun AutomationRuleCard(
-    rule: AutomationRule,
-    routine: QuickRoutine?,
-    availableContactSets: List<ContactSet>,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val triggerText = formatTriggerDescription(rule, availableContactSets)
-    val stepsSummary = routine?.let { LocalizedQuickRoutines.localizedStepsSummary(context, it) }
-        ?: stringResource(R.string.automation_rule_missing_routine)
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("automation_rule_card_${rule.id}"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = rule.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedSwitch(
-                    checked = rule.enabled,
-                    onCheckedChange = onToggle,
-                    enabled = enabled,
-                    modifier = Modifier
-                        .testTag("automation_rule_toggle_${rule.id}")
-                        .semantics { contentDescription = rule.name },
-                )
-            }
-            Text(
-                text = triggerText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stepsSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.secondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onEdit,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("automation_rule_edit_${rule.id}"),
-                ) {
-                    Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.automation_edit_button))
-                }
-                ThemedButton(
-                    onClick = onDelete,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("automation_rule_delete_${rule.id}"),
-                ) {
-                    Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.automation_delete_button))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun RoutineManageCard(
     routine: QuickRoutine,
     isRunning: Boolean,
@@ -3289,7 +3195,7 @@ private fun formatGuardConditionDescription(
 }
 
 @Composable
-private fun formatTriggerDescription(
+internal fun formatTriggerDescription(
     rule: AutomationRule,
     availableContactSets: List<ContactSet> = emptyList(),
 ): String {
