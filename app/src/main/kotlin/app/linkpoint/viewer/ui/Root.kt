@@ -372,19 +372,18 @@ internal fun NonShellSoftKeyBarHost(
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val imeVisible = rememberImeVisible()
-    if (keypadActive && !imeVisible && !isInPip) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                content()
-            }
+    val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+        if (showSoftKeyBar) {
             SoftKeyBar()
         }
-    } else {
-        content()
     }
 }
 

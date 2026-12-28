@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -565,12 +566,19 @@ internal fun RootDestinationBody(
 }
 
 /**
+ * Optional testability seam allowing Robolectric UI tests to drive [rememberImeVisible]
+ * deterministically across `false -> true -> false` transitions without platform IME plumbing.
+ */
+internal val LocalImeVisibleOverride = compositionLocalOf<Boolean?> { null }
+
+/**
  * True whenever the on-screen soft keyboard (IME) is open or animating into view.
  * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
  * composers and text fields sit flush above the keyboard without wasting vertical space.
  */
 @Composable
 internal fun rememberImeVisible(): Boolean {
+    LocalImeVisibleOverride.current?.let { return it }
     val density = LocalDensity.current
     return WindowInsets.ime.getBottom(density) > 0
 }

@@ -1,0 +1,25 @@
+# Shrinking ratchet allowlist of legacy unguarded IME, soft-key, and compact-scroll
+# UI composition branch swaps in app/src/main/kotlin/.
+#
+# Do NOT add new files or increase counts here. Instead keep a stable container slot
+# (e.g., conditionally mounting only optional chrome inside a single Column) or wrap
+# shared content in `remember { movableContentOf { ... } }`, and shrink or remove
+# entries as legacy sites are fixed.
+#
+# Format: <repo-relative-path> <max_count>
+app/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTargetPickerSheet.kt 1
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/CompactChromeScrollContract.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt 1

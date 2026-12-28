@@ -34,7 +34,7 @@ class KeypadModeTest {
     }
 
     @Test
-    fun detectKeypadHardwareReturnsTrueForDpadNavigation() {
+    fun detectKeypadHardwareReturnsFalseForTouchscreenWithDpadAndNo12KeyKeyboard() {
         val state = detectKeypadHardware(
             touchscreen = Configuration.TOUCHSCREEN_FINGER,
             navigation = Configuration.NAVIGATION_DPAD,
@@ -43,8 +43,8 @@ class KeypadModeTest {
         assertFalse(state.hasNoTouchscreen)
         assertTrue(state.hasDpadNavigation)
         assertFalse(state.has12KeyKeyboard)
-        assertTrue(state.hardwareDetected)
-        assertTrue(state.isKeypadActive)
+        assertFalse(state.hardwareDetected)
+        assertFalse(state.isKeypadActive)
     }
 
     @Test

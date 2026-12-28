@@ -899,7 +899,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalKeypadMode provides KeypadModeState(hasDpadNavigation = true),
+                LocalKeypadMode provides KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     Box(Modifier.size(320.dp, 533.dp)) {
@@ -966,7 +966,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         app.host.chatSentHistory.record(ChatDraftKey.Local, "First sent line")
         app.host.chatSentHistory.record(ChatDraftKey.Local, "Second sent line")
 
-        var keypadMode by mutableStateOf(KeypadModeState(hasDpadNavigation = true))
+        var keypadMode by mutableStateOf(KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true))
         var showWorldChatBar by mutableStateOf(false)
         var composerText by mutableStateOf("")
 
@@ -1047,7 +1047,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         val _ = composerInput.assertIsFocused()
 
         // Switch to WorldChatBar with KeypadMode active: plain DirectionUp/Down leave world_chat_input.
-        keypadMode = KeypadModeState(hasDpadNavigation = true)
+        keypadMode = KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true)
         showWorldChatBar = true
         composeRule.waitForIdle()
         val worldChatInput = composeRule.onNodeWithTag("world_chat_input")
@@ -1081,7 +1081,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalKeypadMode provides KeypadModeState(hasDpadNavigation = true),
+                LocalKeypadMode provides KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     AccessibleModalOverlayHost(
@@ -1154,7 +1154,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
 
         composeRule.setContent {
             CompositionLocalProvider(
-                LocalKeypadMode provides KeypadModeState(hasDpadNavigation = true),
+                LocalKeypadMode provides KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true),
                 LocalDpadCaptureCoordinator provides coordinator,
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {

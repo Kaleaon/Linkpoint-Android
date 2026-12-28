@@ -788,18 +788,14 @@ fun ThemedModalDialog(
                         content(handleDismiss)
                     }
                 }
-                if (renderSoftKeyBar) {
-                    Column(modifier = rootModifier) {
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                            dialogBody()
-                        }
+                Column(modifier = rootModifier) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        dialogBody()
+                    }
+                    if (renderSoftKeyBar) {
                         ModalSoftKeyBar(
                             applySystemBarPadding = !properties.decorFitsSystemWindows,
                         )
-                    }
-                } else {
-                    Box(modifier = rootModifier) {
-                        dialogBody()
                     }
                 }
             }
