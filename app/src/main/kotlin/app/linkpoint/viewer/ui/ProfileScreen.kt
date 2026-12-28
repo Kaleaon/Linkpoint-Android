@@ -1660,11 +1660,13 @@ private fun ProfilePickRowCard(
                                     .testTag("profile_pick_detail_error"),
                                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
-                                Text(
-                                    text = pickDetailState.message
+                                ThemedInlineStatusBanner(
+                                    message = pickDetailState.message
                                         ?: stringResource(R.string.social_profile_pick_detail_failed, displayTitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    tone = StatusBadgeTone.ERROR,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    liveRegionMode = LiveRegionMode.Assertive,
                                 )
                                 ThemedButton(
                                     onClick = onRetryDetail,
