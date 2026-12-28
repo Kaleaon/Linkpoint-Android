@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -213,7 +209,7 @@ fun QuickRoutinesSection(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PlayCircle,
+                            imageVector = LinkpointIcons.Media.PlayCircle,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -678,8 +674,8 @@ private fun QuickRoutineCard(
 internal fun QuickRoutineIcon.toMaterialIcon(): ImageVector = when (this) {
     QuickRoutineIcon.PHOTO_CAMERA -> LinkpointIcons.Media.Camera
     QuickRoutineIcon.MUSIC_NOTE -> LinkpointIcons.Media.MusicNote
-    QuickRoutineIcon.BATTERY_SAVER -> Icons.Filled.BatterySaver
-    QuickRoutineIcon.DARK_MODE -> Icons.Filled.DarkMode
+    QuickRoutineIcon.BATTERY_SAVER -> LinkpointIcons.System.BatterySaver
+    QuickRoutineIcon.DARK_MODE -> LinkpointIcons.System.DarkMode
     QuickRoutineIcon.SHIELD -> LinkpointIcons.System.PermissionsShield
     QuickRoutineIcon.CHECKROOM -> LinkpointIcons.Avatar.Outfit
     QuickRoutineIcon.ACCESSIBILITY -> LinkpointIcons.System.Accessibility

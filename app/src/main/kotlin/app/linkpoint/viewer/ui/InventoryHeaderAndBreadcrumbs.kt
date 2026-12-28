@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -436,7 +434,7 @@ private fun InventoryHeaderToolbarActions(
                     .testTag("inventory_multi_select_toggle"),
             ) {
                 Icon(
-                    Icons.Filled.Checklist,
+                    LinkpointIcons.Action.Checklist,
                     contentDescription = stringResource(R.string.inventory_multi_select_toggle),
                 )
             }

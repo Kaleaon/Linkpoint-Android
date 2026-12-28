@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -302,7 +300,7 @@ internal fun InboundShareDestinationSheetContent(
                     badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
-                            imageVector = Icons.Filled.ChatBubbleOutline,
+                            imageVector = LinkpointIcons.Comms.ChatOutline,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),

@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -176,7 +174,7 @@ internal fun PhototoolsLookCompareBar(
             val splitActive = liveSplitAvailability.available && comparison.splitWipeEnabled
             ThemedHudChip(
                 label = stringResource(R.string.phototools_split_compare),
-                icon = Icons.Filled.Compare,
+                icon = LinkpointIcons.Action.Compare,
                 checked = splitActive,
                 enabled = liveSplitAvailability.available,
                 contentDescription = stringResource(R.string.phototools_split_compare_cd),
@@ -638,7 +636,7 @@ private fun SplitWipeDividerChrome(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Compare,
+                        imageVector = LinkpointIcons.Action.Compare,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),

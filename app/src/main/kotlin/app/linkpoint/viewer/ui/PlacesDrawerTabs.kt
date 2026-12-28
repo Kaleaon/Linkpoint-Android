@@ -21,9 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -147,7 +144,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                             .testTag("places_favorites_reorder_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SwapVert,
+                            imageVector = LinkpointIcons.Action.SwapVertical,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1041,7 +1038,7 @@ internal fun ColumnScope.PlacesDestinationsTabContent(
                             onClick = onToggleDestinationsExpanded,
                             variant = ThemedButtonVariant.OUTLINED,
                             icon = if (destinationsExpanded) {
-                                Icons.Filled.CloseFullscreen
+                                LinkpointIcons.Layout.CloseFullscreen
                             } else {
                                 LinkpointIcons.Layout.OpenInFull
                             },

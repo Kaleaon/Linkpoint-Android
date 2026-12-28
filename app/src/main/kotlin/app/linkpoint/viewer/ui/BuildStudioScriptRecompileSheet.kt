@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -481,7 +479,7 @@ internal fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
                 )
 
                 BulkScriptRecompileItemState.PENDING -> Icon(
-                    imageVector = Icons.Filled.HourglassEmpty,
+                    imageVector = LinkpointIcons.Status.HourglassEmpty,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),

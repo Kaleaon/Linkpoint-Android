@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -301,7 +299,7 @@ private fun LslFindSection(
                     modifier = Modifier.testTag("lsl_replace_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FindReplace,
+                        imageVector = LinkpointIcons.Action.FindReplace,
                         contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
                     )
                 }
@@ -311,7 +309,7 @@ private fun LslFindSection(
                     modifier = Modifier.testTag("lsl_replace_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FindReplace,
+                        imageVector = LinkpointIcons.Action.FindReplace,
                         contentDescription = stringResource(R.string.world_lsl_script_editor_replace_toggle),
                     )
                 }

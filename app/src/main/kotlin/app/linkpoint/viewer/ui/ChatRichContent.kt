@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1973,7 +1971,7 @@ internal fun QueuedChatBubble(
                 .semantics(mergeDescendants = true) {},
         ) {
             Icon(
-                imageVector = if (isFailed) Icons.Filled.SyncProblem else LinkpointIcons.Status.PresenceAway,
+                imageVector = if (isFailed) LinkpointIcons.Status.SyncProblem else LinkpointIcons.Status.PresenceAway,
                 contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(14.dp),

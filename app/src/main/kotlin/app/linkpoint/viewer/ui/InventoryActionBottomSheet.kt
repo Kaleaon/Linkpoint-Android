@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -923,7 +920,7 @@ internal fun InventoryActionBottomSheet(
                                             },
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Inventory.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }
@@ -1377,7 +1374,7 @@ internal fun InventoryActionBottomSheet(
                 if (caps.canRestoreFromTrash) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_restore_from_trash)) },
-                        leadingContent = { Icon(Icons.Filled.RestoreFromTrash, contentDescription = null) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.RestoreTrash, contentDescription = null) },
                         modifier = Modifier
                             .audioClickable(role = Role.Button) { onRestoreFromTrash(target) }
                             .testTag("inventory_sheet_restore_from_trash"),

@@ -24,8 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -309,7 +307,7 @@ fun ScriptDebugConsoleSheet(
             ) {
                 val stateTokens = rememberThemedControlStateTokens()
                 Icon(
-                    imageVector = Icons.Filled.ClearAll,
+                    imageVector = LinkpointIcons.Action.ClearAll,
                     contentDescription = stringResource(R.string.world_script_debug_action_clear_all_cd),
                     tint = if (state.entries.isNotEmpty()) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )

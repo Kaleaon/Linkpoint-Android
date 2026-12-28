@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -783,7 +781,7 @@ internal fun BodyShapeHistoryBar(
                 .semantics { stateDescription = compareStateDesc }
                 .testTag("shape_compare"),
         ) {
-            Icon(Icons.Filled.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(4.dp))
             Text(text = stringResource(R.string.settings_outfits_appearance_compare))
         }

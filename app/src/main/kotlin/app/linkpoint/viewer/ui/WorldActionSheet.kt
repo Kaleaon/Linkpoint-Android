@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -628,7 +624,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_shared_media_chip_label),
-                                icon = Icons.Filled.OndemandVideo,
+                                icon = LinkpointIcons.Media.OndemandVideo,
                                 active = true,
                                 accent = cs.primary,
                                 onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
@@ -731,7 +727,7 @@ fun WorldActionSheet(
                     add {
                         ThemedChip(
                             label = stringResource(R.string.world_action_scan_sign),
-                            icon = Icons.Filled.DocumentScanner,
+                            icon = LinkpointIcons.Action.ScanDocument,
                             onClick = { onScanSign(hit) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_scan_sign"),
                         )
@@ -1070,7 +1066,7 @@ fun WorldActionSheet(
                         if (canUnpack) {
                             ThemedChip(
                                 label = stringResource(R.string.world_action_unpack_chip),
-                                icon = Icons.Filled.Unarchive,
+                                icon = LinkpointIcons.Inventory.Unarchive,
                                 enabled = !unpackRunning,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {

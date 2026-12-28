@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -391,7 +389,7 @@ fun EepEditorDialog(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
-                        EepTab.WATER -> Icons.Filled.Water
+                        EepTab.WATER -> LinkpointIcons.World.Water
                         EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     },
                     selected = activeTab == tab,

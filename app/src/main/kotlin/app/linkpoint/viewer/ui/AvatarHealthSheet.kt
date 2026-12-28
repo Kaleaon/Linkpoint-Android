@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -284,7 +280,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.PauseCircle,
+                icon = LinkpointIcons.Media.PauseCircle,
                 title = stringResource(R.string.world_avatar_health_stop_anims_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_anims_subtitle),
                 onClick = { setRecoveryStatus(host.stopAvatarAnimationsForRecovery().formatLocalized(context)) },
@@ -292,7 +288,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.LockReset,
+                icon = LinkpointIcons.System.LockReset,
                 title = stringResource(R.string.world_avatar_health_stop_revoke_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_revoke_subtitle),
                 onClick = { setRecoveryStatus(host.stopAnimationsAndRevokeForRecovery().formatLocalized(context)) },
@@ -329,7 +325,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.AutoFixHigh,
+                icon = LinkpointIcons.Action.AutoFix,
                 title = stringResource(R.string.world_avatar_health_force_appearance_title),
                 subtitle = stringResource(R.string.world_avatar_health_force_appearance_subtitle),
                 onClick = { setRecoveryStatus(host.forceAppearanceUpdateForRecovery().formatLocalized(context)) },

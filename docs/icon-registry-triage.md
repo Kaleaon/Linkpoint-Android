@@ -1,6 +1,6 @@
 # Android Material Icon Registry Triage
 
-This document catalogs Android Material icon names currently used under `app/src/main/kotlin/app/linkpoint/viewer/ui/` that sit outside `app/src/main/design-tokens/icon-registry.v1.json` (227 canonical semantic keys).
+This document catalogs Android Material icon names currently used under `app/src/main/kotlin/app/linkpoint/viewer/ui/` that sit outside `app/src/main/design-tokens/icon-registry.v1.json` (317 canonical semantic keys).
 
 Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowlist/` shards to `LinkpointIcons`, triage any out-of-registry icon it uses into one of three buckets:
 
@@ -8,11 +8,12 @@ Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowl
 2. **Keep LTR-locked spatial controls** (`LayoutDirection.Ltr` strafe/axis controls that must never mirror in RTL).
 3. **Propose an upstream addition to `linkpoint-design/docs/icon-registry.v1.json`** and re-sync `app/src/main/design-tokens/icon-registry.v1.json` + `./gradlew :app:generateDesignTokens`.
 
-- **Remaining raw Material `Icons.*` sites in UI**: 153 across 89 allowlist shards (93 unique icons: 3 LTR-locked spatial icons [13 sites], 90 non-LTR icons [140 sites]; 3,066 `LinkpointIcons` references, 95.25% adoption, 0 allowlist slack; 0 raw sites in `:viewer-ui-state`)
+- **Remaining raw Material `Icons.*` sites in UI**: 13 across 9 allowlist shards (3 unique LTR-locked spatial icons [13 sites], 0 non-LTR icons; 3,314 `LinkpointIcons` references, 99.61% adoption, 0 allowlist slack; 0 raw sites in `:viewer-ui-state`)
 - **Wave 1 (Completed)**: Registered top 15 non-LTR icons (`Clear`, `Place`, `Stop`, `ExpandMore`, `ErrorOutline`, `ExpandLess`, `CloudUpload`, `Chat`, `CameraAlt`, `OpenInNew`, `CheckCircle`, `DeleteSweep`, `RemoveCircleOutline`, `QrCode2`, `Public`), migrating 342 sites, retiring 38 allowlist shards, and clearing the 2-site slack in `AssetUploadPreviewCards.kt`.
 - **Wave 2 (Completed)**: Registered 25 triaged non-LTR icons (`Animation`, `ArrowDownward`, `ArrowDropDown`, `BugReport`, `RestartAlt`, `CenterFocusStrong`, `DeleteOutline`, `Security`, `TouchApp`, `ViewInAr`, `MicOff`, `AttachMoney`, `Call`, `PhotoLibrary`, `RecordVoiceOver`, `Gamepad`, `ArrowForward` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `ArrowUpward`, `GraphicEq`, `LockOpen`, `QrCodeScanner`, `BookmarkAdd`, `EventSeat`, `Gavel`, `Pause`), migrating 228 sites across 111 UI files and retiring 38 allowlist shards (520 -> 292 raw sites, 170 -> 132 shards, 0 slack).
 - **Wave 3 (Completed)**: Registered 24 triaged non-LTR icons (`ShoppingCart`, `Badge`, `Brush`, `ContentPaste`, `Face`, `MusicNote`, `NoteAdd` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `SelectAll`, `SmartToy`, `Sort` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `ViewList` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `WarningAmber`, `AddBox`, `AddCircleOutline`, `AddLocationAlt`, `Cameraswitch`, `CloudDone`, `HealthAndSafety`, `Landscape`, `OpenInFull`, `Redo` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `TravelExplore`, `Upload`, `People`), migrating 95 sites across 61 `:app` UI files and all 4 sites in `:viewer-ui-state` (`NavigationModel.kt`, `SplitCockpitPane.kt`), retiring 28 allowlist shards (248 -> 153 raw `:app` sites, 117 -> 89 shards, 0 slack), and extending CI rule 13 in `tools/ci/check_kotlin_source_invariants.py` to enforce zero raw `Icons.*` in `:viewer-ui-state` and zero excess budget slack across all shards.
-- **Highest remaining single-file concentrations**: `VoiceUi.kt` (6), `GroupNoticeCard.kt` (4), `McpControlCenterScreen.kt` (4), `MoreScreens.kt` (4), `PhototoolsDrawer.kt` (4), `PresenceAndLogsUi.kt` (4), `ProfileExtrasDialog.kt` (4), `AvatarHealthSheet.kt` (3), `BuildStudioAlignUi.kt` (3), `PlacesDrawer.kt` (3).
+- **Wave 4 (Completed)**: Registered all 90 remaining non-LTR icons (including 9 `AutoMirrored.Filled` icons with `mirrorInRtl: true`: `AlignHorizontalLeft`, `AlignHorizontalRight`, `CallMade`, `CallReceived`, `HelpOutline`, `LabelOff`, `PlaylistAdd`, `Reply`, `RotateRight`), migrating all 135 remaining non-LTR sites across 83 `:app` UI files (plus stale Material icon import cleanup in `VoiceAudioOutputSection.kt`), retiring 81 allowlist shards (148 -> 13 raw `:app` sites, 90 -> 9 shards, 0 slack, 99.61% adoption).
+- **Highest remaining single-file concentrations (LTR-locked spatial controls only)**: `WorldMovementPadOverlay.kt` (3), `WorldTouchCockpit.kt` (3), `InventoryActionSheetRows.kt` (1), `InventoryLinkManagerSheet.kt` (1), `PhototoolsDrawer.kt` (1), `PresenceAndLogsUi.kt` (1), `WardrobeLayerPickerSheet.kt` (1), `WorldHudTopOverlay.kt` (1), `WornAttachmentActionSheet.kt` (1).
 
 ## 1. Synonyms & Non-Filled Variants (Consolidate Immediately)
 
@@ -99,99 +100,99 @@ All 24 triaged Wave 3 icons are registered in `app/src/main/design-tokens/icon-r
 | `Upload` | 0 | `LinkpointIcons.Action.Upload` (`Filled`, `mirrorInRtl: false`) |
 | `People` | 0 | `LinkpointIcons.Avatar.People` (`Filled`, `mirrorInRtl: false`) |
 
-## 5. Wave 4 — Remaining 90 Non-LTR Domain Icons (140 sites)
+## 5. Wave 4 — 90 Non-LTR Domain Icons Migrated (Completed; 135 sites migrated, 81 shards retired)
 
-Organize remaining domain icons into feature-area batches (prioritizing high-concentration screens such as `VoiceUi.kt`, `GroupNoticeCard.kt`, `McpControlCenterScreen.kt`, and `MoreScreens.kt`), consolidating synonyms onto existing `LinkpointIcons` keys where appropriate.
+All 90 triaged Wave 4 non-LTR icons are registered in `app/src/main/design-tokens/icon-registry.v1.json` (227 -> 317 canonical semantic keys; 23 -> 32 RTL-mirrored icons) and migrated to `LinkpointIcons` across `:app` UI (135 remaining sites across 83 UI files, plus stale Material icon import cleanup in `VoiceAudioOutputSection.kt`), retiring 81 allowlist shards and leaving only the 9 LTR-locked spatial control shards (13 sites, 0 slack).
 
-| Material Icon | Call Sites | Triage Status |
+| Material Icon | Remaining Call Sites | Canonical `LinkpointIcons` Mapping |
 | --- | ---: | --- |
-| `AutoFixHigh` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CalendarMonth` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Checklist` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Compare` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Dangerous` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `DocumentScanner` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FlightTakeoff` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `GroupAdd` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Outbox` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `RadioButtonUnchecked` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Reply` | 3 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CallEnd` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Colorize` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Crop` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `DarkMode` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `DoNotDisturbOn` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Event` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FiberManualRecord` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FindReplace` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Hearing` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `HourglassBottom` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `HourglassEmpty` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Language` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `LockReset` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ManageAccounts` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Nfc` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `OndemandVideo` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `PlayCircle` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `PlaylistAdd` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `RestoreFromTrash` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SkipNext` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SortByAlpha` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SwapVert` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SwitchAccount` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SyncProblem` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Transform` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Unarchive` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Water` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Wifi` | 2 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `AlignHorizontalCenter` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `AlignHorizontalLeft` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `AlignHorizontalRight` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `AudioFile` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Audiotrack` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `AutoFixNormal` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `BatterySaver` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `BluetoothAudio` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CallMade` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CallReceived` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CenterFocusWeak` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ChatBubbleOutline` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CheckBoxOutlineBlank` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ClearAll` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `CloseFullscreen` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ClosedCaption` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Cloud` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ConfirmationNumber` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ContactPage` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ControlCamera` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `DragIndicator` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FilterList` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Fingerprint` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FlashOn` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FlipToFront` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FolderCopy` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Fullscreen` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `FullscreenExit` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `GppBad` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Headphones` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Headset` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `HelpOutline` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `LabelOff` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `LightMode` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Lightbulb` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `MoreTime` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `NearMe` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `NotificationsActive` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `PanoramaPhotosphere` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `PauseCircle` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `RotateRight` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SdStorage` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Sell` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `SkipPrevious` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Smartphone` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `StopCircle` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Straighten` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `Vibration` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `VideocamOff` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ZoomIn` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
-| `ZoomOut` | 1 | Wave 4 — pending `linkpoint-design` review or synonym consolidation |
+| `AutoFixHigh` | 0 | `LinkpointIcons.Action.AutoFix` (`Filled`, `mirrorInRtl: false`) |
+| `CalendarMonth` | 0 | `LinkpointIcons.World.Calendar` (`Filled`, `mirrorInRtl: false`) |
+| `Checklist` | 0 | `LinkpointIcons.Action.Checklist` (`Filled`, `mirrorInRtl: false`) |
+| `Compare` | 0 | `LinkpointIcons.Action.Compare` (`Filled`, `mirrorInRtl: false`) |
+| `Dangerous` | 0 | `LinkpointIcons.Status.Dangerous` (`Filled`, `mirrorInRtl: false`) |
+| `DocumentScanner` | 0 | `LinkpointIcons.Action.ScanDocument` (`Filled`, `mirrorInRtl: false`) |
+| `FlightTakeoff` | 0 | `LinkpointIcons.World.TeleportTakeoff` (`Filled`, `mirrorInRtl: false`) |
+| `GroupAdd` | 0 | `LinkpointIcons.Avatar.GroupAdd` (`Filled`, `mirrorInRtl: false`) |
+| `Outbox` | 0 | `LinkpointIcons.Comms.Outbox` (`Filled`, `mirrorInRtl: false`) |
+| `RadioButtonUnchecked` | 0 | `LinkpointIcons.Status.RadioUnchecked` (`Filled`, `mirrorInRtl: false`) |
+| `Reply` | 0 | `LinkpointIcons.Comms.Reply` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `CallEnd` | 0 | `LinkpointIcons.Comms.VoiceCallEnd` (`Filled`, `mirrorInRtl: false`) |
+| `Colorize` | 0 | `LinkpointIcons.Action.Eyedropper` (`Filled`, `mirrorInRtl: false`) |
+| `Crop` | 0 | `LinkpointIcons.Action.Crop` (`Filled`, `mirrorInRtl: false`) |
+| `DarkMode` | 0 | `LinkpointIcons.System.DarkMode` (`Filled`, `mirrorInRtl: false`) |
+| `DoNotDisturbOn` | 0 | `LinkpointIcons.Status.DoNotDisturb` (`Filled`, `mirrorInRtl: false`) |
+| `Event` | 0 | `LinkpointIcons.World.Event` (`Filled`, `mirrorInRtl: false`) |
+| `FiberManualRecord` | 0 | `LinkpointIcons.Media.RecordDot` (`Filled`, `mirrorInRtl: false`) |
+| `FindReplace` | 0 | `LinkpointIcons.Action.FindReplace` (`Filled`, `mirrorInRtl: false`) |
+| `Hearing` | 0 | `LinkpointIcons.Media.HearingAid` (`Filled`, `mirrorInRtl: false`) |
+| `HourglassBottom` | 0 | `LinkpointIcons.Status.HourglassBottom` (`Filled`, `mirrorInRtl: false`) |
+| `HourglassEmpty` | 0 | `LinkpointIcons.Status.HourglassEmpty` (`Filled`, `mirrorInRtl: false`) |
+| `Language` | 0 | `LinkpointIcons.System.Language` (`Filled`, `mirrorInRtl: false`) |
+| `LockReset` | 0 | `LinkpointIcons.System.LockReset` (`Filled`, `mirrorInRtl: false`) |
+| `ManageAccounts` | 0 | `LinkpointIcons.Avatar.ManageAccounts` (`Filled`, `mirrorInRtl: false`) |
+| `Nfc` | 0 | `LinkpointIcons.System.Nfc` (`Filled`, `mirrorInRtl: false`) |
+| `OndemandVideo` | 0 | `LinkpointIcons.Media.OndemandVideo` (`Filled`, `mirrorInRtl: false`) |
+| `PlayCircle` | 0 | `LinkpointIcons.Media.PlayCircle` (`Filled`, `mirrorInRtl: false`) |
+| `PlaylistAdd` | 0 | `LinkpointIcons.Action.PlaylistAdd` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `RestoreFromTrash` | 0 | `LinkpointIcons.Inventory.RestoreTrash` (`Filled`, `mirrorInRtl: false`) |
+| `SkipNext` | 0 | `LinkpointIcons.Media.SkipNext` (`Filled`, `mirrorInRtl: false`) |
+| `SortByAlpha` | 0 | `LinkpointIcons.Action.SortAlpha` (`Filled`, `mirrorInRtl: false`) |
+| `SwapVert` | 0 | `LinkpointIcons.Action.SwapVertical` (`Filled`, `mirrorInRtl: false`) |
+| `SwitchAccount` | 0 | `LinkpointIcons.Avatar.SwitchAccount` (`Filled`, `mirrorInRtl: false`) |
+| `SyncProblem` | 0 | `LinkpointIcons.Status.SyncProblem` (`Filled`, `mirrorInRtl: false`) |
+| `Transform` | 0 | `LinkpointIcons.Action.Transform` (`Filled`, `mirrorInRtl: false`) |
+| `Unarchive` | 0 | `LinkpointIcons.Inventory.Unarchive` (`Filled`, `mirrorInRtl: false`) |
+| `Water` | 0 | `LinkpointIcons.World.Water` (`Filled`, `mirrorInRtl: false`) |
+| `Wifi` | 0 | `LinkpointIcons.System.Wifi` (`Filled`, `mirrorInRtl: false`) |
+| `AlignHorizontalCenter` | 0 | `LinkpointIcons.Layout.AlignHorizontalCenter` (`Filled`, `mirrorInRtl: false`) |
+| `AlignHorizontalLeft` | 0 | `LinkpointIcons.Layout.AlignHorizontalLeft` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `AlignHorizontalRight` | 0 | `LinkpointIcons.Layout.AlignHorizontalRight` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `AudioFile` | 0 | `LinkpointIcons.Inventory.AudioFile` (`Filled`, `mirrorInRtl: false`) |
+| `Audiotrack` | 0 | `LinkpointIcons.Media.AudioTrack` (`Filled`, `mirrorInRtl: false`) |
+| `AutoFixNormal` | 0 | `LinkpointIcons.Action.AutoFixNormal` (`Filled`, `mirrorInRtl: false`) |
+| `BatterySaver` | 0 | `LinkpointIcons.System.BatterySaver` (`Filled`, `mirrorInRtl: false`) |
+| `BluetoothAudio` | 0 | `LinkpointIcons.Media.BluetoothAudio` (`Filled`, `mirrorInRtl: false`) |
+| `CallMade` | 0 | `LinkpointIcons.World.TxOutboundArrow` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `CallReceived` | 0 | `LinkpointIcons.World.TxInboundArrow` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `CenterFocusWeak` | 0 | `LinkpointIcons.World.FocusCameraSoft` (`Filled`, `mirrorInRtl: false`) |
+| `ChatBubbleOutline` | 0 | `LinkpointIcons.Comms.ChatOutline` (`Filled`, `mirrorInRtl: false`) |
+| `CheckBoxOutlineBlank` | 0 | `LinkpointIcons.Action.SelectUnchecked` (`Filled`, `mirrorInRtl: false`) |
+| `ClearAll` | 0 | `LinkpointIcons.Action.ClearAll` (`Filled`, `mirrorInRtl: false`) |
+| `CloseFullscreen` | 0 | `LinkpointIcons.Layout.CloseFullscreen` (`Filled`, `mirrorInRtl: false`) |
+| `ClosedCaption` | 0 | `LinkpointIcons.Media.ClosedCaption` (`Filled`, `mirrorInRtl: false`) |
+| `Cloud` | 0 | `LinkpointIcons.System.Cloud` (`Filled`, `mirrorInRtl: false`) |
+| `ConfirmationNumber` | 0 | `LinkpointIcons.World.EstateTicket` (`Filled`, `mirrorInRtl: false`) |
+| `ContactPage` | 0 | `LinkpointIcons.Avatar.ContactCard` (`Filled`, `mirrorInRtl: false`) |
+| `ControlCamera` | 0 | `LinkpointIcons.World.ControlCamera` (`Filled`, `mirrorInRtl: false`) |
+| `DragIndicator` | 0 | `LinkpointIcons.Layout.DragIndicator` (`Filled`, `mirrorInRtl: false`) |
+| `FilterList` | 0 | `LinkpointIcons.Action.FilterList` (`Filled`, `mirrorInRtl: false`) |
+| `Fingerprint` | 0 | `LinkpointIcons.System.Fingerprint` (`Filled`, `mirrorInRtl: false`) |
+| `FlashOn` | 0 | `LinkpointIcons.Media.CameraFlash` (`Filled`, `mirrorInRtl: false`) |
+| `FlipToFront` | 0 | `LinkpointIcons.Layout.BringToFront` (`Filled`, `mirrorInRtl: false`) |
+| `FolderCopy` | 0 | `LinkpointIcons.Inventory.FolderCopy` (`Filled`, `mirrorInRtl: false`) |
+| `Fullscreen` | 0 | `LinkpointIcons.Layout.Fullscreen` (`Filled`, `mirrorInRtl: false`) |
+| `FullscreenExit` | 0 | `LinkpointIcons.Layout.FullscreenExit` (`Filled`, `mirrorInRtl: false`) |
+| `GppBad` | 0 | `LinkpointIcons.Status.SecurityFailed` (`Filled`, `mirrorInRtl: false`) |
+| `Headphones` | 0 | `LinkpointIcons.Media.Headphones` (`Filled`, `mirrorInRtl: false`) |
+| `Headset` | 0 | `LinkpointIcons.Media.Headset` (`Filled`, `mirrorInRtl: false`) |
+| `HelpOutline` | 0 | `LinkpointIcons.Status.HelpOutline` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `LabelOff` | 0 | `LinkpointIcons.Inventory.LabelOff` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `LightMode` | 0 | `LinkpointIcons.System.LightMode` (`Filled`, `mirrorInRtl: false`) |
+| `Lightbulb` | 0 | `LinkpointIcons.World.LightSource` (`Filled`, `mirrorInRtl: false`) |
+| `MoreTime` | 0 | `LinkpointIcons.System.ExtendTime` (`Filled`, `mirrorInRtl: false`) |
+| `NearMe` | 0 | `LinkpointIcons.World.NearMe` (`Filled`, `mirrorInRtl: false`) |
+| `NotificationsActive` | 0 | `LinkpointIcons.Comms.NotificationsActive` (`Filled`, `mirrorInRtl: false`) |
+| `PanoramaPhotosphere` | 0 | `LinkpointIcons.Media.Panorama360` (`Filled`, `mirrorInRtl: false`) |
+| `PauseCircle` | 0 | `LinkpointIcons.Media.PauseCircle` (`Filled`, `mirrorInRtl: false`) |
+| `RotateRight` | 0 | `LinkpointIcons.Action.RotateRight` (`AutoMirrored.Filled`, `mirrorInRtl: true`) |
+| `SdStorage` | 0 | `LinkpointIcons.System.SdStorage` (`Filled`, `mirrorInRtl: false`) |
+| `Sell` | 0 | `LinkpointIcons.World.ForSale` (`Filled`, `mirrorInRtl: false`) |
+| `SkipPrevious` | 0 | `LinkpointIcons.Media.SkipPrevious` (`Filled`, `mirrorInRtl: false`) |
+| `Smartphone` | 0 | `LinkpointIcons.System.Smartphone` (`Filled`, `mirrorInRtl: false`) |
+| `StopCircle` | 0 | `LinkpointIcons.Media.StopCircle` (`Filled`, `mirrorInRtl: false`) |
+| `Straighten` | 0 | `LinkpointIcons.Action.Straighten` (`Filled`, `mirrorInRtl: false`) |
+| `Vibration` | 0 | `LinkpointIcons.System.Haptics` (`Filled`, `mirrorInRtl: false`) |
+| `VideocamOff` | 0 | `LinkpointIcons.Media.VideoOff` (`Filled`, `mirrorInRtl: false`) |
+| `ZoomIn` | 0 | `LinkpointIcons.Action.ZoomIn` (`Filled`, `mirrorInRtl: false`) |
+| `ZoomOut` | 0 | `LinkpointIcons.Action.ZoomOut` (`Filled`, `mirrorInRtl: false`) |

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -837,7 +835,7 @@ internal fun BuildStudioContentsTab(
                                 ) {
                                     Icon(
                                         imageVector = when {
-                                            !isStatusKnown -> Icons.Filled.HourglassEmpty
+                                            !isStatusKnown -> LinkpointIcons.Status.HourglassEmpty
                                             isScriptRunning -> LinkpointIcons.Media.Stop
                                             else -> LinkpointIcons.Media.Play
                                         },

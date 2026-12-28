@@ -18,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1039,7 +1036,7 @@ private fun CacheBudgetAndLocationControls(
             Icon(
                 imageVector =
                 if (overview.externalLocation) {
-                    Icons.Filled.SdStorage
+                    LinkpointIcons.System.SdStorage
                 } else {
                     LinkpointIcons.System.StorageCache
                 },
@@ -1469,7 +1466,7 @@ private fun CacheSavedPasswordsCard(
                 .testTag("settings_clear_saved_passwords"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.LockReset, contentDescription = null)
+            Icon(LinkpointIcons.System.LockReset, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
         }

@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -679,7 +677,7 @@ internal fun LocalTextureSketchpadDialog(
                     label = stringResource(
                         if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
                     ),
-                    icon = if (isEraser) Icons.Filled.AutoFixNormal else LinkpointIcons.Action.Brush,
+                    icon = if (isEraser) LinkpointIcons.Action.AutoFixNormal else LinkpointIcons.Action.Brush,
                     selected = isEraser,
                     active = isEraser,
                     onClick = { isEraser = !isEraser },

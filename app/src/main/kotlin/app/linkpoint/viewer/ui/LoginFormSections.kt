@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -346,7 +344,7 @@ internal fun ColumnScope.LoginCredentialsFieldsSection(
                 .testTag("login_unlock_saved_password_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Fingerprint,
+                imageVector = LinkpointIcons.System.Fingerprint,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

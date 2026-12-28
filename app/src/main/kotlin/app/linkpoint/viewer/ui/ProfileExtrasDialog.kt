@@ -6,10 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -1317,7 +1313,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_groups_invite_btn"),
             ) {
-                Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = stringResource(R.string.social_profile_invite_to_group),
@@ -2228,7 +2224,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_tp_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.World.TeleportTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_extras_offer_tp))
             }
@@ -2256,7 +2252,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_invite_group_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_invite_to_group))
                 }
@@ -2289,7 +2285,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_friend_controls_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_friend_controls))
                 }

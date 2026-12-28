@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -560,7 +558,7 @@ fun QrPairingSheet(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Nfc,
+                                    imageVector = LinkpointIcons.System.Nfc,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -612,7 +610,7 @@ fun QrPairingSheet(
                             .testTag("qr_sheet_write_nfc_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Nfc,
+                            imageVector = LinkpointIcons.System.Nfc,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

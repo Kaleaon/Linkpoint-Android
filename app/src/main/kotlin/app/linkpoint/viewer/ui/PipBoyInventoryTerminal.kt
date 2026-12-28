@@ -22,8 +22,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -1842,7 +1840,7 @@ internal fun InventoryUtilityChipRow(
                         imageVector = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
                             LinkpointIcons.Nav.ArrowDownward
                         } else {
-                            Icons.Filled.SortByAlpha
+                            LinkpointIcons.Action.SortAlpha
                         },
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),

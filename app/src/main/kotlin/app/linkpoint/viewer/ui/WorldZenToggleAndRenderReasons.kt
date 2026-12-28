@@ -1,14 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -47,7 +45,7 @@ internal fun WorldZenToggleButton(
         playInteractionSound = false,
     ) {
         Icon(
-            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+            imageVector = if (zenMode) LinkpointIcons.Layout.FullscreenExit else LinkpointIcons.Layout.Fullscreen,
             contentDescription = if (zenMode) {
                 stringResource(R.string.world_zen_mode_exit_cd)
             } else {

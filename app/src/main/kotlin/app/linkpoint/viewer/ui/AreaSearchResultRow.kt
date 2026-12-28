@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -827,7 +825,7 @@ internal fun AreaSearchResultRow(
     val creatorTagLabel = displayCreatorName?.let { stringResource(R.string.social_info_by_sender, it) }
     val leadingIcon = when {
         item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
-        item.isLight -> Icons.Filled.Lightbulb
+        item.isLight -> LinkpointIcons.World.LightSource
         item.isScripted -> LinkpointIcons.Inventory.LslScript
         item.isAttachment -> LinkpointIcons.Inventory.Object
         else -> LinkpointIcons.World.Object3d

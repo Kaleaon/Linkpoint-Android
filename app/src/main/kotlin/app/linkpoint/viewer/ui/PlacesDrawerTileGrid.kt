@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -248,7 +246,7 @@ internal fun PlacesHistoryRow(
                                 text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        imageVector = LinkpointIcons.Action.PlaylistAdd,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

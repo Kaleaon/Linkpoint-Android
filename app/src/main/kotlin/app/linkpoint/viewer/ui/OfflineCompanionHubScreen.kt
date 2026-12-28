@@ -28,9 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -284,7 +281,7 @@ internal fun OfflineCompanionHubScreen(
                                 for (account in accountOptions) {
                                     ThemedChip(
                                         label = account.displayLabel,
-                                        icon = Icons.Filled.SwitchAccount,
+                                        icon = LinkpointIcons.Avatar.SwitchAccount,
                                         selected = account.canonicalScope == selectedAccount.canonicalScope,
                                         role = Role.Tab,
                                         onClick = { selectedScope = account.canonicalScope },
@@ -945,7 +942,7 @@ private fun OfflineChatLogsTab(
                                         .testTag("offline_hub_chat_queue_im_${rec.channelKey}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                                        imageVector = LinkpointIcons.Comms.Reply,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )

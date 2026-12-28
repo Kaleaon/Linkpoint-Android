@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -405,7 +403,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         onClick = { onNoticeSortMenuExpandedChange(true) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.SortByAlpha,
+                                imageVector = LinkpointIcons.Action.SortAlpha,
                                 contentDescription = stringResource(
                                     R.string.group_notices_sort_cd,
                                 ),

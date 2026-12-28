@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Dangerous
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -300,9 +296,9 @@ fun McpControlCenterScreen(
                             val icon =
                                 when (scopeMode) {
                                     McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
-                                    McpAccessScope.LAN -> Icons.Filled.Wifi
+                                    McpAccessScope.LAN -> LinkpointIcons.System.Wifi
                                     McpAccessScope.REMOTE_PUBLIC -> LinkpointIcons.World.PublicGlobe
-                                    McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
+                                    McpAccessScope.INTERNET_RELAY -> LinkpointIcons.System.Cloud
                                 }
                             ThemedChip(
                                 selected = accessScope == scopeMode,
@@ -1482,7 +1478,7 @@ private fun McpKillSwitchCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (killEngaged) Icons.Filled.Dangerous else LinkpointIcons.System.PermissionsShield,
+                    imageVector = if (killEngaged) LinkpointIcons.Status.Dangerous else LinkpointIcons.System.PermissionsShield,
                     contentDescription = stringResource(
                         if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                     ),
@@ -1538,7 +1534,7 @@ private fun McpKillSwitchCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("mcp_kill_switch_button"),
                     ) {
-                        Icon(Icons.Filled.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Dangerous, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.settings_mcp_control_center_emergency_kill_switch))
                     }

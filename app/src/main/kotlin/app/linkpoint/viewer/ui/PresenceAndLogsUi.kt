@@ -25,8 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -163,7 +161,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
     PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
-    PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
+    PresenceStatus.BUSY -> LinkpointIcons.Status.DoNotDisturb
 }
 
 /**
@@ -250,7 +248,7 @@ fun PresenceStatusChip(
             )
             if (onlineAutoResponseActive) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Reply,
+                    imageVector = LinkpointIcons.Comms.Reply,
                     contentDescription = null,
                     tint = content,
                     modifier = Modifier
@@ -334,7 +332,7 @@ fun PresenceQuickStatusMenu(
                 text = { Text(stringResource(R.string.social_presence_standalone_auto_response_title)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Reply,
+                        imageVector = LinkpointIcons.Comms.Reply,
                         contentDescription = null,
                         tint = if (presence.autoResponseEnabled) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

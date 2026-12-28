@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1287,7 +1284,7 @@ internal fun NotificationHubSummaryBanner(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DoNotDisturbOn,
+                        imageVector = LinkpointIcons.Status.DoNotDisturb,
                         contentDescription = null,
                         tint = if (doNotDisturb) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -2046,5 +2043,5 @@ internal fun offerNotificationIcon(
             ) ->
         LinkpointIcons.Avatar.NearbyGroup
 
-    else -> Icons.Filled.FlightTakeoff
+    else -> LinkpointIcons.World.TeleportTakeoff
 }

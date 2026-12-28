@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -348,7 +346,7 @@ fun MyEnvironmentsPickerSheet(
                         (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
                     val kindIcon = when (kind) {
                         EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
-                        EnvironmentSettingsKind.WATER -> Icons.Filled.Water
+                        EnvironmentSettingsKind.WATER -> LinkpointIcons.World.Water
                         EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     }
                     val kindLabel = when (kind) {

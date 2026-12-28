@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -278,7 +275,7 @@ internal fun WorldCameraControlsSheetContent(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_out"),
         ) {
-            Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
+            Icon(LinkpointIcons.Action.ZoomOut, contentDescription = stringResource(R.string.world_map_action_zoom_out))
         }
         ThemedFilledTonalIconButton(
             onClick = {
@@ -290,7 +287,7 @@ internal fun WorldCameraControlsSheetContent(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_in"),
         ) {
-            Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
+            Icon(LinkpointIcons.Action.ZoomIn, contentDescription = stringResource(R.string.world_map_action_zoom_in))
         }
     }
 

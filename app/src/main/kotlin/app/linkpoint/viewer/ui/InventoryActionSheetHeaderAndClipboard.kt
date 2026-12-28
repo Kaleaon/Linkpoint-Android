@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -335,7 +333,7 @@ internal fun InventoryCopyToFolderActionRow(
     SafeListItem(
         headlineContent = { Text(stringResource(copyLabelRes)) },
         supportingContent = { Text(stringResource(copySubtitleRes)) },
-        leadingContent = { Icon(Icons.Filled.FolderCopy, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Inventory.FolderCopy, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onClick)

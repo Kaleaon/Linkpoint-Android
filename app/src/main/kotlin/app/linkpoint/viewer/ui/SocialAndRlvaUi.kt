@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1015,7 +1012,7 @@ internal fun LovenseControlSheetContent(
             {
                 ThemedChip(
                     label = stringResource(R.string.settings_lovense_disable_action),
-                    icon = Icons.Filled.Vibration,
+                    icon = LinkpointIcons.System.Haptics,
                     onClick = onDisable,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1044,7 +1041,7 @@ internal fun LovenseControlSheetContent(
             } else {
                 stringResource(R.string.settings_lovense_panic_stop_action)
             },
-            icon = Icons.Filled.StopCircle,
+            icon = LinkpointIcons.Media.StopCircle,
             active = true,
             accent = cs.error,
             onClick = onPanicStop,

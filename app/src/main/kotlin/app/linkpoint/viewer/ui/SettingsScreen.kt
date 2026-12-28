@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1040,7 +1038,7 @@ internal fun SettingsScreen(
                                                 .testTag("settings_language_picker_button"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Language,
+                                                imageVector = LinkpointIcons.System.Language,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )

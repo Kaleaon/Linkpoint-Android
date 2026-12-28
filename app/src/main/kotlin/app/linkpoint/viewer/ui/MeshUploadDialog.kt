@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -711,7 +709,7 @@ private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.MESH -> LinkpointIcons.World.Object3d
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Animation
-    UploadAssetKind.SOUND -> Icons.Filled.AudioFile
+    UploadAssetKind.SOUND -> LinkpointIcons.Inventory.AudioFile
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }

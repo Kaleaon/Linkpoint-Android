@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -157,7 +155,7 @@ internal fun ColladaToGltfPipelineCard(
                         } else if (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY) {
                             LinkpointIcons.Status.CheckCircle
                         } else {
-                            Icons.Filled.Transform
+                            LinkpointIcons.Action.Transform
                         },
                         contentDescription = null,
                         tint = accent,
@@ -242,7 +240,7 @@ internal fun ColladaToGltfPipelineCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("collada_convert_now_btn"),
                 ) {
-                    Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                 }
