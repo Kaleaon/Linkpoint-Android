@@ -533,6 +533,7 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
+            val retainedFriendIds = rememberFriendIds(host)
             if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
@@ -550,6 +551,8 @@ internal fun PostDisconnectChatSheet(
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                    chatTextColors = chatDisplayPrefs.chatTextColors,
+                    friendIds = retainedFriendIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -578,6 +581,8 @@ internal fun PostDisconnectChatSheet(
                             chatFontSize = chatDisplayPrefs.chatFontSize,
                             showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                             showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                            chatTextColors = chatDisplayPrefs.chatTextColors,
+                            friendIds = retainedFriendIds,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
