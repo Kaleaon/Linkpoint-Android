@@ -3834,6 +3834,7 @@
         <item quantity="many">%1$s دعوة/%2$s</item>
         <item quantity="other">%1$s دعوة/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s هرتز</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s ث</string>
     <string name="world_grief_guard_incidents_empty">لا توجد مصادر محجورة تلقائيا في هذه الجلسة.</string>
     <string name="world_grief_guard_incidents_header">الحوادث المسجلة (%1$d)</string>
@@ -3852,6 +3853,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">إغراق نوافذ السكربت</string>
     <string name="world_grief_guard_reason_sound_spam">إزعاج صوتي</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">إغراق دعوات الانتقال</string>
+    <string name="world_grief_guard_reason_visual_strobe">وميض بصري</string>
     <string name="world_grief_guard_status_permanent">محظور دائما</string>
     <string name="world_grief_guard_status_restored">تمت الاستعادة (مستثنى للجلسة)</string>
     <string name="world_grief_guard_status_temporary">محجور مؤقتا</string>
@@ -6092,6 +6094,8 @@
     <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
     <string name="world_tools_terrain_sculpt">نحت التضاريس</string>
+    <string name="world_tools_visual_comfort">الراحة البصرية</string>
+    <string name="world_tools_visual_comfort_active">الراحة البصرية · %1$s</string>
     <string name="world_tools_world_map">خريطة العالم</string>
     <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
@@ -6171,6 +6175,24 @@
     <string name="world_video_error_storage_record">لا توجد مساحة تخزين حرة كافية لتسجيل الفيديو (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_video_error_storage_save_replay">لا توجد مساحة تخزين حرة كافية لحفظ الإعادة (يلزم %1$d ميغابايت حرة على الأقل)</string>
     <string name="world_viewport_3d_cd">منفذ عرض العالم ثلاثي الأبعاد</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">عزل الكائنات التي تومض فوق 3 هرتز</string>
+    <string name="world_visual_comfort_auto_quarantine_title">عزل تلقائي للوميض</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">تخفيف توهج HDR على شاشات OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">سقف الوهج والتوهج</string>
+    <string name="world_visual_comfort_open_quarantine_tray">فتح درج العزل</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">فتح درج العزل (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">درع الطوارئ</string>
+    <string name="world_visual_comfort_panic_shield_on">درع الطوارئ نشط</string>
+    <string name="world_visual_comfort_preset_comfort">مريح</string>
+    <string name="world_visual_comfort_preset_off">إيقاف</string>
+    <string name="world_visual_comfort_preset_strict">صارم</string>
+    <string name="world_visual_comfort_smooth_sky_summary">تهدئة تغيرات السماء وومضات العواصف</string>
+    <string name="world_visual_comfort_smooth_sky_title">تنعيم السماء والبرق</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">تجميد الأنسجة الوامضة المتقطعة</string>
+    <string name="world_visual_comfort_strobe_cap_summary">تحديد الأنسجة الوامضة إلى 2 هرتز</string>
+    <string name="world_visual_comfort_strobe_cap_title">حد معدل الوميض</string>
+    <string name="world_visual_comfort_subtitle">حماية من الوميض ثلاثي الأبعاد ووهج HDR وتغيرات السماء المفاجئة</string>
+    <string name="world_visual_comfort_title">درع الراحة البصرية</string>
     <string name="world_wireframe_mode_summary">رسم حواف المثلثات للشبكات والمجسمات الأساسية</string>
     <string name="world_wireframe_mode_title">وضع الإطار السلكي</string>
     <string name="world_world_action_beacon">منارة</string>

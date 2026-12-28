@@ -3270,6 +3270,7 @@
         <item quantity="one">%1$s Einladung/%2$s</item>
         <item quantity="other">%1$s Einladungen/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s-Hz-Blitz</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Keine automatisch isolierten Quellen in dieser Sitzung.</string>
     <string name="world_grief_guard_incidents_header">Erfasste Vorfälle (%1$d)</string>
@@ -3288,6 +3289,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Skriptdialog-Flut</string>
     <string name="world_grief_guard_reason_sound_spam">Sound-Spam</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Teleport-Einladungsflut</string>
+    <string name="world_grief_guard_reason_visual_strobe">Visuelles Stroboskop</string>
     <string name="world_grief_guard_status_permanent">Dauerhaft gesperrt</string>
     <string name="world_grief_guard_status_restored">Wiederhergestellt (Sitzungsausnahme)</string>
     <string name="world_grief_guard_status_temporary">Vorübergehend isoliert</string>
@@ -5316,6 +5318,8 @@
     <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_tools_teleports">Teleporte</string>
     <string name="world_tools_terrain_sculpt">Geländeformung</string>
+    <string name="world_tools_visual_comfort">Sehkomfort</string>
+    <string name="world_tools_visual_comfort_active">Sehkomfort · %1$s</string>
     <string name="world_tools_world_map">Weltkarte</string>
     <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
@@ -5395,6 +5399,24 @@
     <string name="world_video_error_storage_record">Nicht genug freier Speicher zum Aufnehmen von Video (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_video_error_storage_save_replay">Nicht genug freier Speicher zum Speichern des Replays (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_viewport_3d_cd">3D-Weltansicht</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Objekte über 3 Hz automatisch isolieren</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Stroboskope isolieren</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">HDR-Leuchten auf OLED abmildern</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Blend- &amp; Bloom-Deckel</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Quarantäne öffnen</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Quarantäne öffnen (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Panik-Schild</string>
+    <string name="world_visual_comfort_panic_shield_on">Panik-Schild aktiv</string>
+    <string name="world_visual_comfort_preset_comfort">Komfort</string>
+    <string name="world_visual_comfort_preset_off">Aus</string>
+    <string name="world_visual_comfort_preset_strict">Strikt</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Abrupte Himmelswechsel und Gewitterblitze dämpfen</string>
+    <string name="world_visual_comfort_smooth_sky_title">Sanfter Himmel &amp; Blitze</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Blinkende Einzelbild-Texturen einfrieren</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Blinkende Texturen auf 2 Hz begrenzen</string>
+    <string name="world_visual_comfort_strobe_cap_title">Stroboskop-Limit</string>
+    <string name="world_visual_comfort_subtitle">Schützt vor 3D-Flackern, HDR-Blendung und plötzlichen Himmelsblitzen</string>
+    <string name="world_visual_comfort_title">Sehkomfort-Schutz</string>
     <string name="world_wireframe_mode_summary">Dreieckskanten für Meshes und Primitive zeichnen</string>
     <string name="world_wireframe_mode_title">Drahtgittermodus</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>

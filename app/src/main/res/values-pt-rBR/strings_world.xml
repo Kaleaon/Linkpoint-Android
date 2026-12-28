@@ -3411,6 +3411,7 @@
         <item quantity="many">%1$s convites/%2$s</item>
         <item quantity="other">%1$s convites/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">Flash de %1$s Hz</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nenhuma fonte em quarentena automática nesta sessão.</string>
     <string name="world_grief_guard_incidents_header">Incidentes registrados (%1$d)</string>
@@ -3429,6 +3430,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Flood de diálogos de script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam de áudio</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Flood de convites de teleporte</string>
+    <string name="world_grief_guard_reason_visual_strobe">Estroboscópio visual</string>
     <string name="world_grief_guard_status_permanent">Bloqueado permanentemente</string>
     <string name="world_grief_guard_status_restored">Restaurado (isento na sessão)</string>
     <string name="world_grief_guard_status_temporary">Em quarentena temporária</string>
@@ -5510,6 +5512,8 @@
     <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Escultura de terreno</string>
+    <string name="world_tools_visual_comfort">Conforto visual</string>
+    <string name="world_tools_visual_comfort_active">Conforto visual · %1$s</string>
     <string name="world_tools_world_map">Mapa do mundo</string>
     <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Sair do Teatro</string>
@@ -5589,6 +5593,24 @@
     <string name="world_video_error_storage_record">Armazenamento livre insuficiente para gravar vídeo (pelo menos %1$d MB livres necessários)</string>
     <string name="world_video_error_storage_save_replay">Armazenamento livre insuficiente para salvar o replay (pelo menos %1$d MB livres necessários)</string>
     <string name="world_viewport_3d_cd">Visualização 3D do mundo</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Isolar objetos piscando acima de 3 Hz</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Quarentena automática</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Suavizar brilho emissivo HDR em OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Teto de brilho e bloom</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Abrir bandeja de quarentena</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Abrir bandeja de quarentena (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Escudo de pânico</string>
+    <string name="world_visual_comfort_panic_shield_on">Escudo de pânico ativo</string>
+    <string name="world_visual_comfort_preset_comfort">Conforto</string>
+    <string name="world_visual_comfort_preset_off">Desligado</string>
+    <string name="world_visual_comfort_preset_strict">Rigoroso</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Suavizar mudanças bruscas de céu e raios</string>
+    <string name="world_visual_comfort_smooth_sky_title">Céu e raios suaves</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Congelar texturas piscantes discretas</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Limitar texturas piscantes a 2 Hz</string>
+    <string name="world_visual_comfort_strobe_cap_title">Limite de estroboscópio</string>
+    <string name="world_visual_comfort_subtitle">Protege contra piscadas 3D, brilho HDR e picos bruscos do céu</string>
+    <string name="world_visual_comfort_title">Escudo de conforto visual</string>
     <string name="world_wireframe_mode_summary">Desenhar arestas de triângulos para malhas e primitivas</string>
     <string name="world_wireframe_mode_title">Modo de arame</string>
     <string name="world_world_action_beacon">Sinalizador</string>

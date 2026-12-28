@@ -3411,6 +3411,7 @@
         <item quantity="many">%1$s invitaciones/%2$s</item>
         <item quantity="other">%1$s invitaciones/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">Destello de %1$s Hz</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">No hay fuentes en cuarentena automática en esta sesión.</string>
     <string name="world_grief_guard_incidents_header">Incidentes registrados (%1$d)</string>
@@ -3429,6 +3430,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Inundación de diálogos de script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam de sonido</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Inundación de teletransportes</string>
+    <string name="world_grief_guard_reason_visual_strobe">Estroboscopio visual</string>
     <string name="world_grief_guard_status_permanent">Bloqueado permanentemente</string>
     <string name="world_grief_guard_status_restored">Restaurado (exento en sesión)</string>
     <string name="world_grief_guard_status_temporary">En cuarentena temporal</string>
@@ -5510,6 +5512,8 @@
     <string name="world_tools_teleport_history_title">Historial de teletransportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Esculpido de terreno</string>
+    <string name="world_tools_visual_comfort">Confort visual</string>
+    <string name="world_tools_visual_comfort_active">Confort visual · %1$s</string>
     <string name="world_tools_world_map">Mapa del mundo</string>
     <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Salir de Cine</string>
@@ -5589,6 +5593,24 @@
     <string name="world_video_error_storage_record">No hay suficiente almacenamiento libre para grabar vídeo (se requieren al menos %1$d MB libres)</string>
     <string name="world_video_error_storage_save_replay">No hay suficiente almacenamiento libre para guardar la repetición (se requieren al menos %1$d MB libres)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mundo</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Aislar objetos que parpadean a más de 3 Hz</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Cuarentena automática</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Suavizar el brillo emisivo HDR en OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Límite de brillo y bloom</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Abrir bandeja de cuarentena</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Abrir bandeja de cuarentena (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Escudo de pánico</string>
+    <string name="world_visual_comfort_panic_shield_on">Escudo de pánico activo</string>
+    <string name="world_visual_comfort_preset_comfort">Confort</string>
+    <string name="world_visual_comfort_preset_off">Desactivado</string>
+    <string name="world_visual_comfort_preset_strict">Estricto</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Suavizar cambios bruscos de cielo y tormentas</string>
+    <string name="world_visual_comfort_smooth_sky_title">Cielo y rayos suaves</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Congelar texturas parpadeantes discretas</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Limitar texturas parpadeantes a 2 Hz</string>
+    <string name="world_visual_comfort_strobe_cap_title">Límite de estroboscopio</string>
+    <string name="world_visual_comfort_subtitle">Protege contra parpadeos 3D, brillo HDR y picos bruscos del cielo</string>
+    <string name="world_visual_comfort_title">Escudo de confort visual</string>
     <string name="world_wireframe_mode_summary">Dibujar aristas de triángulos para mallas y primitivas</string>
     <string name="world_wireframe_mode_title">Modo de malla alámbrica</string>
     <string name="world_world_action_beacon">Baliza</string>
