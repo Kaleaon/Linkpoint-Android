@@ -903,7 +903,7 @@ class InteractiveStateModifiersComposeRobolectricTest {
 
         // Dragging a Skeuomorph floater still applies drag fill overlay and elevation lift.
         val floaterTag = "desktop_floater_skeuo_drag_test"
-        val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_skeuo_drag_test")
+        val titlebarNode = composeRule.onNodeWithTag("floater_title_skeuo_drag_test")
         val beforeMove = captureNodeBitmap(rootView, floaterTag)
 
         val _ = titlebarNode.performTouchInput {
