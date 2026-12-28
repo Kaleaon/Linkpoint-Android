@@ -1,8 +1,10 @@
 package app.linkpoint.wear
 
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.wear.ui.GeneratedWearDesignTokens
 import app.linkpoint.wear.ui.WearStatusPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -13,45 +15,102 @@ class WearStatusPaletteContrastTest {
     private val wcagAaMinContrast = 4.5
 
     @Test
-    fun `status palette exposes unified accessible hex tokens`() {
-        assertEquals(0xFF4CAF50.toInt(), WearStatusPalette.statusArgb(connected = true, PresenceStatus.ONLINE))
-        assertEquals(0xFFCC7A00.toInt(), WearStatusPalette.statusArgb(connected = true, PresenceStatus.AWAY))
-        assertEquals(0xFFCC7A00.toInt(), WearStatusPalette.statusArgb(connected = true, PresenceStatus.BUSY))
-        assertEquals(0xFF8C97A8.toInt(), WearStatusPalette.statusArgb(connected = false, PresenceStatus.ONLINE))
+    fun `default palette resolves to dark Cobalt and distinguishes AWAY from BUSY`() {
+        assertEquals(GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY, WearStatusPalette.DEFAULT.paletteKey)
+        assertEquals(GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB, WearStatusPalette.TILE_BACKGROUND_ARGB)
+
+        val online = WearStatusPalette.statusArgb(connected = true, PresenceStatus.ONLINE)
+        val away = WearStatusPalette.statusArgb(connected = true, PresenceStatus.AWAY)
+        val busy = WearStatusPalette.statusArgb(connected = true, PresenceStatus.BUSY)
+        val offline = WearStatusPalette.statusArgb(connected = false, PresenceStatus.ONLINE)
+
+        assertNotEquals("AWAY and BUSY must not collide on the same semantic color", away, busy)
+        assertNotEquals("ONLINE and OFFLINE must be distinct", online, offline)
     }
 
     @Test
-    fun `every status and feedback text color meets WCAG AA contrast on TitleCard and Tile surfaces`() {
-        val foregrounds = listOf(
-            "Online" to WearStatusPalette.ONLINE_ARGB,
-            "Away" to WearStatusPalette.AWAY_ARGB,
-            "Busy" to WearStatusPalette.BUSY_ARGB,
-            "Offline" to WearStatusPalette.OFFLINE_ARGB,
-            "Error" to WearStatusPalette.ERROR_ARGB,
-            "Primary text" to WearStatusPalette.TEXT_PRIMARY_ARGB,
-            "Secondary text" to WearStatusPalette.TEXT_SECONDARY_ARGB,
-        )
-        val backgrounds = listOf(
-            "TitleCard surface" to WearStatusPalette.CARD_SURFACE_ARGB,
-            "Tile background" to WearStatusPalette.TILE_BACKGROUND_ARGB,
-        )
+    fun `light phone palettes and unknown keys resolve to OLED-safe dark counterparts or Cobalt`() {
+        assertEquals("material_design_dark", WearStatusPalette.resolve("material_design").paletteKey)
+        assertEquals("liquid_glass_dark", WearStatusPalette.resolve("liquid_glass").paletteKey)
+        assertEquals("pipboy_green", WearStatusPalette.resolve("pipboy_manual").paletteKey)
+        assertEquals("aero_aurora", WearStatusPalette.resolve("aero").paletteKey)
+        assertEquals("aurora", WearStatusPalette.resolve("liquid_sky").paletteKey)
+        assertEquals("cobalt", WearStatusPalette.resolve("paper").paletteKey)
+        assertEquals("cobalt", WearStatusPalette.resolve("").paletteKey)
+        assertEquals("cobalt", WearStatusPalette.resolve("nonexistent_theme_key").paletteKey)
 
-        for ((fgName, fgArgb) in foregrounds) {
-            for ((bgName, bgArgb) in backgrounds) {
+        for (canonicalKey in GeneratedWearDesignTokens.ALL_CANONICAL_KEYS) {
+            val resolved = WearStatusPalette.resolve(canonicalKey)
+            assertEquals(
+                "All Wear palettes must keep pure OLED black tile background ($canonicalKey)",
+                GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB,
+                resolved.tileBackgroundArgb,
+            )
+            assertTrue(
+                "Card surface for '$canonicalKey' -> '${resolved.paletteKey}' must stay OLED-dark",
+                relativeLuminance(resolved.cardSurfaceArgb) <= 0.05,
+            )
+        }
+    }
+
+    @Test
+    fun `all 64 canonical palettes satisfy distinct AWAY vs BUSY and WCAG AA contrast for status and interactive controls`() {
+        val keysToCheck = GeneratedWearDesignTokens.ALL_CANONICAL_KEYS + listOf("", "unknown_palette")
+        for (rawKey in keysToCheck) {
+            val palette = WearStatusPalette.resolve(rawKey)
+            assertNotEquals(
+                "Palette '$rawKey' (${palette.paletteKey}) must assign distinct AWAY and BUSY colors",
+                palette.awayArgb,
+                palette.busyArgb,
+            )
+
+            val foregrounds = listOf(
+                "Online" to palette.onlineArgb,
+                "Away" to palette.awayArgb,
+                "Busy" to palette.busyArgb,
+                "Offline" to palette.offlineArgb,
+                "Error" to palette.errorArgb,
+                "Primary text" to palette.textPrimaryArgb,
+                "Secondary text" to palette.textSecondaryArgb,
+            )
+            val backgrounds = listOf(
+                "TitleCard surface" to palette.cardSurfaceArgb,
+                "Tile background" to palette.tileBackgroundArgb,
+            )
+
+            for ((fgName, fgArgb) in foregrounds) {
+                for ((bgName, bgArgb) in backgrounds) {
+                    val ratio = contrastRatio(fgArgb, bgArgb)
+                    assertTrue(
+                        "[$rawKey -> ${palette.paletteKey}] $fgName (#${fgArgb.toUInt().toString(16)}) " +
+                            "on $bgName (#${bgArgb.toUInt().toString(16)}) has contrast $ratio, expected >= $wcagAaMinContrast",
+                        ratio >= wcagAaMinContrast,
+                    )
+                }
+            }
+
+            val interactivePairs = listOf(
+                "VoiceLive button" to (palette.onVoiceLiveArgb to palette.voiceLiveArgb),
+                "VoiceMuted button" to (palette.onVoiceMutedArgb to palette.voiceMutedArgb),
+                "Away button" to (palette.onAwayArgb to palette.awayArgb),
+                "Busy button" to (palette.onBusyArgb to palette.busyArgb),
+                "Danger button" to (palette.onDangerArgb to palette.dangerArgb),
+                "Primary button" to (palette.onPrimaryArgb to palette.primaryArgb),
+                "PrimaryContainer button" to (palette.onPrimaryContainerArgb to palette.primaryContainerArgb),
+                "Secondary button" to (palette.onSecondaryArgb to palette.secondaryArgb),
+                "Chip surface" to (palette.textPrimaryArgb to palette.chipSurfaceArgb),
+                "Disabled chip" to (palette.textSecondaryArgb to palette.chipDisabledArgb),
+            )
+            for ((pairName, pair) in interactivePairs) {
+                val (fgArgb, bgArgb) = pair
                 val ratio = contrastRatio(fgArgb, bgArgb)
                 assertTrue(
-                    "$fgName (#${fgArgb.toUInt().toString(16)}) on $bgName (#${bgArgb.toUInt().toString(16)}) " +
-                        "has contrast $ratio, expected >= $wcagAaMinContrast",
+                    "[$rawKey -> ${palette.paletteKey}] $pairName (#${fgArgb.toUInt().toString(16)} " +
+                        "on #${bgArgb.toUInt().toString(16)}) has contrast $ratio, expected >= $wcagAaMinContrast",
                     ratio >= wcagAaMinContrast,
                 )
             }
         }
-
-        val amberLabelRatio = contrastRatio(WearStatusPalette.TEXT_ON_AMBER_ARGB, WearStatusPalette.AWAY_ARGB)
-        assertTrue(
-            "Text on Away/Busy chip has contrast $amberLabelRatio, expected >= $wcagAaMinContrast",
-            amberLabelRatio >= wcagAaMinContrast,
-        )
     }
 
     private fun contrastRatio(foregroundArgb: Int, backgroundArgb: Int): Double {

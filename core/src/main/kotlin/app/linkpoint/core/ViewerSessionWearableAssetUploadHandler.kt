@@ -150,50 +150,6 @@ internal fun ViewerSession.commitWearableUpdateAndTransmit(
     }
 }
 
-internal fun ViewerSession.resolveSelfPreviewVisualParams(
-    avatarId: UUID,
-    incoming: ByteArray,
-): ByteArray {
-    val dirtyState = currentAppearanceDirtyState()
-    return when {
-        dirtyState.allSlotsLegacy -> {
-            val local = scene.avatarAppearance(avatarId)?.visualParams
-            if (local != null && local.isNotEmpty()) ByteArray(0) else incoming
-        }
-
-        dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
-            incoming = incoming,
-            local = scene.avatarAppearance(avatarId)?.visualParams,
-            dirtySlots = dirtyState.slots,
-        )
-
-        else -> incoming
-    }
-}
-
-private fun ViewerSession.mergeIncomingVisualParamsForDirtySlots(
-    incoming: ByteArray,
-    local: ByteArray?,
-    dirtySlots: Set<WearableType>,
-): ByteArray {
-    if (incoming.isEmpty() || local == null || local.isEmpty() || dirtySlots.isEmpty()) {
-        return incoming
-    }
-    val merged = if (incoming.size >= local.size) {
-        incoming.copyOf()
-    } else {
-        local.copyOf().also { incoming.copyInto(it) }
-    }
-    for (slot in dirtySlots) {
-        for (idx in VisualParams.wireIndicesFor(slot)) {
-            if (idx in merged.indices && idx in local.indices) {
-                merged[idx] = local[idx]
-            }
-        }
-    }
-    return merged
-}
-
 private fun ViewerSession.resolveWornWearable(wearableType: WearableType, itemId: UUID? = null): WornWearable? {
     val layers = wornWearables.value[wearableType].orEmpty()
     return if (itemId != null) {
@@ -346,7 +302,7 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     )
     return outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
 }
 
@@ -1013,13 +969,13 @@ internal suspend fun ViewerSession.uploadWearableAsset(
         ?: throw java.io.IOException(
             "Simulator did not confirm inventory update for \"${item.name}\". Try again or use Save As Copy.",
         )
-    val confirmedAssetId = finalConfirmed.assetId?.takeUnless { it == Messages.NULL_UUID } ?: uploaded.assetId
-    if (confirmedAssetId != uploaded.assetId) {
+    val confirmedAssetId = finalConfirmed.assetId
+    if (finalConfirmed.id != updatedItem.id || confirmedAssetId != uploaded.assetId) {
         throw java.io.IOException(
             "Simulator rejected inventory update for \"${item.name}\". Use Save as New or Save As Copy.",
         )
     }
-    return confirmedAssetId to true
+    return uploaded.assetId to true
 }
 
 internal fun ViewerSession.applyLocalVisualParams(visualParams: ByteArray) {

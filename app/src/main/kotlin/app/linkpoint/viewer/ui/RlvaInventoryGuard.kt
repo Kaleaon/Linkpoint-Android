@@ -39,6 +39,18 @@ internal fun rememberRlvaInventoryLocked(host: ViewerHost): Boolean {
 }
 
 /**
+ * Returns `true` when RLVa is enabled and `@viewtexture=n` currently blocks texture previews.
+ */
+@Composable
+internal fun rememberRlvaTextureViewLocked(host: ViewerHost): Boolean {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    return remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canViewTexture()
+    }
+}
+
+/**
  * Renders [RlvaLockedModalPlaceholder] inside a dismissible [ThemedDialog] for modal editors and
  * loaders blocked by `@showinv=n`, keeping emergency release controls reachable.
  */
@@ -46,6 +58,43 @@ internal fun rememberRlvaInventoryLocked(host: ViewerHost): Boolean {
 internal fun RlvaInventoryLockedModalDialog(
     host: ViewerHost,
     title: String,
+    testTag: String,
+    onDismiss: () -> Unit,
+) {
+    RlvaLockedModalDialog(
+        host = host,
+        title = title,
+        message = stringResource(R.string.world_rlva_inventory_locked_message),
+        testTag = testTag,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Renders [RlvaLockedModalPlaceholder] inside a dismissible [ThemedDialog] for texture preview
+ * modals blocked by `@viewtexture=n`, keeping emergency release controls reachable.
+ */
+@Composable
+internal fun RlvaTextureViewLockedModalDialog(
+    host: ViewerHost,
+    title: String,
+    testTag: String,
+    onDismiss: () -> Unit,
+) {
+    RlvaLockedModalDialog(
+        host = host,
+        title = title,
+        message = stringResource(R.string.world_rlva_texture_view_locked_message),
+        testTag = testTag,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun RlvaLockedModalDialog(
+    host: ViewerHost,
+    title: String,
+    message: String,
     testTag: String,
     onDismiss: () -> Unit,
 ) {
@@ -64,7 +113,7 @@ internal fun RlvaInventoryLockedModalDialog(
     ) {
         RlvaLockedModalPlaceholder(
             title = title,
-            message = stringResource(R.string.world_rlva_inventory_locked_message),
+            message = message,
             onEmergencyClear = { host.session.clearRlvaRestrictions() },
             onDisableRlva = { host.setRlvaEnabled(false) },
             modifier = Modifier.testTag(testTag),

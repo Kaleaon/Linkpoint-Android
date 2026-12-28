@@ -414,6 +414,10 @@ sealed class BuyObjectResult {
         val saleReason: InvalidObjectSaleReason = InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE,
     ) : BuyObjectResult()
 
+    data class BlockedByRlva(
+        val typedReason: SessionNoticeReason,
+    ) : BuyObjectResult()
+
     data object Disconnected : BuyObjectResult()
 }
 

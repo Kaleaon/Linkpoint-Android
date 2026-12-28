@@ -46,6 +46,7 @@ object ChatType {
     const val START_TYPING = 4
     const val STOP_TYPING = 5
     const val DEBUG_MSG = 6
+    const val OWNER = 8
 }
 
 /** Second Life `ViewerEffect` (`Medium 17`) effect type codes (`LLHUDEffect::EViewerEffectType`). */

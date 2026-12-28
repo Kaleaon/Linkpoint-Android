@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaAuditOutcome
+import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaVisionSphereState
@@ -2912,14 +2913,19 @@ class RlvaSharedFolderAndVisionTest {
         )
         assertFalse(camDrawEngine.visionSphereState().active)
 
-        // Unbacked CAMERA_AND_VISION commands log UNSUPPORTED without entering byObject.
-        val unsupportedEngine = RlvaEngine(enabled = true)
+        // Supported CAMERA_AND_VISION commands log APPLIED and expose live queries.
+        val camEngine = RlvaEngine(enabled = true)
         val relayId = UUID.randomUUID()
-        val _ = unsupportedEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
-        assertTrue("Unsupported commands must not enter activeRestrictions", unsupportedEngine.activeRestrictions().isEmpty())
-        val audit = unsupportedEngine.auditLog()
+        val _ = camEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
+        assertEquals(3, camEngine.activeCount)
+        assertEquals(5f, camEngine.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+        assertEquals(true, camEngine.cameraTextureOverride()?.active)
+        assertTrue(camEngine.isSetCamRestricted())
+        assertFalse(camEngine.canUnlockCamera())
+        val audit = camEngine.auditLog()
         assertEquals(3, audit.size)
-        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED })
+        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.APPLIED })
+        assertTrue(audit.all { it.category == RlvaCommandCategory.CAMERA_AND_VISION })
     }
 
     @Test
@@ -3107,5 +3113,156 @@ class RlvaSharedFolderAndVisionTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun `viewtexture restriction toggles canViewTexture reports in getstatus and respects enabled state`() {
+        val rlva = RlvaEngine(enabled = true)
+        val controllerId = UUID.randomUUID()
+
+        assertTrue("Expected canViewTexture() to default to true", rlva.canViewTexture())
+
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 1_000L)
+        assertFalse("Expected @viewtexture=n to block texture viewing", rlva.canViewTexture())
+        assertEquals(RlvaAuditOutcome.APPLIED, rlva.auditLog().first().outcome)
+        assertEquals("@viewtexture=n", rlva.auditLog().first().rawCommand)
+
+        val statusEffects = rlva.processCommand(controllerId, "Blindfold", "@getstatus=4242", timestampMs = 1_500L)
+        val statusReply = statusEffects.filterIsInstance<RlvaEffect.ReplyOnChannel>().single()
+        assertEquals(4242, statusReply.channel)
+        assertTrue("Expected @getstatus to include viewtexture, got ${statusReply.message}", statusReply.message.contains("viewtexture"))
+
+        // Disabling RLVa restores texture viewing immediately without mutating restrictions.
+        rlva.enabled = false
+        assertTrue("Expected disabled RLVa engine to allow texture viewing", rlva.canViewTexture())
+        rlva.enabled = true
+        assertFalse("Expected re-enabled RLVa engine to restore @viewtexture=n lock", rlva.canViewTexture())
+
+        // @viewtexture=y releases the restriction.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=y", timestampMs = 2_000L)
+        assertTrue("Expected @viewtexture=y to release texture viewing", rlva.canViewTexture())
+
+        // Re-apply and verify @clear also releases it.
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@viewtexture=n", timestampMs = 2_500L)
+        assertFalse(rlva.canViewTexture())
+        val _ = rlva.processCommand(controllerId, "Blindfold", "@clear", timestampMs = 3_000L)
+        assertTrue("Expected @clear to release @viewtexture=n", rlva.canViewTexture())
+    }
+
+    @Test
+    fun `filtered clear multi-value sphere releases and multi-object tint mode merges preserve expected state`() {
+        val rlva = RlvaEngine(enabled = true)
+
+        // 1. Filtered @clear matching a substring of "setsphere" must not wipe unrelated @camdraw* sphere params.
+        val camObj = UUID.fromString("00000000-0000-0000-0000-000000000010")
+        val _ = rlva.processCommand(
+            camObj,
+            "CamHud",
+            "@camdrawmin:2.0=n,camdrawmax:8.0=n,camdrawcolor:0.2/0.4/0.6=n",
+        )
+        val _ = rlva.processCommand(camObj, "CamHud", "@clear=s")
+        val afterUnrelatedClear = rlva.visionSphereState()
+        assertTrue(afterUnrelatedClear.active)
+        assertEquals(2.0f, afterUnrelatedClear.distMinMeters, 1e-4f)
+        assertEquals(8.0f, afterUnrelatedClear.distMaxMeters, 1e-4f)
+        assertEquals(0.2f, afterUnrelatedClear.tintRed, 1e-4f)
+        assertEquals(0.4f, afterUnrelatedClear.tintGreen, 1e-4f)
+        assertEquals(0.6f, afterUnrelatedClear.tintBlue, 1e-4f)
+        val _ = rlva.processCommand(camObj, "CamHud", "@clear")
+        assertFalse(rlva.visionSphereState().active)
+
+        // 2. Multi-value sphere param releases recompute remaining values before falling back to defaults.
+        val multiObj = UUID.fromString("00000000-0000-0000-0000-000000000020")
+        val _ = rlva.processCommand(
+            multiObj,
+            "Blindfold",
+            "@setsphere=n,setsphere_distmax:7.0=n,setsphere_distmax:3.0=n,setsphere_distmin:2.0=n,setsphere_distmin:0.5=n,setsphere_valuemin:0.2=n,setsphere_valuemin:0.5=n,setsphere_tint:1/0/0=n,setsphere_tint:0/1/0=n,setsphere_mode:1=n,setsphere_mode:2=n",
+        )
+        val _ = rlva.processCommand(
+            multiObj,
+            "Blindfold",
+            "@setsphere_distmax:3.0=y,setsphere_distmin:0.5=y,setsphere_valuemin:0.5=y,setsphere_tint:0/1/0=y,setsphere_mode:2=y",
+        )
+        val afterSingleRelease = rlva.visionSphereState()
+        assertTrue(afterSingleRelease.active)
+        assertEquals(7.0f, afterSingleRelease.distMaxMeters, 1e-4f)
+        assertEquals(2.0f, afterSingleRelease.distMinMeters, 1e-4f)
+        assertEquals(0.2f, afterSingleRelease.valueMin, 1e-4f)
+        assertEquals(1.0f, afterSingleRelease.tintRed, 1e-4f)
+        assertEquals(0.0f, afterSingleRelease.tintGreen, 1e-4f)
+        assertEquals(0.0f, afterSingleRelease.tintBlue, 1e-4f)
+        assertEquals(1, afterSingleRelease.mode)
+
+        // Filtered @clear targeting one remaining value still preserves the rest of the object's sphere params.
+        val _ = rlva.processCommand(multiObj, "Blindfold", "@clear=distmax")
+        val afterDistMaxClear = rlva.visionSphereState()
+        assertTrue(afterDistMaxClear.active)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterDistMaxClear.distMaxMeters, 1e-4f)
+        assertEquals(2.0f, afterDistMaxClear.distMinMeters, 1e-4f)
+        assertEquals(1.0f, afterDistMaxClear.tintRed, 1e-4f)
+        assertEquals(1, afterDistMaxClear.mode)
+
+        val _ = rlva.processCommand(multiObj, "Blindfold", "@clear=setsphere")
+        assertFalse(rlva.visionSphereState().active)
+
+        // 3. Multi-object merge must not overwrite explicit tint/mode from an earlier object with defaults from a later object.
+        val objLow = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val objHigh = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff")
+        val _ = rlva.processCommand(objLow, "TintedHood", "@setsphere=n,setsphere_tint:0.8/0.2/0.1=n,setsphere_mode:2=n")
+        val _ = rlva.processCommand(objHigh, "DistanceLimiter", "@setsphere=n,setsphere_distmax:4.0=n")
+        val merged = rlva.visionSphereState()
+        assertTrue(merged.active)
+        assertEquals(4.0f, merged.distMaxMeters, 1e-4f)
+        assertEquals(0.8f, merged.tintRed, 1e-4f)
+        assertEquals(0.2f, merged.tintGreen, 1e-4f)
+        assertEquals(0.1f, merged.tintBlue, 1e-4f)
+        assertEquals(2, merged.mode)
+
+        // Explicit tint/mode on the later object overrides the earlier object deterministically.
+        val _ = rlva.processCommand(objHigh, "DistanceLimiter", "@setsphere_tint:0/0/0=n,setsphere_mode:0=n")
+        val overridden = rlva.visionSphereState()
+        assertEquals(0.0f, overridden.tintRed, 1e-4f)
+        assertEquals(0.0f, overridden.tintGreen, 1e-4f)
+        assertEquals(0.0f, overridden.tintBlue, 1e-4f)
+        assertEquals(0, overridden.mode)
+    }
+
+    @Test
+    fun `tpto parses 4-part region coordinates and audits malformed commands as unsupported`() {
+        val rlva = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+
+        val validEffects = rlva.processCommand(
+            relayId,
+            "Relay",
+            "@tpto:Sandbox Cordova/128/64/25=force,tpto:Sandbox/10/20/30;1.5=force",
+        )
+        assertEquals(
+            listOf(
+                RlvaEffect.ForceTeleportByName("Sandbox Cordova", 128f, 64f, 25f, sourceObjectId = relayId),
+                RlvaEffect.ForceTeleportByName("Sandbox", 10f, 20f, 30f, sourceObjectId = relayId),
+            ),
+            validEffects,
+        )
+        assertTrue(rlva.auditLog().take(2).all { it.outcome == RlvaAuditOutcome.APPLIED })
+
+        rlva.clearAuditLog()
+        val malformedCommands = listOf(
+            "@tpto:bad/coords=force",
+            "@tpto:/128/128/25=force",
+            "@tpto:Sandbox/abc/128/25=force",
+            "@tpto:Sandbox/-1/128/25=force",
+            "@tpto:Sandbox/128/128/25=n",
+        )
+        for (cmd in malformedCommands) {
+            val effects = rlva.processCommand(relayId, "Relay", cmd)
+            assertTrue("Malformed $cmd must not emit effects", effects.isEmpty())
+        }
+        val audit = rlva.auditLog()
+        assertEquals(malformedCommands.size, audit.size)
+        assertTrue(
+            "All malformed @tpto commands must be audited as UNSUPPORTED, got ${audit.map { it.outcome }}",
+            audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
+        )
     }
 }

@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -86,6 +87,36 @@ internal enum class FavoriteWearablesSortMode {
     NAME,
     RECENT,
     TYPE,
+}
+
+/**
+ * Pure, JVM-testable helper deciding when [FavoriteWearablesTab] should fold its subfolder strip,
+ * `+ Folder` chip, search field, sort button, and status banner into scrollable `LazyColumn`
+ * header items so the list never starves below [COMPACT_CHROME_MIN_BODY_HEIGHT_DP] in compact
+ * landscape, IME-open, or large font-scale layouts.
+ */
+internal fun shouldScrollFavoriteWearablesControlsWithList(
+    availableHeight: Dp,
+    availableWidth: Dp,
+    fontScale: Float,
+    imeVisible: Boolean,
+    hasStatusBanner: Boolean,
+    hasLoadingIndicator: Boolean,
+): Boolean {
+    if (imeVisible) return true
+    if (availableHeight == Dp.Unspecified || availableHeight == Dp.Infinity) return false
+    val compactStacked = isCompactActionBarSpace(availableWidth, fontScale)
+    val scale = fontScale.coerceAtLeast(1f)
+    val baseControlsHeight = if (compactStacked) {
+        (240f * scale).dp
+    } else {
+        (128f * scale).dp
+    }
+    val extraChromeHeight = (if (hasStatusBanner) 64.dp else 0.dp) +
+        (if (hasLoadingIndicator) 36.dp else 0.dp) +
+        24.dp
+    val minReadableListHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 48.dp
+    return (availableHeight - baseControlsHeight - extraChromeHeight) < minReadableListHeight
 }
 
 /**
@@ -308,6 +339,13 @@ internal fun FavoriteWearablesTab(
             availableHeight = maxHeight,
             effectiveFontScale = effectiveFontScale,
             imeVisible = imeVisible,
+        ) || shouldScrollFavoriteWearablesControlsWithList(
+            availableHeight = maxHeight,
+            availableWidth = maxWidth,
+            fontScale = effectiveFontScale,
+            imeVisible = imeVisible,
+            hasStatusBanner = statusMessage != null,
+            hasLoadingIndicator = loading,
         )
 
         val subfolderStripContent: @Composable () -> Unit = {

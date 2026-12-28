@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -148,6 +146,36 @@ internal data class TopRecipientTotal(
     val name: String,
     val totalOutflow: Int,
     val count: Int,
+)
+
+internal data class TopPayerTotal(
+    val name: String,
+    val totalInflow: Int,
+    val count: Int,
+)
+
+internal data class NetCashflowSummary(
+    val inflow: Int,
+    val outflow: Int,
+) {
+    val net: Int
+        get() = inflow - outflow
+}
+
+internal enum class TransactionsInsightsMode {
+    INFLOW,
+    OUTFLOW,
+    NET,
+}
+
+/** User-visible analytics summary labels; English defaults keep the pure formatter testable. */
+internal data class TransactionsAnalyticsSummaryLabels(
+    val heading: String = "L\$ Revenue & Spend Summary",
+    val todayLine: String = "Today: Inflow %1\$s | Outflow %2\$s | Net %3\$s",
+    val sevenDayLine: String = "7-Day: Inflow %1\$s | Outflow %2\$s | Net %3\$s",
+    val thirtyDayLine: String = "30-Day: Inflow %1\$s | Outflow %2\$s | Net %3\$s",
+    val topPayersHeading: String = "Top Payers:",
+    val topPayerEntry: String = "- %1\$s (%2\$s): %3\$s",
 )
 
 /** User-visible receipt field copy; English defaults keep the pure formatter testable. */
@@ -351,6 +379,134 @@ internal object TransactionsLogic {
             .take(limit)
     }
 
+    fun computeTodayInflow(
+        notices: List<PaymentNotice>,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int = computeRollingDaysInflow(notices = notices, days = 1L, nowMs = nowMs, zoneId = zoneId)
+
+    fun computeRollingDaysInflow(
+        notices: List<PaymentNotice>,
+        days: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int {
+        if (days <= 0L) return 0
+        val cutoff = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().minusDays(days - 1L)
+        var total = 0L
+        for (notice in notices) {
+            if (notice.direction != PaymentDirection.INCOMING) continue
+            if (notice.status == PaymentStatus.FAILED) continue
+            val noticeDate = Instant.ofEpochMilli(notice.timestampMs).atZone(zoneId).toLocalDate()
+            if (!noticeDate.isBefore(cutoff)) {
+                total += notice.amount.coerceAtLeast(0).toLong()
+            }
+        }
+        return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    fun computeNetCashflow(
+        notices: List<PaymentNotice>,
+        days: Long? = null,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): NetCashflowSummary {
+        if (days != null) {
+            if (days <= 0L) return NetCashflowSummary(inflow = 0, outflow = 0)
+            val inflow = computeRollingDaysInflow(notices, days = days, nowMs = nowMs, zoneId = zoneId)
+            val outflow = computeRollingDaysOutflow(notices, days = days, nowMs = nowMs, zoneId = zoneId)
+            return NetCashflowSummary(inflow = inflow, outflow = outflow)
+        }
+        val totals = computeTotals(notices)
+        return NetCashflowSummary(inflow = totals.inflow, outflow = totals.outflow)
+    }
+
+    fun computeTopPayers(
+        notices: List<PaymentNotice>,
+        limit: Int = 5,
+        locale: Locale = Locale.getDefault(),
+    ): List<TopPayerTotal> {
+        if (limit <= 0) return emptyList()
+        val totals = LinkedHashMap<String, Pair<Int, Int>>()
+        val displayNames = HashMap<String, String>()
+        for (notice in notices) {
+            if (notice.direction != PaymentDirection.INCOMING) continue
+            if (notice.status == PaymentStatus.FAILED) continue
+            val amt = notice.amount.coerceAtLeast(0)
+            if (amt <= 0) continue
+            val display = notice.targetName.trim().ifBlank { "—" }
+            val key = display.lowercase(Locale.ROOT)
+            displayNames.putIfAbsent(key, display)
+            val prev = totals[key]
+            totals[key] = if (prev == null) amt to 1 else (prev.first + amt) to (prev.second + 1)
+        }
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
+        return totals.entries
+            .map { (key, agg) ->
+                TopPayerTotal(
+                    name = displayNames[key] ?: key,
+                    totalInflow = agg.first,
+                    count = agg.second,
+                )
+            }
+            .sortedWith(
+                compareByDescending<TopPayerTotal> { it.totalInflow }
+                    .thenComparator { a, b ->
+                        val nameCmp = nameComparator.compare(a.name, b.name)
+                        if (nameCmp != 0) nameCmp else a.name.compareTo(b.name)
+                    },
+            )
+            .take(limit)
+    }
+
+    fun formatAnalyticsSummaryText(
+        todayNet: NetCashflowSummary,
+        sevenDayNet: NetCashflowSummary,
+        thirtyDayNet: NetCashflowSummary,
+        topPayers: List<TopPayerTotal>,
+        locale: Locale = Locale.getDefault(),
+        labels: TransactionsAnalyticsSummaryLabels = TransactionsAnalyticsSummaryLabels(),
+    ): String = buildString {
+        appendLine(labels.heading)
+        appendLine(
+            labels.todayLine.format(
+                locale,
+                LocaleFormatters.formatSignedLinden(todayNet.inflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(-todayNet.outflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(todayNet.net, locale = locale),
+            ),
+        )
+        appendLine(
+            labels.sevenDayLine.format(
+                locale,
+                LocaleFormatters.formatSignedLinden(sevenDayNet.inflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(-sevenDayNet.outflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(sevenDayNet.net, locale = locale),
+            ),
+        )
+        appendLine(
+            labels.thirtyDayLine.format(
+                locale,
+                LocaleFormatters.formatSignedLinden(thirtyDayNet.inflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(-thirtyDayNet.outflow, locale = locale),
+                LocaleFormatters.formatSignedLinden(thirtyDayNet.net, locale = locale),
+            ),
+        )
+        if (topPayers.isNotEmpty()) {
+            appendLine(labels.topPayersHeading)
+            topPayers.forEach { payer ->
+                appendLine(
+                    labels.topPayerEntry.format(
+                        locale,
+                        payer.name,
+                        LocaleFormatters.formatInteger(payer.count, locale = locale),
+                        LocaleFormatters.formatSignedLinden(payer.totalInflow, locale = locale),
+                    ),
+                )
+            }
+        }
+    }.trimEnd()
+
     fun defaultCsvFilename(
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
@@ -469,13 +625,29 @@ fun TransactionsScreen(
     } else {
         baseOutflowLabel
     }
+    val todayInflow = remember(notices) { TransactionsLogic.computeTodayInflow(notices) }
+    val sevenDayInflow = remember(notices) { TransactionsLogic.computeRollingDaysInflow(notices, days = 7L) }
+    val thirtyDayInflow = remember(notices) { TransactionsLogic.computeRollingDaysInflow(notices, days = 30L) }
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
+    val thirtyDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 30L) }
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
     val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
         TransactionsLogic.computeTopRecipients(filtered, limit = 3, locale = defaultLocale)
     }
+    val topPayers = remember(filtered, activeLocaleTags, defaultLocale) {
+        TransactionsLogic.computeTopPayers(filtered, limit = 3, locale = defaultLocale)
+    }
+    val summaryLabels = TransactionsAnalyticsSummaryLabels(
+        heading = stringResource(R.string.transactions_summary_export_heading),
+        todayLine = stringResource(R.string.transactions_summary_export_today),
+        sevenDayLine = stringResource(R.string.transactions_summary_export_7d),
+        thirtyDayLine = stringResource(R.string.transactions_summary_export_30d),
+        topPayersHeading = stringResource(R.string.transactions_summary_export_top_payers),
+        topPayerEntry = stringResource(R.string.transactions_summary_export_top_payer_entry),
+    )
+    val summaryCopiedText = stringResource(R.string.transactions_summary_copied)
 
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
@@ -606,12 +778,42 @@ fun TransactionsScreen(
                     TransactionsInsightsSection(
                         expanded = insightsExpanded,
                         onToggleExpanded = { insightsExpanded = !insightsExpanded },
+                        todayInflow = todayInflow,
+                        sevenDayInflow = sevenDayInflow,
+                        thirtyDayInflow = thirtyDayInflow,
                         todayOutflow = todayOutflow,
                         sevenDayOutflow = sevenDayOutflow,
+                        thirtyDayOutflow = thirtyDayOutflow,
                         dailyCapLinden = spendGuardrails.dailyCapLinden,
+                        topPayers = topPayers,
                         topRecipients = topRecipients,
                         hasNotices = notices.isNotEmpty(),
+                        exportEnabled = filtered.isNotEmpty(),
                         compactCardPadding = compactCardPadding,
+                        onCopySummary = {
+                            val summaryText = TransactionsLogic.formatAnalyticsSummaryText(
+                                todayNet = NetCashflowSummary(inflow = todayInflow, outflow = todayOutflow),
+                                sevenDayNet = NetCashflowSummary(inflow = sevenDayInflow, outflow = sevenDayOutflow),
+                                thirtyDayNet = NetCashflowSummary(inflow = thirtyDayInflow, outflow = thirtyDayOutflow),
+                                topPayers = topPayers,
+                                locale = defaultLocale,
+                                labels = summaryLabels,
+                            )
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText(summaryLabels.heading, summaryText).toClipEntry(),
+                                )
+                                statusBanner = TransactionsStatusBanner(summaryCopiedText, isError = false)
+                            }
+                        },
+                        onExportCsv = {
+                            val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
+                                statusBanner = TransactionsStatusBanner(
+                                    ctx.getString(R.string.picker_file_unavailable),
+                                    isError = true,
+                                )
+                            }
+                        },
                         onOpenGuardrails = { showGuardrailsDialog = true },
                         onRequestClearHistory = { showClearConfirm = true },
                     )
@@ -1133,7 +1335,7 @@ private fun TransactionsHeroCard(
                     ),
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.transactions_buy_linden),
-                        icon = Icons.Filled.ShoppingCart,
+                        icon = LinkpointIcons.Inventory.ShoppingCart,
                         onClick = onBuyLinden,
                         contentPadding = compactButtonPadding,
                         variant = ThemedButtonVariant.OUTLINED,

@@ -572,6 +572,8 @@
     <string name="notif_channel_inventory_offers_name">Inventory Offers</string>
     <string name="notif_channel_keyword_alerts_desc">High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background</string>
     <string name="notif_channel_keyword_alerts_name">Keyword Alerts</string>
+    <string name="notif_channel_linden_sales_desc">Incoming L$ sales, tips, and payouts while Linkpoint is in the background</string>
+    <string name="notif_channel_linden_sales_name">L$ Sales &amp; Tips</string>
     <string name="notif_channel_local_chat_desc">Nearby local chat messages while Linkpoint is in the background</string>
     <string name="notif_channel_local_chat_name">Local Chat</string>
     <string name="notif_channel_private_im_desc">Direct instant messages and scripted object IMs while Linkpoint is in the background</string>
@@ -1802,6 +1804,9 @@
     <string name="social_rlva_desc_tploc">Block Location Teleports</string>
     <string name="social_rlva_desc_tplure">Block Teleport Lures</string>
     <string name="social_rlva_desc_unsit">Prevent Standing</string>
+    <string name="social_rlva_desc_viewnote">Block reading or editing notecards</string>
+    <string name="social_rlva_desc_viewscript">Block viewing or editing scripts</string>
+    <string name="social_rlva_desc_viewtexture">Block Texture Previews</string>
     <string name="social_rlva_disable">Disable RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergency Clear All Restrictions</string>
     <string name="social_rlva_flag_always_run_locked">Always Run locked</string>
@@ -1819,6 +1824,8 @@
     <string name="social_rlva_flag_sprint_locked">Sprint locked</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP lures blocked</string>
     <string name="social_rlva_flag_unsit_locked">Unsit locked</string>
+    <string name="social_rlva_flag_viewnote_locked">Notecards locked</string>
+    <string name="social_rlva_flag_viewscript_locked">Scripts locked</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
@@ -1934,6 +1941,7 @@
     <string name="social_voice_captions_model_download_low_storage">Not enough free storage to download this offline language pack.</string>
     <string name="social_voice_captions_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="social_voice_captions_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Open Settings</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
@@ -2054,6 +2062,8 @@
     <string name="social_world_chat_range_cd">Chat range: %1$s. Double tap to switch.</string>
     <string name="social_world_chat_range_channel_cd">Chat range: %1$s, %2$s. Double tap to switch.</string>
     <string name="social_world_chat_send_local_cd">Send local chat</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Any</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Minimum L$ alert threshold</string>
     <string name="system_dialog_close">CLOSE</string>
     <string name="system_dialog_group_invited_by">Invited by %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Blocked by active RLVa @tplure restriction.</string>

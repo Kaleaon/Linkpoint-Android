@@ -405,13 +405,9 @@ retryable_statuses = {408, 429, 500, 502, 503, 504}
 
 
 def query_latest_checkpoint(event_name: str) -> tuple[str | None, str, int, str, str | None]:
-    """Query latest evaluated run for an event. Returns (sha, created_at, run_id_int, conclusion, error)."""
-    if event_name == "push":
-        query_status = "completed"
-        accepted_conclusions = {"success", "failure"}
-    else:
-        query_status = "success"
-        accepted_conclusions = {"success"}
+    """Query latest successful run; never let a failure consume the successful-run search window."""
+    query_status = "success"
+    accepted_conclusions = {"success"}
 
     query = urllib.parse.urlencode(
         {

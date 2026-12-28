@@ -15,8 +15,8 @@ class NavigationLayoutProjectionMapperTest {
         val projection = NavigationLayoutSettings.DEFAULT.toProjection()
 
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(13, projection.wideItems.size)
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+        assertEquals(6, projection.wideItems.size)
+        assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.MORE, projection.wideItems.last())
         assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
         assertEquals(
@@ -26,12 +26,16 @@ class NavigationLayoutProjectionMapperTest {
     }
 
     @Test
-    fun allFourPresetsProjectAllThirteenDestinationsAndEnforceRecoveryFloors() {
+    fun allFourPresetsProjectExpectedWideDestinationsAndEnforceRecoveryFloors() {
         for (preset in NavigationLayoutPreset.entries) {
             val projection = preset.toSettings().toProjection()
 
-            assertEquals(13, projection.wideItems.size)
-            assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+            if (preset == NavigationLayoutPreset.DEFAULT) {
+                assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
+            } else {
+                assertEquals(12, projection.wideItems.size)
+                assertEquals(NavDestination.ALL_ITEMS.toSet(), projection.wideItems.toSet())
+            }
             assertTrue(NavDestination.WORLD in projection.compactItems)
             assertTrue(NavDestination.MORE in projection.compactItems)
             assertTrue(NavDestination.WORLD in projection.wideItems)
@@ -45,9 +49,9 @@ class NavigationLayoutProjectionMapperTest {
             listOf(
                 NavDestination.WORLD,
                 NavDestination.MAP,
-                NavDestination.RADAR,
                 NavDestination.CHAT,
                 NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
                 NavDestination.MORE,
             ),
             explorerProjection.compactItems,
@@ -113,56 +117,271 @@ class NavigationLayoutProjectionMapperTest {
     }
 
     @Test
-    fun resolveVisibleNavDestinationsSelectsWidePivotOrCompactByChromeAndFormFactor() {
+    fun resolveRenderedNavChromeModeCoversAllFourModesAndFallbackCombinations() {
+        // Start rail always takes precedence regardless of chrome, ultra-compact, or PSP pivot suppression.
+        for (chrome in NavChrome.entries) {
+            assertEquals(
+                RenderedNavChromeMode.START_RAIL,
+                resolveRenderedNavChromeMode(
+                    effectiveNavChrome = chrome,
+                    useStartRail = true,
+                    isUltraCompact = false,
+                    suppressPspPivotStrip = false,
+                ),
+            )
+            assertEquals(
+                RenderedNavChromeMode.START_RAIL,
+                resolveRenderedNavChromeMode(
+                    effectiveNavChrome = chrome,
+                    useStartRail = true,
+                    isUltraCompact = true,
+                    suppressPspPivotStrip = true,
+                ),
+            )
+        }
+
+        // Standard compact TOP_PIVOT uses PIVOT_ONLY; ultra-compact TOP_PIVOT falls back to COMPACT_BAR.
+        assertEquals(
+            RenderedNavChromeMode.PIVOT_ONLY,
+            resolveRenderedNavChromeMode(
+                effectiveNavChrome = NavChrome.TOP_PIVOT,
+                useStartRail = false,
+                isUltraCompact = false,
+                suppressPspPivotStrip = false,
+            ),
+        )
+        assertEquals(
+            RenderedNavChromeMode.COMPACT_BAR,
+            resolveRenderedNavChromeMode(
+                effectiveNavChrome = NavChrome.TOP_PIVOT,
+                useStartRail = false,
+                isUltraCompact = true,
+                suppressPspPivotStrip = false,
+            ),
+        )
+
+        // Standard compact PSP_XMB renders dual strips; compact-height or tabletop suppresses the pivot strip.
+        assertEquals(
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+            resolveRenderedNavChromeMode(
+                effectiveNavChrome = NavChrome.PSP_XMB,
+                useStartRail = false,
+                isUltraCompact = false,
+                suppressPspPivotStrip = false,
+            ),
+        )
+        assertEquals(
+            RenderedNavChromeMode.COMPACT_BAR,
+            resolveRenderedNavChromeMode(
+                effectiveNavChrome = NavChrome.PSP_XMB,
+                useStartRail = false,
+                isUltraCompact = false,
+                suppressPspPivotStrip = true,
+            ),
+        )
+        assertEquals(
+            RenderedNavChromeMode.COMPACT_BAR,
+            resolveRenderedNavChromeMode(
+                effectiveNavChrome = NavChrome.PSP_XMB,
+                useStartRail = false,
+                isUltraCompact = true,
+                suppressPspPivotStrip = true,
+            ),
+        )
+
+        // All other compact chromes resolve to COMPACT_BAR.
+        for (chrome in NavChrome.entries) {
+            if (chrome != NavChrome.TOP_PIVOT && chrome != NavChrome.PSP_XMB) {
+                assertEquals(
+                    RenderedNavChromeMode.COMPACT_BAR,
+                    resolveRenderedNavChromeMode(
+                        effectiveNavChrome = chrome,
+                        useStartRail = false,
+                        isUltraCompact = false,
+                        suppressPspPivotStrip = false,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun resolveVisibleNavDestinationsSelectsItemsForEveryRenderedNavChromeMode() {
         val projection = NavigationLayoutSettings.DEFAULT.toProjection(compactGroupsSlot = "MAP")
 
         assertEquals(
             projection.wideItems,
             resolveVisibleNavDestinations(
                 navLayout = projection,
-                useWideRail = true,
-                effectiveNavChrome = NavChrome.TOP_PIVOT,
-            ),
-        )
-        assertEquals(
-            projection.wideItems,
-            resolveVisibleNavDestinations(
-                navLayout = projection,
-                useWideRail = true,
-                effectiveNavChrome = NavChrome.BOTTOM_DOCK,
-            ),
-        )
-        assertEquals(
-            projection.pivotItems,
-            resolveVisibleNavDestinations(
-                navLayout = projection,
-                useWideRail = false,
-                effectiveNavChrome = NavChrome.TOP_PIVOT,
-            ),
-        )
-        assertEquals(
-            projection.pivotItems,
-            resolveVisibleNavDestinations(
-                navLayout = projection,
-                useWideRail = false,
-                effectiveNavChrome = NavChrome.PSP_XMB,
+                chromeMode = RenderedNavChromeMode.START_RAIL,
             ),
         )
         assertEquals(
             projection.compactItems,
             resolveVisibleNavDestinations(
                 navLayout = projection,
-                useWideRail = false,
-                effectiveNavChrome = NavChrome.COMPACT_DOCK,
+                chromeMode = RenderedNavChromeMode.COMPACT_BAR,
             ),
         )
         assertEquals(
-            projection.compactItems,
+            projection.pivotItems,
             resolveVisibleNavDestinations(
                 navLayout = projection,
-                useWideRail = false,
-                effectiveNavChrome = NavChrome.BOTTOM_DOCK,
+                chromeMode = RenderedNavChromeMode.PIVOT_ONLY,
             ),
         )
+
+        val dualVisible = resolveVisibleNavDestinations(
+            navLayout = projection,
+            chromeMode = RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        )
+        assertEquals((projection.pivotItems + projection.compactItems).distinct(), dualVisible)
+        assertEquals(dualVisible.size, dualVisible.toSet().size)
+        assertTrue(NavDestination.RADAR in dualVisible)
+        assertTrue(NavDestination.GROUPS in dualVisible)
+        assertTrue(NavDestination.MORE in dualVisible)
+    }
+
+    @Test
+    fun resolveVisibleNavDestinationsExposesDisplacedPrimariesForUltraCompactAndPspPresets() {
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val explorerProjection = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        val fourSlotProjection = NavigationLayoutSettings.DEFAULT.copy(compactPrimarySlots = 4).toProjection()
+
+        // Ultra-compact Metro and compact-height/tabletop PSP XMB use COMPACT_BAR: displaced primaries are absent.
+        val builderCompactVisible = resolveVisibleNavDestinations(builderProjection, RenderedNavChromeMode.COMPACT_BAR)
+        assertFalse(NavDestination.FRIENDS in builderCompactVisible)
+        assertFalse(NavDestination.MAP in builderCompactVisible)
+
+        val explorerCompactVisible = resolveVisibleNavDestinations(explorerProjection, RenderedNavChromeMode.COMPACT_BAR)
+        assertFalse(NavDestination.FRIENDS in explorerCompactVisible)
+        assertTrue(NavDestination.MAP in explorerCompactVisible)
+
+        val fourSlotCompactVisible = resolveVisibleNavDestinations(fourSlotProjection, RenderedNavChromeMode.COMPACT_BAR)
+        assertFalse(NavDestination.INVENTORY in fourSlotCompactVisible)
+        assertFalse(NavDestination.MAP in fourSlotCompactVisible)
+
+        // Standard compact PSP XMB uses DUAL_PIVOT_AND_COMPACT: bottom-bar Map is visible alongside pivot items.
+        val defaultDualVisible = resolveVisibleNavDestinations(
+            NavigationLayoutSettings.DEFAULT.toProjection(),
+            RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+        )
+        assertTrue(NavDestination.MAP in defaultDualVisible)
+        assertTrue(NavDestination.FRIENDS in defaultDualVisible)
+        assertTrue(NavDestination.INVENTORY in defaultDualVisible)
+    }
+
+    @Test
+    fun workflowPresetsProjectPromotedDestinationsIntoPivotItemsAndKeepMoreInOverflow() {
+        val social = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
+        assertEquals(NavDestination.GROUPS, social.pivotItems[2])
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.GROUPS,
+                NavDestination.RADAR,
+                NavDestination.WORLD,
+                NavDestination.OUTFITS,
+            ),
+            social.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in social.pivotItems)
+        assertTrue(NavDestination.MORE in social.overflowItems)
+        assertEquals(social.wideItems.filterNot { it in social.pivotItems }, social.overflowItems)
+
+        val builder = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        assertTrue(NavDestination.OBJECTS in builder.pivotItems)
+        assertTrue(NavDestination.PARCEL in builder.pivotItems)
+        assertTrue(builder.pivotItems.indexOf(NavDestination.OBJECTS) < builder.pivotItems.indexOf(NavDestination.CHAT))
+        assertTrue(builder.pivotItems.indexOf(NavDestination.PARCEL) < builder.pivotItems.indexOf(NavDestination.CHAT))
+        assertFalse(NavDestination.MORE in builder.pivotItems)
+        assertTrue(NavDestination.MORE in builder.overflowItems)
+        assertEquals(builder.wideItems.filterNot { it in builder.pivotItems }, builder.overflowItems)
+
+        val explorer = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        assertEquals(NavDestination.MAP, explorer.pivotItems[1])
+        assertEquals(
+            listOf(
+                NavDestination.WORLD,
+                NavDestination.MAP,
+                NavDestination.RADAR,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+                NavDestination.FRIENDS,
+            ),
+            explorer.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in explorer.pivotItems)
+        assertTrue(NavDestination.MORE in explorer.overflowItems)
+        assertEquals(explorer.wideItems.filterNot { it in explorer.pivotItems }, explorer.overflowItems)
+    }
+
+    @Test
+    fun customOrderHiddenTabsAndCompactPrimarySlotsBoundPivotItemsWhileRetainingWorld() {
+        val mapFirstHiddenInventory = NavigationLayoutSettings.DEFAULT
+            .swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_MAP)
+            .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+            .withCompactPrimarySlots(4)
+            .toProjection()
+        assertEquals(4, mapFirstHiddenInventory.pivotItems.size)
+        assertEquals(NavDestination.MAP, mapFirstHiddenInventory.pivotItems.first())
+        assertFalse(NavDestination.INVENTORY in mapFirstHiddenInventory.pivotItems)
+        assertTrue(NavDestination.WORLD in mapFirstHiddenInventory.pivotItems)
+        assertFalse(NavDestination.MORE in mapFirstHiddenInventory.pivotItems)
+        assertTrue(NavDestination.MORE in mapFirstHiddenInventory.overflowItems)
+
+        val socialFourSlots = NavigationLayoutPreset.SOCIAL.toSettings()
+            .withCompactPrimarySlots(4)
+            .toProjection()
+        assertEquals(4, socialFourSlots.pivotItems.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.GROUPS,
+                NavDestination.WORLD,
+            ),
+            socialFourSlots.pivotItems,
+        )
+        assertTrue(NavDestination.RADAR in socialFourSlots.overflowItems)
+        assertTrue(NavDestination.MORE in socialFourSlots.overflowItems)
+
+        val socialFiveSlots = NavigationLayoutPreset.SOCIAL.toSettings()
+            .withCompactPrimarySlots(5)
+            .toProjection()
+        assertEquals(5, socialFiveSlots.pivotItems.size)
+        assertEquals(NavDestination.GROUPS, socialFiveSlots.pivotItems[2])
+        assertTrue(NavDestination.WORLD in socialFiveSlots.pivotItems)
+        assertFalse(NavDestination.MORE in socialFiveSlots.pivotItems)
+        assertTrue(NavDestination.MORE in socialFiveSlots.overflowItems)
+    }
+
+    @Test
+    fun movingWorldToEndOfDestinationOrderRetainsWorldInPivotItemsWithoutDuplicates() {
+        val worldLastOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER
+            .filterNot { it == NavigationLayoutSettings.KEY_WORLD } + NavigationLayoutSettings.KEY_WORLD
+        val projection = NavigationLayoutSettings(
+            destinationOrder = worldLastOrder,
+            compactPrimarySlots = 5,
+        ).toProjection()
+
+        assertEquals(5, projection.pivotItems.size)
+        assertEquals(projection.pivotItems.distinct(), projection.pivotItems)
+        assertEquals(NavDestination.WORLD, projection.pivotItems.last())
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+            ),
+            projection.pivotItems,
+        )
+        assertFalse(NavDestination.MORE in projection.pivotItems)
+        assertTrue(NavDestination.INVENTORY in projection.overflowItems)
+        assertTrue(NavDestination.MORE in projection.overflowItems)
+        assertEquals(projection.wideItems.filterNot { it in projection.pivotItems }, projection.overflowItems)
     }
 }

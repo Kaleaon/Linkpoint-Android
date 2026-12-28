@@ -726,6 +726,10 @@ sealed class PaymentSubmissionResult {
         val reason: PaymentValidationResult,
     ) : PaymentSubmissionResult()
 
+    data class BlockedByRlva(
+        val typedReason: SessionNoticeReason,
+    ) : PaymentSubmissionResult()
+
     data object Disconnected : PaymentSubmissionResult()
 }
 

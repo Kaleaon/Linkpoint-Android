@@ -2,12 +2,16 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -29,6 +35,7 @@ import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -479,5 +486,229 @@ class RlvaInventoryPickersRobolectricTest {
             .assertContentDescriptionEquals(app.getString(R.string.group_notice_attachment_picker_close_cd))
             .performClick()
         assertEquals(3, dismissedCount)
+    }
+
+    private fun sampleTextureData(): TextureData {
+        val rgba = byteArrayOf(
+            0, 255.toByte(), 0, 255.toByte(), 0, 0, 255.toByte(), 128.toByte(),
+            255.toByte(), 0, 0, 255.toByte(), 255.toByte(), 255.toByte(), 255.toByte(), 64,
+        )
+        return TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = true,
+            levels = listOf(rgba),
+            isTopDown = true,
+        )
+    }
+
+    @Test
+    fun inventoryTexturePickerDialogLocksUnderShowInvSkipsFolderFetchesAndUnlocksViaEmergencyClear() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("rlva_texture_picker_dialog_test")
+        val (inv, texturesFolder, _) = sampleInventory()
+        val unloadedInv = inv.copy(loaded = setOf(inv.rootId!!, inv.libraryRootId!!))
+        setInventory(host, unloadedInv)
+        setConnectionState(host, ConnectionState.CONNECTED)
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@showinv=n")
+
+        var fetchCount = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryTexturePickerDialog(
+                    host = host,
+                    slot = ProfilePortraitSlot.SECOND_LIFE,
+                    onSelectTexture = {},
+                    onDismiss = {},
+                    filterDispatcher = Dispatchers.Main.immediate,
+                    onFetchFolders = {
+                        fetchCount++
+                        setInventory(host, inv)
+                    },
+                )
+            }
+        }
+
+        // Initially locked: locked modal visible, folder fetch skipped, personal textures hidden.
+        val _ = composeRule.onNodeWithTag("profile_texture_picker_rlva_locked").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.world_rlva_inventory_locked_message)).assertIsDisplayed()
+        assertEquals("Folder fetch must not run while @showinv=n is active", 0, fetchCount)
+        assertTrue(composeRule.onAllNodesWithTag("profile_texture_picker_dialog").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Marble Surface").fetchSemanticsNodes().isEmpty())
+
+        // Emergency clear restores picker and allows folder fetch + texture listing.
+        val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed().performClick()
+        awaitNodeWithText("Marble Surface")
+        assertTrue("Expected folder fetch to run after unlocking (folder=${texturesFolder.id})", fetchCount >= 1)
+
+        // Activating @showinv=n while open immediately switches back to locked modal.
+        applyRlvaCommand(host, "@showinv=n")
+        awaitNodeWithTag("profile_texture_picker_rlva_locked")
+        assertTrue(composeRule.onAllNodesWithText("Marble Surface").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun inventoryTexturePreviewDialogEnforcesViewTextureSkipsLoadsAndRecyclesActiveBitmap() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("rlva_texture_preview_dialog_test")
+        val (inv, _, item) = sampleInventory()
+        setInventory(host, inv)
+        setConnectionState(host, ConnectionState.CONNECTED)
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@viewtexture=n")
+
+        var loadCalls = 0
+        var allocatedBitmap: Bitmap? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryTexturePreviewDialog(
+                    host = host,
+                    item = item,
+                    onDismiss = {},
+                    loadTexture = {
+                        loadCalls++
+                        sampleTextureData()
+                    },
+                    decodeDispatcher = Dispatchers.Main.immediate,
+                    onPreviewBitmapAllocated = { bmp -> allocatedBitmap = bmp },
+                )
+            }
+        }
+
+        // Initially locked under @viewtexture=n: locked modal shown and texture loader never invoked.
+        val _ = composeRule.onNodeWithTag("inventory_texture_preview_rlva_locked").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.world_rlva_texture_view_locked_message)).assertIsDisplayed()
+        assertEquals("Texture loader must not run under @viewtexture=n", 0, loadCalls)
+        assertNull("No preview bitmap should be allocated under @viewtexture=n", allocatedBitmap)
+
+        // Emergency clear unlocks preview and loads the texture bitmap.
+        val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed().performClick()
+        awaitNodeWithTag("inventory_texture_preview_dialog")
+        composeRule.waitUntil(timeoutMillis = 5_000L) { allocatedBitmap != null }
+        val loadedBitmap = allocatedBitmap
+        assertNotNull(loadedBitmap)
+        assertFalse("Loaded bitmap should be active while unlocked", loadedBitmap!!.isRecycled)
+        assertEquals(1, loadCalls)
+
+        // Activating @viewtexture=n while open immediately switches to locked modal and recycles bitmap.
+        applyRlvaCommand(host, "@viewtexture=n")
+        awaitNodeWithTag("inventory_texture_preview_rlva_locked")
+        assertTrue("Active preview bitmap must be recycled when @viewtexture=n activates", loadedBitmap.isRecycled)
+        assertTrue(composeRule.onAllNodesWithTag("inventory_texture_preview_dialog").fetchSemanticsNodes().isEmpty())
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun inventoryActionBottomSheetDisablesTexturePreviewRowUnderViewTexture() {
+        val host = createHost("rlva_action_sheet_viewtexture_test")
+        val (inv, _, item) = sampleInventory()
+        setInventory(host, inv)
+        setConnectionState(host, ConnectionState.CONNECTED)
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@viewtexture=n")
+
+        var previewCalls = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Item(item),
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = { previewCalls++ },
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+
+        awaitNodeWithTag("inventory_sheet_preview_texture")
+        val _ = composeRule.onNodeWithTag("inventory_sheet_preview_texture").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_preview_texture").performClick()
+        assertEquals("Clicking disabled preview texture row must not open preview", 0, previewCalls)
+
+        // Clearing @viewtexture=n re-enables the texture preview row.
+        host.session.clearRlvaRestrictions()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_preview_texture").assertIsEnabled().performClick()
+        assertEquals(1, previewCalls)
+    }
+
+    @Test
+    fun notecardEmbeddedTexturePreviewActionHiddenUnderViewTextureLock() {
+        val host = createHost("rlva_notecard_viewtexture_test")
+        setConnectionState(host, ConnectionState.CONNECTED)
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@viewtexture=n")
+
+        val embeddedTexture = NotecardEmbeddedItem(
+            extCharIndex = 0,
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            name = "Embedded Poster",
+            description = "Texture inside notecard",
+        )
+        var previewedName: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                val textureViewLocked = rememberRlvaTextureViewLocked(host)
+                NotecardReaderBottomSheet(
+                    notecardKey = "nc_viewtexture_test",
+                    title = "Gallery Note",
+                    loading = false,
+                    error = null,
+                    body = "See attached texture.",
+                    embeddedItems = listOf(embeddedTexture),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                    onPreviewTexture = if (textureViewLocked) {
+                        null
+                    } else {
+                        { embedded -> previewedName = embedded.name }
+                    },
+                )
+            }
+        }
+
+        awaitNodeWithTag("notecard_attachment_row_0")
+        assertTrue(
+            "Embedded texture preview button must be hidden under @viewtexture=n",
+            composeRule.onAllNodesWithTag("notecard_attachment_direct_action_button_0").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Clearing @viewtexture=n restores the embedded texture preview button.
+        host.session.clearRlvaRestrictions()
+        awaitNodeWithTag("notecard_attachment_direct_action_button_0")
+        val _ = composeRule.onNodeWithTag("notecard_attachment_direct_action_button_0").performClick()
+        assertEquals("Embedded Poster", previewedName)
     }
 }

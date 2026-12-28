@@ -1234,6 +1234,28 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 61a. InventoryHygieneSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_hygiene_sheet",
+            displayName = "Inventory Hygiene Sheet",
+            relativeFilePath = "InventoryHygieneSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_hygiene_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                InventoryHygieneSheet(
+                    host = host,
+                    inv = host.session.inventory.value,
+                    crawlProgress = host.session.inventoryCrawlProgress.value,
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
         // 61b. ProxySettingsSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "proxy_settings_sheet",
@@ -1501,6 +1523,31 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onWearItem = { _, _ -> },
                     onDismiss = {},
                     filterDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+                )
+            },
+        ),
+        // AlphaBodyMapSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "alpha_body_map_sheet",
+            displayName = "Alpha Body Map Sheet",
+            relativeFilePath = "AlphaBodyMapSheet.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                AlphaBodyMapSheet(
+                    host = host,
+                    onDismiss = {},
+                    initialState = AlphaBodyMapState(
+                        hiddenZones = setOf(
+                            AlphaBodyZone.UPPER_ARM_L,
+                            AlphaBodyZone.UPPER_ARM_R,
+                            AlphaBodyZone.FOOT_L,
+                            AlphaBodyZone.FOOT_R,
+                        ),
+                    ),
+                    previewDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
                 )
             },
         ),
@@ -2944,11 +2991,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 127. VoiceUi.kt#VoiceControlsSheet
+        // 127. VoiceControlsSheet.kt#VoiceControlsSheet
         ConcreteOverlayEntry(
             surfaceId = "voice_controls_sheet",
             displayName = "Voice Controls Sheet",
-            relativeFilePath = "VoiceUi.kt",
+            relativeFilePath = "VoiceControlsSheet.kt",
             composableSymbol = "VoiceControlsSheet",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "voice_controls_sheet",

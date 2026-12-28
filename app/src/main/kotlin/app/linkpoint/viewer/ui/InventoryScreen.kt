@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1233,13 +1234,7 @@ fun InventoryScreen(
             val targetItem = inv.findItem(request.itemId)
             activeSplit.consumeInventoryOpenRequest(request)
             if (targetItem != null) {
-                handleInventoryPrimaryItemTap(
-                    inv = inv,
-                    uiState = uiState,
-                    item = targetItem,
-                    clearSearchAndFilters = ::clearSearchAndFilters,
-                    onNavigateToLocation = ::navigateToLocation,
-                )
+                handleInventoryPrimaryItemTap(host, ctx, inv, uiState, targetItem, ::clearSearchAndFilters, ::navigateToLocation)
             }
         }
         fun handlePrimaryItemTap(item: InventoryItem) {
@@ -1258,25 +1253,13 @@ fun InventoryScreen(
                     }
                 }
                 if (splitSelection.selectedInventoryItemId == item.id) {
-                    handleInventoryPrimaryItemTap(
-                        inv = inv,
-                        uiState = uiState,
-                        item = item,
-                        clearSearchAndFilters = ::clearSearchAndFilters,
-                        onNavigateToLocation = ::navigateToLocation,
-                    )
+                    handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
                     return
                 }
                 splitSelection.selectInventoryItem(item)
                 return
             }
-            handleInventoryPrimaryItemTap(
-                inv = inv,
-                uiState = uiState,
-                item = item,
-                clearSearchAndFilters = ::clearSearchAndFilters,
-                onNavigateToLocation = ::navigateToLocation,
-            )
+            handleInventoryPrimaryItemTap(host, ctx, inv, uiState, item, ::clearSearchAndFilters, ::navigateToLocation)
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
@@ -1408,6 +1391,30 @@ fun InventoryScreen(
             leadingHeaderItemCount = leadingHeaderItemCount,
             defaultLoadError = defaultLoadError,
         )
+        val shellHeaderController = LocalShellSubscreenHeaderController.current
+        val isInventoryNestedHeaderActive = isPrimaryInstance && (activePath.size > 1 || hasActiveSearch)
+        val inventoryNestedTitle = when {
+            hasActiveSearch -> filterQuery.trim().ifBlank { stringResource(R.string.more_inventory_label) }
+            else -> currentFolder?.name?.ifBlank { null } ?: stringResource(R.string.more_inventory_label)
+        }
+        val currentHandleInventoryBack by rememberUpdatedState(handleInventoryBack)
+        DisposableEffect(shellHeaderController, isInventoryNestedHeaderActive, inventoryNestedTitle) {
+            if (shellHeaderController != null && isInventoryNestedHeaderActive) {
+                shellHeaderController.set(
+                    "inventory_nested",
+                    ShellSubscreenHeader(
+                        title = inventoryNestedTitle,
+                        onBack = { currentHandleInventoryBack() },
+                        backButtonTestTag = "more_back_button",
+                    ),
+                )
+            } else {
+                shellHeaderController?.set("inventory_nested", null)
+            }
+            onDispose {
+                shellHeaderController?.set("inventory_nested", null)
+            }
+        }
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
@@ -1727,9 +1734,11 @@ private fun ClassicInventoryBody(
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
+    val isGridLayout = uiState.layoutMode == InventoryLayoutMode.GRID
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
-        maxWidth = 840.dp,
+        widthPolicy = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID else PanelContentWidthPolicy.READING,
+        maxWidth = if (isGridLayout) PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth else 840.dp,
         respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
@@ -1960,6 +1969,8 @@ private fun ClassicInventoryBody(
 }
 
 private fun handleInventoryPrimaryItemTap(
+    host: ViewerHost,
+    ctx: android.content.Context,
     inv: InventoryState,
     uiState: InventoryUiState,
     item: InventoryItem,
@@ -1971,8 +1982,12 @@ private fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> uiState.confirmLandmarkTeleport = resolved
 
         InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> {
-            uiState.notecardReloadNonce = 0
-            uiState.readingNotecard = item
+            if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+            } else {
+                uiState.notecardReloadNonce = 0
+                uiState.readingNotecard = item
+            }
         }
 
         InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> uiState.previewingTexture = resolved
@@ -1993,8 +2008,12 @@ private fun handleInventoryPrimaryItemTap(
         }
 
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
-            uiState.editingScriptIsNewState.value = false
-            uiState.editingScript = item
+            if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                uiState.outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+            } else {
+                uiState.editingScriptIsNewState.value = false
+                uiState.editingScript = item
+            }
         }
 
         InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
@@ -2270,7 +2289,11 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                notecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                }
             } finally {
                 notecardLoading = false
             }
@@ -2294,7 +2317,11 @@ private fun InventoryLoadingEffects(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                editingNotecardError = e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                editingNotecardError = if (e is IllegalStateException && !host.session.rlva.canViewNote()) {
+                    ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                } else {
+                    e.toUserFacingError(ctx, fallbackResId = R.string.social_inventory_notecard_load_failed)
+                }
             } finally {
                 editingNotecardLoading = false
             }

@@ -4304,14 +4304,14 @@ class OutfitWearablesAndAttachmentTest {
                 val _ = releaseFirstFetch.complete(Unit)
                 withTimeout(5_000L) { firstJob.join() }
                 assertTrue(session.activeGestures.value.single().loaded)
-                assertFalse(item.id in session.gestureFetchInFlight)
+                assertFalse(session.gestureFetchInFlight.any { it.first == item.id })
 
                 holdTrackedBatch.set(false)
                 delegate.dispatch(secondContext, secondBlock)
                 withTimeout(5_000L) { secondJob.join() }
                 assertEquals("Queued stale batch must not refetch the loaded asset", 1, requestCount.get())
                 assertTrue(session.activeGestures.value.single().loaded)
-                assertFalse(item.id in session.gestureFetchInFlight)
+                assertFalse(session.gestureFetchInFlight.any { it.first == item.id })
             } finally {
                 holdTrackedBatch.set(false)
                 val _ = releaseFirstFetch.complete(Unit)

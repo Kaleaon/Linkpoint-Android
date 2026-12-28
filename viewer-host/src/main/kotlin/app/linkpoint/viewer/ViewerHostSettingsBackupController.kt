@@ -88,6 +88,7 @@ import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
 import app.linkpoint.viewer.data.loadCameraBookmarks
 import app.linkpoint.viewer.data.loadCameraRails
@@ -116,6 +117,7 @@ import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.data.notifyGroupChat
 import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
 import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLindenSales
 import app.linkpoint.viewer.data.notifyLocalChat
 import app.linkpoint.viewer.data.notifyMcpApprovals
 import app.linkpoint.viewer.data.notifyMissedVoiceCalls
@@ -204,9 +206,13 @@ class ViewerHostSettingsBackupController(
         val activeGridScope = prefs.activeGridCacheKey
 
         // Appearance & UI
+        val previousPalette = host.palette.value
         val resolvedPalette = ViewerHostBridge.resolvePaletteKey(prefs.paletteKey)
         val resolvedLayoutKey = ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey)
         host.palette.value = resolvedPalette
+        if (resolvedPalette != previousPalette) {
+            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
+        }
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
@@ -220,7 +226,9 @@ class ViewerHostSettingsBackupController(
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
+        host.reloadVisualComfortFromPrefs()
         host.showFavoritesBar.value = prefs.showFavoritesBar
+        host.showFavoritesBarOnChat.value = prefs.showFavoritesBarOnChat
         host.miniMapState.value = host.miniMapState.value.copy(
             visible = prefs.miniMapVisible,
             autoCenter = prefs.miniMapAutoCenter,
@@ -351,8 +359,14 @@ class ViewerHostSettingsBackupController(
             avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized()
         host.weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
+        host.phototoolsSkyState.value = prefs.loadPhototoolsSkyState()
         host.cinematicLook.value = prefs.loadCinematicLook()
         host.savedLookPresets.value = prefs.loadSavedLookPresets()
+        val reloadedUnifiedPresets = prefs.loadUnifiedVisualPresets()
+        host.unifiedVisualPresets.value = reloadedUnifiedPresets
+        if (reloadedUnifiedPresets.none { it.id == host.activeUnifiedPresetId.value }) {
+            host.activeUnifiedPresetId.value = null
+        }
         host.customPosePresets.value = AvatarPoser.parsePresets(prefs.savedPosePresetsJson)
 
         // Controls & Audio
@@ -449,6 +463,8 @@ class ViewerHostSettingsBackupController(
         host.notifyGroupChat.value = prefs.notifyGroupChat
         host.notifyLocalChat.value = prefs.notifyLocalChat
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
+        host.notifyLindenSales.value = prefs.notifyLindenSales
+        host.lindenSalesMinThreshold.value = prefs.lindenSalesMinThreshold
         host.antiSpamEnabled.value = prefs.antiSpamEnabled
         host.antiSpamEventThreshold.value = prefs.antiSpamEventThreshold
         host.antiSpamWindowSeconds.value = prefs.antiSpamWindowSeconds

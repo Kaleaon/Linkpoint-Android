@@ -44,6 +44,12 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     } else {
         0L
     }
+    val ormRepackLazy: Lazy<FilamentOrmRepackCache>? = ormRepackGpuCacheLazy
+    val ormRepackBytes = if (ormRepackLazy != null && ormRepackLazy.isInitialized()) {
+        ormRepackLazy.value.estimatedGpuBytes
+    } else {
+        0L
+    }
 
     val sharedGeometryBytes =
         ((primCache as BoundedGpuGeometryCache<*, *>?)?.totalEstimatedBytes ?: 0L) +
@@ -97,6 +103,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         skyIblTextureBytes = refl?.estimatedGpuBytes ?: 0L,
         splitSpecularTextureBytes = splitSpecBytes,
         splitTransmissionThicknessTextureBytes = splitTransBytes,
+        ormRepackTextureBytes = ormRepackBytes,
         environmentTextureBytes = (terr?.estimatedGpuTextureBytes ?: 0L) + (env?.estimatedGpuTextureBytes ?: 0L),
         sharedGeometryCacheBytes = sharedGeometryBytes,
         ownedDrawnGeometryBytes = ownedGeomTracker?.totalBytes ?: 0L,

@@ -384,4 +384,90 @@ class LocalGridRuntimeTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun pfsExportPrunesUnreferencedRetainedAssetsAndOrphanedPbrMaterials() {
+        val dir = Files.createTempDirectory("local-grid-runtime-pfs-prune").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+
+            val liveMatId = UUID.fromString("11111111-aaaa-4333-8444-000000000001")
+            val liveTexId = UUID.fromString("11111111-aaaa-4333-8444-000000000002")
+            val orphanMatId = UUID.fromString("11111111-aaaa-4333-8444-000000000003")
+            val orphanPbrTexId = UUID.fromString("11111111-aaaa-4333-8444-000000000004")
+            val orphanMeshId = UUID.fromString("11111111-aaaa-4333-8444-000000000005")
+
+            val liveTexBytes = byteArrayOf(0x10, 0x20, 0x30)
+            val prim = LocalScenePrim(
+                localId = 701L,
+                name = "Live Tower",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 2f,
+                sy = 2f,
+                sz = 4f,
+                materialIds = listOf(liveMatId),
+            )
+            val sourceArchive = ByteArrayOutputStream().also { out ->
+                val _ = PrimforgeProjectCodec.write(
+                    project = PrimforgeProject(
+                        manifest = PfsManifest(projectName = "Prune Region"),
+                        regionName = LocalGridServer.REGION_NAME,
+                        prims = listOf(prim),
+                        pbrMaterials = mapOf(
+                            liveMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to liveTexId)),
+                            orphanMatId to GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to orphanPbrTexId)),
+                        ),
+                        assets = mapOf(
+                            liveTexId to PfsBundledAsset(
+                                id = liveTexId,
+                                extension = "j2k",
+                                bytes = liveTexBytes,
+                                kind = PfsAssetKind.TEXTURE,
+                            ),
+                            orphanPbrTexId to PfsBundledAsset(
+                                id = orphanPbrTexId,
+                                extension = "j2k",
+                                bytes = byteArrayOf(0x40, 0x50),
+                                kind = PfsAssetKind.TEXTURE,
+                            ),
+                            orphanMeshId to PfsBundledAsset(
+                                id = orphanMeshId,
+                                extension = "llmesh",
+                                bytes = byteArrayOf(0x60, 0x70),
+                                kind = PfsAssetKind.MESH,
+                            ),
+                        ),
+                    ),
+                    output = out,
+                )
+            }.toByteArray()
+
+            val _ = LocalGridRuntime.importPfs(ByteArrayInputStream(sourceArchive))
+            val exportedOut = ByteArrayOutputStream()
+            val _ = LocalGridRuntime.exportPfs(exportedOut, projectName = "Prune Region Export")
+            val reParsed = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedOut.toByteArray())).project
+
+            assertEquals(setOf(liveMatId), reParsed.pbrMaterials.keys)
+            assertArrayEquals(liveTexBytes, reParsed.assets[liveTexId]?.bytes)
+            assertTrue(orphanMatId !in reParsed.assets)
+            assertTrue(orphanPbrTexId !in reParsed.assets)
+            assertTrue(orphanMeshId !in reParsed.assets)
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }

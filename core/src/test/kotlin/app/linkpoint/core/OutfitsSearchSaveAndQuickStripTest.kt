@@ -3230,6 +3230,83 @@ class OutfitsSearchSaveAndQuickStripTest {
         }
     }
 
+    @Test
+    fun removeAllClothesResultEnforcesUnsharedUnwearOnCofOnlyWearables(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val sessionId = UUID.randomUUID()
+                val shapeId = UUID.randomUUID()
+                val cofOnlyUnsharedShirtId = UUID.randomUUID()
+                val cofOnlyShirtLinkId = UUID.randomUUID()
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        activeOutfitId to listOf(
+                            testItem(id = cofOnlyUnsharedShirtId, parentId = activeOutfitId, name = "Unshared COF Shirt", assetType = 5, flags = WearableType.SHIRT.code),
+                        ),
+                        cofId to listOf(
+                            testItem(
+                                id = cofOnlyShirtLinkId,
+                                parentId = cofId,
+                                name = "Unshared COF Shirt",
+                                assetType = ViewerSession.AT_LINK,
+                                invType = 18,
+                                assetId = cofOnlyUnsharedShirtId,
+                                flags = WearableType.SHIRT.code,
+                            ),
+                        ),
+                    ),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        buildAgentWearablesUpdate(
+                            agentId = sim.agent,
+                            sessionId = sessionId,
+                            wearables = listOf(Triple(shapeId, UUID.randomUUID(), WearableType.SHAPE.code)),
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.isNotEmpty() == true
+                }
+                session.fetchInventoryFolders(listOf(cofId, activeOutfitId))
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedunwear=n")
+
+                val deletesBefore = calls.count { it.method == "DELETE" }
+                val wearingBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
+
+                val blockedRes = session.removeAllClothesResult()
+                assertTrue("Expected BlockedByRlva for COF-only unshared wearable, got $blockedRes", blockedRes is OutfitActionResult.BlockedByRlva)
+                assertEquals(deletesBefore, calls.count { it.method == "DELETE" })
+                assertEquals(wearingBefore, sim.packets.count { it.first == Msg.AgentIsNowWearing })
+                assertTrue(
+                    "COF-only unshared shirt link must remain intact under @unsharedunwear=n",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == cofOnlyShirtLinkId },
+                )
+
+                // Releasing @unsharedunwear=n allows COF-only cleanup to proceed.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedunwear=y")
+                val allowedRes = session.removeAllClothesResult()
+                assertTrue("Expected Success after releasing @unsharedunwear=n, got $allowedRes", allowedRes is OutfitActionResult.Success)
+                assertEquals(1, (allowedRes as OutfitActionResult.Success).itemCount)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private fun decodeObjectDetachLocalIds(body: ByteArray): List<Long> {
         val r = WireReader(body)
         r.uuid() // agentId

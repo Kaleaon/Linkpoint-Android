@@ -64,8 +64,10 @@ class PhototoolsDofAutofocusComposeTest {
             }
         }
 
-        // Open Look tab and enable Depth of Field (Bokeh).
+        // Open Look tab, expand Depth of Field accordion, and enable Depth of Field (Bokeh).
         val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_dof").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -147,6 +149,8 @@ class PhototoolsDofAutofocusComposeTest {
         }
 
         val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_dof").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("phototools_dof_mode_auto").performScrollTo().assertIsNotEnabled()

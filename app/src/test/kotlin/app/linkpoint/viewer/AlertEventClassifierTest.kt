@@ -215,8 +215,25 @@ class AlertEventClassifierTest {
         )
         assertNotNull(received)
         assertEquals(UiSoundEffect.MONEY_INCREASE, received?.soundEffect)
+        assertEquals(AlertBackgroundChannel.LINDEN_SALES, received?.backgroundChannel)
+        assertEquals(AlertPriority.HIGH, received?.priority)
         assertEquals(payerId, received?.senderId)
         assertTrue(received!!.respectDoNotDisturb)
+
+        val belowThreshold = AlertEventClassifier.classifyPaymentNotice(
+            PaymentNotice(
+                id = 10L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = payerId,
+                targetName = "Alice",
+                isResident = true,
+                amount = 25,
+                timestampMs = 1_500L,
+            ),
+            moneyChangeThreshold = 50,
+        )
+        assertNull(belowThreshold)
 
         val confirmed = AlertEventClassifier.classifyPaymentNotice(
             PaymentNotice(
@@ -232,6 +249,8 @@ class AlertEventClassifierTest {
         )
         assertNotNull(confirmed)
         assertEquals(UiSoundEffect.MONEY_DECREASE, confirmed?.soundEffect)
+        assertEquals(AlertBackgroundChannel.INVENTORY_OFFERS, confirmed?.backgroundChannel)
+        assertEquals(AlertPriority.NORMAL, confirmed?.priority)
         assertNull(confirmed?.senderId)
         assertFalse(confirmed!!.respectDoNotDisturb)
         assertFalse(confirmed.bypassSystemDnd)

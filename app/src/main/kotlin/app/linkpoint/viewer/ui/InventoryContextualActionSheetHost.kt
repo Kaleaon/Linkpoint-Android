@@ -248,8 +248,12 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onPrimaryReadNotecard = { item ->
                     activeSheetTarget = null
-                    notecardReloadNonce = 0
-                    readingNotecard = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        notecardReloadNonce = 0
+                        readingNotecard = item
+                    }
                 },
                 onPreviewTexture = { item ->
                     activeSheetTarget = null
@@ -261,14 +265,22 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onEditNotecard = { item ->
                     activeSheetTarget = null
-                    editingNotecardReloadNonce = 0
-                    editingNotecardError = null
-                    editingNotecardItem = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        editingNotecardReloadNonce = 0
+                        editingNotecardError = null
+                        editingNotecardItem = item
+                    }
                 },
                 onOpenScript = { item ->
                     activeSheetTarget = null
-                    editingScriptIsNewState.value = false
-                    editingScript = item
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                    } else {
+                        editingScriptIsNewState.value = false
+                        editingScript = item
+                    }
                 },
                 onEditGesture = { item ->
                     activeSheetTarget = null
@@ -280,14 +292,22 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onNewNotecard = { folderId ->
                     activeSheetTarget = null
-                    notecardEditorMode = NotecardEditMode.Create(folderId)
+                    if (host.rlvaEnabled.value && !host.session.rlva.canViewNote()) {
+                        outfitNotice = ctx.getString(R.string.core_notice_rlva_viewnote_restricted)
+                    } else {
+                        notecardEditorMode = NotecardEditMode.Create(folderId)
+                    }
                 },
                 onNewScript = { folderId ->
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
-                        editingScriptIsNewState.value = true
-                        editingScript = created
+                        if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
+                            outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
+                        } else {
+                            editingScriptIsNewState.value = true
+                            editingScript = created
+                        }
                     }
                 },
                 onNewGesture = { folderId ->

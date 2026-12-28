@@ -20,6 +20,7 @@ enum class GriefGuardAnomalyKind {
     OFFER_FLOOD,
     TELEPORT_LURE_FLOOD,
     NEWLINE_FLOOD,
+    VISUAL_STROBE,
     ;
 
     val isCommunicationSpam: Boolean
@@ -36,6 +37,7 @@ enum class GriefGuardAnomalyKind {
             SOUND_SPAM,
             AVATAR_CRASHER_ARC,
             AVATAR_ATTACHMENT_BURST,
+            VISUAL_STROBE,
             -> false
         }
 }
@@ -90,6 +92,11 @@ sealed interface GriefGuardIncidentDetail {
         val newlineCount: Int,
         val channel: GriefGuardSpamChannel,
     ) : GriefGuardIncidentDetail
+
+    data class VisualStrobe(
+        val flashHz: Float,
+        val sustainedMs: Long = 0L,
+    ) : GriefGuardIncidentDetail
 }
 
 /** Live-updatable anti-spam thresholds matching Firestorm's rolling-window and newline rules. */
@@ -138,6 +145,10 @@ data class GriefGuardConfig(
     val crasherArcThreshold: Int = AvatarComplexity.DEFAULT_CRASHER_COMPLEXITY_THRESHOLD,
     /** Rapid net positive attachment count burst inside [windowMs] that triggers quarantine. */
     val attachmentBurstThreshold: Int = 15,
+    /** High-contrast texture or emissive cycling rate (Hz) that qualifies as a visual strobe. */
+    val visualStrobeHzThreshold: Float = 3.0f,
+    /** How long an object must exceed [visualStrobeHzThreshold] inside [windowMs] before quarantine (ms). */
+    val visualStrobeSustainedDurationMs: Long = 1_500L,
     /** Maximum number of retained incident snapshots. */
     val maxIncidents: Int = 64,
     /** Maximum tracked telemetry keys per channel to bound memory on crowded regions. */
@@ -249,6 +260,7 @@ class GriefGuardCoordinator(
 
     // Bounded rolling-window telemetry maps.
     private val particleStreaks = ConcurrentHashMap<UUID, ParticleStreak>()
+    private val strobeStreaks = ConcurrentHashMap<UUID, ParticleStreak>()
     private val soundObjectRings = ConcurrentHashMap<UUID, SoundRing>()
     private val soundOwnerRings = ConcurrentHashMap<UUID, SoundRing>()
     private val avatarBurstTrackers = ConcurrentHashMap<UUID, AttachmentBurstTracker>()
@@ -342,6 +354,74 @@ class GriefGuardCoordinator(
             soundId = null,
             reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
             detail = detail,
+            nowMs = now,
+            position = position,
+            selfId = selfId,
+            forceAvatarJellyDoll = false,
+        )
+    }
+
+    /**
+     * Records per-frame visual strobe telemetry (discrete animated texture flips or rapid
+     * emissive cycling) from `FilamentTextureAnimStepper.stepObject`.
+     *
+     * O(1) and lock-free for normal objects below [GriefGuardConfig.visualStrobeHzThreshold].
+     * Never quarantines `selfAvatarId`, self-attachments, or worn local HUDs. Quarantines only
+     * the offending object via [AssetBlacklistStore.addTemporary] once sustained within
+     * [GriefGuardConfig.windowMs].
+     */
+    fun recordVisualStrobe(
+        objectId: UUID?,
+        ownerId: UUID?,
+        flashHz: Float,
+        objectName: String? = null,
+        position: Vec3? = null,
+        isSelfAttachment: Boolean = false,
+        isLocalHud: Boolean = false,
+    ): GriefGuardIncident? {
+        if (isSelfAttachment || isLocalHud || objectId == null) return null
+        if (!flashHz.isFinite() || flashHz <= config.visualStrobeHzThreshold) {
+            if (strobeStreaks.containsKey(objectId)) {
+                val _ = strobeStreaks.remove(objectId)
+            }
+            return null
+        }
+        val selfId = selfAvatarIdProvider()
+        if (!AssetBlacklistStore.isValidTarget(objectId, selfId)) return null
+        if (objectId in exemptIds || (ownerId != null && ownerId in exemptIds)) return null
+        if (objectId in quarantinedTargets) return null
+
+        val now = clock()
+        if (strobeStreaks.size >= config.maxTrackedSources && !strobeStreaks.containsKey(objectId)) {
+            pruneStaleStreaks(strobeStreaks, now)
+        }
+        val streak = strobeStreaks.compute(objectId) { _, existing ->
+            if (existing == null || now - existing.lastSeenMs > config.windowMs) {
+                ParticleStreak(firstExceedMs = now, lastSeenMs = now)
+            } else {
+                existing.lastSeenMs = now
+                existing
+            }
+        } ?: return null
+
+        val sustainedMs = now - streak.firstExceedMs
+        if (sustainedMs < config.visualStrobeSustainedDurationMs) {
+            return null
+        }
+
+        val _ = strobeStreaks.remove(objectId)
+        return quarantineSource(
+            targetId = objectId,
+            targetType = AssetBlacklistType.OBJECT,
+            offenderId = ownerId?.takeIf { AssetBlacklistStore.isValidTarget(it, selfId) },
+            objectId = objectId,
+            objectName = objectName,
+            soundId = null,
+            reason = GriefGuardAnomalyKind.VISUAL_STROBE,
+            detail = GriefGuardIncidentDetail.VisualStrobe(
+                flashHz = flashHz,
+                sustainedMs = sustainedMs,
+            ),
             nowMs = now,
             position = position,
             selfId = selfId,
@@ -698,6 +778,7 @@ class GriefGuardCoordinator(
             val _ = quarantinedTargets.remove(targetId)
             val _ = quarantinedAvatars.remove(targetId)
             val _ = particleStreaks.remove(targetId)
+            val _ = strobeStreaks.remove(targetId)
             val _ = soundObjectRings.remove(targetId)
             val _ = soundOwnerRings.remove(targetId)
             val _ = avatarBurstTrackers.remove(targetId)
@@ -743,6 +824,7 @@ class GriefGuardCoordinator(
         val _ = quarantinedTargets.remove(targetId)
         val _ = quarantinedAvatars.remove(targetId)
         val _ = particleStreaks.remove(targetId)
+        val _ = strobeStreaks.remove(targetId)
         val _ = soundObjectRings.remove(targetId)
         val _ = soundOwnerRings.remove(targetId)
         val _ = avatarBurstTrackers.remove(targetId)
@@ -846,6 +928,7 @@ class GriefGuardCoordinator(
         quarantinedTargets.clear()
         quarantinedAvatars.clear()
         particleStreaks.clear()
+        strobeStreaks.clear()
         soundObjectRings.clear()
         soundOwnerRings.clear()
         avatarBurstTrackers.clear()
@@ -931,8 +1014,12 @@ class GriefGuardCoordinator(
     }
 
     private fun pruneStaleParticleStreaks(nowMs: Long) {
+        pruneStaleStreaks(particleStreaks, nowMs)
+    }
+
+    private fun pruneStaleStreaks(map: ConcurrentHashMap<UUID, ParticleStreak>, nowMs: Long) {
         val cutoff = nowMs - config.windowMs
-        val iter = particleStreaks.entries.iterator()
+        val iter = map.entries.iterator()
         while (iter.hasNext()) {
             if (iter.next().value.lastSeenMs < cutoff) {
                 iter.remove()

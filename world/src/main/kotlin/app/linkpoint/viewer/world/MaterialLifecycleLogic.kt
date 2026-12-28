@@ -729,6 +729,10 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2 -> MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
+
     else -> null
 }
 
@@ -750,11 +754,13 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> {
@@ -772,6 +778,14 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
             }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2 -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
+            }
         }
     }
 }
@@ -782,16 +796,19 @@ internal fun resolveLitInstancedTintBaseName(
     useExtendedPbrProbe: Boolean,
     useExtendedPbrProj: Boolean,
     defaultBaseName: String?,
+    useExtendedPbrFl2: Boolean = false,
 ): String? {
     if (!useExtendedPbr) return defaultBaseName
     return when (cacheKind) {
         Materials.CacheKind.LIT -> when {
+            useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
             else -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT
         }
 
         Materials.CacheKind.LIT_MASKED -> when {
+            useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
             else -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK
@@ -815,6 +832,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
     defaultBaseName: String?,
     stripTint: Boolean,
     deviceTier: DeviceTier,
+    useExtendedPbrFl2: Boolean = false,
     loadInstancedTintMaterial: (String) -> T?,
 ): LitInstancedTintSelection<T> {
     val effectiveBaseName = resolveLitInstancedTintBaseName(
@@ -823,6 +841,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
         useExtendedPbrProbe = useExtendedPbrProbe,
         useExtendedPbrProj = useExtendedPbrProj,
         defaultBaseName = defaultBaseName,
+        useExtendedPbrFl2 = useExtendedPbrFl2,
     )
     val loaded = if (stripTint && effectiveBaseName != null) {
         Materials.resolveInstancedTintMaterialName(effectiveBaseName, deviceTier)?.let(loadInstancedTintMaterial)
@@ -1185,6 +1204,14 @@ internal class MaterialVariantWarmupCoordinator {
     companion object {
         /** Default maximum Phase 2 secondary shader warmups dispatched per idle frame. */
         const val DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME: Int = 1
+
+        /** Idle-frame secondary work cannot compete with the first backend-completed presentation. */
+        fun canDrainSecondaryOnIdleFrame(
+            destroyed: Boolean,
+            shaderVariantWarmupSupported: Boolean,
+            firstFrameCompleted: Boolean,
+            gpuFallenBehind: Boolean,
+        ): Boolean = !destroyed && shaderVariantWarmupSupported && firstFrameCompleted && !gpuFallenBehind
 
         /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
@@ -1669,24 +1696,28 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExt?.let { retiredMaterials.add(it) }
         primLitExt = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
         val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
         primLitExtMask?.let { retiredMaterials.add(it) }
         primLitExtMask = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
         primLitExtBlend?.let { retiredMaterials.add(it) }
         primLitExtBlend = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr && it.twoPassBlend }
         primLitExtBlend2Pass?.let { retiredMaterials.add(it) }
         primLitExtBlend2Pass = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbrProbe }

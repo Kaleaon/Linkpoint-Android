@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.DeviceTier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.LinkedHashMap
@@ -11,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Thread-safe bounded LRU background cache helper for async CPU split-texture packing.
  *
- * Owns the synchronized access-order [LinkedHashMap], [inFlight] deduplication set,
+ * Owns the synchronized access-order [LinkedHashMap], [inFlight] deduplication map,
  * `clearGeneration` invalidation fence, [completedGeneration] counter, and
  * [SplitPackWorkerPermitLimiter] coordination shared by [SplitSpecularPackCache] and
  * [SplitTransmissionThicknessPackCache].
@@ -27,7 +29,7 @@ internal class AsyncSplitPackCache<K, V>(
 ) {
     private val lock = Any()
     private val lru = LinkedHashMap<K, V>(16, 0.75f, true)
-    private val inFlight = HashSet<K>()
+    private val inFlight = HashMap<K, Job>()
     private var currentBytes: Long = 0L
     private var clearGeneration: Long = 0L
     private val completedGeneration = AtomicLong(0L)
@@ -50,6 +52,10 @@ internal class AsyncSplitPackCache<K, V>(
     val totalBytes: Long
         get() = synchronized(lock) { currentBytes }
 
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int
+        get() = synchronized(lock) { inFlight.size }
+
     fun get(key: K): V? = if (isDisallowedKey(key)) null else synchronized(lock) { lru[key] }
 
     fun put(key: K, value: V): List<K> {
@@ -63,53 +69,50 @@ internal class AsyncSplitPackCache<K, V>(
         pack: suspend (K) -> V?,
     ): V? {
         if (isDisallowedKey(key)) return null
-        var jobGeneration = 0L
-        val shouldDispatch = synchronized(lock) {
+        val job = synchronized(lock) {
             lru[key]?.let { return it }
-            if (key in inFlight) {
-                false
-            } else {
-                val _ = inFlight.add(key)
-                jobGeneration = clearGeneration
-                true
-            }
-        }
-        if (!shouldDispatch) return null
-
-        val _ = workerScope.launch {
-            try {
-                workerPermitLimiter.acquire()
+            // Admission is bounded independently of running-worker permits. Visible
+            // demand retries next frame after a slot frees; never queue an unlimited burst.
+            if (key in inFlight || inFlight.size >= maxEntries) return null
+            val jobGeneration = clearGeneration
+            workerScope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    val packed = pack(key)
-                    if (packed != null) {
-                        val stored = synchronized(lock) {
-                            if (clearGeneration == jobGeneration) {
-                                val _ = putLocked(key, packed)
-                                true
-                            } else {
-                                false
+                    workerPermitLimiter.acquire()
+                    try {
+                        val packed = pack(key)
+                        if (packed != null) {
+                            val stored = synchronized(lock) {
+                                if (clearGeneration == jobGeneration) {
+                                    val _ = putLocked(key, packed)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            if (stored) {
+                                val _ = completedGeneration.incrementAndGet()
+                                onReady?.invoke(key)
                             }
                         }
-                        if (stored) {
-                            val _ = completedGeneration.incrementAndGet()
-                            onReady?.invoke(key)
-                        }
+                    } finally {
+                        workerPermitLimiter.release()
                     }
-                } finally {
-                    workerPermitLimiter.release()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Transient decode or network failure: leave uncached so future frames can retry.
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Transient decode or network failure: leave uncached so future frames can retry.
-            } finally {
-                synchronized(lock) {
-                    if (clearGeneration == jobGeneration) {
-                        val _ = inFlight.remove(key)
-                    }
+            }.also { inFlight[key] = it }
+        }
+        // Completion also runs if the scope is canceled before the coroutine body starts.
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                if (inFlight[key] === job) {
+                    val _ = inFlight.remove(key)
                 }
             }
         }
+        val _ = job.start()
         return null
     }
 
@@ -153,13 +156,48 @@ internal class AsyncSplitPackCache<K, V>(
         )
     }
 
+    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
     fun clear() {
-        synchronized(lock) {
+        val staleJobs = synchronized(lock) {
             clearGeneration++
             lru.clear()
+            val jobs = inFlight.values.toList()
             inFlight.clear()
             currentBytes = 0L
+            jobs
         }
+        // Cancel outside the cache lock: completion and permit handoff may run inline.
+        for (job in staleJobs) job.cancel()
+    }
+
+    /**
+     * Evicts all cached entries whose key matches [predicate] and cancels any matching in-flight
+     * packing jobs. Returns the number of cached entries removed.
+     */
+    fun evictWhere(predicate: (K) -> Boolean): Int {
+        var evictedCount = 0
+        val canceledJobs = ArrayList<Job>()
+        synchronized(lock) {
+            val lruIter = lru.entries.iterator()
+            while (lruIter.hasNext()) {
+                val entry = lruIter.next()
+                if (predicate(entry.key)) {
+                    currentBytes = (currentBytes - estimatedBytesOf(entry.value)).coerceAtLeast(0L)
+                    lruIter.remove()
+                    evictedCount++
+                }
+            }
+            val jobIter = inFlight.entries.iterator()
+            while (jobIter.hasNext()) {
+                val entry = jobIter.next()
+                if (predicate(entry.key)) {
+                    canceledJobs += entry.value
+                    jobIter.remove()
+                }
+            }
+        }
+        for (job in canceledJobs) job.cancel()
+        return evictedCount
     }
 
     fun close() {

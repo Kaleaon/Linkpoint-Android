@@ -386,8 +386,9 @@ class GlesPreparedTextureUploadTest {
                 isEs3 = true,
                 sharedPool = pool,
                 blockCompressor = null,
+                // This test isolates prepared upload metadata, not wall-clock budgeting.
+                clockNs = { 0L },
                 glOps = glOps,
-                clockNs = { 1_000_000L },
             )
             cache.beginFrame(compactBudgetSnapshot(preferRgb565 = false))
 
@@ -1597,8 +1598,9 @@ class GlesPreparedTextureUploadTest {
                 isEs3 = true,
                 sharedPool = pool,
                 blockCompressor = null,
+                // This test isolates GL error handling, not wall-clock upload budgeting.
+                clockNs = { 0L },
                 glOps = glOps,
-                clockNs = { 1_000_000L },
             )
 
             cache.beginFrame()

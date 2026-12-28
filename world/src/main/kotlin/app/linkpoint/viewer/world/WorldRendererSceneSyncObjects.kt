@@ -184,6 +184,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     maxDrawnObjects = maxObjects,
                     minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                     friendIdsVersion = friendIdsVersion.get(),
+                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -212,6 +213,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates

@@ -726,4 +726,82 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             stateFlow.value = originalState
         }
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsInsightsSectionSwitchesBetweenInflowOutflowAndNetModesWithTopPayersAndActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val now = System.currentTimeMillis()
+        val notices = listOf(
+            PaymentNotice(
+                id = 501L,
+                targetId = UUID.randomUUID(),
+                targetName = "Top.Buyer",
+                amount = 1200,
+                direction = PaymentDirection.INCOMING,
+                isResident = true,
+                status = PaymentStatus.RECEIVED,
+                description = "Mesh Pack",
+                timestampMs = now - 1_000L,
+            ),
+            PaymentNotice(
+                id = 502L,
+                targetId = UUID.randomUUID(),
+                targetName = "Top.Vendor",
+                amount = 450,
+                direction = PaymentDirection.OUTGOING,
+                isResident = false,
+                status = PaymentStatus.CONFIRMED,
+                description = "Textures",
+                timestampMs = now - 2_000L,
+            ),
+        )
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    TransactionsScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("transactions_notices_list")
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
+        composeRule.waitForIdle()
+
+        // Default Net mode shows mode selector, Top Payers, Top Recipients, Copy Summary, and Export CSV.
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_mode_toggle"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_inflow").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_outflow").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_net").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_top_payers_card"))
+        val _ = composeRule.onNodeWithTag("transactions_top_payers_card").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_copy_summary_button"))
+        val _ = composeRule.onNodeWithTag("transactions_copy_summary_button").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("transactions_insights_export_csv_button").assertIsDisplayed().assertIsEnabled()
+
+        // Switch to Inflow mode: shows 30d net line and Top Payers, hides Top Recipients.
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_mode_inflow"))
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_inflow").performClick()
+        composeRule.waitForIdle()
+        val _ = list.performScrollToNode(hasTestTag("transactions_30d_net_summary_line"))
+        val _ = composeRule.onNodeWithTag("transactions_30d_net_summary_line").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_top_payers_card"))
+        val _ = composeRule.onNodeWithTag("transactions_top_payers_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_top_recipients_card").assertDoesNotExist()
+
+        // Switch to Outflow mode: shows Top Recipients, hides Top Payers.
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_mode_outflow"))
+        val _ = composeRule.onNodeWithTag("transactions_insights_mode_outflow").performClick()
+        composeRule.waitForIdle()
+        val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
+        val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_top_payers_card").assertDoesNotExist()
+    }
 }

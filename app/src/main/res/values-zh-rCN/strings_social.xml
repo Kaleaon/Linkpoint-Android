@@ -550,6 +550,8 @@
     <string name="notif_channel_inventory_offers_name">物品栏赠送</string>
     <string name="notif_channel_keyword_alerts_desc">当 Linkpoint 在后台运行时，受监控的聊天频道出现自定义关键词时发送高优先级提醒</string>
     <string name="notif_channel_keyword_alerts_name">关键词提醒</string>
+    <string name="notif_channel_linden_sales_desc">Linkpoint 在后台运行时收到的 L$ 销售、打赏与收款提醒</string>
+    <string name="notif_channel_linden_sales_name">L$ 销售与打赏</string>
     <string name="notif_channel_local_chat_desc">Linkpoint 在后台运行时的附近本地聊天消息</string>
     <string name="notif_channel_local_chat_name">本地聊天</string>
     <string name="notif_channel_private_im_desc">Linkpoint 在后台运行时的直接私信和脚本物体私信</string>
@@ -1718,6 +1720,9 @@
     <string name="social_rlva_desc_tploc">阻止位置传送</string>
     <string name="social_rlva_desc_tplure">阻止传送邀请</string>
     <string name="social_rlva_desc_unsit">禁止站起</string>
+    <string name="social_rlva_desc_viewnote">禁止阅读或编辑记事卡</string>
+    <string name="social_rlva_desc_viewscript">禁止查看或编辑脚本</string>
+    <string name="social_rlva_desc_viewtexture">禁止预览纹理</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
     <string name="social_rlva_flag_always_run_locked">持续奔跑已锁定</string>
@@ -1735,6 +1740,8 @@
     <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
     <string name="social_rlva_flag_unsit_locked">禁止站起</string>
+    <string name="social_rlva_flag_viewnote_locked">记事卡已锁定</string>
+    <string name="social_rlva_flag_viewscript_locked">脚本已锁定</string>
     <string name="social_rlva_flag_vision_sphere">视野球</string>
     <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
@@ -1848,6 +1855,7 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
+    <string name="social_voice_captions_open_settings_action">打开设置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
@@ -1965,6 +1973,8 @@
     <string name="social_world_chat_range_cd">聊天范围：%1$s。双击切换。</string>
     <string name="social_world_chat_range_channel_cd">聊天范围：%1$s，%2$s。双击切换。</string>
     <string name="social_world_chat_send_local_cd">发送本地聊天</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">不限</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">最低 L$ 提醒阈值</string>
     <string name="system_dialog_close">关闭</string>
     <string name="system_dialog_group_invited_by">受%1$s邀请</string>
     <string name="system_dialog_lure_rlva_blocked">被活性的RLVa@tplure限制所阻挡.</string>
