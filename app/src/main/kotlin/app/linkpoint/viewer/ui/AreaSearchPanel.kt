@@ -86,8 +86,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -375,6 +377,49 @@ internal fun rememberRlvaReachAgentPosition(
 }
 
 /**
+ * Coalesces upstream emissions so downstream receives the initial value immediately and at most
+ * one update per [windowMillis] window, always publishing the latest trailing value once the
+ * window closes so sustained bursts update progressively without starvation.
+ */
+internal fun <T> Flow<T>.coalesceWithinWindow(
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): Flow<T> = distinctUntilChanged()
+    .conflate()
+    .transform { value ->
+        emit(value)
+        if (windowMillis > 0L) {
+            delay(windowMillis)
+        }
+    }
+    .distinctUntilChanged()
+
+/**
+ * Collects [flow] into Compose state with upstream [windowMillis] coalescing so rapid bursts do
+ * not recompose the caller on every emission. Publishes [StateFlow.value] immediately on first
+ * composition.
+ */
+@Composable
+internal fun <T> rememberCoalescedState(
+    flow: StateFlow<T>,
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): State<T> {
+    val initial = remember(flow) { flow.value }
+    val coalescedFlow = remember(flow, windowMillis) {
+        flow.coalesceWithinWindow(windowMillis)
+    }
+    return coalescedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+/** Collects distinct non-null group UUIDs referenced in [objectProperties] whose names are not yet cached. */
+internal fun collectMissingGroupNameIds(
+    objectProperties: Map<UUID, ObjectInspectInfo>,
+    knownGroupNameLookup: (UUID) -> String?,
+): List<UUID> = objectProperties.values
+    .mapNotNull { it.groupId }
+    .filter { it != Messages.NULL_UUID && knownGroupNameLookup(it) == null }
+    .distinct()
+
+/**
  * Debounces updates to [value] by [delayMillis] while publishing the initial value immediately
  * so first composition is not delayed.
  */
@@ -424,9 +469,9 @@ fun AreaSearchPanel(
     } else {
         sessionState == ConnectionState.CONNECTED
     }
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
-    val objectPropertiesMap by session.objectProperties.collectAsStateWithLifecycle()
+    val debouncedKnownNames by rememberCoalescedState(session.knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownGroupNames by rememberCoalescedState(session.knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedObjectProperties by rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)
     val groups by session.groups.collectAsStateWithLifecycle()
     val isSeated by session.isSeated.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -501,7 +546,7 @@ fun AreaSearchPanel(
     var listHasFocus by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
-    val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val structuralRevision by rememberCoalescedState(session.scene.structuralRevision, AREA_SEARCH_DEBOUNCE_MS)
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
     val requestedCreatorLocalIds = remember { mutableSetOf<Long>() }
@@ -566,12 +611,12 @@ fun AreaSearchPanel(
     }
 
     // Request missing group names when filtering by group so group UUIDs resolve to names.
-    LaunchedEffect(filterDraft.groupQuery, objectPropertiesMap, isConnected) {
+    LaunchedEffect(filterDraft.groupQuery, debouncedObjectProperties, isConnected) {
         if (filterDraft.groupQuery.isNotBlank() && isConnected) {
-            val missingGroupIds = objectPropertiesMap.values
-                .mapNotNull { it.groupId }
-                .filter { it != Messages.NULL_UUID && session.knownGroupName(it) == null }
-                .distinct()
+            val missingGroupIds = collectMissingGroupNameIds(
+                objectProperties = debouncedObjectProperties,
+                knownGroupNameLookup = session::knownGroupName,
+            )
             if (missingGroupIds.isNotEmpty()) {
                 session.requestGroupNames(missingGroupIds)
             }
@@ -579,9 +624,6 @@ fun AreaSearchPanel(
     }
 
     val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedKnownGroupNames by rememberDebouncedValue(knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
-    val debouncedObjectProperties by rememberDebouncedValue(objectPropertiesMap, AREA_SEARCH_DEBOUNCE_MS)
 
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
@@ -710,7 +752,11 @@ fun AreaSearchPanel(
     )
     val panelSubtitle = if (showInlineInspect) {
         detailsHit?.let { hit ->
-            resolveObjectDisplayName(hit.obj, session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId), knownNames)
+            resolveObjectDisplayName(
+                hit.obj,
+                session.objectPropertiesFor(hit.obj.localId, hit.fullId ?: hit.obj.fullId),
+                debouncedKnownNames,
+            )
         } ?: stringResource(R.string.world_area_search_inspector_subtitle_empty)
     } else {
         listOfNotNull(
@@ -784,8 +830,6 @@ fun AreaSearchPanel(
                 AreaSearchInlineInspectContent(
                     host = host,
                     inspectHit = inspectHit,
-                    knownNames = knownNames,
-                    knownGroupNames = knownGroupNames,
                     isConnected = isConnected,
                     disconnectedMsg = disconnectedMsg,
                     teleportStatus = teleportStatus,

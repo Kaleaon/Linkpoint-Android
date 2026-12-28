@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -71,6 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -311,12 +316,55 @@ internal fun AreaSearchBulkConfirmDialog(
     }
 }
 
+/** Filters [source] down to entries whose keys are in [ids] so unrelated map updates compare equal. */
+internal fun <V> filterMapForIds(
+    source: Map<UUID, V>,
+    ids: Set<UUID>,
+): Map<UUID, V> {
+    if (ids.isEmpty() || source.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<UUID, V>(ids.size)
+    for (id in ids) {
+        val value = source[id]
+        if (value != null) {
+            result[id] = value
+        }
+    }
+    return result
+}
+
+/** Collects non-null, non-zero UUIDs for [targetId] and every member of [linksetMembers]. */
+internal fun collectInspectedObjectIds(
+    targetId: UUID?,
+    linksetMembers: List<SimObject>,
+): Set<UUID> = buildSet {
+    targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+    for (member in linksetMembers) {
+        member.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+    }
+}
+
+/**
+ * Collects only entries for [ids] from [sourceFlow] using upstream [map] and [distinctUntilChanged],
+ * avoiding recomposition when unrelated keys update.
+ */
+@Composable
+internal fun <V> rememberScopedMapState(
+    sourceFlow: StateFlow<Map<UUID, V>>,
+    ids: Set<UUID>,
+): State<Map<UUID, V>> {
+    val initial = remember(sourceFlow, ids) {
+        filterMapForIds(sourceFlow.value, ids)
+    }
+    val scopedFlow = remember(sourceFlow, ids) {
+        sourceFlow.map { filterMapForIds(it, ids) }.distinctUntilChanged()
+    }
+    return scopedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
 @Composable
 internal fun AreaSearchInlineInspectContent(
     host: ViewerHost,
     inspectHit: PickHit,
-    knownNames: Map<UUID, String>,
-    knownGroupNames: Map<UUID, String>,
     isConnected: Boolean,
     disconnectedMsg: String,
     teleportStatus: String?,
@@ -331,11 +379,21 @@ internal fun AreaSearchInlineInspectContent(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
     val obj = inspectHit.obj
     val targetId = inspectHit.fullId ?: obj.fullId
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
+    val linksetMembers = remember(obj.localId, liveObj, inspectHit.isAvatar) {
+        if (inspectHit.isAvatar || liveObj.isAvatar) {
+            emptyList()
+        } else {
+            session.scene.linksetMembers(liveObj)
+        }
+    }
+    val inspectedObjectIds = remember(targetId, linksetMembers) {
+        collectInspectedObjectIds(targetId = targetId, linksetMembers = linksetMembers)
+    }
+    val propsMap by rememberScopedMapState(session.objectProperties, inspectedObjectIds)
+    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
     val mediaFace = SharedMediaLogic.resolveMediaFace(liveObj, inspectHit.faceIndex)
     val mediaImpl = if (targetId != null && mediaFace != null) {
         session.mediaImplFor(targetId, mediaFace.faceIndex)
@@ -346,6 +404,31 @@ internal fun AreaSearchInlineInspectContent(
     val ownerId = (props?.ownerId ?: obj.ownerId)?.takeUnless { it == Messages.NULL_UUID }
     val creatorId = props?.creatorId?.takeUnless { it == Messages.NULL_UUID }
     val groupId = props?.groupId?.takeUnless { it == Messages.NULL_UUID }
+    val inspectedNameIds = remember(inspectedObjectIds, ownerId, creatorId, linksetMembers, propsMap) {
+        buildSet {
+            addAll(inspectedObjectIds)
+            ownerId?.let(::add)
+            creatorId?.let(::add)
+            for (member in linksetMembers) {
+                val memberProps = member.fullId?.let { propsMap[it] }
+                    ?: session.objectPropertiesFor(member.localId, member.fullId)
+                (memberProps?.ownerId ?: member.ownerId)?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                memberProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            }
+        }
+    }
+    val inspectedGroupIds = remember(groupId, linksetMembers, propsMap) {
+        buildSet {
+            groupId?.let(::add)
+            for (member in linksetMembers) {
+                val memberProps = member.fullId?.let { propsMap[it] }
+                    ?: session.objectPropertiesFor(member.localId, member.fullId)
+                memberProps?.groupId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            }
+        }
+    }
+    val knownNames by rememberScopedMapState(session.knownNames, inspectedNameIds)
+    val knownGroupNames by rememberScopedMapState(session.knownGroupNames, inspectedGroupIds)
     var inspectCostState by remember(obj.localId, targetId) {
         mutableStateOf<ResourceLoadState<ObjectCostData>?>(
             liveObj.costData?.let { ResourceLoadState.Loaded(it) },
@@ -398,8 +481,8 @@ internal fun AreaSearchInlineInspectContent(
     val groupName = groupId?.let { id -> knownGroupNames[id]?.takeIf { it.isNotBlank() } }
     val inspectDisplayName = resolveObjectDisplayName(obj, props, knownNames)
     val isInspectSelfAvatar = inspectHit.isAvatar && targetId == session.selfId
-    val primCount = remember(obj.localId, liveObj) {
-        if (liveObj.isAvatar) 0 else session.scene.linksetMembers(liveObj).size.coerceAtLeast(1)
+    val primCount = remember(liveObj, linksetMembers) {
+        if (liveObj.isAvatar) 0 else linksetMembers.size.coerceAtLeast(1)
     }
     val loadedTaskItems = (targetId?.let { taskInventoryStates[it] } as? TaskInventoryLoadState.Loaded)?.items
     val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript } }
