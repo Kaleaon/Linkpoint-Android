@@ -44,6 +44,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -62,9 +63,6 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1417,7 +1415,7 @@ class NotecardReaderComposeRobolectricTest {
             isDaemon = true
             start()
         }
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = liveIoTestScope()
         val testCircuit = Circuit(
             scope = circuitScope,
             remote = InetSocketAddress("127.0.0.1", captureSocket.localPort),

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import androidx.compose.ui.graphics.asAndroidBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.RegionInfo
@@ -100,7 +99,7 @@ class TerrainTileBitmapPipelineTest {
 
         val finalBitmap = pipeline.terrainTileBitmap.value
         assertNotNull("Final terrain bitmap must be emitted", finalBitmap)
-        val androidBitmap = finalBitmap!!.asAndroidBitmap()
+        val androidBitmap = finalBitmap!!
         assertEquals(TerrainTileBitmapPipeline.TILE_SIZE, androidBitmap.width)
         assertEquals(TerrainTileBitmapPipeline.TILE_SIZE, androidBitmap.height)
 

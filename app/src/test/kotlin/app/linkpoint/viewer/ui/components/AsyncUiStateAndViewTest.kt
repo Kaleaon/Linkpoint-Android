@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import org.junit.Assert.assertEquals
@@ -12,11 +13,7 @@ import java.io.File
 
 class AsyncUiStateAndViewTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun testAsyncLoadStateAndActionFeedbackVariants() {
@@ -153,6 +150,36 @@ class AsyncUiStateAndViewTest {
                 fallback = "Fallback",
             ),
         )
+
+        assertEquals(
+            LinkpointLoadingPlaceholder.CardList,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(LinkpointLoadingLayout.Block),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Spinner,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(LinkpointLoadingLayout.Inline),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Detail,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Detail,
+            ),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Tree,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Tree,
+            ),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Spinner,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Spinner,
+            ),
+        )
     }
 
     @Test
@@ -181,18 +208,18 @@ class AsyncUiStateAndViewTest {
             assertTrue("Missing string resource $name in strings.xml", stringsXml.contains("name=\"$name\""))
         }
 
-        val asyncView = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt").readText()
+        val asyncView = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.components")
         assertTrue(asyncView.contains("linkpointPoliteStatus("))
         assertTrue(asyncView.contains("LinkpointLoadingState("))
         assertTrue(asyncView.contains("ThemedButton("))
         assertTrue(asyncView.contains("LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET"))
 
-        val gridSearch = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        val gridSearch = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(gridSearch.contains("resolveGridSearchLoadState("))
         assertTrue(gridSearch.contains("LinkpointAsyncStateContainer("))
         assertTrue(gridSearch.contains("R.string.grid_search_timed_out"))
 
-        val profileExtras = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
+        val profileExtras = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(profileExtras.contains("LinkpointAsyncStateContainer("))
         assertTrue(profileExtras.contains("catch (e: CancellationException)"))
         assertFalse("Legacy picksLoaded cache should be removed", profileExtras.contains("picksLoaded"))
@@ -202,17 +229,17 @@ class AsyncUiStateAndViewTest {
             Regex("""\bnotesLoaded\b""").containsMatchIn(profileExtras),
         )
 
-        val voiceUi = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        val voiceUi = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(voiceUi.contains("LinkpointInlineStatusBanner("))
         assertTrue(voiceUi.contains("AsyncActionFeedback.Error"))
         assertFalse("VoiceUi should not swallow exceptions with empty catch", voiceUi.contains("catch (_: Exception) {}"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt").readText()
+        val chatScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(chatScreen.contains("LinkpointInlineStatusBanner("))
         assertTrue(chatScreen.contains("R.string.voice_call_start_failed"))
 
-        val inventoryDialogs = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt").readText()
+        val inventoryDialogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(inventoryDialogs.contains("actionFeedback: AsyncActionFeedback"))
         assertTrue(inventoryDialogs.contains("LinkpointInlineStatusBanner("))
 
@@ -235,7 +262,7 @@ class AsyncUiStateAndViewTest {
                 .containsMatchIn(buildStudio),
         )
 
-        val worldAo = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt").readText()
+        val worldAo = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(worldAo.contains("resolveInventoryPickerLoadState("))
         assertTrue(worldAo.contains("LinkpointAsyncStateContainer("))
         assertTrue(worldAo.contains("R.string.world_ao_load_animations_failed"))

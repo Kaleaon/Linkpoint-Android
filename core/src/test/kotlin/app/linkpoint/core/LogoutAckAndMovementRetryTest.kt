@@ -14,10 +14,7 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -178,7 +175,7 @@ class LogoutAckAndMovementRetryTest {
                 }
             }
         }.use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 var createdCircuit: Circuit? = null
                 val session = ViewerSession(
@@ -230,7 +227,7 @@ class LogoutAckAndMovementRetryTest {
                 logoutReplySeq.set(replySeq)
             }
         }.use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val circuit = Circuit(
                     scope = scope,
@@ -304,7 +301,7 @@ class LogoutAckAndMovementRetryTest {
                 }
             }
         }.use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
@@ -358,7 +355,7 @@ class LogoutAckAndMovementRetryTest {
                 }
             }
         }.use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },

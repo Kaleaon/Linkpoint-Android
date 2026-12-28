@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -16,6 +18,16 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.addPendingGridStoragePurge
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.loadPendingGridStoragePurges
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.removePendingGridStoragePurge
+import app.linkpoint.viewer.data.setTosAccepted
+import app.linkpoint.viewer.data.tosAccepted
+import app.linkpoint.viewer.data.updateCustomGrid
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
@@ -38,6 +50,8 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -724,6 +738,859 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
             server1.stop(0)
             server2.stop(0)
             host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateCustomGridPurgesOldGridStorageWhileCompanionSessionIsActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val holdLatch = CountDownLatch(1)
+        val holdServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        holdServer.createContext("/") { exchange ->
+            val _ = holdLatch.await(15, TimeUnit.SECONDS)
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        holdServer.start()
+
+        val server1 = startGridInfoServer("Companion Old Endpoint", "https://companion-old.example/welcome")
+        val server2 = startGridInfoServer("Companion New Endpoint", "https://companion-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Companion Migrating Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val companionGrid = Grid(
+                key = "custom-companion-purge-test",
+                label = "Companion Purge Hold Grid",
+                loginUrl = "http://127.0.0.1:${holdServer.address.port}/",
+                allowCleartextCaps = true,
+            )
+            val companionProfile = SavedAccountProfile(
+                gridKey = companionGrid.key,
+                gridLabel = companionGrid.label,
+                residentName = "Companion Purge Alt",
+                startLocation = "last",
+            )
+            val started = host.companionSessionManager.startCompanion(
+                profile = companionProfile,
+                grid = companionGrid,
+                password = "companion-password",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion alt to start", started is CompanionStartResult.Started)
+            assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Alice Companion")
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "orphaned-companion.dat")
+            oldCacheFile.writeBytes(ByteArray(64) { 7 })
+            val oldWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(oldCacheKey)
+            val _ = fakeWebView.profiles.add(oldWebViewProfile)
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_comp_old", name = "Old Companion Landmark", regionName = "OldRegion", x = 128, y = 128, z = 25)),
+                    ),
+                )
+            }
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(oldAccountScope, draftKey, NotecardDraft(draftKey, "Old", "body", 10L)))
+            val nowMs = System.currentTimeMillis()
+            host.chatLogStore.append(
+                oldAccountScope,
+                ChatLogRecord(nowMs, "local", "Local", "Alice", "old companion grid message", outgoing = false),
+            )
+            val oldReminder = buildReminder("rem_old_companion_update", oldCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, oldReminder, nowMs = nowMs)
+
+            val updated = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Companion Migrating Grid v2",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(updated)
+            assertNotEquals(oldCacheKey, newCacheKey)
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            assertEquals(newCacheKey, prefs.activeGridCacheKey)
+            assertEquals(newCacheKey, host.activeGridCacheKey.value)
+            assertEquals(newCacheKey, host.caches.activeGridKey())
+            assertFalse("Old disk cache file must be purged while companion alt runs", oldCacheFile.exists())
+            assertTrue("Old WebView profile must be deleted while companion alt runs", oldWebViewProfile in fakeWebView.deletedProfiles)
+            assertFalse("Old WebView profile must no longer exist", oldWebViewProfile in fakeWebView.profiles)
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged while companion alt runs",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+            }
+            assertFalse("Old notecard draft must be purged while companion alt runs", host.notecardDraftStore.exists(oldAccountScope, draftKey))
+            assertTrue("Old GridCacheKey chat logs must be purged while companion alt runs", host.chatLogStore.loadAll(oldAccountScope).isEmpty())
+            assertFalse(
+                "Old GridCacheKey reminder must be cancelled while companion alt runs",
+                EventReminderStore.loadAll(app).any { it.id == oldReminder.id },
+            )
+            assertTrue(
+                "Companion alt must remain active for ViewerService keepalive",
+                host.companionSessionManager.hasActiveCompanionSessions(),
+            )
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+        } finally {
+            holdLatch.countDown()
+            runBlocking { host.companionSessionManager.disconnectAll() }
+            holdServer.stop(0)
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    private fun autoReconnectController(host: ViewerHost): AutoReconnectController {
+        val field = ViewerHost::class.java.getDeclaredField("autoReconnectController")
+        field.isAccessible = true
+        return field.get(host) as AutoReconnectController
+    }
+
+    private fun setRetainedGrid(host: ViewerHost, grid: Grid?) {
+        val field = ViewerHost::class.java.getDeclaredField("retainedGrid")
+        field.isAccessible = true
+        field.set(host, grid)
+    }
+
+    @Test
+    fun activeAndReconnectingPrimarySessionBlocksUrlChangeButAllowsLabelAndInactiveEdits() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+
+        val serverActiveV1 = startGridInfoServer("Active Grid V1", "https://active-v1.example/welcome")
+        val serverActiveV2 = startGridInfoServer("Active Grid V2", "https://active-v2.example/welcome")
+        val serverInactiveV1 = startGridInfoServer("Inactive Grid V1", "https://inactive-v1.example/welcome")
+        val serverInactiveV2 = startGridInfoServer("Inactive Grid V2", "https://inactive-v2.example/welcome")
+        val controller = autoReconnectController(host)
+        try {
+            val inactiveGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${serverInactiveV1.address.port}/",
+                        customLabel = "Inactive Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val activeGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${serverActiveV1.address.port}/",
+                        customLabel = "Active Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val activeOldCacheKey = GridCacheKey.fromGrid(activeGrid)
+            val inactiveOldCacheKey = GridCacheKey.fromGrid(inactiveGrid)
+            awaitActiveGridCacheKey(host, activeOldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val scopedPrefKey = "recent_teleports_$activeOldCacheKey"
+            prefs.sp.edit { putString(scopedPrefKey, "sentinel-teleport") }
+
+            // 1. Active primary session (login in progress with retainedGrid).
+            setRetainedGrid(host, activeGrid)
+            host.loginUi.value = LoginUi.Working
+            assertTrue(host.isPrimarySessionActiveOrReconnecting())
+
+            val updateBlocked = runCatching {
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.updateCustomGrid(
+                            existingKey = activeGrid.key,
+                            rawUri = "http://127.0.0.1:${serverActiveV2.address.port}/",
+                            customLabel = "Active Grid Moved",
+                            allowCleartextCaps = true,
+                        )
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue(
+                "updateCustomGrid must throw IllegalStateException during active primary session",
+                updateBlocked is IllegalStateException,
+            )
+            assertEquals(
+                "custom_grids loginUrl must remain unchanged after blocked update",
+                activeGrid.loginUrl,
+                prefs.loadCustomGrids().first { it.key == activeGrid.key }.loginUrl,
+            )
+            assertEquals(
+                "oldScope preference must not be purged after blocked update",
+                "sentinel-teleport",
+                prefs.sp.getString(scopedPrefKey, null),
+            )
+
+            val refreshBlocked = runCatching {
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.refreshCustomGrid(
+                            existingKey = activeGrid.key,
+                            rawUri = "http://127.0.0.1:${serverActiveV2.address.port}/",
+                            customLabel = "Active Grid Refreshed",
+                            allowCleartextCaps = true,
+                        )
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue(
+                "refreshCustomGrid must throw IllegalStateException during active primary session",
+                refreshBlocked is IllegalStateException,
+            )
+            assertEquals(
+                "oldScope preference must remain intact after blocked refresh",
+                "sentinel-teleport",
+                prefs.sp.getString(scopedPrefKey, null),
+            )
+
+            // Label-only edit on the active grid must remain allowed.
+            val renamedActive = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = activeGrid.key,
+                        rawUri = activeGrid.loginUrl,
+                        customLabel = "Active Grid Renamed",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            assertEquals("Active Grid Renamed", renamedActive.label)
+            assertEquals(activeGrid.loginUrl, renamedActive.loginUrl)
+
+            // URL edit on an inactive custom grid must remain allowed while primary session is active.
+            val movedInactive = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = inactiveGrid.key,
+                        rawUri = "http://127.0.0.1:${serverInactiveV2.address.port}/",
+                        customLabel = "Inactive Grid Moved",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            assertNotEquals(inactiveOldCacheKey, GridCacheKey.fromGrid(movedInactive))
+            awaitGridCacheIdleBlocking(host)
+
+            // 2. Auto-reconnect backoff (loginUi is Idle, autoReconnectState.isActive is true).
+            host.loginUi.value = LoginUi.Idle
+            controller.start(
+                shouldContinue = { true },
+                attemptReconnect = { ReconnectAttemptResult.RETRY },
+            )
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { it.isActive }
+                }
+            }
+            assertTrue(host.isPrimarySessionActiveOrReconnecting())
+
+            val reconnectBlocked = runCatching {
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.updateCustomGrid(
+                            existingKey = activeGrid.key,
+                            rawUri = "http://127.0.0.1:${serverActiveV2.address.port}/",
+                            customLabel = "Active Grid During Backoff",
+                            allowCleartextCaps = true,
+                        )
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue(
+                "updateCustomGrid must throw IllegalStateException during auto-reconnect backoff",
+                reconnectBlocked is IllegalStateException,
+            )
+            assertEquals(
+                "oldScope preference must remain intact during auto-reconnect backoff",
+                "sentinel-teleport",
+                prefs.sp.getString(scopedPrefKey, null),
+            )
+        } finally {
+            controller.cancel()
+            host.loginUi.value = LoginUi.Idle
+            setRetainedGrid(host, null)
+            serverActiveV1.stop(0)
+            serverActiveV2.stop(0)
+            serverInactiveV1.stop(0)
+            serverInactiveV2.stop(0)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun deferredGridStoragePurgesDrainOnLogoutCancelAutoReconnectLeaveWorldAndStartupAndSkipReaddedGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val controller = autoReconnectController(host)
+        val server1 = startGridInfoServer("Deferred Old 1", "https://deferred-old-1.example/welcome")
+        val server2 = startGridInfoServer("Deferred New 1", "https://deferred-new-1.example/welcome")
+        val server3 = startGridInfoServer("Deferred Old 2", "https://deferred-old-2.example/welcome")
+        val server4 = startGridInfoServer("Deferred New 2", "https://deferred-new-2.example/welcome")
+        var restartedHost: ViewerHost? = null
+        try {
+            // --- Scenario A: Queued during active primary session, drained by logout() ---
+            val gridA = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Deferred Logout Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldKeyA = GridCacheKey.fromGrid(gridA)
+            awaitActiveGridCacheKey(host, oldKeyA)
+            awaitGridCacheIdleBlocking(host)
+
+            val accountScopeA = prefs.canonicalAccountScope(gridA.key, "Alice Deferred")
+            val cacheFileA = File(host.caches.gridDirectory(oldKeyA).apply { mkdirs() }, "orphaned-logout.dat")
+            cacheFileA.writeBytes(ByteArray(32) { 1 })
+            val webViewProfileA = GridWebViewStorageManager.profileNameForGridKey(oldKeyA)
+            val _ = fakeWebView.profiles.add(webViewProfileA)
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        accountScopeA,
+                        listOf(LandmarkIndexEntry(id = "lm_def_a", name = "Old A", regionName = "RegionA", x = 10, y = 10, z = 20)),
+                    ),
+                )
+            }
+            val draftKeyA = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(accountScopeA, draftKeyA, NotecardDraft(draftKeyA, "A", "body", 1L)))
+            host.chatLogStore.append(
+                accountScopeA,
+                ChatLogRecord(System.currentTimeMillis(), "local", "Local", "Alice", "old A msg", outgoing = false),
+            )
+
+            setRetainedGrid(host, gridA)
+            host.loginUi.value = LoginUi.Working
+            val updatedGridA = gridA.copy(loginUrl = "http://127.0.0.1:${server2.address.port}/")
+            val newKeyA = GridCacheKey.fromGrid(updatedGridA)
+            val updatedListA = prefs.updateCustomGrid(gridA.key, updatedGridA)
+            val _ = host.finishCustomGridUpdate(gridA, updatedGridA, updatedListA)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(
+                "oldKeyA must be persisted in pending purge queue while session is active",
+                oldKeyA in prefs.loadPendingGridStoragePurges(),
+            )
+            assertTrue("oldKeyA cache file must still exist before disconnect", cacheFileA.exists())
+
+            host.logout()
+            awaitActiveGridCacheKey(host, newKeyA)
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("oldKeyA must be removed from pending purges after logout()", oldKeyA in prefs.loadPendingGridStoragePurges())
+            assertFalse("oldKeyA disk cache must be purged after logout()", cacheFileA.exists())
+            assertTrue("oldKeyA WebView profile must be deleted after logout()", webViewProfileA in fakeWebView.deletedProfiles)
+            runBlocking {
+                assertTrue(
+                    "oldKeyA AppSearch docs must be purged after logout()",
+                    testSearchManager.search("", accountScope = accountScopeA).isEmpty(),
+                )
+            }
+            assertFalse("oldKeyA notecard draft must be purged after logout()", host.notecardDraftStore.exists(accountScopeA, draftKeyA))
+            assertTrue("oldKeyA chat logs must be purged after logout()", host.chatLogStore.loadAll(accountScopeA).isEmpty())
+
+            // --- Scenario B: Queued during auto-reconnect, drained by cancelAutoReconnect() ---
+            val gridB = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server3.address.port}/",
+                        customLabel = "Deferred Reconnect Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldKeyB = GridCacheKey.fromGrid(gridB)
+            awaitActiveGridCacheKey(host, oldKeyB)
+            awaitGridCacheIdleBlocking(host)
+
+            val cacheFileB = File(host.caches.gridDirectory(oldKeyB).apply { mkdirs() }, "orphaned-reconnect.dat")
+            cacheFileB.writeBytes(ByteArray(32) { 2 })
+
+            setRetainedGrid(host, gridB)
+            controller.start(
+                shouldContinue = { true },
+                attemptReconnect = { ReconnectAttemptResult.RETRY },
+            )
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { it.isActive }
+                }
+            }
+            val updatedGridB = gridB.copy(loginUrl = "http://127.0.0.1:${server4.address.port}/")
+            val newKeyB = GridCacheKey.fromGrid(updatedGridB)
+            val updatedListB = prefs.updateCustomGrid(gridB.key, updatedGridB)
+            val _ = host.finishCustomGridUpdate(gridB, updatedGridB, updatedListB)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue("oldKeyB must be queued during auto-reconnect", oldKeyB in prefs.loadPendingGridStoragePurges())
+
+            host.cancelAutoReconnect()
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { !it.isActive }
+                }
+            }
+            awaitActiveGridCacheKey(host, newKeyB)
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("oldKeyB must be drained after cancelAutoReconnect()", oldKeyB in prefs.loadPendingGridStoragePurges())
+            assertFalse("oldKeyB disk cache must be purged after cancelAutoReconnect()", cacheFileB.exists())
+
+            // --- Scenario C: Queued while in local world, drained by leaveWorld() ---
+            val staleWorldKey = "custom-stale-leaveworld-key"
+            val staleWorldFile = File(host.caches.gridDirectory(staleWorldKey).apply { mkdirs() }, "orphaned-world.dat")
+            staleWorldFile.writeBytes(ByteArray(32) { 3 })
+            prefs.addPendingGridStoragePurge(staleWorldKey)
+
+            host.enterWorld(Grid.MY_WORLD, displayName = "Explorer")
+            awaitGridCacheIdleBlocking(host)
+            assertTrue("staleWorldKey must remain queued while in local world", staleWorldKey in prefs.loadPendingGridStoragePurges())
+
+            host.leaveWorld()
+            awaitGridCacheIdleBlocking(host)
+            assertFalse("staleWorldKey must be drained after leaveWorld()", staleWorldKey in prefs.loadPendingGridStoragePurges())
+            assertFalse("staleWorldKey disk cache must be purged after leaveWorld()", staleWorldFile.exists())
+
+            // --- Scenario D: Re-added custom grid with same oldCacheKey must skip purge & clear queue ---
+            val readdedKey = GridCacheKey.fromGrid(updatedGridB)
+            val readdedFile = File(host.caches.gridDirectory(readdedKey).apply { mkdirs() }, "readded-keep.dat")
+            readdedFile.writeBytes(ByteArray(32) { 4 })
+            prefs.addPendingGridStoragePurge(readdedKey)
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.activateGrid(Grid.AGNI.key)
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            assertFalse("readdedKey must be removed from pending queue", readdedKey in prefs.loadPendingGridStoragePurges())
+            assertTrue("readdedKey disk cache must NOT be purged when still used by a custom grid", readdedFile.exists())
+
+            // --- Scenario E: Host startup drains leftover pending purges ---
+            val startupStaleKey = "custom-stale-startup-key"
+            val startupStaleFile = File(host.caches.gridDirectory(startupStaleKey).apply { mkdirs() }, "orphaned-startup.dat")
+            startupStaleFile.writeBytes(ByteArray(32) { 5 })
+            prefs.addPendingGridStoragePurge(startupStaleKey)
+            assertTrue(startupStaleKey in prefs.loadPendingGridStoragePurges())
+
+            restartedHost = ViewerHost(app)
+            awaitGridCacheIdleBlocking(restartedHost)
+            assertFalse("startupStaleKey must be drained on host startup", startupStaleKey in prefs.loadPendingGridStoragePurges())
+            assertFalse("startupStaleKey disk cache must be purged on host startup", startupStaleFile.exists())
+        } finally {
+            restartedHost?.close()
+            controller.cancel()
+            host.loginUi.value = LoginUi.Idle
+            setRetainedGrid(host, null)
+            prefs.removePendingGridStoragePurge("custom-stale-leaveworld-key")
+            prefs.removePendingGridStoragePurge("custom-stale-startup-key")
+            server1.stop(0)
+            server2.stop(0)
+            server3.stop(0)
+            server4.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @Test
+    fun deleteCustomGridThrowsWhilePrimarySessionActiveOrReconnectingAndPreservesStorage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val controller = autoReconnectController(host)
+        val server = startGridInfoServer("Primary Guard Grid", "https://primary-guard.example/welcome")
+        try {
+            val grid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server.address.port}/",
+                        customLabel = "Primary Guard Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val gridCacheKey = GridCacheKey.fromGrid(grid)
+            awaitActiveGridCacheKey(host, gridCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val cacheFile = File(host.caches.gridDirectory(gridCacheKey).apply { mkdirs() }, "primary-guard.dat")
+            cacheFile.writeBytes(ByteArray(32) { 9 })
+
+            setRetainedGrid(host, grid)
+            host.loginUi.value = LoginUi.Working
+            val activeFailure = runCatching { host.deleteCustomGrid(grid.key) }.exceptionOrNull()
+            assertTrue(
+                "deleteCustomGrid must reject deletion while primary login is active",
+                activeFailure is IllegalStateException,
+            )
+            assertTrue(
+                "Rejected deletion must keep custom grid in prefs",
+                prefs.loadCustomGrids().any { it.key == grid.key },
+            )
+            assertEquals(gridCacheKey, host.caches.activeGridKey())
+            assertTrue("Rejected deletion must keep disk cache intact", cacheFile.exists())
+
+            host.loginUi.value = LoginUi.Idle
+            controller.start(
+                shouldContinue = { true },
+                attemptReconnect = { ReconnectAttemptResult.RETRY },
+            )
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { it.isActive }
+                }
+            }
+            val reconnectFailure = runCatching { host.deleteCustomGrid(grid.key) }.exceptionOrNull()
+            assertTrue(
+                "deleteCustomGrid must reject deletion while primary auto-reconnect is active",
+                reconnectFailure is IllegalStateException,
+            )
+            assertTrue(
+                "Rejected deletion during reconnect must keep custom grid in prefs",
+                prefs.loadCustomGrids().any { it.key == grid.key },
+            )
+            assertTrue("Rejected deletion during reconnect must keep disk cache intact", cacheFile.exists())
+
+            host.cancelAutoReconnect()
+            runBlocking {
+                withTimeout(5_000L) {
+                    val _ = host.autoReconnectState.first { !it.isActive }
+                }
+            }
+            setRetainedGrid(host, null)
+
+            host.deleteCustomGrid(grid.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+            awaitGridCacheIdleBlocking(host)
+            assertFalse(
+                "Disconnected deletion must remove custom grid from prefs",
+                prefs.loadCustomGrids().any { it.key == grid.key },
+            )
+            assertFalse("Disconnected deletion must purge disk cache", cacheFile.exists())
+        } finally {
+            controller.cancel()
+            host.loginUi.value = LoginUi.Idle
+            setRetainedGrid(host, null)
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun deleteCustomGridAndUrlUpdateThrowWhileCompanionSessionUsesSameGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+
+        val holdLatch = CountDownLatch(1)
+        val holdServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        holdServer.createContext("/") { exchange ->
+            val _ = holdLatch.await(15, TimeUnit.SECONDS)
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        holdServer.start()
+
+        val otherServer = startGridInfoServer("Companion Blocked New URL", "https://companion-blocked-new.example/welcome")
+        var gridCacheKey = ""
+        try {
+            val companionGrid = Grid(
+                key = "custom-companion-guarded",
+                label = "Companion Guarded Grid",
+                loginUrl = "http://127.0.0.1:${holdServer.address.port}/",
+                allowCleartextCaps = true,
+            )
+            host.customGrids.value = prefs.addCustomGrid(companionGrid)
+            gridCacheKey = GridCacheKey.fromGrid(companionGrid)
+            val cacheFile = File(host.caches.gridDirectory(gridCacheKey).apply { mkdirs() }, "companion-guarded.dat")
+            cacheFile.writeBytes(ByteArray(32) { 11 })
+
+            val profile = SavedAccountProfile(
+                gridKey = companionGrid.key,
+                gridLabel = companionGrid.label,
+                residentName = "Guarded Companion Alt",
+                startLocation = "last",
+            )
+            val started = host.companionSessionManager.startCompanion(
+                profile = profile,
+                grid = companionGrid,
+                password = "companion-password",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion alt to start", started is CompanionStartResult.Started)
+            assertTrue(
+                "Companion manager must report active session for custom grid",
+                host.companionSessionManager.hasActiveOrReconnectingSessionForGrid(companionGrid.key, gridCacheKey),
+            )
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+
+            val deleteError = runCatching { host.deleteCustomGrid(companionGrid.key) }.exceptionOrNull()
+            assertTrue(
+                "deleteCustomGrid must reject deletion while companion session uses the grid",
+                deleteError is IllegalStateException,
+            )
+            assertTrue(
+                "Custom grid must remain in prefs after companion-guarded rejection",
+                prefs.loadCustomGrids().any { it.key == companionGrid.key },
+            )
+            assertTrue("Disk cache must remain intact after companion-guarded rejection", cacheFile.exists())
+
+            val updateError = runCatching {
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.updateCustomGrid(
+                            existingKey = companionGrid.key,
+                            rawUri = "http://127.0.0.1:${otherServer.address.port}/",
+                            customLabel = "Companion Guarded Grid v2",
+                            allowCleartextCaps = true,
+                        )
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue(
+                "updateCustomGrid must reject URL change while companion session uses the grid",
+                updateError is IllegalStateException,
+            )
+            assertTrue("Disk cache must remain intact after blocked URL update", cacheFile.exists())
+
+            holdLatch.countDown()
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.companionSessionManager.disconnectAll()
+                }
+            }
+            assertFalse(
+                "Companion manager must report inactive after disconnectAll",
+                host.companionSessionManager.hasActiveOrReconnectingSessionForGrid(companionGrid.key, gridCacheKey),
+            )
+
+            host.deleteCustomGrid(companionGrid.key)
+            awaitGridCacheIdleBlocking(host)
+            assertFalse(
+                "Custom grid must be removed after companion disconnects",
+                prefs.loadCustomGrids().any { it.key == companionGrid.key },
+            )
+            assertFalse("Disk cache must be purged after companion disconnects", cacheFile.exists())
+
+            // Verify drainPendingGridStoragePurgesLocked skips a queued cache key held by an active companion
+            // even when the grid is no longer in prefs.loadCustomGrids(), then drains once the companion stops.
+            val holdLatch2 = CountDownLatch(1)
+            val holdServer2 = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            holdServer2.createContext("/") { exchange ->
+                val _ = holdLatch2.await(15, TimeUnit.SECONDS)
+                exchange.sendResponseHeaders(503, -1)
+                exchange.close()
+            }
+            holdServer2.start()
+            val orphanCompanionGrid = Grid(
+                key = "custom-companion-orphan-drain",
+                label = "Orphan Companion Drain Grid",
+                loginUrl = "http://127.0.0.1:${holdServer2.address.port}/",
+                allowCleartextCaps = true,
+            )
+            val orphanCacheKey = GridCacheKey.fromGrid(orphanCompanionGrid)
+            try {
+                val orphanCacheFile = File(host.caches.gridDirectory(orphanCacheKey).apply { mkdirs() }, "orphan-companion.dat")
+                orphanCacheFile.writeBytes(ByteArray(32) { 12 })
+                val orphanStarted = host.companionSessionManager.startCompanion(
+                    profile = SavedAccountProfile(
+                        gridKey = orphanCompanionGrid.key,
+                        gridLabel = orphanCompanionGrid.label,
+                        residentName = "Orphan Companion Alt",
+                        startLocation = "last",
+                    ),
+                    grid = orphanCompanionGrid,
+                    password = "companion-password",
+                    mfaHash = "",
+                    tosAccepted = true,
+                )
+                assertTrue("Expected orphan companion alt to start", orphanStarted is CompanionStartResult.Started)
+                prefs.addPendingGridStoragePurge(orphanCacheKey)
+
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.switchActiveGridCache(Grid.AGNI)
+                    }
+                }
+                assertTrue(
+                    "Pending purge for active companion cache key must remain queued",
+                    orphanCacheKey in prefs.loadPendingGridStoragePurges(),
+                )
+                assertTrue("Active companion disk cache must not be purged during drain", orphanCacheFile.exists())
+
+                holdLatch2.countDown()
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.companionSessionManager.disconnectAll()
+                    }
+                }
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.switchActiveGridCache(Grid.AGNI)
+                    }
+                }
+                assertFalse(
+                    "Pending purge must drain after companion disconnects",
+                    orphanCacheKey in prefs.loadPendingGridStoragePurges(),
+                )
+                assertFalse("Orphan companion disk cache must be purged after disconnect", orphanCacheFile.exists())
+            } finally {
+                holdLatch2.countDown()
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.companionSessionManager.disconnectAll()
+                    }
+                }
+                prefs.removePendingGridStoragePurge(orphanCacheKey)
+                holdServer2.stop(0)
+            }
+        } finally {
+            holdLatch.countDown()
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.companionSessionManager.disconnectAll()
+                }
+            }
+            if (gridCacheKey.isNotEmpty()) {
+                prefs.removePendingGridStoragePurge(gridCacheKey)
+            }
+            holdServer.stop(0)
+            otherServer.stop(0)
+        }
+    }
+
+    @Test
+    fun deferredGridStoragePurgesDrainDuringLoginAndDeleteCustomGridCacheSwitches() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val server = startGridInfoServer("Delete Drain Grid", "https://delete-drain.example/welcome")
+        val staleLoginKey = "custom-stale-login-drain-key"
+        val staleSameGridKey = "custom-stale-same-grid-drain-key"
+        val staleDeleteKey = "custom-stale-delete-drain-key"
+        try {
+            // 1. Direct switchActiveGridCache (used by login()) drains pending purges on both switch and early-return paths.
+            val staleLoginFile = File(host.caches.gridDirectory(staleLoginKey).apply { mkdirs() }, "orphaned-login.dat")
+            staleLoginFile.writeBytes(ByteArray(32) { 6 })
+            prefs.addPendingGridStoragePurge(staleLoginKey)
+
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.ADITI)
+                }
+            }
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.ADITI))
+            assertFalse("staleLoginKey must be drained during login cache switch", staleLoginKey in prefs.loadPendingGridStoragePurges())
+            assertFalse("staleLoginKey disk cache must be purged during login cache switch", staleLoginFile.exists())
+
+            val staleSameGridFile = File(host.caches.gridDirectory(staleSameGridKey).apply { mkdirs() }, "orphaned-same-grid.dat")
+            staleSameGridFile.writeBytes(ByteArray(32) { 7 })
+            prefs.addPendingGridStoragePurge(staleSameGridKey)
+
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.ADITI)
+                }
+            }
+            assertFalse(
+                "staleSameGridKey must be drained on early-return switchActiveGridCache path",
+                staleSameGridKey in prefs.loadPendingGridStoragePurges(),
+            )
+            assertFalse("staleSameGridKey disk cache must be purged on early-return path", staleSameGridFile.exists())
+
+            // 2. deleteCustomGrid() cache switch to Grid.AGNI drains unrelated pending purges.
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server.address.port}/",
+                        customLabel = "Delete Drain Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val customCacheKey = GridCacheKey.fromGrid(customGrid)
+            awaitActiveGridCacheKey(host, customCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val staleDeleteFile = File(host.caches.gridDirectory(staleDeleteKey).apply { mkdirs() }, "orphaned-delete.dat")
+            staleDeleteFile.writeBytes(ByteArray(32) { 8 })
+            prefs.addPendingGridStoragePurge(staleDeleteKey)
+
+            host.deleteCustomGrid(customGrid.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse(
+                "staleDeleteKey must be drained when deleteCustomGrid switches cache to AGNI",
+                staleDeleteKey in prefs.loadPendingGridStoragePurges(),
+            )
+            assertFalse("staleDeleteKey disk cache must be purged during deleteCustomGrid", staleDeleteFile.exists())
+        } finally {
+            prefs.removePendingGridStoragePurge(staleLoginKey)
+            prefs.removePendingGridStoragePurge(staleSameGridKey)
+            prefs.removePendingGridStoragePurge(staleDeleteKey)
+            server.stop(0)
         }
     }
 }
