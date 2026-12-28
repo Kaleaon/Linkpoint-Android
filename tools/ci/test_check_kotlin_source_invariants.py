@@ -1816,6 +1816,24 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
         self.assertIn("ScrollableToolSheet", violations[0])
 
+        # Relocating WorldModalToolSheet(...) into a companion host file must still enforce the contract
+        # and must not be confused by a `fun WorldModalToolSheet(...)` declaration elsewhere.
+        relocated_ui = {
+            "WorldModalToolSheet.kt": """
+@Composable
+fun WorldModalToolSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    content()
+}
+""",
+            "WorldModalToolSheetHost.kt": host_src,
+            **{k: v for k, v in broken_ui.items() if k != "WorldOverlaySheetHost.kt"},
+        }
+        relocated_violations = find_world_modal_tool_sheet_scroll_contract_violations(relocated_ui)
+        self.assertEqual(len(relocated_violations), 1)
+        self.assertIn("WorldModalToolSheetHost.kt", relocated_violations[0])
+        self.assertIn("ActiveWorldTool.SCROLLABLE", relocated_violations[0])
+        self.assertIn("ScrollableToolSheet", relocated_violations[0])
+
     def test_filament_effective_draw_distance_wiring_contract(self) -> None:
         from check_kotlin_source_invariants import (
             find_filament_effective_draw_distance_violations,
