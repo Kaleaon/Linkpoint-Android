@@ -23,7 +23,6 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -421,7 +420,7 @@ class PersistedAppearanceParamsIsolationTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, scope, udpLinkReplyTimeoutMs = 2_000L)
             val responders = launchLegacyResponders(sim, scope, secureId) { id, bytes ->
                 uploadedAssets[id] = bytes
@@ -575,7 +574,7 @@ class PersistedAppearanceParamsIsolationTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, scope)
             val responders = launchLegacyResponders(sim, scope, secureId)
             try {
@@ -726,7 +725,7 @@ class PersistedAppearanceParamsIsolationTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, scope, udpLinkReplyTimeoutMs = 2_000L)
             val responders = launchLegacyResponders(sim, scope, secureId) { id, bytes ->
                 uploadedAssets[id] = bytes

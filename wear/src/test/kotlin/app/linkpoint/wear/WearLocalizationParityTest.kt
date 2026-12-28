@@ -74,38 +74,83 @@ class WearLocalizationParityTest {
         "values-zh-rCN" to Regex("""[\u4E00-\u9FFF]"""),
     )
 
-    // Legitimate short units, acronyms, and loanwords/cognates in Wear OS catalogs.
-    private val wearEnglishPassthroughAllowlist: Map<String, Set<String>> = mapOf(
-        "global" to setOf(
-            "string:wear_complication_im_short",
-            "string:wear_complication_im_title",
-            "string:wear_nav_im_reply",
-            "string:wear_nav_radar",
-            "string:wear_radar_distance_m",
-            "string:wear_unread_im_count",
-        ),
-        "values-de" to setOf(
-            "string:wear_action_online",
-            "string:wear_complication_offline_cd",
-            "string:wear_complication_offline_long",
-            "string:wear_presence_offline",
-            "string:wear_presence_online",
-        ),
-        "values-fr" to setOf(
-            "string:wear_nav_routines",
-        ),
-        "values-it" to setOf(
-            "string:wear_action_online",
-            "string:wear_complication_offline_cd",
-            "string:wear_complication_offline_long",
-            "string:wear_complication_offline_short",
-            "string:wear_presence_offline",
-            "string:wear_presence_online",
-        ),
-        "values-pt-rBR" to setOf(
-            "string:wear_complication_offline_short",
-        ),
+    private val allowlistEntryRegex = Regex(
+        """^(?:string:[A-Za-z0-9_]+|plurals:[A-Za-z0-9_]+(?:\[(?:zero|one|two|few|many|other)\])?)$""",
     )
+
+    internal fun parseEnglishPassthroughAllowlist(
+        file: File,
+        validSections: Set<String> = setOf("global") + tier1Locales.keys,
+    ): Map<String, Set<String>> {
+        val sections = linkedMapOf<String, MutableSet<String>>()
+        var currentSection: String? = null
+        file.readLines().forEachIndexed { idx, rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
+            if (line.startsWith("[") && line.endsWith("]")) {
+                val sectionName = line.substring(1, line.length - 1).trim()
+                require(sectionName in validSections) {
+                    "Unknown allowlist section [$sectionName] at ${file.name}:${idx + 1}"
+                }
+                currentSection = sectionName
+                sections.putIfAbsent(sectionName, linkedSetOf())
+            } else {
+                val section = requireNotNull(currentSection) {
+                    "Allowlist entry before section header at ${file.name}:${idx + 1}: $line"
+                }
+                require(allowlistEntryRegex.matches(line)) {
+                    "Malformed allowlist entry at ${file.name}:${idx + 1}: $line"
+                }
+                sections.getValue(section).add(line)
+            }
+        }
+        return sections
+    }
+
+    private fun loadWearEnglishPassthroughAllowlist(): Map<String, Set<String>> {
+        val allowlistFile = resolveWearFile("src/test/resources/localization/english_passthrough_allowlist.txt")
+        assertTrue("Expected Wear passthrough allowlist at ${allowlistFile.path}", allowlistFile.isFile)
+        return parseEnglishPassthroughAllowlist(allowlistFile)
+    }
+
+    private val wearEnglishPassthroughAllowlist: Map<String, Set<String>> by lazy {
+        loadWearEnglishPassthroughAllowlist()
+    }
+
+    @Test
+    fun allowlistParserRejectsUnknownSectionMissingHeaderAndMalformedEntry() {
+        val tempDir = Files.createTempDirectory("wear-allowlist-parse-test").toFile()
+        try {
+            val unknownSection = File(tempDir, "unknown.txt").apply {
+                writeText("[values-zz]\nstring:wear_nav_radar\n")
+            }
+            val unknownErr = runCatching { parseEnglishPassthroughAllowlist(unknownSection) }.exceptionOrNull()
+            assertTrue(
+                "Expected IllegalArgumentException for unknown section, got: $unknownErr",
+                unknownErr is IllegalArgumentException && unknownErr.message?.contains("values-zz") == true,
+            )
+
+            val missingHeader = File(tempDir, "no_header.txt").apply {
+                writeText("string:wear_nav_radar\n")
+            }
+            val missingHeaderErr = runCatching { parseEnglishPassthroughAllowlist(missingHeader) }.exceptionOrNull()
+            assertTrue(
+                "Expected IllegalArgumentException for entry before header, got: $missingHeaderErr",
+                missingHeaderErr is IllegalArgumentException && missingHeaderErr.message?.contains("before section header") == true,
+            )
+
+            val malformedEntry = File(tempDir, "malformed.txt").apply {
+                writeText("[global]\nwear_nav_radar\n")
+            }
+            val malformedErr = runCatching { parseEnglishPassthroughAllowlist(malformedEntry) }.exceptionOrNull()
+            assertTrue(
+                "Expected IllegalArgumentException for malformed entry, got: $malformedErr",
+                malformedErr is IllegalArgumentException && malformedErr.message?.contains("Malformed allowlist entry") == true,
+            )
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 
     private fun normalizeForPassthroughComparison(text: String): String = text
         .lowercase(java.util.Locale.ROOT)

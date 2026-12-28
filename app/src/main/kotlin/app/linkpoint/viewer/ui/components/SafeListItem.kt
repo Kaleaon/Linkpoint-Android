@@ -175,7 +175,10 @@ fun SafeListItem(
     verticalPadding: Dp = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
     itemSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     minHeight: Dp = 56.dp,
+    // Visual state only; the caller continues to own action enablement and semantics.
+    enabled: Boolean = true,
 ) {
+    val disabledTokens = if (!enabled) rememberThemedControlStateTokens() else null
     val measurePolicy = remember(horizontalPadding, verticalPadding, itemSpacing, minHeight) {
         SafeListItemMeasurePolicy(
             horizontalPadding = horizontalPadding,
@@ -188,7 +191,7 @@ fun SafeListItem(
     ThemedSurface(
         modifier = modifier.fillMaxWidth(),
         containerColor = containerColor,
-        contentColor = contentColor,
+        contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Layout(
@@ -200,7 +203,11 @@ fun SafeListItem(
                             modifier = Modifier.layoutId(SAFE_LIST_SLOT_LEADING),
                             contentAlignment = Alignment.Center,
                         ) {
-                            leadingContent()
+                            CompositionLocalProvider(
+                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
+                            ) {
+                                leadingContent()
+                            }
                         }
                     }
                     Column(
@@ -212,7 +219,7 @@ fun SafeListItem(
                         }
                         if (supportingContent != null) {
                             CompositionLocalProvider(
-                                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: MaterialTheme.colorScheme.onSurfaceVariant),
                             ) {
                                 ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
                                     supportingContent()
@@ -225,7 +232,11 @@ fun SafeListItem(
                             modifier = Modifier.layoutId(SAFE_LIST_SLOT_TRAILING),
                             contentAlignment = Alignment.CenterEnd,
                         ) {
-                            trailingContent()
+                            CompositionLocalProvider(
+                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
+                            ) {
+                                trailingContent()
+                            }
                         }
                     }
                 },

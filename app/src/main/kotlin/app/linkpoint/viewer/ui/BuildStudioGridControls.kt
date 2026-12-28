@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,12 +51,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-
-/** Display candidate for the Build Studio Reference coordinate frame picker. */
-internal data class BuildReferenceCandidate(
-    val localId: Long,
-    val label: String,
-)
 
 /**
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:
@@ -247,7 +239,7 @@ internal fun BuildStudioGridFrameBar(
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(
-                                imageVector = Icons.Filled.ArrowDropDown,
+                                imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                 contentDescription = null,
                             )
                         }

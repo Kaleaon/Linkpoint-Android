@@ -36,7 +36,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetAddress
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
@@ -52,8 +51,8 @@ class LocalGridNsdTest {
             hostAddress = "192.168.1.42",
             port = 9000,
             attributes = mapOf(
-                LocalGridNsd.ATTR_LOGIN_PATH to "/login".toByteArray(StandardCharsets.UTF_8),
-                LocalGridNsd.ATTR_REGION to "Meetup Plaza".toByteArray(StandardCharsets.UTF_8),
+                LocalGridNsd.ATTR_LOGIN_PATH to "/login".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_REGION to "Meetup Plaza".toByteArray(Charsets.UTF_8),
             ),
         )
         assertNotNull(grid)
@@ -69,7 +68,7 @@ class LocalGridNsdTest {
                 serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
                 hostAddress = "192.168.1.42",
                 port = 9000,
-                attributes = mapOf(LocalGridNsd.ATTR_SCHEME to "http".toByteArray(StandardCharsets.UTF_8)),
+                attributes = mapOf(LocalGridNsd.ATTR_SCHEME to "http".toByteArray(Charsets.UTF_8)),
             ),
         )
         assertNull(
@@ -78,7 +77,7 @@ class LocalGridNsdTest {
                 serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
                 hostAddress = "192.168.1.42",
                 port = 9000,
-                attributes = mapOf(LocalGridNsd.ATTR_TLS to "false".toByteArray(StandardCharsets.UTF_8)),
+                attributes = mapOf(LocalGridNsd.ATTR_TLS to "false".toByteArray(Charsets.UTF_8)),
             ),
         )
 
@@ -122,7 +121,7 @@ class LocalGridNsdTest {
             serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
             hostAddress = "10.0.0.12",
             port = 9000,
-            attributes = mapOf(LocalGridNsd.ATTR_REGION to "Workshop Sim".toByteArray(StandardCharsets.UTF_8)),
+            attributes = mapOf(LocalGridNsd.ATTR_REGION to "Workshop Sim".toByteArray(Charsets.UTF_8)),
         )!!
 
         val merged1 = LocalGridNsd.mergeDiscoveredGrid(emptyList(), opensim)
@@ -584,9 +583,9 @@ class LocalGridNsdTest {
             hostAddress = "192.168.1.42",
             port = 9000,
             attributes = mapOf(
-                LocalGridNsd.ATTR_SCHEME to "https".toByteArray(StandardCharsets.UTF_8),
-                LocalGridNsd.ATTR_TLS to "true".toByteArray(StandardCharsets.UTF_8),
-                LocalGridNsd.ATTR_TLS_FP to lowercaseFp.toByteArray(StandardCharsets.UTF_8),
+                LocalGridNsd.ATTR_SCHEME to "https".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_TLS to "true".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_TLS_FP to lowercaseFp.toByteArray(Charsets.UTF_8),
             ),
         )
         assertNotNull(valid)
@@ -600,7 +599,7 @@ class LocalGridNsdTest {
                 hostAddress = "192.168.1.42",
                 port = 9000,
                 attributes = mapOf(
-                    LocalGridNsd.ATTR_TLS_FP to "not-a-sha256-fingerprint".toByteArray(StandardCharsets.UTF_8),
+                    LocalGridNsd.ATTR_TLS_FP to "not-a-sha256-fingerprint".toByteArray(Charsets.UTF_8),
                 ),
             ),
         )

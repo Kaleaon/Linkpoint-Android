@@ -1,0 +1,871 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.themedBorder
+
+internal fun wireframeOuterCornerRadius(
+    chrome: NavChrome,
+    density: Float = 1f,
+): CornerRadius = when (chrome) {
+    NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
+
+    NavChrome.ORBITAL_HUD,
+    NavChrome.LIQUID_GLASS,
+    -> CornerRadius(10f, 10f)
+
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.SKEUOMORPH,
+    NavChrome.MAC_AQUA,
+    -> CornerRadius(9f, 9f)
+
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    -> CornerRadius(8f, 8f)
+
+    NavChrome.COMPACT_DOCK -> (3f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
+
+    NavChrome.TOP_PIVOT,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.LEFT_RAIL,
+    NavChrome.CYBERPUNK,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.PIP_BOY,
+    -> CornerRadius(0f, 0f)
+
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    -> CornerRadius(2f, 2f)
+}
+
+internal fun macAquaWireframeTrafficLightColors(
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
+
+internal data class LcarsWireframeElbowColors(
+    val topElbow: Color,
+    val lowerElbow: Color,
+)
+
+internal fun lcarsWireframeElbowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.scrim,
+    highContrast: Boolean = false,
+): LcarsWireframeElbowColors {
+    val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    return LcarsWireframeElbowColors(
+        topElbow = ColorContrast.ensureMinContrast(
+            rawTopElbow,
+            frameBg,
+            chromeFloor,
+        ),
+        lowerElbow = ColorContrast.ensureMinContrast(
+            colorScheme.tertiary,
+            frameBg,
+            chromeFloor,
+        ),
+    )
+}
+
+/** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
+internal fun Path.setChamferedRect(
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+) {
+    reset()
+    if (width <= 0f || height <= 0f) return
+    val c = cut.coerceIn(0f, minOf(width, height) / 2f)
+    val right = left + width
+    val bottom = top + height
+    moveTo(left + c, top)
+    lineTo(right - c, top)
+    lineTo(right, top + c)
+    lineTo(right, bottom - c)
+    lineTo(right - c, bottom)
+    lineTo(left + c, bottom)
+    lineTo(left, bottom - c)
+    lineTo(left, top + c)
+    close()
+}
+
+private fun DrawScope.drawChamferedRect(
+    path: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    cut: Float,
+    fillColor: Color,
+    strokeColor: Color,
+    strokeWidth: Float,
+) {
+    path.setChamferedRect(left = left, top = top, width = width, height = height, cut = cut)
+    drawPath(path = path, color = fillColor)
+    drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
+}
+
+internal data class CompactDockWireframeRects(
+    val railTopLeft: Offset,
+    val railSize: Size,
+    val dividerX: Float,
+    val topBarTopLeft: Offset,
+    val topBarSize: Size,
+    val contentTopLeft: Offset,
+    val contentSize: Size,
+)
+
+/**
+ * Computes density-scaled start-rail + compact top/content wireframe geometry for
+ * [NavChrome.COMPACT_DOCK], mirrored horizontally when [isRtl] is true.
+ */
+internal fun computeCompactDockWireframeRects(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+): CompactDockWireframeRects {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val gap = 1.5f * safeDensity
+    val railWidth = minOf(7f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
+    val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val contentWidth = (safeWidth - padX * 2f - railWidth - gap * 2f).coerceAtLeast(0f)
+    val topBarHeight = minOf(3f * safeDensity, railHeight)
+    val contentTop = (padY + topBarHeight + gap).coerceAtMost(safeHeight - padY)
+    val contentHeight = (safeHeight - contentTop - padY).coerceAtLeast(0f)
+    val railLeft = if (isRtl) (safeWidth - padX - railWidth).coerceAtLeast(0f) else padX
+    val dividerX = if (isRtl) {
+        (railLeft - gap).coerceIn(0f, safeWidth)
+    } else {
+        (railLeft + railWidth + gap).coerceIn(0f, safeWidth)
+    }
+    val contentLeft = if (isRtl) {
+        padX
+    } else {
+        (dividerX + gap).coerceIn(0f, safeWidth)
+    }
+    return CompactDockWireframeRects(
+        railTopLeft = Offset(railLeft, padY),
+        railSize = Size(railWidth, railHeight),
+        dividerX = dividerX,
+        topBarTopLeft = Offset(contentLeft, padY),
+        topBarSize = Size(contentWidth, topBarHeight),
+        contentTopLeft = Offset(contentLeft, contentTop),
+        contentSize = Size(contentWidth, contentHeight),
+    )
+}
+
+internal data class TerminalWireframeGeometry(
+    val strokePx: Float,
+    val headerTopLeft: Offset,
+    val headerSize: Size,
+    val bodyTopLeft: Offset,
+    val bodySize: Size,
+    val bodyVerticalDividerStart: Offset,
+    val bodyVerticalDividerEnd: Offset,
+    val bodyHorizontalDividerStart: Offset,
+    val bodyHorizontalDividerEnd: Offset,
+    val footerTopLeft: Offset,
+    val footerSize: Size,
+    val footerPromptStart: Offset,
+    val footerPromptEnd: Offset,
+)
+
+/**
+ * Computes density-scaled header, split body, and footer prompt wireframe geometry for
+ * [NavChrome.BOTTOM_TERMINAL].
+ */
+internal fun computeTerminalWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+): TerminalWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val strokePx = 1f * safeDensity
+    val horizontalInset = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val verticalInset = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val contentLeft = horizontalInset
+    val contentRight = (safeWidth - horizontalInset).coerceAtLeast(contentLeft)
+    val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
+
+    val availableHeight = (safeHeight - verticalInset * 2f).coerceAtLeast(0f)
+    val headerTop = verticalInset
+    val headerHeight = (6f * safeDensity).coerceAtMost(availableHeight)
+    val headerBottom = headerTop + headerHeight
+
+    val remainingAfterHeader = (availableHeight - headerHeight).coerceAtLeast(0f)
+    val footerHeight = (6f * safeDensity).coerceAtMost(remainingAfterHeader)
+    val footerTop = (safeHeight - verticalInset - footerHeight).coerceAtLeast(headerBottom)
+
+    val spaceBetween = (footerTop - headerBottom).coerceAtLeast(0f)
+    val gap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val bodyTop = headerBottom + gap
+    val bodyHeight = (footerTop - gap - bodyTop).coerceAtLeast(0f)
+
+    val bodyDividerX = (safeWidth * 0.42f).coerceIn(contentLeft, contentRight)
+    val bodyDividerY = bodyTop + bodyHeight * 0.5f
+
+    val footerPromptY = footerTop + footerHeight * 0.5f
+    val footerPromptStartX = (5f * safeDensity).coerceIn(contentLeft, contentRight)
+    val footerPromptEndX = (safeWidth * 0.32f).coerceIn(footerPromptStartX, contentRight)
+
+    return TerminalWireframeGeometry(
+        strokePx = strokePx,
+        headerTopLeft = Offset(contentLeft, headerTop),
+        headerSize = Size(contentWidth, headerHeight),
+        bodyTopLeft = Offset(contentLeft, bodyTop),
+        bodySize = Size(contentWidth, bodyHeight),
+        bodyVerticalDividerStart = Offset(bodyDividerX, bodyTop),
+        bodyVerticalDividerEnd = Offset(bodyDividerX, bodyTop + bodyHeight),
+        bodyHorizontalDividerStart = Offset(contentLeft, bodyDividerY),
+        bodyHorizontalDividerEnd = Offset(contentRight, bodyDividerY),
+        footerTopLeft = Offset(contentLeft, footerTop),
+        footerSize = Size(contentWidth, footerHeight),
+        footerPromptStart = Offset(footerPromptStartX, footerPromptY),
+        footerPromptEnd = Offset(footerPromptEndX, footerPromptY),
+    )
+}
+
+/** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
+private fun DrawScope.drawWireframeRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+) {
+    drawRoundRect(color = color, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
+}
+
+/** Miniature schematic showing where navigation & chrome live for each layout pack. */
+@Composable
+internal fun LayoutWireframePreview(
+    chrome: NavChrome,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
+    val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
+    val accent = if (selected) cs.primary else cs.secondary
+    val muted = cs.outlineVariant
+    val surface = cs.surfaceVariant
+    val aquaTrafficLights = macAquaWireframeTrafficLightColors(cs, lp)
+    val reusablePath = remember { Path() }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val r = wireframeOuterCornerRadius(chrome, density)
+        drawRoundRect(color = frameBg, cornerRadius = r)
+        when (chrome) {
+            NavChrome.BOTTOM_DOCK -> {
+                drawWireframeRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
+                drawWireframeRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+
+            NavChrome.ORBITAL_HUD -> {
+                drawRoundRect(color = muted, topLeft = Offset(8f, 2f), size = Size(w - 16f, 3f), cornerRadius = CornerRadius(3f, 3f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = accent, topLeft = Offset(9f, h - 6f), size = Size(w - 18f, 4f), cornerRadius = CornerRadius(4f, 4f))
+            }
+
+            NavChrome.COMPACT_DOCK -> {
+                // Ultra-slim start rail + hairline divider + compact top header + maximized viewport
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeCompactDockWireframeRects(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                )
+                val innerCornerPx = 2.dp.toPx()
+                val innerCorner = CornerRadius(innerCornerPx, innerCornerPx)
+                drawRoundRect(
+                    color = accent,
+                    topLeft = layout.railTopLeft,
+                    size = layout.railSize,
+                    cornerRadius = innerCorner,
+                )
+                if (layout.contentSize.width > 0f) {
+                    drawLine(
+                        color = muted,
+                        start = Offset(layout.dividerX, layout.railTopLeft.y),
+                        end = Offset(layout.dividerX, layout.railTopLeft.y + layout.railSize.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    drawRect(
+                        color = muted,
+                        topLeft = layout.topBarTopLeft,
+                        size = layout.topBarSize,
+                    )
+                    drawRoundRect(
+                        color = surface,
+                        topLeft = layout.contentTopLeft,
+                        size = layout.contentSize,
+                        cornerRadius = innerCorner,
+                    )
+                }
+            }
+
+            NavChrome.BOTTOM_TERMINAL -> {
+                val strokePx = 1.dp.toPx()
+                val stroke = Stroke(width = strokePx)
+                val frameStrokeColor = ColorContrast.ensureMinContrast(
+                    accent,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val gridLineColor = ColorContrast.ensureMinContrast(
+                    muted,
+                    frameBg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val layout = computeTerminalWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                )
+
+                if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.headerTopLeft,
+                        size = layout.headerSize,
+                        style = stroke,
+                    )
+                }
+                if (layout.bodySize.width > 0f && layout.bodySize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.bodyTopLeft,
+                        size = layout.bodySize,
+                        style = stroke,
+                    )
+                    drawLine(
+                        color = gridLineColor,
+                        start = layout.bodyVerticalDividerStart,
+                        end = layout.bodyVerticalDividerEnd,
+                        strokeWidth = strokePx,
+                    )
+                    drawLine(
+                        color = gridLineColor,
+                        start = layout.bodyHorizontalDividerStart,
+                        end = layout.bodyHorizontalDividerEnd,
+                        strokeWidth = strokePx,
+                    )
+                }
+                if (layout.footerSize.width > 0f && layout.footerSize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.footerTopLeft,
+                        size = layout.footerSize,
+                        style = stroke,
+                    )
+                    if (layout.footerPromptEnd.x > layout.footerPromptStart.x) {
+                        drawLine(
+                            color = frameStrokeColor,
+                            start = layout.footerPromptStart,
+                            end = layout.footerPromptEnd,
+                            strokeWidth = strokePx,
+                        )
+                    }
+                }
+            }
+
+            NavChrome.LCARS_SPLIT_FRAME -> {
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                val pad = 2f
+                val elbowW = (w - pad * 2f).coerceAtLeast(0f)
+                val elbowH = (h * 0.48f).coerceAtLeast(0f)
+                val spineW = (w * 0.22f).coerceAtLeast(8f)
+                val barH = (h * 0.16f).coerceAtLeast(4f)
+                val outerR = (barH * 1.1f).coerceAtMost(elbowH * 0.5f)
+                val innerR = (barH * 0.7f).coerceAtMost((elbowH - barH).coerceAtLeast(0f))
+                val topElbow = buildLcarsElbowPath(
+                    widthPx = elbowW,
+                    heightPx = elbowH,
+                    spineWidthPx = spineW,
+                    barHeightPx = barH,
+                    outerRadiusPx = outerR,
+                    innerRadiusPx = innerR,
+                    mirrorHorizontal = isRtl,
+                )
+                translate(left = pad, top = pad) {
+                    drawPath(topElbow, color = elbowColors.topElbow)
+                }
+                val lowerTop = pad + elbowH + 2f
+                val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
+                if (lowerH > 0f) {
+                    val lowerW = (spineW + innerR).coerceAtMost(elbowW)
+                    val lowerElbow = buildLcarsElbowPath(
+                        widthPx = lowerW,
+                        heightPx = lowerH,
+                        spineWidthPx = spineW,
+                        barHeightPx = barH * 0.65f,
+                        outerRadiusPx = outerR * 0.7f,
+                        innerRadiusPx = innerR * 0.6f,
+                        flipVertical = true,
+                        mirrorHorizontal = isRtl,
+                    )
+                    val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
+                    translate(left = lowerLeft, top = lowerTop) {
+                        drawPath(lowerElbow, color = elbowColors.lowerElbow)
+                    }
+                }
+                val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
+                val surfaceLeft = if (isRtl) pad else pad + spineW + 3f
+                drawRect(
+                    color = surface,
+                    topLeft = Offset(surfaceLeft, pad + barH + 3f),
+                    size = Size(
+                        surfaceWidth,
+                        (h - pad * 2f - barH - 3f).coerceAtLeast(0f),
+                    ),
+                )
+            }
+
+            NavChrome.TOP_PIVOT -> {
+                drawRect(color = accent, topLeft = Offset(2f, 3f), size = Size(w * 0.45f, 4f))
+                drawRect(color = muted, topLeft = Offset(w * 0.52f, 3f), size = Size(w * 0.35f, 4f))
+                drawRect(color = accent, topLeft = Offset(2f, 9f), size = Size(w * 0.35f, 2f))
+                drawRect(color = surface, topLeft = Offset(2f, 13f), size = Size(w - 4f, h - 15f))
+            }
+
+            NavChrome.LEFT_RAIL -> {
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(10f, h - 4f))
+                drawLine(color = muted, start = Offset(14f, 2f), end = Offset(14f, h - 2f), strokeWidth = 1.5f)
+                drawRect(color = surface, topLeft = Offset(16f, 2f), size = Size(w - 18f, h - 4f))
+            }
+
+            NavChrome.BOTTOM_EDITORIAL -> {
+                drawLine(color = accent, start = Offset(3f, 7f), end = Offset(w - 3f, 7f), strokeWidth = 1.5f)
+                drawRect(color = surface, topLeft = Offset(3f, 10f), size = Size(w - 6f, h - 18f))
+                drawLine(color = accent, start = Offset(3f, h - 6f), end = Offset(w - 3f, h - 6f), strokeWidth = 2f)
+            }
+
+            NavChrome.PIP_BOY -> {
+                // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
+                drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
+                drawRect(color = accent, topLeft = Offset(4f, 3f), size = Size(w * 0.28f, 4f))
+                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 16f))
+                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.42f), end = Offset(w - 3f, h * 0.42f), strokeWidth = 1f)
+                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.58f), end = Offset(w - 3f, h * 0.58f), strokeWidth = 1f)
+                // 3 bottom segmented telemetry blocks
+                val segW = (w - 8f) / 3f
+                for (i in 0..2) {
+                    drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
+                }
+            }
+
+            NavChrome.STARGATE_COMMAND -> {
+                // 7-chevron strip at top + chamfered angular viewport + chamfered tactical bottom dock
+                val segW = (w - 10f) / 7f
+                for (i in 0..6) {
+                    drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
+                }
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 7f,
+                    width = w - 4f,
+                    height = h - 14f,
+                    cut = 3f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = h - 5f,
+                    width = w - 4f,
+                    height = 3f,
+                    cut = 1.5f,
+                    fillColor = accent,
+                    strokeColor = accent,
+                    strokeWidth = 0.8f,
+                )
+            }
+
+            NavChrome.LIQUID_GLASS -> {
+                // Floating translucent capsule canopy + floating capsule dock island
+                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(5f, 2f), size = Size(w - 10f, 5f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 17f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = accent, topLeft = Offset(6f, h - 7f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(8f, 8f))
+            }
+
+            NavChrome.M3_EXPRESSIVE -> {
+                // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
+                drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
+                drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
+                drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+
+            NavChrome.WINAMP_CLASSIC -> {
+                // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys
+                drawRect(color = muted, topLeft = Offset(2f, 2f), size = Size(w - 4f, 4f))
+                drawRect(color = cs.scrim, topLeft = Offset(3f, 7f), size = Size(w - 6f, h - 15f))
+                val barW = (w - 14f) / 6f
+                val heights = floatArrayOf(0.55f, 0.85f, 0.65f, 0.95f, 0.50f, 0.72f)
+                for (i in 0..5) {
+                    val bh = (h - 19f) * heights[i]
+                    drawRect(color = accent, topLeft = Offset(5f + i * (barW + 1f), h - 9f - bh), size = Size(barW, bh))
+                }
+                drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 4f))
+            }
+
+            NavChrome.WIN95_CLASSIC -> {
+                // Classic blue titlebar + beveled 3D window + bottom Start taskbar
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 5f))
+                drawRect(color = surface, topLeft = Offset(2f, 8f), size = Size(w - 4f, h - 15f))
+                drawRect(color = muted, topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f))
+                drawRect(color = accent, topLeft = Offset(3f, h - 5f), size = Size(w * 0.26f, 3f))
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                // Wet-glass Aurora reflection band + glossy orb bottom taskbar
+                drawRoundRect(color = accent.copy(alpha = 0.55f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(6f, 6f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 9f), size = Size(w - 6f, h - 16f), cornerRadius = CornerRadius(5f, 5f))
+                drawRoundRect(color = accent.copy(alpha = 0.45f), topLeft = Offset(2f, h - 6f), size = Size(w - 4f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = accent, radius = 3.2f, center = Offset(8f, h - 3.5f))
+            }
+
+            NavChrome.PSP_XMB -> {
+                // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
+                val wave = Path().apply {
+                    moveTo(2f, h * 0.60f)
+                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
+                }
+                drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
+                for (i in 0..4) {
+                    drawCircle(
+                        color = if (i == 2) accent else muted,
+                        radius = if (i == 2) 3.2f else 2f,
+                        center = Offset(7f + i * ((w - 14f) / 4f), 9f),
+                    )
+                }
+                drawRoundRect(
+                    color = muted.copy(alpha = 0.55f),
+                    topLeft = Offset(3f, h - 7f),
+                    size = Size(w - 6f, 5f),
+                    cornerRadius = CornerRadius(3f, 3f),
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.36f, h - 6f),
+                    size = Size(w * 0.28f, 3f),
+                    cornerRadius = CornerRadius(2f, 2f),
+                )
+            }
+
+            NavChrome.MAC_AQUA -> {
+                // Brushed pinstripe header with 3 traffic lights + floating bottom Aqua dock
+                drawRoundRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), cornerRadius = CornerRadius(4f, 4f))
+                drawCircle(color = aquaTrafficLights[0], radius = 1.6f, center = Offset(6f, 5f))
+                drawCircle(color = aquaTrafficLights[1], radius = 1.6f, center = Offset(10.5f, 5f))
+                drawCircle(color = aquaTrafficLights[2], radius = 1.6f, center = Offset(15f, 5f))
+                val viewportTop = 10f
+                val viewportHeight = h - 17f
+                drawRoundRect(color = surface, topLeft = Offset(3f, viewportTop), size = Size(w - 6f, viewportHeight), cornerRadius = CornerRadius(4f, 4f))
+                val pinstripeColor = muted.copy(alpha = 0.28f)
+                for (fraction in floatArrayOf(0.28f, 0.52f, 0.76f)) {
+                    val y = viewportTop + viewportHeight * fraction
+                    drawLine(
+                        color = pinstripeColor,
+                        start = Offset(4f, y),
+                        end = Offset(w - 4f, y),
+                        strokeWidth = 0.8f,
+                    )
+                }
+                drawRoundRect(color = accent.copy(alpha = 0.7f), topLeft = Offset(7f, h - 6f), size = Size(w - 14f, 4.5f), cornerRadius = CornerRadius(4f, 4f))
+            }
+
+            NavChrome.SWISS_GRID -> {
+                // Strict left rail + sharp 2-column grid with hairline rules
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(9f, h - 4f))
+                drawLine(color = muted, start = Offset(12.5f, 2f), end = Offset(12.5f, h - 2f), strokeWidth = 1f)
+                val gridX = 14.5f
+                val gridW = w - gridX - 2f
+                val halfW = (gridW - 2f) / 2f
+                val topH = (h - 6f) * 0.48f
+                drawRect(color = surface, topLeft = Offset(gridX, 2f), size = Size(halfW, topH))
+                drawRect(color = surface, topLeft = Offset(gridX + halfW + 2f, 2f), size = Size(halfW, topH))
+                drawRect(color = muted.copy(alpha = 0.65f), topLeft = Offset(gridX, 4f + topH), size = Size(gridW, h - 6f - topH))
+            }
+
+            NavChrome.BRUTALIST -> {
+                // Raw 1px sharp boxes: exposed top header + 3-column hard-bordered grid
+                drawRect(color = muted.copy(alpha = 0.7f), topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f))
+                drawRect(color = accent, topLeft = Offset(2f, 2f), size = Size(w - 4f, 6f), style = Stroke(width = 1f))
+                val colW = (w - 8f) / 3f
+                val rowY = 10f
+                val rowH = h - 12f
+                for (i in 0..2) {
+                    val x = 2f + i * (colW + 2f)
+                    drawRect(color = surface, topLeft = Offset(x, rowY), size = Size(colW, rowH))
+                    drawRect(color = accent, topLeft = Offset(x, rowY), size = Size(colW, rowH), style = Stroke(width = 1f))
+                }
+            }
+
+            NavChrome.SKEUOMORPH -> {
+                // Tactile rounded top header + rounded content surface + filled segmented bottom dock
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
+                )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+                }
+                drawRoundRect(
+                    color = surface,
+                    topLeft = Offset(3f, 9.5f),
+                    size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(5f, 5f),
+                )
+                val segGap = 1.5f
+                val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
+                for (i in 0..2) {
+                    drawRoundRect(
+                        color = if (i == 0) accent else surface,
+                        topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
+                        size = Size(segW, 3.5f),
+                    )
+                }
+            }
+
+            NavChrome.CYBERPUNK -> {
+                // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 2f,
+                    width = 8f,
+                    height = h - 4f,
+                    cut = 2.5f,
+                    fillColor = accent.copy(alpha = 0.25f),
+                    strokeColor = accent,
+                    strokeWidth = 1.2f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 2f,
+                    width = w - 14f,
+                    height = 5.5f,
+                    cut = 2f,
+                    fillColor = cs.secondary.copy(alpha = 0.22f),
+                    strokeColor = cs.secondary,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 12f,
+                    top = 9.5f,
+                    width = w - 14f,
+                    height = h - 11.5f,
+                    cut = 3.5f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PalettePolarityIcon(
+    isLight: Boolean,
+    tint: Color,
+) {
+    Icon(
+        imageVector = if (isLight) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+        contentDescription = stringResource(
+            if (isLight) {
+                R.string.settings_appearance_palette_light_cd
+            } else {
+                R.string.settings_appearance_palette_dark_cd
+            },
+        ),
+        modifier = Modifier.size(13.dp),
+        tint = tint,
+    )
+}
+
+@Composable
+internal fun MaterialYouPaletteTile(
+    selected: Boolean,
+    swatches: List<Color>,
+    onClick: () -> Unit,
+) {
+    val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val systemDarkTheme = isSystemInDarkTheme()
+    val bgColor = if (selected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp),
+        containerColor = bgColor,
+        contentColor = cs.onSurface,
+        border = resolveMaterialYouPaletteTileBorder(
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
+        ),
+    ) {
+        ThemedRadioRow(
+            title = SettingsThemeStyle.formatTitle(Palettes.MATERIAL_YOU.localizedName(), activeLayout),
+            summary = stringResource(
+                if (isDynamicColorSupported()) {
+                    R.string.settings_theme_palette_material_you_note
+                } else {
+                    R.string.settings_theme_palette_material_you_fallback_note
+                },
+            ),
+            selected = selected,
+            onClick = onClick,
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
+            leadingPreview = {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    for (swatch in swatches) {
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(swatch)
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
+                        )
+                    }
+                }
+            },
+            titleAccessory = {
+                PalettePolarityIcon(
+                    isLight = !systemDarkTheme,
+                    tint = if (selected) cs.primary else cs.onSurfaceVariant,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+internal fun PaletteRow(
+    palette: PaletteDef,
+    groupAccent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val bgColor = if (selected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp),
+        containerColor = bgColor,
+        contentColor = cs.onSurface,
+        border = resolvePaletteRowBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            groupAccent = groupAccent,
+        ),
+    ) {
+        ThemedRadioRow(
+            title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
+            summary = palette.localizedNote(),
+            selected = selected,
+            onClick = onClick,
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("palette_${palette.key}"),
+            leadingPreview = {
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(Color(palette.c.getValue(k)))
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
+                        )
+                    }
+                }
+            },
+            titleAccessory = {
+                PalettePolarityIcon(
+                    isLight = palette.light,
+                    tint = if (selected) groupAccent else cs.onSurfaceVariant,
+                )
+            },
+        )
+    }
+}

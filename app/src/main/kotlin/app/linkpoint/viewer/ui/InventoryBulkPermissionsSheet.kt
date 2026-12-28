@@ -74,6 +74,7 @@ internal fun InventoryBulkPermissionsSheet(
     onApply: (BulkPermissionsApplyRequest) -> Unit,
     onCancelApply: () -> Unit,
     onDismiss: () -> Unit,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     var selectedCategories by remember { mutableStateOf<Set<BulkPermissionAssetCategory>>(emptySet()) }
     var nextOwnerMask by remember {
@@ -91,7 +92,8 @@ internal fun InventoryBulkPermissionsSheet(
     val hasValidNextOwner =
         (nextOwnerMask and (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER)) != 0L
     val controlsInteractive = !loadingSubtrees && !applying
-    val canApply = controlsInteractive &&
+    val canApply = mutationGate.canMutate &&
+        controlsInteractive &&
         subtreeLoadError == null &&
         !resolution.hasUnloadedSubtree &&
         matchedItems.isNotEmpty() &&
@@ -196,6 +198,10 @@ internal fun InventoryBulkPermissionsSheet(
                     )
                 }
 
+                if (!mutationGate.isConnected || (!applying && mutationGate.isBusy)) {
+                    InventoryMutationGateNotice(gateState = mutationGate)
+                }
+
                 if (subtreeLoadError != null) {
                     ThemedSurface(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -221,7 +227,7 @@ internal fun InventoryBulkPermissionsSheet(
                             if (onRetrySubtreeLoad != null) {
                                 ThemedButton(
                                     onClick = onRetrySubtreeLoad,
-                                    enabled = !loadingSubtrees && !applying,
+                                    enabled = mutationGate.isConnected && !loadingSubtrees && !applying,
                                     variant = ThemedButtonVariant.TEXT,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -461,6 +467,7 @@ internal fun InventoryBulkPermissionsSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        if (!canApply) return@ThemedButton
                         onApply(
                             BulkPermissionsApplyRequest(
                                 itemIds = matchedItems.map { it.id },

@@ -247,6 +247,7 @@ class ViewportGizmoControllerTest {
                 density = 2f,
             ),
         )
+        assertTrue("Configured mode must gate input before the camera frame arrives", controller.isMeasureMode)
         updateDefaultFrame(controller)
 
         val measureState = controller.gizmoState.value
@@ -265,10 +266,69 @@ class ViewportGizmoControllerTest {
             ),
         )
         updateDefaultFrame(controller)
+        assertFalse(controller.isMeasureMode)
         val translateState = controller.gizmoState.value
         assertTrue(translateState.active)
         assertEquals(3, translateState.handles.size)
         assertNull(translateState.measureState)
+    }
+
+    @Test
+    fun enteringMeasureDuringDetentSuppressesLateTransformCallbackAndRelease() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 42L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 1f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        var nowMs = 1_000L
+        val controller = ViewportGizmoController(
+            scene = scene,
+            ownLocalIdProvider = { null },
+            clockMs = { nowMs },
+            networkThrottleMs = 50L,
+        )
+        val config = ViewportGizmoConfig(
+            kind = ViewportGizmoKind.BUILD_STUDIO,
+            mode = GizmoMode.TRANSLATE,
+            snapEnabled = true,
+            gridSnapMeters = 0.25f,
+            selectedLocalIds = listOf(42L),
+            density = 2f,
+        )
+        var modeSwitched = false
+        val applied = mutableListOf<List<GizmoBuildTransformUpdate>>()
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, _, _ -> applied += updates },
+                onHapticEvent = { event ->
+                    if (event is WorldGizmoHaptic.SnapDetent) {
+                        controller.configure(config.copy(mode = GizmoMode.MEASURE))
+                        modeSwitched = true
+                    }
+                },
+            ),
+        )
+        controller.configure(config)
+        updateDefaultFrame(controller)
+        val handle = controller.gizmoState.value.handles.first { it.axis == GizmoAxis.X }
+        assertTrue(controller.onGizmoGrabDown(handle.tipX, handle.tipY, MotionEvent.TOOL_TYPE_FINGER))
+        // The first move seeds the snap cursor and emits a legitimate Translate update.
+        controller.onGizmoGrabMove(handle.tipX + 120f, handle.tipY)
+        assertEquals(1, applied.size)
+        assertFalse(modeSwitched)
+        nowMs += 60L // The next crossing is eligible for an immediate network update.
+        controller.onGizmoGrabMove(handle.tipX + 240f, handle.tipY)
+        assertTrue("Detent must switch configuration before the pending callback", modeSwitched)
+        assertTrue(controller.isMeasureMode)
+        val positionAtModeEntry = scene.get(42L)?.position
+        controller.onGizmoGrabUp(handle.tipX + 300f, handle.tipY)
+        assertEquals("No additional transform callback may escape into Measure", 1, applied.size)
+        assertEquals(positionAtModeEntry, scene.get(42L)?.position)
     }
 
     @Test
