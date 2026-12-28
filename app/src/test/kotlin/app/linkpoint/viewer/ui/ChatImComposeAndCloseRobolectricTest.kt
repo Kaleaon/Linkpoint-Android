@@ -19,8 +19,10 @@ import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1535,5 +1537,42 @@ class ChatImComposeAndCloseRobolectricTest {
             "Expected hollow offline friend diamond to draw stroked perimeter pixels, got $hollowOpaquePixels",
             hollowOpaquePixels > 10,
         )
+    }
+
+    @Test
+    fun imComposeEmptyStateExposesPoliteLiveRegionAcrossTabs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_friends", emptyList<Friend>())
+        setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+        setSessionFlow(host.session, "_gridSearch", GridSearchState())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ImComposeResidentSheet(
+                    host = host,
+                    isConnected = true,
+                    onDismiss = {},
+                    onSelectResident = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Friends tab empty state exposes polite live region.
+        val friendsEmpty = composeRule.onNodeWithTag("im_compose_empty_state").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, friendsEmpty.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Nearby tab empty state exposes polite live region.
+        val _ = composeRule.onNodeWithTag("im_compose_tab_nearby").performClick()
+        composeRule.waitForIdle()
+        val nearbyEmpty = composeRule.onNodeWithTag("im_compose_empty_state").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, nearbyEmpty.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Search tab prompt empty state exposes polite live region.
+        val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+        composeRule.waitForIdle()
+        val searchEmpty = composeRule.onNodeWithTag("im_compose_empty_state").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, searchEmpty.config.getOrNull(SemanticsProperties.LiveRegion))
     }
 }
