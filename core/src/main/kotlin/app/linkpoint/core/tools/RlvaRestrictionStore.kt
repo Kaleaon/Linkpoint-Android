@@ -43,6 +43,23 @@ internal class RlvaRestrictionStore {
         val _ = exceptionsByObject.remove(objectId)
     }
 
+    fun trackedObjectIds(): Set<UUID> {
+        val out = LinkedHashSet<UUID>(restrictionsByObject.size + exceptionsByObject.size)
+        val _ = out.addAll(restrictionsByObject.keys)
+        val _ = out.addAll(exceptionsByObject.keys)
+        return out
+    }
+
+    fun clearObjects(objectIds: Collection<UUID>): Boolean {
+        if (objectIds.isEmpty()) return false
+        var removed = false
+        for (objectId in objectIds) {
+            if (restrictionsByObject.remove(objectId) != null) removed = true
+            if (exceptionsByObject.remove(objectId) != null) removed = true
+        }
+        return removed
+    }
+
     fun clearMatching(objectId: UUID, predicate: (String) -> Boolean) {
         removeMatchingFrom(restrictionsByObject, objectId, predicate)
         removeMatchingFrom(exceptionsByObject, objectId, predicate)
