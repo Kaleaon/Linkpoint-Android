@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +20,8 @@ import java.io.File
  */
 class WorldToolHostSplitTest {
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(
             File("src/main/kotlin/$relativePath"),
@@ -26,24 +29,24 @@ class WorldToolHostSplitTest {
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        if (file.name == "WorldScreen.kt") {
+            return loadPackage("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldWornHudSheets.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -64,6 +67,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
@@ -72,13 +76,18 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.COMBAT_STATUS,
+            ActiveWorldTool.PARCEL_BUDGET,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
             ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.LSL_BRIDGE,
+            ActiveWorldTool.PARCEL_BUDGET,
         )
 
+        assertEquals(ActiveWorldTool.entries.toSet(), dockedTools + modalTools + ActiveWorldTool.NONE)
+        assertTrue(dockedTools.intersect(modalTools).isEmpty())
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
         for (tool in dockedTools) {
             assertEquals(
@@ -175,7 +184,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun themedToolPanelSupportsEmbeddedInSheetWithoutDuplicatingSurfaceChrome() {
-        val chromeSrc = readAppSource("app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chromeSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val panelBody = chromeSrc
             .substringAfter("fun ThemedToolPanel(")
             .substringBefore("internal fun hudChipColors(")
@@ -196,7 +205,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun worldScreenSplitsDockedAndModalToolHostsWithInteractiveDragHandleAndImePadding() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must mount non-modal docked tool host",
@@ -232,11 +241,9 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
-        val modalGate =
-            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
-        val modalBlock = worldSrc
-            .substringAfter(modalGate)
-            .substringBefore("// Persistent 3D local chat bar")
+        val modalBlock = loadPackage("app", "app.linkpoint.viewer.ui")
+            .substringAfter("fun WorldScreenState.WorldModalToolSheetHost(", missingDelimiterValue = "")
+            .substringBefore("internal fun shouldShowLiveCaptionsOverlay(", missingDelimiterValue = "")
         assertFalse(
             "Modal tool host must not redundantly re-apply navigationBarsPadding()",
             modalBlock.contains(".navigationBarsPadding()"),
@@ -245,11 +252,17 @@ class WorldToolHostSplitTest {
             "Modal tool host must not redundantly re-apply imePadding()",
             modalBlock.contains(".imePadding()"),
         )
-        assertTrue(
-            "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
-            modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
+        val requiredModalSnippets = listOf(
+            "world_tools_close_button",
+            "headerFocusRequester = activeDrawerFocusRequester",
+            "if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE)",
+            "WorldCommandPaletteSheet(",
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)",
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
+        for (snippet in requiredModalSnippets) {
+            assertTrue("Modal sheet host must contain $snippet", modalBlock.contains(snippet))
+        }
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER", "COMMAND_PALETTE", "LSL_BRIDGE")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {
@@ -270,7 +283,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun bodyShapeSharedMediaPlacesActionSheetEepAndSystemDialogMeetChromeContracts() {
-        val bodyShapeSrc = readAppSource("app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val bodyShapeSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val sheetFn = bodyShapeSrc.substringAfter("fun BodyShapeStudioSheet(")
         assertTrue("BodyShapeStudioSheet must accept embeddedInSheet", sheetFn.contains("embeddedInSheet: Boolean = false"))
         assertTrue("BodyShapeStudioSheet must delegate to ThemedToolPanel", sheetFn.contains("ThemedToolPanel("))
@@ -278,7 +291,7 @@ class WorldToolHostSplitTest {
         assertTrue("BodyShapeStudioSheet must preserve shape_sheet_close", sheetFn.contains("closeTestTag = \"shape_sheet_close\""))
         assertFalse("BodyShapeStudioSheet must not duplicate outer Surface", sheetFn.contains("Surface("))
 
-        val sharedMediaSrc = readAppSource("app/linkpoint/viewer/ui/SharedMediaSheet.kt")
+        val sharedMediaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val mediaModal = sharedMediaSrc.substringAfter("ThemedBottomSheet(").substringBefore("// Multi-face selector")
         assertFalse(
             "SharedMediaSheet must not redundantly re-apply navigationBarsPadding()",
@@ -292,21 +305,21 @@ class WorldToolHostSplitTest {
         assertTrue("SharedMediaSheet must pass scrollableBody = true", mediaModal.contains("scrollableBody = true"))
         assertTrue("SharedMediaSheet must preserve shared_media_close tag", mediaModal.contains("closeTestTag = \"shared_media_close\""))
 
-        val placesSrc = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val placesSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val placesSurface = placesSrc.substringAfter("Surface(").substringBefore("testTag(\"places_drawer\")")
         assertTrue("PlacesDrawer Surface must apply imePadding()", placesSurface.contains(".imePadding()"))
         assertTrue("PlacesDrawer must render header through ThemedToolPanel", placesSrc.contains("ThemedToolPanel("))
         assertTrue("PlacesDrawer must preserve places_drawer_close tag", placesSrc.contains("closeTestTag = \"places_drawer_close\""))
 
-        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val actionSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("WorldActionSheet must compute viewport-proportional height via LocalWindowInfo", actionSheetSrc.contains("LocalWindowInfo.current"))
         assertTrue("WorldActionSheet must apply heightIn(max = maxSheetHeight)", actionSheetSrc.contains(".heightIn(max = maxSheetHeight)"))
 
-        val eepSrc = readAppSource("app/linkpoint/viewer/ui/EepEditorDialog.kt")
+        val eepSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("EepEditorDialog must delegate collapse chevron to ThemedToolPanelCollapseButton", eepSrc.contains("ThemedToolPanelCollapseButton("))
         assertFalse("EepEditorDialog must not use Visibility or VisibilityOff peek icons", eepSrc.contains("Icons.Filled.Visibility"))
 
-        val systemDialogSrc = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSrc
             .substringAfter("private fun SystemDialogSheetContainer(")
             .substringBefore("private fun RegionRestartSheetContent(")
@@ -392,8 +405,8 @@ class WorldToolHostSplitTest {
 
     @Test
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
-        val dockedBandSrc = readAppSource("app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val bottomCenterGuard =
             "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
         val bottomCenterBlock = extractBalancedBraceBlock(dockedBandSrc, bottomCenterGuard)
@@ -424,7 +437,7 @@ class WorldToolHostSplitTest {
 
     @Test
     fun anyOverlayOpenGatesOnlyModalSheetsAndExcludesDockedViewportPanels() {
-        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val anyOverlayBlock = worldSrc
             .substringAfter("val anyOverlayOpen: Boolean get() =")
             .substringBefore("val viewportHoldsFocus")

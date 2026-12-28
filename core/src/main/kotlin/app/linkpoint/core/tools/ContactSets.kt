@@ -42,7 +42,14 @@ data class ContactSetState(
     val sets: List<ContactSet> = emptyList(),
     /** Map from canonical lowercase resident UUID string to trimmed private alias. */
     val aliases: Map<String, String> = emptyMap(),
+    /** Disjoint groups of linked alternate accounts. */
+    val altGroups: List<AltIdentityGroup> = emptyList(),
+    /** Map from canonical lowercase resident UUID string to bounded trimmed private note. */
+    val notes: Map<String, String> = emptyMap(),
 ) {
+    val isEmpty: Boolean
+        get() = sets.isEmpty() && aliases.isEmpty() && altGroups.isEmpty() && notes.isEmpty()
+
     companion object {
         val EMPTY = ContactSetState()
     }
@@ -66,9 +73,25 @@ data class ResolvedContactSetInfo(
     val colorArgb: Long? = null,
     val alias: String? = null,
     val shouldNotifyPresence: Boolean = true,
+    val altGroup: AltIdentityGroup? = null,
+    val linkedAlts: List<UUID> = emptyList(),
+    val primaryAltId: UUID? = null,
+    val privateNote: String? = null,
+    val ownPrivateNote: String? = null,
 ) {
     val hasAlias: Boolean
         get() = !alias.isNullOrBlank()
+
+    val hasLinkedAlts: Boolean
+        get() = linkedAlts.isNotEmpty()
+
+    val hasPrivateNote: Boolean
+        get() = !privateNote.isNullOrBlank()
+
+    val isSharedPrivateNote: Boolean
+        get() = hasPrivateNote && ownPrivateNote.isNullOrBlank()
+
+    fun isAltOfPrimary(residentId: UUID?): Boolean = primaryAltId != null && residentId != null && primaryAltId != residentId
 
     fun displayName(
         originalName: String?,
@@ -86,12 +109,17 @@ data class ResolvedContactSetInfo(
  * Defensive codec, pure state reducer, and deterministic cross-surface resolver for Contact Sets.
  */
 object ContactSets {
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
     const val MAX_SETS = 64
     const val MAX_SET_NAME_LENGTH = 48
     const val MAX_MEMBERS_PER_SET = 500
     const val MAX_ALIASES = 2000
     const val MAX_ALIAS_LENGTH = 64
+    const val MAX_ALT_GROUPS = ContactSetIdentityReducer.MAX_ALT_GROUPS
+    const val MAX_MEMBERS_PER_ALT_GROUP = ContactSetIdentityReducer.MAX_MEMBERS_PER_ALT_GROUP
+    const val MAX_ALT_GROUP_LABEL_LENGTH = ContactSetIdentityReducer.MAX_ALT_GROUP_LABEL_LENGTH
+    const val MAX_NOTES = ContactSetIdentityReducer.MAX_NOTES
+    const val MAX_NOTE_LENGTH = ContactSetIdentityReducer.MAX_NOTE_LENGTH
     const val MAX_BATCH_TELEPORT_RECIPIENTS = 20
     const val BATCH_TELEPORT_INTERVAL_MS = 350L
 
@@ -151,6 +179,10 @@ object ContactSets {
         .trim()
         .take(MAX_ALIAS_LENGTH)
 
+    fun sanitizeAltGroupLabel(raw: String?): String = ContactSetIdentityReducer.sanitizeLabel(raw)
+
+    fun sanitizeNote(raw: String?): String = ContactSetIdentityReducer.sanitizeNote(raw)
+
     fun encode(state: ContactSetState): String = json.encodeToString(ContactSetState.serializer(), state)
 
     /**
@@ -205,6 +237,8 @@ object ContactSets {
             schemaVersion = SCHEMA_VERSION,
             sets = sanitizedSets,
             aliases = sanitizedAliases,
+            altGroups = ContactSetIdentityReducer.sanitizeAltGroups(raw.altGroups, now),
+            notes = ContactSetIdentityReducer.sanitizeNotes(raw.notes),
         )
     }
 
@@ -223,6 +257,26 @@ object ContactSets {
         val key = normalizeUuid(residentId) ?: return null
         return state.aliases[key]?.takeIf { it.isNotBlank() }
     }
+
+    fun altGroupFor(
+        state: ContactSetState,
+        residentId: UUID?,
+    ): AltIdentityGroup? = ContactSetIdentityReducer.altGroupFor(state, residentId)
+
+    fun linkedAltsFor(
+        state: ContactSetState,
+        residentId: UUID?,
+    ): List<UUID> = ContactSetIdentityReducer.linkedAltsFor(state, residentId)
+
+    fun noteFor(
+        state: ContactSetState,
+        residentId: UUID?,
+    ): String? = ContactSetIdentityReducer.ownNoteFor(state, residentId)
+
+    fun resolvedNoteFor(
+        state: ContactSetState,
+        residentId: UUID?,
+    ): String? = ContactSetIdentityReducer.resolvedNoteFor(state, residentId)
 
     fun presenceNotificationOverride(
         state: ContactSetState,
@@ -250,12 +304,22 @@ object ContactSets {
         val primary = matching.firstOrNull()
         val alias = aliasFor(state, residentId)
         val shouldNotify = if (matching.isEmpty()) true else matching.any { it.notifyPresence }
+        val altGroup = altGroupFor(state, residentId)
+        val linkedAlts = linkedAltsFor(state, residentId)
+        val primaryAltId = altGroup?.primaryResidentId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val ownNote = noteFor(state, residentId)
+        val resolvedNote = ownNote ?: resolvedNoteFor(state, residentId)
         return ResolvedContactSetInfo(
             sets = matching,
             primarySet = primary,
             colorArgb = if (isBlocked) null else primary?.colorArgb,
             alias = alias,
             shouldNotifyPresence = shouldNotify,
+            altGroup = altGroup,
+            linkedAlts = linkedAlts,
+            primaryAltId = primaryAltId,
+            privateNote = resolvedNote,
+            ownPrivateNote = ownNote,
         )
     }
 
@@ -380,6 +444,78 @@ object ContactSets {
         val next = LinkedHashMap(state.aliases).apply { put(key, clean) }
         return state.copy(aliases = next)
     }
+
+    fun linkAlt(
+        state: ContactSetState,
+        residentId: UUID,
+        altId: UUID,
+        label: String? = null,
+        id: String = UUID.randomUUID().toString(),
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.linkAlt(
+        state = state,
+        residentId = residentId,
+        altId = altId,
+        label = label,
+        id = id,
+        now = now,
+    )
+
+    fun unlinkAlt(
+        state: ContactSetState,
+        residentId: UUID,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.unlinkAlt(
+        state = state,
+        residentId = residentId,
+        now = now,
+    )
+
+    fun restoreAltGroup(
+        state: ContactSetState,
+        priorGroup: AltIdentityGroup,
+        unlinkedResidentId: UUID,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.restoreAltGroup(
+        state = state,
+        priorGroup = priorGroup,
+        unlinkedResidentId = unlinkedResidentId,
+        now = now,
+    )
+
+    fun setAltGroupPrimary(
+        state: ContactSetState,
+        groupId: String,
+        primaryResidentId: UUID,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.setAltGroupPrimary(
+        state = state,
+        groupId = groupId,
+        primaryResidentId = primaryResidentId,
+        now = now,
+    )
+
+    fun setAltGroupLabel(
+        state: ContactSetState,
+        groupId: String,
+        label: String?,
+        now: Long = System.currentTimeMillis(),
+    ): ContactSetState = ContactSetIdentityReducer.setAltGroupLabel(
+        state = state,
+        groupId = groupId,
+        label = label,
+        now = now,
+    )
+
+    fun setNote(
+        state: ContactSetState,
+        residentId: UUID,
+        note: String?,
+    ): ContactSetState = ContactSetIdentityReducer.setNote(
+        state = state,
+        residentId = residentId,
+        note = note,
+    )
 
     /**
      * Returns online friends belonging to [set], excluding [selfId] and [Messages.NULL_UUID],

@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.avatarPhysicsDetail
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes

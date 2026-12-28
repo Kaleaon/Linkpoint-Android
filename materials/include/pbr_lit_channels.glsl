@@ -17,7 +17,7 @@
             }
             vec3 specTint = specSample.rgb * materialParams.uSpecColor;
             float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
-            float gloss = clamp(materialParams.uSpecExp * normalAlpha * specPeak, 0.0, 1.0);
+            float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;

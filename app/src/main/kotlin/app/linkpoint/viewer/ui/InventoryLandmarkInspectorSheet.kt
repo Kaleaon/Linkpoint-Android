@@ -4,7 +4,6 @@ import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,6 +145,7 @@ internal fun InventoryLandmarkInspectorSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.inventory_landmark_about_title),
+        enableReaderTypographyToggle = true,
         scrollableBody = true,
         modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -163,7 +163,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LocationPlace,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier

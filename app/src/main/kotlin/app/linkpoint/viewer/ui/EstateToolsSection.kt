@@ -3,10 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,6 +26,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -164,20 +162,23 @@ fun EstateToolsSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("parcel_buy_status_text"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        AdaptiveActionButtonGroup(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = { showBuyLandModal = true },
                 enabled = isConnected && buyAvailability is ParcelBuyAvailability.Available,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
-                Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_buy_land))
             }
             ThemedButton(
                 onClick = { confirmAction = "RECLAIM" },
                 enabled = isConnected,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_reclaim_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_reclaim_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.settings_estate_tools_reclaim))
@@ -187,11 +188,14 @@ fun EstateToolsSection(
         val isForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L
         val canSetSale = canSetParcelSale(parcel, host.session.selfId, groups)
         val canRelease = canReleaseParcel(parcel, host.session.selfId, groups)
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        AdaptiveActionButtonGroup(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = { showSellLandModal = true },
                 enabled = isConnected && canSetSale,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
             ) {
                 Icon(Icons.Filled.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -204,7 +208,7 @@ fun EstateToolsSection(
             ThemedButton(
                 onClick = { showAbandonDialog = true },
                 enabled = isConnected && canRelease,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_abandon_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_abandon_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.error,
@@ -261,7 +265,7 @@ fun EstateToolsSection(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_deed_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Gavel, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.System.Moderation, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_deed_parcel_to_group))
             }
@@ -385,28 +389,34 @@ fun EstateToolsSection(
                 Text(stringResource(R.string.settings_estate_tools_broadcast))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        AdaptiveActionButtonGroup(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = { topObjectsInitialType = LandStatReportType.TOP_SCRIPTS },
                 enabled = isConnected,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_top_scripts_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_top_scripts_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_scripts)) }
             ThemedButton(
                 onClick = { topObjectsInitialType = LandStatReportType.TOP_COLLIDERS },
                 enabled = isConnected,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_top_colliders_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_top_colliders_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_colliders)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        AdaptiveActionButtonGroup(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = { confirmAction = "RESTART" },
                 enabled = isConnected && canManageEstate,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_restart_2m))
             }
@@ -420,7 +430,7 @@ fun EstateToolsSection(
                     }
                 },
                 enabled = isConnected && canManageEstate,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
+                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_cancel_restart)) }
         }

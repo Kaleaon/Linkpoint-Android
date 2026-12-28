@@ -14,6 +14,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -73,13 +74,22 @@ class OpenSimLiveSessionTest {
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
-        val loginStartNs = System.nanoTime()
-        s.connect(loginPatiently(http))
-        val loginNanos = System.nanoTime() - loginStartNs
-        val handshakeStartNs = System.nanoTime()
-        val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        val regionHandshakeNanos = System.nanoTime() - handshakeStartNs
-        return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        try {
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http)
+            var loginNanos = 0L
+            val regionHandshakeNanos = measureConnectionArrivalNanos(
+                state = s.region,
+                arrived = { !it?.name.isNullOrEmpty() },
+            ) {
+                s.connect(result)
+                loginNanos = System.nanoTime() - loginStartNs
+            }
+            return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        } catch (e: Throwable) {
+            scope.cancel()
+            throw e
+        }
     }
 
     /** Runs [body] on a connected session with structured latency/packet-loss telemetry and budget enforcement. */
@@ -238,7 +248,11 @@ class OpenSimLiveSessionTest {
         // live.py makes the home region the default region, which gives accounts a home; then arriving there is required.
         if (System.getenv("OPENSIM_HOME") == "1") assertNotNull("the account has a home, so teleport home must arrive", arrived)
         assumeTrue("this OpenSim account has no home location set, so there is nowhere to teleport to", arrived != null)
-        recorder.recordOperation("inter_region_teleport_home", (System.nanoTime() - tpHomeStart) / 1_000_000L, recorder.budgets.interRegionTeleportMs)
+        recorder.recordOperationNanos(
+            "inter_region_teleport_home",
+            (System.nanoTime() - tpHomeStart).coerceAtLeast(1L),
+            recorder.budgets.interRegionTeleportMs,
+        )
         assertEquals(ConnectionState.CONNECTED, s.state.value)
     }
 
@@ -309,9 +323,9 @@ class OpenSimLiveSessionTest {
         val fetcher = app.linkpoint.core.scene.MeshFetcher(l.http, l.scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
         val meshStartNs = System.nanoTime()
         val mesh = fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
-        val meshElapsedMs = (System.nanoTime() - meshStartNs) / 1_000_000L
-        recorder.recordOperation("get_mesh2", meshElapsedMs, recorder.budgets.getMesh2Ms)
-        recorder.recordOperation("asset_fetch", meshElapsedMs, recorder.budgets.assetFetchMs)
+        val meshElapsedNs = (System.nanoTime() - meshStartNs).coerceAtLeast(1L)
+        recorder.recordOperationNanos("get_mesh2", meshElapsedNs, recorder.budgets.getMesh2Ms)
+        recorder.recordOperationNanos("asset_fetch", meshElapsedNs, recorder.budgets.assetFetchMs)
         recorder.recordTypedAssetCompletion("get_mesh2", requested = 1, decoded = 1, failed = 0)
         recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         val skin = mesh.skin
@@ -365,9 +379,9 @@ class OpenSimLiveSessionTest {
         val assetStartNs = System.nanoTime()
         fetcher.request(toneId)
         val tone = eventually(what = "the sound download") { fetcher.peek(toneId) ?: fetcher.failure(toneId)?.let { throw AssertionError("sound download failed: $it") } }
-        val assetElapsedMs = (System.nanoTime() - assetStartNs) / 1_000_000L
-        recorder.recordOperation("viewer_asset", assetElapsedMs, recorder.budgets.viewerAssetMs)
-        recorder.recordOperation("asset_fetch", assetElapsedMs, recorder.budgets.assetFetchMs)
+        val assetElapsedNs = (System.nanoTime() - assetStartNs).coerceAtLeast(1L)
+        recorder.recordOperationNanos("viewer_asset", assetElapsedNs, recorder.budgets.viewerAssetMs)
+        recorder.recordOperationNanos("asset_fetch", assetElapsedNs, recorder.budgets.assetFetchMs)
         recorder.recordTypedAssetCompletion("viewer_asset", requested = 1, decoded = 1, failed = 0)
         recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
         println("LIVE sound asset: ${tone.bytes.size} bytes, ${tone.info.channels} ch, ${tone.info.sampleRate} Hz, ${tone.info.durationMs} ms")
@@ -394,7 +408,30 @@ class OpenSimLiveSessionTest {
 
     @Test fun theParcelsMusicAndMediaArriveFromOpenSim() = withLiveMetrics("theParcelsMusicAndMediaArriveFromOpenSim") { l, _ ->
         val s = l.s
-        val parcel = eventually(what = "parcel properties") { s.parcel.value?.takeIf { it.name.contains("Linkpoint media") || it.musicUrl.isNotBlank() } }
+        val matchesExpectedParcel: (ParcelInfo?) -> ParcelInfo? = {
+            it?.takeIf { p -> p.name.contains("Linkpoint media") || p.musicUrl.isNotBlank() }
+        }
+        val initialParcel = runCatching {
+            eventually(timeoutMs = 5_000, what = "initial parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }.getOrNull()
+        val parcel = initialParcel ?: run {
+            val pos = s.agentPosition.value
+            val x = pos?.x?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val y = pos?.y?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val cell = ParcelSelectionBounds.fromDragPoints(x, y, x, y)
+            assertTrue(
+                "explicit CURRENT_PARCEL_REFRESH request should be transmitted while connected",
+                s.requestParcelProperties(
+                    west = cell.west,
+                    south = cell.south,
+                    east = cell.east,
+                    north = cell.north,
+                    snapSelection = false,
+                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                ),
+            )
+            eventually(what = "parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }
         println("LIVE parcel: name='${parcel.name}' music='${parcel.musicUrl}' media='${parcel.mediaUrl}'")
         assertEquals("http://radio.test/linkpoint-stream.mp3", parcel.musicUrl)
         val media = eventually(what = "parcel media") { s.parcelMedia.value }
@@ -421,7 +458,7 @@ class OpenSimLiveSessionTest {
         val injectedFault = AtomicBoolean(false)
         val faultInjectedAtNs = AtomicLong(-1L)
         val recoveredAtNs = AtomicLong(-1L)
-        val pollLatenciesMs = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val pollLatenciesNs = java.util.concurrent.CopyOnWriteArrayList<Long>()
 
         val instrumentedHttp = object : Http {
             override suspend fun get(
@@ -447,9 +484,9 @@ class OpenSimLiveSessionTest {
                     }
                     val pollStartNs = System.nanoTime()
                     val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                    val pollElapsedMs = (System.nanoTime() - pollStartNs) / 1_000_000L
+                    val pollElapsedNs = (System.nanoTime() - pollStartNs).coerceAtLeast(1L)
                     if (response.ok || response.status == 499 || response.status == 502) {
-                        pollLatenciesMs += pollElapsedMs
+                        pollLatenciesNs += pollElapsedNs
                         val _ = recoveredAtNs.compareAndSet(-1L, System.nanoTime())
                     }
                     return response
@@ -533,21 +570,25 @@ class OpenSimLiveSessionTest {
             val recoveredNs = eventually(timeoutMs = 60_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }
-            val deliveryElapsedMs = (System.nanoTime() - deliveryStartNs) / 1_000_000L
-            val recoveryElapsedMs = (recoveredNs - faultInjectedAtNs.get()) / 1_000_000L
-            val recordedPollMs = pollLatenciesMs.firstOrNull() ?: deliveryElapsedMs
-            recorder.recordOperation(
+            val deliveryElapsedNs = (System.nanoTime() - deliveryStartNs).coerceAtLeast(1L)
+            val recoveryElapsedNs = (recoveredNs - faultInjectedAtNs.get()).coerceAtLeast(1L)
+            val recordedPollNs = pollLatenciesNs.firstOrNull() ?: deliveryElapsedNs
+            val pollSamplesMs = pollLatenciesNs.map { LiveLatencyRecorder.nanosToSampleMs(it) }
+            recorder.recordOperationNanos(
                 name = "event_queue_get",
-                elapsedMs = recordedPollMs,
+                elapsedNanos = recordedPollNs,
                 budgetMs = recorder.budgets.eventQueueDeliveryMs,
-                samplesMs = pollLatenciesMs.toList(),
+                samplesMs = pollSamplesMs,
             )
-            recorder.recordOperation(
+            recorder.recordOperationNanos(
                 name = "event_queue_recovery",
-                elapsedMs = recoveryElapsedMs,
+                elapsedNanos = recoveryElapsedNs,
                 budgetMs = recorder.budgets.eventQueueDeliveryMs,
             )
-            println("LIVE event_queue_get=${recordedPollMs}ms recovery=${recoveryElapsedMs}ms session=${loginResult.sessionId}")
+            println(
+                "LIVE event_queue_get=${LiveLatencyRecorder.nanosToElapsedMs(recordedPollNs)}ms " +
+                    "recovery=${LiveLatencyRecorder.nanosToElapsedMs(recoveryElapsedNs)}ms session=${loginResult.sessionId}",
+            )
             recorder.recordCircuit(s.currentCircuit)
         } finally {
             recorder.recordCircuit(s.currentCircuit)

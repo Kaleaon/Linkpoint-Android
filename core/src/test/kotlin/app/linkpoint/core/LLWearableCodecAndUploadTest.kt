@@ -27,7 +27,6 @@ import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -286,9 +285,19 @@ class LLWearableCodecAndUploadTest {
         assertEquals(0f, lipgloss.valueMin, 1e-6f)
         assertEquals(1f, lipgloss.valueMax, 1e-6f)
 
-        val skirtRed = VisualParams.SLIDER_BY_ID[921]!!
-        assertEquals(WearableType.SKIRT, skirtRed.wearableType)
-        assertEquals(211, skirtRed.paramIndex)
+        // Skirt RGB tint channels live in WEARABLE_TINT_SPECS, not the slider catalog.
+        val skirtTint = VisualParams.tintSpecFor(WearableType.SKIRT)
+        assertNotNull("Missing skirt tint spec", skirtTint)
+        assertEquals(921, skirtTint!!.redParamId)
+        assertEquals(922, skirtTint.greenParamId)
+        assertEquals(923, skirtTint.blueParamId)
+        assertEquals(211, skirtTint.redWireIndex)
+        assertEquals(212, skirtTint.greenWireIndex)
+        assertEquals(213, skirtTint.blueWireIndex)
+        assertNull(
+            "Skirt tint id 921 must not be a UI slider in SLIDER_BY_ID",
+            VisualParams.SLIDER_BY_ID[921],
+        )
 
         val breastMass = VisualParams.SLIDER_BY_ID[10000]!!
         assertEquals(WearableType.PHYSICS, breastMass.wearableType)
@@ -476,7 +485,7 @@ class LLWearableCodecAndUploadTest {
                 "clothing_id=$tattooAssetId" to tattooBytes,
             ),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, assetDiskCache = cache, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
@@ -524,7 +533,7 @@ class LLWearableCodecAndUploadTest {
             includeUpdateCap = false,
             assets = mapOf("bodypart_id=$shapeAssetId" to originalShape.serializeBytes()),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim)
@@ -628,7 +637,7 @@ class LLWearableCodecAndUploadTest {
             assets = mapOf("bodypart_id=$skinAssetId" to lockedSkin.serializeBytes()),
             onNewFileUpload = { _, _ -> copiedSkinItemId to copiedSkinAssetId },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim)
@@ -786,7 +795,7 @@ class LLWearableCodecAndUploadTest {
     fun incomingAvatarAppearanceDoesNotOverwriteUnsavedLocalEditsWhileDirty() = runBlocking {
         val sim = FakeSim()
         val http = buildMockHttp(calls = CopyOnWriteArrayList(), includeUpdateCap = true)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
@@ -852,7 +861,7 @@ class LLWearableCodecAndUploadTest {
             ),
             includeUpdateCap = true,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val login = buildLogin(sim)
         val secureId = UUID.fromString(login.secureSessionId)
@@ -973,7 +982,7 @@ class LLWearableCodecAndUploadTest {
                 return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim).copy(
@@ -1103,7 +1112,7 @@ class LLWearableCodecAndUploadTest {
             includeUpdateCap = true,
             assets = mapOf("bodypart_id=$shapeAssetId" to desktopShapeText.toByteArray(Charsets.UTF_8)),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
@@ -1249,7 +1258,7 @@ class LLWearableCodecAndUploadTest {
                 cofId to cofItems,
             ),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim)
@@ -1525,7 +1534,7 @@ class LLWearableCodecAndUploadTest {
                 cofId to cofItems,
             ),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim)
@@ -1690,7 +1699,7 @@ class LLWearableCodecAndUploadTest {
                 cofId to cofItems,
             ),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope)
         try {
             val login = buildLogin(sim)
@@ -1993,7 +2002,7 @@ class LLWearableCodecAndUploadTest {
                 cofId to cofItems,
             ),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope)
         try {
             val login = buildLogin(sim)
@@ -2231,7 +2240,7 @@ class LLWearableCodecAndUploadTest {
             ),
             fetchInventoryItems = fetchItemsMap,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim))
