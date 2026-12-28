@@ -34,13 +34,17 @@ data class VoiceAudioRoute(
     val deviceType: Int,
     val kind: VoiceAudioRouteKind,
     val productName: String? = null,
+    val endpointId: String? = null,
 ) {
     /** True when audio is routed to an external headset/earbuds/hearing aid where head-tracked spatial voice is safe. */
+    @get:SuppressLint("InlinedApi")
     val isHeadset: Boolean
-        get() = kind == VoiceAudioRouteKind.BLUETOOTH ||
-            kind == VoiceAudioRouteKind.HEARING_AID ||
-            kind == VoiceAudioRouteKind.WIRED_HEADSET ||
-            kind == VoiceAudioRouteKind.USB_HEADSET
+        get() = deviceType != AudioDeviceInfo.TYPE_BLE_SPEAKER && (
+            kind == VoiceAudioRouteKind.BLUETOOTH ||
+                kind == VoiceAudioRouteKind.HEARING_AID ||
+                kind == VoiceAudioRouteKind.WIRED_HEADSET ||
+                kind == VoiceAudioRouteKind.USB_HEADSET
+            )
 }
 
 /** Live snapshot of available and active voice communication audio routes. */
@@ -118,13 +122,16 @@ class VoiceAudioFocusController constructor(
     private var userPreferredDeviceType: Int? = null
 
     @Volatile
+    private var userPreferredEndpointId: String? = null
+
+    @Volatile
     private var observedHeadsetDeviceTypes: Set<Int>? = null
 
     @Volatile
     private var telecomManaged: Boolean = false
 
     @Volatile
-    private var telecomRouteSelector: ((Int) -> Boolean)? = null
+    private var telecomRouteSelector: ((Int, String?) -> Boolean)? = null
 
     @Volatile
     private var telecomResumeRequester: (() -> Boolean)? = null
@@ -146,6 +153,9 @@ class VoiceAudioFocusController constructor(
     @Volatile
     var activeCommunicationDeviceType: Int? = null
         private set
+
+    @Volatile
+    private var activeCommunicationEndpointId: String? = null
 
     private val _routingState = MutableStateFlow(
         VoiceAudioRoutingState(defaultHandheldSpeaker = defaultHandheldSpeaker),
@@ -185,6 +195,7 @@ class VoiceAudioFocusController constructor(
                     }
                 } else {
                     activeCommunicationDeviceType = null
+                    activeCommunicationEndpointId = null
                     publishRoutingState(devices = emptyList(), activeType = null)
                     if (!wasFocusMuted) {
                         onFocusSuspended()
@@ -198,7 +209,7 @@ class VoiceAudioFocusController constructor(
     }
 
     /** Registers the Telecom endpoint-selection delegate used while [isTelecomManaged] is true. */
-    fun setTelecomRouteSelector(selector: ((Int) -> Boolean)?) {
+    fun setTelecomRouteSelector(selector: ((Int, String?) -> Boolean)?) {
         telecomRouteSelector = selector
     }
 
@@ -216,6 +227,7 @@ class VoiceAudioFocusController constructor(
     ) {
         if (!telecomManaged) return
         activeCommunicationDeviceType = activeRoute?.deviceType
+        activeCommunicationEndpointId = activeRoute?.endpointId
         _routingState.value = VoiceAudioRoutingState(
             availableRoutes = availableRoutes,
             activeRoute = activeRoute,
@@ -284,12 +296,14 @@ class VoiceAudioFocusController constructor(
 
         if (sdkInt >= Build.VERSION_CODES.S) {
             val _ = runCatching {
-                bridge.registerCommunicationDeviceListener { type ->
+                bridge.registerCommunicationDeviceDescriptorListener { descriptor ->
                     if (acquired.get() && rawFocusActive && !isFocusMuted) {
-                        activeCommunicationDeviceType = type
+                        activeCommunicationDeviceType = descriptor?.type
+                        activeCommunicationEndpointId = descriptor?.endpointId
                         publishRoutingState(
-                            devices = runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList()),
-                            activeType = type,
+                            devices = queryCommunicationDescriptors(),
+                            activeType = descriptor?.type,
+                            activeEndpointId = descriptor?.endpointId,
                         )
                     }
                 }
@@ -349,11 +363,15 @@ class VoiceAudioFocusController constructor(
     fun refreshAvailableRoutes() {
         if (telecomManaged) return
         val devices = if (sdkInt >= Build.VERSION_CODES.S) {
-            runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList())
+            queryCommunicationDescriptors()
         } else {
-            runCatching { bridge.getAvailableOutputDeviceDescriptors() }.getOrDefault(emptyList())
+            queryOutputDescriptors()
         }
-        publishRoutingState(devices = devices, activeType = activeCommunicationDeviceType)
+        publishRoutingState(
+            devices = devices,
+            activeType = activeCommunicationDeviceType,
+            activeEndpointId = activeCommunicationEndpointId,
+        )
     }
 
     /** Updates the default handheld route preference (`true` = Speaker, `false` = Earpiece). */
@@ -378,34 +396,52 @@ class VoiceAudioFocusController constructor(
     }
 
     /**
-     * Explicitly routes voice output to [deviceType] (Speaker, Earpiece, Bluetooth, USB, or Wired).
+     * Explicitly routes voice output to [deviceType] (Speaker, Earpiece, Bluetooth, USB, or Wired),
+     * optionally targeting a specific [endpointId] when multiple devices share the same type.
      * Returns `true` when the route was accepted/applied.
      */
     @SuppressLint("InlinedApi")
-    fun selectRoute(deviceType: Int): Boolean {
+    fun selectRoute(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean {
         if (routeKindForDeviceType(deviceType) == null) return false
+        val normalizedEndpointId = endpointId?.trim()?.takeIf { it.isNotEmpty() }
         if (telecomManaged) {
-            val applied = runCatching { telecomRouteSelector?.invoke(deviceType) ?: false }.getOrDefault(false)
+            val applied = runCatching {
+                telecomRouteSelector?.invoke(deviceType, normalizedEndpointId) ?: false
+            }.getOrDefault(false)
             if (applied) {
                 userPreferredDeviceType = deviceType
+                userPreferredEndpointId = normalizedEndpointId
             }
             return applied
         }
         if (!acquired.get()) {
             val devices = if (sdkInt >= Build.VERSION_CODES.S) {
-                runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList())
+                queryCommunicationDescriptors()
             } else {
-                runCatching { bridge.getAvailableOutputDeviceDescriptors() }.getOrDefault(emptyList())
+                queryOutputDescriptors()
             }
             val isHandheld = deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER ||
                 deviceType == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-            if (!isHandheld && devices.none { it.type == deviceType }) return false
+            val matched = if (normalizedEndpointId != null && !isHandheld) {
+                devices.any { it.type == deviceType && it.endpointId == normalizedEndpointId }
+            } else {
+                isHandheld || devices.any { it.type == deviceType }
+            }
+            if (!matched) return false
             userPreferredDeviceType = deviceType
-            publishRoutingState(devices = devices, activeType = activeCommunicationDeviceType)
+            userPreferredEndpointId = normalizedEndpointId
+            publishRoutingState(
+                devices = devices,
+                activeType = activeCommunicationDeviceType,
+                activeEndpointId = activeCommunicationEndpointId,
+            )
             return true
         }
         return if (sdkInt >= Build.VERSION_CODES.S) {
-            selectRouteApi31(deviceType)
+            selectRouteApi31(deviceType, normalizedEndpointId)
         } else {
             selectRouteLegacy(deviceType)
         }
@@ -424,26 +460,43 @@ class VoiceAudioFocusController constructor(
             } else {
                 val fallback = _routingState.value.availableRoutes
                     .firstOrNull { it.deviceType != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                    ?.deviceType
-                fallback != null && selectRoute(fallback)
+                fallback != null && selectRoute(fallback.deviceType, fallback.endpointId)
             }
         } else {
             selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         }
     }
 
-    private fun selectRouteApi31(deviceType: Int): Boolean {
-        val devices = runCatching { bridge.getAvailableCommunicationDeviceDescriptors() }.getOrDefault(emptyList())
-        if (devices.none { it.type == deviceType }) return false
-        val applied = runCatching { bridge.setCommunicationDeviceByType(deviceType) }.getOrDefault(false)
+    private fun selectRouteApi31(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean {
+        val devices = queryCommunicationDescriptors()
+        val normalizedEndpointId = endpointId?.trim()?.takeIf { it.isNotEmpty() }
+        val targetDevice = if (normalizedEndpointId != null) {
+            devices.firstOrNull { it.type == deviceType && it.endpointId == normalizedEndpointId }
+                ?: return false
+        } else {
+            devices.firstOrNull { it.type == deviceType } ?: return false
+        }
+        val resolvedEndpointId = normalizedEndpointId ?: targetDevice.endpointId
+        val applied = runCatching {
+            applyCommunicationDevice(deviceType, resolvedEndpointId)
+        }.getOrDefault(false)
         if (!applied) return false
         userPreferredDeviceType = deviceType
+        userPreferredEndpointId = resolvedEndpointId
         activeCommunicationDeviceType = deviceType
+        activeCommunicationEndpointId = resolvedEndpointId
         observedHeadsetDeviceTypes = devices.asSequence()
             .map { it.type }
             .filter { isHeadsetDeviceType(it) }
             .toSet()
-        publishRoutingState(devices = devices, activeType = deviceType)
+        publishRoutingState(
+            devices = devices,
+            activeType = deviceType,
+            activeEndpointId = resolvedEndpointId,
+        )
         return true
     }
 
@@ -477,6 +530,7 @@ class VoiceAudioFocusController constructor(
 
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             -> {
                 if (deviceType !in outputs) return false
@@ -487,7 +541,9 @@ class VoiceAudioFocusController constructor(
             else -> return false
         }
         userPreferredDeviceType = deviceType
+        userPreferredEndpointId = null
         activeCommunicationDeviceType = deviceType
+        activeCommunicationEndpointId = null
         val hasBtSco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO in outputs && bridge.isBluetoothScoAvailableOffCall()
         observedHeadsetDeviceTypes = legacyHeadsetDeviceTypes(outputs, hasBtSco)
         publishRoutingState(devices = devices, activeType = deviceType)
@@ -530,6 +586,7 @@ class VoiceAudioFocusController constructor(
         if (routingSuspended) return
         routingSuspended = true
         activeCommunicationDeviceType = null
+        activeCommunicationEndpointId = null
         if (sdkInt >= Build.VERSION_CODES.S) {
             val _ = runCatching { bridge.clearCommunicationDevice() }
         } else {
@@ -566,12 +623,14 @@ class VoiceAudioFocusController constructor(
         if (!acquired.compareAndSet(true, false)) return
         isFocusDucked = false
         userPreferredDeviceType = null
+        userPreferredEndpointId = null
         observedHeadsetDeviceTypes = null
         if (rawFocusActive) {
             releaseRawAudioManagerResources(externalLoss = externalLoss)
         } else {
             routingSuspended = false
             activeCommunicationDeviceType = null
+            activeCommunicationEndpointId = null
             publishRoutingState(devices = emptyList(), activeType = null)
         }
         if (telecomManaged) {
@@ -630,6 +689,7 @@ class VoiceAudioFocusController constructor(
         if (!acquired.get() || isFocusMuted) return
         if (isHeadsetDeviceType(userPreferredDeviceType)) {
             userPreferredDeviceType = null
+            userPreferredEndpointId = null
         }
         if (sdkInt >= Build.VERSION_CODES.S) {
             refreshCommunicationRouting()
@@ -683,6 +743,7 @@ class VoiceAudioFocusController constructor(
                 }
                 if (userPreferredDeviceType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
                     userPreferredDeviceType = null
+                    userPreferredEndpointId = null
                 }
                 val outputs = devices.map { it.type }
                 val fallback = if (userPreferredDeviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
@@ -722,6 +783,7 @@ class VoiceAudioFocusController constructor(
             isHandheldDeviceType(userPreferredDeviceType)
         ) {
             userPreferredDeviceType = null
+            userPreferredEndpointId = null
         }
         observedHeadsetDeviceTypes = currentHeadsets
     }
@@ -765,8 +827,14 @@ class VoiceAudioFocusController constructor(
         reconcileHeadsetObservation(availableTypeSet.filterTo(LinkedHashSet()) { isHeadsetDeviceType(it) })
 
         val userPref = userPreferredDeviceType
+        val userPrefEndpointId = userPreferredEndpointId
         if (userPref != null && userPref !in availableTypeSet) {
             userPreferredDeviceType = null
+            userPreferredEndpointId = null
+        } else if (userPref != null && userPrefEndpointId != null &&
+            devices.none { it.type == userPref && it.endpointId == userPrefEndpointId }
+        ) {
+            userPreferredEndpointId = null
         }
         val candidates = buildCommunicationCandidateOrder(
             availableTypes = availableTypeSet,
@@ -775,24 +843,40 @@ class VoiceAudioFocusController constructor(
         )
 
         var selected: Int? = null
+        var selectedEndpointId: String? = null
         for (candidate in candidates) {
-            val applied = runCatching { bridge.setCommunicationDeviceByType(candidate) }.getOrDefault(false)
+            val candidateEndpointId = if (candidate == userPreferredDeviceType) {
+                userPreferredEndpointId
+            } else {
+                null
+            }
+            val applied = runCatching {
+                applyCommunicationDevice(candidate, candidateEndpointId)
+            }.getOrDefault(false)
             if (applied) {
                 selected = candidate
+                selectedEndpointId = candidateEndpointId ?: devices.firstOrNull { it.type == candidate }?.endpointId
                 break
             }
             if (userPreferredDeviceType == candidate) {
                 userPreferredDeviceType = null
+                userPreferredEndpointId = null
             }
         }
 
         if (selected != null) {
             activeCommunicationDeviceType = selected
+            activeCommunicationEndpointId = selectedEndpointId
         } else {
             val _ = runCatching { bridge.clearCommunicationDevice() }
             activeCommunicationDeviceType = null
+            activeCommunicationEndpointId = null
         }
-        publishRoutingState(devices = devices, activeType = activeCommunicationDeviceType)
+        publishRoutingState(
+            devices = devices,
+            activeType = activeCommunicationDeviceType,
+            activeEndpointId = activeCommunicationEndpointId,
+        )
     }
 
     fun refreshLegacyRouting() {
@@ -811,6 +895,7 @@ class VoiceAudioFocusController constructor(
 
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             -> if (userPref in outputs) userPref else null
 
@@ -858,14 +943,41 @@ class VoiceAudioFocusController constructor(
         publishRoutingState(devices = devices, activeType = target)
     }
 
+    private fun applyCommunicationDevice(
+        type: Int,
+        endpointId: String?,
+    ): Boolean {
+        val normalizedEndpointId = endpointId?.trim()?.takeIf { it.isNotEmpty() }
+        return if (normalizedEndpointId != null) {
+            bridge.setCommunicationDevice(type, normalizedEndpointId)
+        } else {
+            bridge.setCommunicationDeviceByType(type)
+        }
+    }
+
     private fun publishRoutingState(
         devices: List<AudioDeviceDescriptor>,
         activeType: Int?,
+        activeEndpointId: String? = null,
     ) {
         val routes = buildAvailableRoutes(devices)
+        val normalizedEndpointId = activeEndpointId?.trim()?.takeIf { it.isNotEmpty() }
         val activeRoute = activeType?.let { type ->
-            routes.firstOrNull { it.deviceType == type }
-                ?: routeKindForDeviceType(type)?.let { kind -> VoiceAudioRoute(deviceType = type, kind = kind) }
+            (
+                if (normalizedEndpointId != null) {
+                    routes.firstOrNull { it.endpointId == normalizedEndpointId && it.deviceType == type }
+                } else {
+                    null
+                }
+                )
+                ?: routes.firstOrNull { it.deviceType == type }
+                ?: routeKindForDeviceType(type)?.let { kind ->
+                    VoiceAudioRoute(
+                        deviceType = type,
+                        kind = kind,
+                        endpointId = normalizedEndpointId,
+                    )
+                }
         }
         _routingState.value = VoiceAudioRoutingState(
             availableRoutes = routes,
@@ -878,6 +990,7 @@ class VoiceAudioFocusController constructor(
     data class AudioDeviceDescriptor(
         val type: Int,
         val productName: String? = null,
+        val endpointId: String? = null,
     )
 
     interface AudioBridge {
@@ -893,8 +1006,14 @@ class VoiceAudioFocusController constructor(
         fun getAvailableCommunicationDeviceTypes(): List<Int>
         fun getAvailableCommunicationDeviceDescriptors(): List<AudioDeviceDescriptor> = getAvailableCommunicationDeviceTypes().map { AudioDeviceDescriptor(it) }
         fun setCommunicationDeviceByType(type: Int): Boolean
+        fun setCommunicationDevice(type: Int, endpointId: String? = null): Boolean = setCommunicationDeviceByType(type)
         fun clearCommunicationDevice()
         fun registerCommunicationDeviceListener(onChanged: (Int?) -> Unit)
+        fun registerCommunicationDeviceDescriptorListener(onChanged: (AudioDeviceDescriptor?) -> Unit) {
+            registerCommunicationDeviceListener { type ->
+                onChanged(type?.let { AudioDeviceDescriptor(type = it) })
+            }
+        }
         fun unregisterCommunicationDeviceListener()
         fun getAvailableOutputDeviceTypes(): List<Int>
         fun getAvailableOutputDeviceDescriptors(): List<AudioDeviceDescriptor> = getAvailableOutputDeviceTypes().map { AudioDeviceDescriptor(it) }
@@ -1022,21 +1141,35 @@ class VoiceAudioFocusController constructor(
             AudioDeviceDescriptor(
                 type = device.type,
                 productName = device.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+                endpointId = device.id.toString(),
             )
         }
 
-        override fun setCommunicationDeviceByType(type: Int): Boolean {
+        override fun setCommunicationDeviceByType(type: Int): Boolean = setCommunicationDevice(type, endpointId = null)
+
+        override fun setCommunicationDevice(type: Int, endpointId: String?): Boolean {
             val am = audioManager ?: return false
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setCommunicationDeviceByTypeApi31(am, type)
+                setCommunicationDeviceApi31(am, type, endpointId)
             } else {
                 false
             }
         }
 
         @RequiresApi(Build.VERSION_CODES.S)
-        private fun setCommunicationDeviceByTypeApi31(am: AudioManager, type: Int): Boolean {
-            val device = am.availableCommunicationDevices.firstOrNull { it.type == type } ?: return false
+        private fun setCommunicationDeviceApi31(
+            am: AudioManager,
+            type: Int,
+            endpointId: String?,
+        ): Boolean {
+            val normalizedEndpointId = endpointId?.trim()?.takeIf { it.isNotEmpty() }
+            val device = if (normalizedEndpointId != null) {
+                am.availableCommunicationDevices.firstOrNull {
+                    it.id.toString() == normalizedEndpointId && it.type == type
+                } ?: return false
+            } else {
+                am.availableCommunicationDevices.firstOrNull { it.type == type } ?: return false
+            }
             return am.setCommunicationDevice(device)
         }
 
@@ -1053,6 +1186,12 @@ class VoiceAudioFocusController constructor(
         }
 
         override fun registerCommunicationDeviceListener(onChanged: (Int?) -> Unit) {
+            registerCommunicationDeviceDescriptorListener { descriptor ->
+                onChanged(descriptor?.type)
+            }
+        }
+
+        override fun registerCommunicationDeviceDescriptorListener(onChanged: (AudioDeviceDescriptor?) -> Unit) {
             val am = audioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 registerCommunicationDeviceListenerApi31(am, onChanged)
@@ -1062,11 +1201,19 @@ class VoiceAudioFocusController constructor(
         @RequiresApi(Build.VERSION_CODES.S)
         private fun registerCommunicationDeviceListenerApi31(
             am: AudioManager,
-            onChanged: (Int?) -> Unit,
+            onChanged: (AudioDeviceDescriptor?) -> Unit,
         ) {
             unregisterCommunicationDeviceListenerApi31(am)
             val listener = AudioManager.OnCommunicationDeviceChangedListener { device ->
-                onChanged(device?.type)
+                onChanged(
+                    device?.let {
+                        AudioDeviceDescriptor(
+                            type = it.type,
+                            productName = it.productName?.toString()?.trim()?.takeIf { n -> n.isNotEmpty() },
+                            endpointId = it.id.toString(),
+                        )
+                    },
+                )
             }
             commDeviceListener = listener
             am.addOnCommunicationDeviceChangedListener(appContext.mainExecutor, listener)
@@ -1178,7 +1325,9 @@ class VoiceAudioFocusController constructor(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
         )
@@ -1190,7 +1339,9 @@ class VoiceAudioFocusController constructor(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
         )
@@ -1202,7 +1353,9 @@ class VoiceAudioFocusController constructor(
             AudioDeviceInfo.TYPE_HEARING_AID,
             AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
         )
@@ -1210,16 +1363,30 @@ class VoiceAudioFocusController constructor(
         @SuppressLint("InlinedApi")
         fun routeKindForDeviceType(deviceType: Int): VoiceAudioRouteKind? = when (deviceType) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> VoiceAudioRouteKind.SPEAKER
+
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> VoiceAudioRouteKind.EARPIECE
+
             AudioDeviceInfo.TYPE_HEARING_AID -> VoiceAudioRouteKind.HEARING_AID
-            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> VoiceAudioRouteKind.BLUETOOTH
-            AudioDeviceInfo.TYPE_USB_HEADSET -> VoiceAudioRouteKind.USB_HEADSET
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> VoiceAudioRouteKind.WIRED_HEADSET
+
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            -> VoiceAudioRouteKind.BLUETOOTH
+
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            -> VoiceAudioRouteKind.USB_HEADSET
+
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            -> VoiceAudioRouteKind.WIRED_HEADSET
+
             else -> null
         }
 
+        @SuppressLint("InlinedApi")
         fun isHeadsetDeviceType(deviceType: Int?): Boolean {
-            if (deviceType == null) return false
+            if (deviceType == null || deviceType == AudioDeviceInfo.TYPE_BLE_SPEAKER) return false
             val kind = routeKindForDeviceType(deviceType) ?: return false
             return kind == VoiceAudioRouteKind.BLUETOOTH ||
                 kind == VoiceAudioRouteKind.HEARING_AID ||
@@ -1231,24 +1398,29 @@ class VoiceAudioFocusController constructor(
             deviceType == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
 
         internal fun buildAvailableRoutes(devices: List<AudioDeviceDescriptor>): List<VoiceAudioRoute> {
-            val byType = LinkedHashMap<Int, VoiceAudioRoute>()
+            val byKey = LinkedHashMap<Pair<Int, String?>, VoiceAudioRoute>()
             for (device in devices) {
                 val kind = routeKindForDeviceType(device.type) ?: continue
-                val existing = byType[device.type]
-                val cleanName = if (kind == VoiceAudioRouteKind.SPEAKER || kind == VoiceAudioRouteKind.EARPIECE) {
+                val isHandheld = kind == VoiceAudioRouteKind.SPEAKER || kind == VoiceAudioRouteKind.EARPIECE
+                val cleanEndpointId = device.endpointId?.trim()?.takeIf { it.isNotEmpty() }
+                val key = device.type to if (isHandheld) null else cleanEndpointId
+                val existing = byKey[key]
+                val cleanName = if (isHandheld) {
                     null
                 } else {
                     device.productName?.trim()?.takeIf { it.isNotEmpty() }
                 }
                 if (existing == null || (existing.productName == null && cleanName != null)) {
-                    byType[device.type] = VoiceAudioRoute(
+                    byKey[key] = VoiceAudioRoute(
                         deviceType = device.type,
                         kind = kind,
                         productName = cleanName,
+                        endpointId = cleanEndpointId ?: existing?.endpointId,
                     )
                 }
             }
-            return ROUTE_DISPLAY_ORDER.mapNotNull { byType[it] }
+            val routesByType = byKey.values.groupBy { it.deviceType }
+            return ROUTE_DISPLAY_ORDER.flatMap { routesByType[it].orEmpty() }
         }
 
         @SuppressLint("InlinedApi")
@@ -1280,6 +1452,7 @@ class VoiceAudioFocusController constructor(
         ): Int = when {
             AudioDeviceInfo.TYPE_WIRED_HEADSET in availableTypes -> AudioDeviceInfo.TYPE_WIRED_HEADSET
             AudioDeviceInfo.TYPE_USB_HEADSET in availableTypes -> AudioDeviceInfo.TYPE_USB_HEADSET
+            AudioDeviceInfo.TYPE_USB_DEVICE in availableTypes -> AudioDeviceInfo.TYPE_USB_DEVICE
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES in availableTypes -> AudioDeviceInfo.TYPE_WIRED_HEADPHONES
             defaultHandheldSpeaker -> AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
             else -> AudioDeviceInfo.TYPE_BUILTIN_EARPIECE

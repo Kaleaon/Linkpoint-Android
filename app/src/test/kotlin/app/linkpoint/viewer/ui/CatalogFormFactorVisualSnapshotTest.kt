@@ -75,6 +75,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FOLDABLE_BOOK_600DP = "foldable_book_600dp"
     const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
     const val BUCKET_TABLET_1024DP = "tablet_1024dp"
+    const val BUCKET_TABLET_PORTRAIT_768DP = "tablet_portrait_768dp"
+    const val BUCKET_TABLET_PORTRAIT_800DP = "tablet_portrait_800dp"
+    const val BUCKET_TABLET_PORTRAIT_840DP = "tablet_portrait_840dp"
 
     const val BUCKET_FONT_SCALE_1_5X = "font_scale_1.5x"
     const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
@@ -89,6 +92,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_FOLDABLE_BOOK_600DP_RTL = "foldable_book_600dp_rtl"
     const val BUCKET_FOLDABLE_TABLETOP_600DP_RTL = "foldable_tabletop_600dp_rtl"
     const val BUCKET_TABLET_1024DP_FONT_SCALE_2_0X = "tablet_1024dp_font_scale_2.0x"
+    const val BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X = "tablet_portrait_800dp_font_scale_1.5x"
+    const val BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X = "tablet_portrait_800dp_font_scale_2.0x"
+    const val BUCKET_TABLET_PORTRAIT_800DP_RTL = "tablet_portrait_800dp_rtl"
 
     /**
      * Verified light palette from [Palettes.ALL] used for the 23-screen light-theme catalog sweep.
@@ -107,6 +113,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_FOLDABLE_TABLETOP_600DP,
         BUCKET_TABLET_1024DP,
+        BUCKET_TABLET_PORTRAIT_768DP,
+        BUCKET_TABLET_PORTRAIT_800DP,
+        BUCKET_TABLET_PORTRAIT_840DP,
     )
 
     /**
@@ -141,10 +150,13 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FOLDABLE_BOOK_600DP_RTL,
         BUCKET_FOLDABLE_TABLETOP_600DP_RTL,
         BUCKET_TABLET_1024DP_FONT_SCALE_2_0X,
+        BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X,
+        BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X,
+        BUCKET_TABLET_PORTRAIT_800DP_RTL,
     )
 
     /**
-     * All 19 buckets captured for every registered screen in [CatalogScreenRegistry.ALL_ENTRIES].
+     * All 25 buckets captured for every registered screen in [CatalogScreenRegistry.ALL_ENTRIES].
      */
     val ALL_BUCKETS: List<String> = ALL_FULL_CATALOG_BUCKETS + ACCESSIBILITY_AND_DENSITY_BUCKETS
 
@@ -153,6 +165,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_COMPACT_PHONE_360DP -> "compact_phone_360dp_shell_chrome"
         BUCKET_FOLDABLE_TABLETOP_600DP -> "foldable_tabletop_600dp"
         BUCKET_TABLET_1024DP -> "tablet_1024dp_shell_chrome_wide_split"
+        BUCKET_TABLET_PORTRAIT_768DP -> "tablet_portrait_768dp"
+        BUCKET_TABLET_PORTRAIT_800DP -> "tablet_portrait_800dp"
+        BUCKET_TABLET_PORTRAIT_840DP -> "tablet_portrait_840dp"
         BUCKET_FONT_SCALE_1_5X -> "compact_phone_360dp_shell_chrome_font_scale_1.5x"
         BUCKET_FONT_SCALE_2_0X -> "compact_phone_360dp_shell_chrome_font_scale_2.0x"
         BUCKET_DENSITY_COMPACT -> "compact_phone_360dp_density_compact"
@@ -166,6 +181,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_FOLDABLE_BOOK_600DP_RTL -> "foldable_book_600dp_rtl"
         BUCKET_FOLDABLE_TABLETOP_600DP_RTL -> "foldable_tabletop_600dp_rtl"
         BUCKET_TABLET_1024DP_FONT_SCALE_2_0X -> "tablet_1024dp_font_scale_2.0x"
+        BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X -> "tablet_portrait_800dp_font_scale_1.5x"
+        BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X -> "tablet_portrait_800dp_font_scale_2.0x"
+        BUCKET_TABLET_PORTRAIT_800DP_RTL -> "tablet_portrait_800dp_rtl"
         else -> "catalog_snapshot_$bucket"
     }
 
@@ -681,6 +699,116 @@ class CatalogFormFactorVisualSnapshotTest {
                 useShellChrome = true,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_1024DP_FONT_SCALE_2_0X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun tabletPortrait768dpAllCanonicalScreensSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_768DP,
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_768DP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpAllCanonicalScreensSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP,
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun tabletPortrait840dpAllCanonicalScreensSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_840DP,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_840DP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpFontScale150PercentSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X,
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpFontScale200PercentSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X,
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun tabletPortrait800dpRtlSnapshots() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w800dp-h1280dp-port")
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_RTL,
+                viewportWidthDp = 800f,
+                viewportHeightDp = 1280f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_RTL,
         )
     }
 }

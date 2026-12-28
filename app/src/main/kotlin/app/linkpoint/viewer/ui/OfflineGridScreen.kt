@@ -193,12 +193,7 @@ fun OfflineGridScreen(
                         fileName = fileName ?: oarPreview.fileName,
                         primCount = exported.primCount,
                     )
-                    oarNotice = ctx.resources.getQuantityString(
-                        R.plurals.shell_dest_oar_exported,
-                        exported.primCount,
-                        exported.primCount,
-                        AssetCacheManager.formatBytes(exported.bytesWritten),
-                    )
+                    oarNotice = formatOarExportNotice(ctx, exported)
                 },
                 onFailure = { err ->
                     oarNotice = ctx.getString(

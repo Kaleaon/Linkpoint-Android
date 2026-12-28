@@ -19,6 +19,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -212,7 +213,8 @@ internal suspend fun ViewerSession.saveTaskScriptImpl(
 }
 
 /**
- * Sequentially fetch and recompile all [scripts] inside task object [taskId] to [target].
+ * Fetch and recompile all [scripts] inside task object [taskId] to [target] with bounded
+ * parallelism.
  *
  * Delegates to [BulkScriptRecompiler.recompileTaskScripts].
  */
@@ -220,6 +222,7 @@ internal suspend fun ViewerSession.recompileTaskScriptsImpl(
     taskId: UUID,
     scripts: List<TaskInventoryItem>,
     target: ScriptTarget,
+    maxConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     onProgress: (BulkScriptRecompileProgress) -> Unit = {},
 ): BulkScriptRecompileProgress {
     requireRlvaCanViewScript()
@@ -233,6 +236,7 @@ internal suspend fun ViewerSession.recompileTaskScriptsImpl(
         scripts = scripts,
         target = target,
         propertiesLookup = { objectPropertiesBacking[taskId] ?: _objectProperties.value[taskId] },
+        maxConcurrency = maxConcurrency,
         onProgress = onProgress,
     )
 }

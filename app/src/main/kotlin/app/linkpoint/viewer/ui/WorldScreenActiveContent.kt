@@ -73,6 +73,8 @@ internal fun WorldScreenActiveContent(
     desktopFloaterFocused: Boolean = false,
     desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
+    onOpenDesktopFloater: ((String) -> Unit)? = null,
+    onToggleDesktopFloater: ((String) -> Unit)? = null,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
     desktopCameraHudVisible: Boolean,
@@ -177,6 +179,8 @@ internal fun WorldScreenActiveContent(
     state.desktopFloaterFocused = desktopFloaterFocused
     state.desktopModalOverlayOpen = desktopModalOverlayOpen
     state.onOpenDockedPane = onOpenDockedPane
+    state.onOpenDesktopFloater = onOpenDesktopFloater
+    state.onToggleDesktopFloater = onToggleDesktopFloater
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
     state.desktopCameraHudVisible = desktopCameraHudVisible

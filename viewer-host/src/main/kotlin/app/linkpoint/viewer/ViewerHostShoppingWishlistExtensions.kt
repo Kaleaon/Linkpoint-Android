@@ -16,9 +16,15 @@ val ViewerHost.shoppingWishlistController: ShoppingWishlistController
             ShoppingWishlistController(
                 store = ShoppingWishlistStore(app),
                 hopItineraryController = hopItineraryController,
+                scope = scope,
+                ioDispatcher = persistenceIoDispatcher,
             )
         }
     }
+
+internal fun ViewerHost.shoppingWishlistControllerIfCreated(): ShoppingWishlistController? = synchronized(shoppingWishlistControllersLock) {
+    shoppingWishlistControllers[this]
+}
 
 /** Opens the dedicated Shopping Wishlist bottom-sheet drawer. */
 fun ViewerHost.openShoppingWishlist() {

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -114,6 +115,7 @@ internal fun WorldLagMeterOverlay(
     val density = look.densityTokens
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
     var internalExpanded by rememberSaveable { mutableStateOf(initialExpanded) }
     val isExpanded = expanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = { next ->
@@ -253,6 +255,26 @@ internal fun WorldLagMeterOverlay(
                         )
                         .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
                         .testTag("world_lag_meter_pipboy_health_gauge"),
+                )
+            } else if (isCyberpunk) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val ruleAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                CyberpunkTelemetryHeaderRule(
+                    fillFraction = resolveCyberpunkLagFillFraction(
+                        severity = assessment.overallSeverity,
+                        isLive = isLive,
+                    ),
+                    accentColor = ruleAccent,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = if (isCompactBudget) 2.dp else (6f * clampedScale).dp,
+                        )
+                        .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
+                        .testTag("world_lag_meter_cyberpunk_telemetry_rule"),
                 )
             }
             LagMeterHeaderRow(
@@ -1194,6 +1216,19 @@ internal fun resolvePipBoyLagGaugeSegments(
         LagSeverity.WARNING -> (segmentCount / 2).coerceAtLeast(1)
         LagSeverity.CRITICAL -> (segmentCount / 4).coerceAtLeast(1)
         LagSeverity.UNKNOWN -> 0
+    }
+}
+
+internal fun resolveCyberpunkLagFillFraction(
+    severity: LagSeverity,
+    isLive: Boolean,
+): Float {
+    if (!isLive) return 0f
+    return when (severity) {
+        LagSeverity.NORMAL -> 1f
+        LagSeverity.WARNING -> 0.5f
+        LagSeverity.CRITICAL -> 0.25f
+        LagSeverity.UNKNOWN -> 0f
     }
 }
 
