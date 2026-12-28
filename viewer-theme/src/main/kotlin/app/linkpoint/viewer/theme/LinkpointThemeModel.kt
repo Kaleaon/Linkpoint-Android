@@ -657,10 +657,12 @@ fun buildLinkpointColorScheme(
     )
     val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, textFloor)
 
+    val colorSchemeOverrides = if (!forceVoid) palette.colorScheme else null
+
     val sec = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec"), textSurfaces, textFloor)
     val onSec = ColorContrast.bestOnColor(sec, palette.color("onsec"), ink, textFloor)
 
-    val rawSecContainer = if (effectiveLight) {
+    val rawSecContainer = colorSchemeOverrides?.secondaryContainer?.let(::Color) ?: if (effectiveLight) {
         ColorContrast.blend(sec, rawSurf, 0.76f)
     } else {
         ColorContrast.blend(sec, rawSurf2, 0.65f)
@@ -677,21 +679,32 @@ fun buildLinkpointColorScheme(
         rawSecContainer
     }
     val secContainer = clampHighContrastSurface(guardedSecContainer, effectiveLight, highContrast)
-    val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, textFloor)
+    val onSecContainer = ColorContrast.bestOnColor(
+        secContainer,
+        colorSchemeOverrides?.onSecondaryContainer?.let(::Color) ?: ink,
+        if (colorSchemeOverrides?.onSecondaryContainer != null) ink else rawBg,
+        textFloor,
+    )
 
     val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, textFloor)
     val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, textFloor)
 
+    val rawTertContainer = colorSchemeOverrides?.tertiaryContainer?.let(::Color) ?: if (effectiveLight) {
+        ColorContrast.blend(tert, rawSurf, 0.78f)
+    } else {
+        ColorContrast.blend(tert, rawSurf2, 0.68f)
+    }
     val tertContainer = clampHighContrastSurface(
-        if (effectiveLight) {
-            ColorContrast.blend(tert, rawSurf, 0.78f)
-        } else {
-            ColorContrast.blend(tert, rawSurf2, 0.68f)
-        },
+        rawTertContainer,
         effectiveLight,
         highContrast,
     )
-    val onTertContainer = ColorContrast.bestOnColor(tertContainer, ink, rawBg, textFloor)
+    val onTertContainer = ColorContrast.bestOnColor(
+        tertContainer,
+        colorSchemeOverrides?.onTertiaryContainer?.let(::Color) ?: ink,
+        if (colorSchemeOverrides?.onTertiaryContainer != null) ink else rawBg,
+        textFloor,
+    )
 
     val clampedErr = ColorContrast.ensureMinContrastAgainstAll(palette.color("err"), textSurfaces, textFloor)
     val err = ColorContrast.ensureStatusDistinctFromAnchor(
@@ -702,16 +715,22 @@ fun buildLinkpointColorScheme(
     )
     val preferredOnErr = palette.optionalColor("onerr") ?: if (effectiveLight) Color.White else rawBg
     val onErr = ColorContrast.bestOnColor(err, preferredOnErr, ink, textFloor)
+    val rawErrContainer = colorSchemeOverrides?.errorContainer?.let(::Color) ?: if (effectiveLight) {
+        ColorContrast.blend(err, Color.White, 0.84f)
+    } else {
+        ColorContrast.blend(err, rawBg, 0.72f)
+    }
     val errContainer = clampHighContrastSurface(
-        if (effectiveLight) {
-            ColorContrast.blend(err, Color.White, 0.84f)
-        } else {
-            ColorContrast.blend(err, rawBg, 0.72f)
-        },
+        rawErrContainer,
         effectiveLight,
         highContrast,
     )
-    val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, textFloor)
+    val onErrContainer = ColorContrast.bestOnColor(
+        errContainer,
+        colorSchemeOverrides?.onErrorContainer?.let(::Color) ?: ink,
+        if (colorSchemeOverrides?.onErrorContainer != null) ink else err,
+        textFloor,
+    )
 
     val rawOutv = if (forceVoid) {
         ColorContrast.blend(pri, rawSurf2, 0.55f)
@@ -720,13 +739,27 @@ fun buildLinkpointColorScheme(
     }
     val outv = ColorContrast.ensureMinContrastAgainstAll(rawOutv, surfaces.borderSurfaces, panelChromeFloor)
 
+    val outline = colorSchemeOverrides?.outline?.let { rawOutlineArgb ->
+        val outlineFloor = ColorContrast.chromeFloor(highContrast)
+        val outlineSurfaces = if (highContrast) {
+            surfaces.borderSurfaces + surfaces.surfLow
+        } else {
+            surfaces.borderSurfaces
+        }
+        ColorContrast.ensureMinContrastAgainstAll(Color(rawOutlineArgb), outlineSurfaces, outlineFloor)
+    } ?: ink2
+
     // Decoupled from surfaceContainerHigh (rawSurf2) so recessed track/chip surfaces
     // never collapse to 1.00:1 against elevated panels.
-    val surfVariant = if (effectiveLight) {
+    val synthesizedSurfVariant = if (effectiveLight) {
         ColorContrast.blend(rawSurf, Color.White, 0.45f)
     } else {
         ColorContrast.blend(rawBg, rawSurf, 0.45f)
     }
+    val surfVariant = colorSchemeOverrides?.surfaceVariant
+        ?.let { clampHighContrastSurface(Color(it), effectiveLight, highContrast) }
+        ?.takeUnless { it == surfaces.surfHigh }
+        ?: synthesizedSurfVariant
 
     val inverseSurface = ink
     val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
@@ -760,7 +793,7 @@ fun buildLinkpointColorScheme(
         onError = onErr,
         errorContainer = errContainer,
         onErrorContainer = onErrContainer,
-        outline = ink2,
+        outline = outline,
         outlineVariant = outv,
         scrim = Color.Black,
         surfaceBright = surfaces.surfBright,

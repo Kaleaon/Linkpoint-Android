@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
-  "sourceCommit": "325b2e363d778aad14dff34cf98421174078455b",
-  "contentHash": "sha256:26addf65e392ff2736e967d3a51223d5af70fe4f8b793da65beb64f2874b57a4",
+  "sourceCommit": "fa4bf860a6d52a8bf7333f650afa2c3e781cad33",
+  "contentHash": "sha256:68bd3d1f4a51819db128f7e3fb4d02053d9dbc0890a68839c3db1e5eea0e2302",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -1057,6 +1057,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#2A3644",
+        "onSecondaryContainer": "#D8E6F4",
+        "tertiaryContainer": "#4A7A63",
+        "onTertiaryContainer": "#EDF9F3",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1B2A2D",
+        "outline": "#6E8D82"
       }
     },
     {
@@ -1176,6 +1186,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#0E4524",
+        "onSecondaryContainer": "#A8FFBE",
+        "tertiaryContainer": "#1E5C36",
+        "onTertiaryContainer": "#D9FFE2",
+        "errorContainer": "#7A1E12",
+        "onErrorContainer": "#FFDAD2",
+        "surfaceVariant": "#0A381C",
+        "outline": "#368F5A"
       }
     },
     {
@@ -1295,6 +1315,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#54400F",
+        "onSecondaryContainer": "#FFEFC4",
+        "tertiaryContainer": "#6B4A14",
+        "onTertiaryContainer": "#FFE9BE",
+        "errorContainer": "#7A2E14",
+        "onErrorContainer": "#FFDAD0",
+        "surfaceVariant": "#3A2208",
+        "outline": "#A88235"
       }
     },
     {
@@ -1414,6 +1444,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#0B4A63",
+        "onSecondaryContainer": "#C9F2FF",
+        "tertiaryContainer": "#4A2380",
+        "onTertiaryContainer": "#EBD9FF",
+        "errorContainer": "#7A1225",
+        "onErrorContainer": "#FFD9DE",
+        "surfaceVariant": "#2E1854",
+        "outline": "#8A6BB8"
       }
     },
     {
@@ -1533,6 +1573,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#234466",
+        "onSecondaryContainer": "#E6F0FA",
+        "tertiaryContainer": "#5A5A5A",
+        "onTertiaryContainer": "#F0F0F0",
+        "errorContainer": "#7A0000",
+        "onErrorContainer": "#FFDAD2",
+        "surfaceVariant": "#D6D3CE",
+        "outline": "#4A4A4A"
       }
     },
     {
@@ -1652,6 +1702,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#454A3A",
+        "onSecondaryContainer": "#E8EBD8",
+        "tertiaryContainer": "#54401F",
+        "onTertiaryContainer": "#F5E8CC",
+        "errorContainer": "#7A1E12",
+        "onErrorContainer": "#FFDAD2",
+        "surfaceVariant": "#E0D6BE",
+        "outline": "#8A7554"
       }
     },
     {
@@ -1771,6 +1831,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#173F7A",
+        "onSecondaryContainer": "#D9E8FF",
+        "tertiaryContainer": "#2E2E2A",
+        "onTertiaryContainer": "#EDEDE6",
+        "errorContainer": "#6B1220",
+        "onErrorContainer": "#FFD9DE",
+        "surfaceVariant": "#E9E2D0",
+        "outline": "#6E675A"
       }
     },
     {
@@ -1890,6 +1960,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#8A6A1F",
+        "onSecondaryContainer": "#FFF3D0",
+        "tertiaryContainer": "#5C4522",
+        "onTertiaryContainer": "#F5EAD0",
+        "errorContainer": "#7C2A18",
+        "onErrorContainer": "#FFDAD0",
+        "surfaceVariant": "#E7DCC4",
+        "outline": "#8A7C62"
       }
     },
     {
@@ -2009,6 +2089,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#1E4470",
+        "onSecondaryContainer": "#CFE6FF",
+        "tertiaryContainer": "#7A5F00",
+        "onTertiaryContainer": "#FFF3C4",
+        "errorContainer": "#7A2E14",
+        "onErrorContainer": "#FFDAD0",
+        "surfaceVariant": "#16386B",
+        "outline": "#6E95CE"
       }
     },
     {
@@ -2128,6 +2218,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": true
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#220D40",
+        "onSecondaryContainer": "#F0E6FF",
+        "tertiaryContainer": "#5C4332",
+        "onTertiaryContainer": "#F5ECE2",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#26153A",
+        "outline": "#A382B8"
       }
     },
     {
@@ -2236,6 +2336,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": true
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#5200A3",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#A66300",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#281E3D",
+        "outline": "#D5CEE5"
       }
     },
     {
@@ -2355,6 +2465,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#232930",
+        "onSecondaryContainer": "#E8F0F5",
+        "tertiaryContainer": "#2A4A5A",
+        "onTertiaryContainer": "#E8F7FF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1F1F1F",
+        "outline": "#8897A4"
       }
     },
     {
@@ -2463,6 +2583,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#525252",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#4A4A4A",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#242424",
+        "outline": "#949494"
       }
     },
     {
@@ -2571,6 +2701,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#960043",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#FF0273",
+        "onTertiaryContainer": "#000000",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#282828",
+        "outline": "#C0C0C0"
       }
     },
     {
@@ -2724,6 +2864,16 @@
           "accentBand": "SECONDARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#C6F4CC",
+        "onSecondaryContainer": "#113D17",
+        "tertiaryContainer": "#DAEEFF",
+        "onTertiaryContainer": "#123659",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#DDF1FF",
+        "outline": "#6189A4"
       }
     },
     {
@@ -2849,6 +2999,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#2C5F9E",
+        "onSecondaryContainer": "#E3F2FD",
+        "tertiaryContainer": "#6B5D4F",
+        "onTertiaryContainer": "#F5E6D3",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#2A3655",
+        "outline": "#B4B2AA"
       }
     },
     {
@@ -2957,6 +3117,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#737373",
+        "onSecondaryContainer": "#FCFBF9",
+        "tertiaryContainer": "#828282",
+        "onTertiaryContainer": "#1C180F",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#EBEAE4",
+        "outline": "#282828"
       }
     },
     {
@@ -3082,6 +3252,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#382E1E",
+        "onSecondaryContainer": "#F7E4B5",
+        "tertiaryContainer": "#223040",
+        "onTertiaryContainer": "#E8F2FC",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#2B2114",
+        "outline": "#A89572"
       }
     },
     {
@@ -3207,6 +3387,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#005E73",
+        "onSecondaryContainer": "#C5F4FF",
+        "tertiaryContainer": "#7A2454",
+        "onTertiaryContainer": "#FFD1EA",
+        "errorContainer": "#CC0000",
+        "onErrorContainer": "#FFDADA",
+        "surfaceVariant": "#1C2130",
+        "outline": "#A0A7B7"
       }
     },
     {
@@ -3326,6 +3516,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#2E7D5A",
+        "onSecondaryContainer": "#E7F9F1",
+        "tertiaryContainer": "#5D7A5A",
+        "onTertiaryContainer": "#F6FBF6",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#2A6554",
+        "outline": "#C3CDC8"
       }
     },
     {
@@ -3445,6 +3645,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#15202E",
+        "onSecondaryContainer": "#E8EEF5",
+        "tertiaryContainer": "#A68254",
+        "onTertiaryContainer": "#2D1E0A",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#253447",
+        "outline": "#747F8B"
       }
     },
     {
@@ -3564,6 +3774,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#141414",
+        "onSecondaryContainer": "#F5F5F5",
+        "tertiaryContainer": "#7D3C45",
+        "onTertiaryContainer": "#F5D9DC",
+        "errorContainer": "#CC0000",
+        "onErrorContainer": "#FFDADA",
+        "surfaceVariant": "#2D2D2D",
+        "outline": "#8A8A8A"
       }
     },
     {
@@ -3678,6 +3898,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#CFE4BF",
+        "onSecondaryContainer": "#24371A",
+        "tertiaryContainer": "#F1C9AF",
+        "onTertiaryContainer": "#43210D",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#E7D8C7",
+        "outline": "#8A7461"
       }
     },
     {
@@ -3807,6 +4037,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#4B4299",
+        "onSecondaryContainer": "#E3DDFF",
+        "tertiaryContainer": "#2A7B63",
+        "onTertiaryContainer": "#D5FFEF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1D2B4A",
+        "outline": "#8F9EBF"
       }
     },
     {
@@ -3932,6 +4172,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#3D1222",
+        "onSecondaryContainer": "#FFF0F4",
+        "tertiaryContainer": "#4D1D24",
+        "onTertiaryContainer": "#FFF0F4",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#401224",
+        "outline": "#BA8896"
       }
     },
     {
@@ -4040,6 +4290,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#C4EBDA",
+        "onSecondaryContainer": "#0E3324",
+        "tertiaryContainer": "#CFE2EA",
+        "onTertiaryContainer": "#152E38",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#DCF0E8",
+        "outline": "#527A70"
       }
     },
     {
@@ -4159,6 +4419,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#2E281F",
+        "onSecondaryContainer": "#FAF3E8",
+        "tertiaryContainer": "#3A3226",
+        "onTertiaryContainer": "#FAF3E8",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#332E26",
+        "outline": "#A39682"
       }
     },
     {
@@ -4278,6 +4548,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#251442",
+        "onSecondaryContainer": "#F7F4FF",
+        "tertiaryContainer": "#1D334D",
+        "onTertiaryContainer": "#E8F4FF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#251442",
+        "outline": "#9D8EC0"
       }
     },
     {
@@ -4397,6 +4677,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#152915",
+        "onSecondaryContainer": "#E8F5E8",
+        "tertiaryContainer": "#6D7D68",
+        "onTertiaryContainer": "#040A04",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#2A4D2A",
+        "outline": "#7B9A7B"
       }
     },
     {
@@ -4522,6 +4812,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#7A4C58",
+        "onSecondaryContainer": "#FFF4F0",
+        "tertiaryContainer": "#7A485C",
+        "onTertiaryContainer": "#FFF4F0",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#613A4A",
+        "outline": "#D4B4B8"
       }
     },
     {
@@ -4641,6 +4941,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#220D40",
+        "onSecondaryContainer": "#F0E6FF",
+        "tertiaryContainer": "#775D48",
+        "onTertiaryContainer": "#F0E6D9",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#3D1F5C",
+        "outline": "#8C6F99"
       }
     },
     {
@@ -4760,6 +5070,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#211A40",
+        "onSecondaryContainer": "#F0EBFF",
+        "tertiaryContainer": "#847AA0",
+        "onTertiaryContainer": "#140052",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#3D2F5C",
+        "outline": "#8A7DA0"
       }
     },
     {
@@ -4879,6 +5199,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#163040",
+        "onSecondaryContainer": "#E6F7FF",
+        "tertiaryContainer": "#1B3B4D",
+        "onTertiaryContainer": "#E6F7FF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1D3A4E",
+        "outline": "#7E9FB3"
       }
     },
     {
@@ -4998,6 +5328,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#273232",
+        "onSecondaryContainer": "#EBF4F4",
+        "tertiaryContainer": "#324440",
+        "onTertiaryContainer": "#EBF4F4",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#354444",
+        "outline": "#94ABA8"
       }
     },
     {
@@ -5151,6 +5491,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#C8E9FF",
+        "onSecondaryContainer": "#103A57",
+        "tertiaryContainer": "#FFE8BA",
+        "onTertiaryContainer": "#5A420F",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#E2F2E8",
+        "outline": "#668977"
       }
     },
     {
@@ -5270,6 +5620,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#081591",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#BC0B29",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1F2937",
+        "outline": "#6C87AC"
       }
     },
     {
@@ -5389,6 +5749,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#081591",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#0787C0",
+        "onTertiaryContainer": "#0A0D14",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1F293D",
+        "outline": "#6A83B4"
       }
     },
     {
@@ -5497,6 +5867,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": true
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#5F305F",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#953263",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1F1F3D",
+        "outline": "#F6EEF6"
       }
     },
     {
@@ -5605,6 +5985,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#12383D",
+        "onSecondaryContainer": "#E0FFF9",
+        "tertiaryContainer": "#174247",
+        "onTertiaryContainer": "#E0FFF9",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#0E333C",
+        "outline": "#6EAFA8"
       }
     },
     {
@@ -5723,6 +6113,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#136277",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#CCA633",
+        "onTertiaryContainer": "#0B1B2E",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1A4068",
+        "outline": "#609ED7"
       }
     },
     {
@@ -5831,6 +6231,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#006D85",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#8600EB",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#143A52",
+        "outline": "#4FA1CC"
       }
     },
     {
@@ -5939,6 +6349,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#CAC7D2",
+        "onSecondaryContainer": "#21005D",
+        "tertiaryContainer": "#DBC8CE",
+        "onTertiaryContainer": "#21005D",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#E7E0EC",
+        "outline": "#877A93"
       }
     },
     {
@@ -6047,6 +6467,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#4C3B68",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#B8305B",
+        "onTertiaryContainer": "#FFFFFF",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#49454F",
+        "outline": "#A7A3AE"
       }
     },
     {
@@ -6165,6 +6595,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#AEA9EF",
+        "onSecondaryContainer": "#000000",
+        "tertiaryContainer": "#A3F1FF",
+        "onTertiaryContainer": "#000000",
+        "errorContainer": "#FFDAD6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#F2F2F7",
+        "outline": "#84848F"
       }
     },
     {
@@ -6283,6 +6723,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#000F94",
+        "onSecondaryContainer": "#FFFFFF",
+        "tertiaryContainer": "#008B94",
+        "onTertiaryContainer": "#000000",
+        "errorContainer": "#93000A",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1C1C1E",
+        "outline": "#6A6A6F"
       }
     },
     {
@@ -6391,6 +6841,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#21454F",
+        "onSecondaryContainer": "#EDE8FF",
+        "tertiaryContainer": "#4F2546",
+        "onTertiaryContainer": "#EDE8FF",
+        "errorContainer": "#592531",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#211E3A",
+        "outline": "#837DA0"
       }
     },
     {
@@ -6499,6 +6959,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#244C42",
+        "onSecondaryContainer": "#E3FCEC",
+        "tertiaryContainer": "#385320",
+        "onTertiaryContainer": "#E3FCEC",
+        "errorContainer": "#592932",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#182C1F",
+        "outline": "#75917E"
       }
     },
     {
@@ -6607,6 +7077,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#3B3E42",
+        "onSecondaryContainer": "#F7ECE6",
+        "tertiaryContainer": "#4E3F2C",
+        "onTertiaryContainer": "#F7ECE6",
+        "errorContainer": "#592B2F",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#2B2422",
+        "outline": "#91847E"
       }
     },
     {
@@ -6726,6 +7206,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#393A5D",
+        "onSecondaryContainer": "#EAF3FF",
+        "tertiaryContainer": "#284D52",
+        "onTertiaryContainer": "#EAF3FF",
+        "errorContainer": "#592B32",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1C2D49",
+        "outline": "#7C8CA5"
       }
     },
     {
@@ -6834,6 +7324,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#CFE2DC",
+        "onSecondaryContainer": "#172A3A",
+        "tertiaryContainer": "#D8E2EA",
+        "onTertiaryContainer": "#172A3A",
+        "errorContainer": "#F3D6D6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#DDE8F3",
+        "outline": "#728597"
       }
     },
     {
@@ -6942,6 +7442,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#D5DFD7",
+        "onSecondaryContainer": "#2A1F18",
+        "tertiaryContainer": "#E6DED2",
+        "onTertiaryContainer": "#2A1F18",
+        "errorContainer": "#F3D6D6",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#EBE1CE",
+        "outline": "#8B7E6D"
       }
     },
     {
@@ -7050,6 +7560,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#213856",
+        "onSecondaryContainer": "#D8F5FF",
+        "tertiaryContainer": "#1D504D",
+        "onTertiaryContainer": "#D8F5FF",
+        "errorContainer": "#59272F",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#112A40",
+        "outline": "#6E97AE"
       }
     },
     {
@@ -7158,6 +7678,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#2F433B",
+        "onSecondaryContainer": "#F2FAF5",
+        "tertiaryContainer": "#3B423E",
+        "onTertiaryContainer": "#F2FAF5",
+        "errorContainer": "#59292F",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1D2622",
+        "outline": "#8D9C95"
       }
     },
     {
@@ -7266,6 +7796,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#184859",
+        "onSecondaryContainer": "#F7EBFF",
+        "tertiaryContainer": "#4F3827",
+        "onTertiaryContainer": "#F7EBFF",
+        "errorContainer": "#59252B",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#251847",
+        "outline": "#9080AF"
       }
     },
     {
@@ -7374,6 +7914,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#205146",
+        "onSecondaryContainer": "#E8FAFF",
+        "tertiaryContainer": "#2A3D54",
+        "onTertiaryContainer": "#E8FAFF",
+        "errorContainer": "#592730",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#152E3D",
+        "outline": "#7797A6"
       }
     },
     {
@@ -7482,6 +8032,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": true
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#282E47",
+        "onSecondaryContainer": "#FFECE0",
+        "tertiaryContainer": "#411E27",
+        "onTertiaryContainer": "#FFECE0",
+        "errorContainer": "#592429",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#221933",
+        "outline": "#9B869D"
       }
     },
     {
@@ -7590,6 +8150,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#284552",
+        "onSecondaryContainer": "#EDF3FA",
+        "tertiaryContainer": "#44352D",
+        "onTertiaryContainer": "#EDF3FA",
+        "errorContainer": "#592929",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#222E3D",
+        "outline": "#8694A4"
       }
     },
     {
@@ -7698,6 +8268,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#CEDEE5",
+        "onSecondaryContainer": "#1B2B20",
+        "tertiaryContainer": "#E5DBCB",
+        "onTertiaryContainer": "#1B2B20",
+        "errorContainer": "#F2D6D8",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#E6E2CE",
+        "outline": "#797D6A"
       }
     },
     {
@@ -7816,6 +8396,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#CBE2E0",
+        "onSecondaryContainer": "#10243B",
+        "tertiaryContainer": "#E6D7EA",
+        "onTertiaryContainer": "#10243B",
+        "errorContainer": "#F4D7DC",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#E2ECF7",
+        "outline": "#72859A"
       }
     },
     {
@@ -7924,6 +8514,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#274254",
+        "onSecondaryContainer": "#E8FFF0",
+        "tertiaryContainer": "#4F4225",
+        "onTertiaryContainer": "#E8FFF0",
+        "errorContainer": "#592528",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#28303E",
+        "outline": "#8FA1AB"
       }
     },
     {
@@ -8042,6 +8642,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#235144",
+        "onSecondaryContainer": "#EAF8FF",
+        "tertiaryContainer": "#4C4A35",
+        "onTertiaryContainer": "#EAF8FF",
+        "errorContainer": "#59292E",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#193752",
+        "outline": "#83A5BD"
       }
     },
     {
@@ -8161,6 +8771,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#3E3E5F",
+        "onSecondaryContainer": "#F0F5FF",
+        "tertiaryContainer": "#264D4B",
+        "onTertiaryContainer": "#F0F5FF",
+        "errorContainer": "#592B31",
+        "onErrorContainer": "#FFDAD6",
+        "surfaceVariant": "#1F2E52",
+        "outline": "#8C9CBC"
       }
     },
     {
@@ -8218,57 +8838,67 @@
       },
       "desktopAdaptation": {
         "windowChrome": {
-          "titleBarHeightDp": 32,
+          "titleBarHeightDp": 28,
           "headerStyle": "STANDARD",
-          "cornerStyle": "SHARP",
-          "panelRadiusDp": 0,
-          "controlRadiusDp": 0,
-          "borderWidthDp": 2,
+          "cornerStyle": "ROUNDED",
+          "panelRadiusDp": 10,
+          "controlRadiusDp": 8,
+          "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 1,
-            "offsetYDp": 2,
-            "blurRadiusDp": 0,
-            "color": "#00000073"
+            "offsetXDp": 0,
+            "offsetYDp": 12,
+            "blurRadiusDp": 32,
+            "color": "#00000059"
           }
         },
         "menuBar": {
           "heightDp": 28,
           "fontSizeSp": 11,
-          "letterSpacingEm": 0.02,
-          "textTransform": "NONE",
-          "dropdownRadiusDp": 0,
+          "letterSpacingEm": 0.06,
+          "textTransform": "UPPERCASE",
+          "dropdownRadiusDp": 10,
           "dropdownShadow": {
             "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
-            "blurRadiusDp": 0,
-            "color": "#00000073"
+            "offsetXDp": 0,
+            "offsetYDp": 10,
+            "blurRadiusDp": 24,
+            "color": "#0000004D"
           }
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 0,
+          "buttonRadiusDp": 8,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 0
+          "quickChatBorderRadiusDp": 8
         },
         "cameraHud": {
-          "panelRadiusDp": 0,
-          "buttonRadiusDp": 0,
+          "panelRadiusDp": 10,
+          "buttonRadiusDp": 8,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
-            "blurRadiusDp": 0,
-            "color": "#00000073"
+            "offsetXDp": 0,
+            "offsetYDp": 8,
+            "blurRadiusDp": 20,
+            "color": "#00000040"
           }
         },
         "sweep": {
-          "elbowWidthDp": 28,
-          "titleCapRadiusDp": 0,
+          "elbowWidthDp": 30,
+          "titleCapRadiusDp": 10,
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#C7DBDC",
+        "onSecondaryContainer": "#0B0E12",
+        "tertiaryContainer": "#E2D6C7",
+        "onTertiaryContainer": "#0B0E12",
+        "errorContainer": "#F0D5D7",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#C9CFD6",
+        "outline": "#434950"
       }
     },
     {
@@ -8377,6 +9007,16 @@
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
+      },
+      "colorScheme": {
+        "secondaryContainer": "#D5DAE0",
+        "onSecondaryContainer": "#141B26",
+        "tertiaryContainer": "#CBE0DE",
+        "onTertiaryContainer": "#141B26",
+        "errorContainer": "#F2D6D9",
+        "onErrorContainer": "#410002",
+        "surfaceVariant": "#DEE5F0",
+        "outline": "#535F6F"
       }
     }
   ]
