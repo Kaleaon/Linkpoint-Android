@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -347,8 +350,18 @@ internal fun FavoriteWearablesTab(
             hasStatusBanner = statusMessage != null,
             hasLoadingIndicator = loading,
         )
+        val listState = rememberLazyListState()
+        PreserveScrollTopOnFold(
+            folded = scrollChromeWithList,
+            isAtTop = {
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            },
+            requestScrollToTop = { listState.requestScrollToItem(0) },
+        )
 
-        val subfolderStripContent: @Composable () -> Unit = {
+        val subfolderStripContent = rememberMovableHeaderSlot(
+            transitionKey = scrollChromeWithList,
+        ) {
             // Subfolder filter chips group + separate "+ Folder" action
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
@@ -422,7 +435,9 @@ internal fun FavoriteWearablesTab(
             }
         }
 
-        val searchSortContent: @Composable () -> Unit = {
+        val searchSortContent = rememberMovableHeaderSlot(
+            transitionKey = scrollChromeWithList,
+        ) {
             // Search input + Sort dropdown button (stacks on compact widths or large font scale)
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isCompactControls = isCompactActionBarSpace(maxWidth, effectiveFontScale)
@@ -576,6 +591,7 @@ internal fun FavoriteWearablesTab(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
