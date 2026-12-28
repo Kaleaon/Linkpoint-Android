@@ -42,7 +42,6 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -227,36 +226,24 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = look.cardSurface)
+            val headerLabel = stringResource(R.string.shell_login_sgc_dialing_console_grid_link)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_stargate"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(7) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
-                                .background(
-                                    if (idx == 0 || idx == 3 || idx == 6) {
-                                        stargateColors.chevronActive
-                                    } else {
-                                        stargateColors.chevronIdle
-                                    },
-                                ),
-                        )
-                    }
-                }
+                StargateChevronStrip(
+                    activeSector = StargateChevronSector.GATE_ROOM,
+                    destinationLabel = headerLabel,
+                    surfaceBackground = look.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp),
+                )
                 Text(
-                    text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
+                    text = headerLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = stargateColors.labelColor,
                 )

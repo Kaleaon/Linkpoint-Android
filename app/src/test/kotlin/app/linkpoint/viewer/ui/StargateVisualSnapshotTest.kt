@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,6 +44,7 @@ object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "StargateVisualSnapshotTest",
     testMethodNames = listOf(
         "compactPhone360dpStargateAtlantisDock",
+        "compactPhone360dpStargateAtlantisLoginHeader",
         "compactPhone360dpStargateDestinyDock",
         "compactPhone360dpStargateLightDock",
         "compactPhone360dpStargateSg1Dock",
@@ -271,6 +275,45 @@ class StargateVisualSnapshotTest {
                 paletteOverride = lightCatalogPalette,
                 reduceMotion = true,
             )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisLoginHeader() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = atlantisPalette, layout = stargatePack) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                        ) {
+                            LoginCardShell(
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                glassEnabled = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                LoginBrandHeader(brandHeader = "LINKPOINT")
+                                Text(
+                                    text = "GATE DIALING CREDENTIALS // VERIFIED",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = LocalLinkpointLook.current.cardContentColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         captureRootSnapshot()
     }
