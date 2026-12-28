@@ -1028,7 +1028,11 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
                 )
                 throw IllegalArgumentException(msg)
             }
-            requireRlvaCopyItemAllowed(itemId = source.id, item = source, targetFolderId = targetFolderId)
+            requireRlvaCopyItemAllowed(
+                itemId = req.itemId,
+                item = source,
+                targetFolderId = targetFolderId,
+            )
             val isLibrarySource = initialState.isLibraryItem(source)
             val sourceOwnerId = if (isLibrarySource) {
                 initialState.libraryOwnerId

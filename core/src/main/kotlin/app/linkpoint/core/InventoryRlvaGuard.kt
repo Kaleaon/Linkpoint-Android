@@ -13,9 +13,9 @@ import java.util.UUID
  *
  * Strictly a no-op when [RlvaEngine.enabled] is `false`. When enabled, blocks renaming, moving,
  * trashing, or deleting any `#RLV` folder or item whose virtual `#RLV` path (direct or via
- * `AT_LINK_FOLDER`) or locked descendant has an active `#RLV` folder lock, creating subfolders
- * inside locked `#RLV` folders, and moving, copying, or linking items or folders across the `#RLV`
- * boundary under `@unsharedwear=n`, `@unsharedunwear=n`, or into a locked `#RLV` destination folder.
+ * `AT_LINK_FOLDER`) or locked descendant has an active `#RLV` folder lock, creating folders,
+ * copying items, or creating links inside locked `#RLV` folders, and moving, copying, or linking
+ * items or folders across the `#RLV` boundary under `@unsharedwear=n` or `@unsharedunwear=n`.
  */
 class InventoryRlvaGuard(
     private val rlva: RlvaEngine,
@@ -189,7 +189,7 @@ class InventoryRlvaGuard(
         return Decision.Allowed
     }
 
-    /** Evaluate whether a new subfolder may be created inside [parentId] under RLVa. */
+    /** Evaluate whether creating a subfolder inside [parentId] is allowed by RLVa. */
     fun canCreateFolder(
         inv: InventoryState,
         parentId: UUID,
@@ -217,6 +217,7 @@ class InventoryRlvaGuard(
         if (!rlva.enabled) return Decision.Allowed
         val index = inv.rlvSharedFolderIndex
         if (index.rootFolder == null) return Decision.Allowed
+        val itemName = item?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
 
         val destPaths = index.pathsForFolderId(targetFolderId)
         for (destPath in destPaths) {
@@ -235,7 +236,6 @@ class InventoryRlvaGuard(
         val srcInRlv = srcPaths.isNotEmpty()
         val destInRlv = destPaths.isNotEmpty()
         if (srcInRlv != destInRlv && (!rlva.canAttachUnshared() || !rlva.canDetachUnshared())) {
-            val itemName = item?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
             return Decision.Blocked(
                 reason = "Copying \"$itemName\" across ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
             )
@@ -254,6 +254,7 @@ class InventoryRlvaGuard(
         if (!rlva.enabled) return Decision.Allowed
         val index = inv.rlvSharedFolderIndex
         if (index.rootFolder == null) return Decision.Allowed
+        val itemName = source?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
 
         val destPaths = index.pathsForFolderId(targetFolderId)
         for (destPath in destPaths) {
@@ -265,11 +266,10 @@ class InventoryRlvaGuard(
         }
 
         val destInRlv = destPaths.isNotEmpty()
-        val itemName = source?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
         if (source == null) {
             if (destInRlv && !rlva.canAttachUnshared()) {
                 return Decision.Blocked(
-                    reason = "Linking \"$itemName\" into ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
+                    reason = "Creating link to \"$itemName\" inside ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
                 )
             }
             return Decision.Allowed
@@ -281,7 +281,7 @@ class InventoryRlvaGuard(
         val srcInRlv = srcPaths.isNotEmpty()
         if (srcInRlv != destInRlv && (!rlva.canAttachUnshared() || !rlva.canDetachUnshared())) {
             return Decision.Blocked(
-                reason = "Linking \"$itemName\" across ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
+                reason = "Creating link to \"$itemName\" across ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
             )
         }
 
