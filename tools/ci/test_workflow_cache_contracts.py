@@ -1910,6 +1910,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             "baseline-profile-refresh.yml",
             "macrobenchmark-baseline-refresh.yml",
             "pss-soak-baseline-refresh.yml",
+            "sync-branches.yml",
             "thermal-stability-baseline-refresh.yml",
         )
         loaded = _load_workflows([WORKFLOWS_DIR / name for name in ccache_refresh_workflows])

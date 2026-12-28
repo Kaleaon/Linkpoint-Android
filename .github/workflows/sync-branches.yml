@@ -2,7 +2,7 @@ name: Sync Import-Build & Tests-Only Branches
 
 # Keeps `import-build` (production/build files) and `tests-only`
 # (separated tests, fixtures, mockgrid, test-vectors + SYNC_MANIFEST.json)
-# mirrored to `main` on every push to `main`, on a 30-minute catch-up schedule,
+# mirrored to `main` on every push to `main`, on an hourly catch-up schedule,
 # and via manual `workflow_dispatch`.
 #
 # Mirroring is intentionally decoupled from heavy Android SDK / Gradle / check
