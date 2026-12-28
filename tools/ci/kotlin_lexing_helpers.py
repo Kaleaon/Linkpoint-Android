@@ -1,8 +1,6 @@
 """Shared Kotlin lexing, delimiter scanning, parameter parsing, and stability config helpers.
 
-Standard-library-only module shared across CI static analysis scripts under ``tools/ci/``
-(``ui_semantic_token_invariants.py``, ``check_compose_stability_conf.py``, and
-``check_kotlin_source_invariants.py``).
+Standard-library-only module shared across CI static analysis scripts under ``tools/ci/``.
 """
 
 from __future__ import annotations
@@ -48,6 +46,114 @@ _MEMBER_START_RE = re.compile(
 _STRIP_NEXT_TOKEN_RE = re.compile(
     r"\b(?:companion\s+object\b|init\s*\{|(?:get|set)\s*\([^)]*\)\s*\{|fun\b)"
 )
+
+
+def _lex_kotlin_strip(
+    source: str,
+    *,
+    mask_strings: bool = False,
+    preserve_offsets: bool = False,
+) -> str:
+    """Single-pass state-machine lexer for stripping Kotlin/Gradle comments and optional strings.
+
+    Handles triple-quoted raw strings (including extra trailing quotes), double-quoted
+    strings, single-quoted character/Groovy literals with backslash escapes, ``//`` line
+    comments, and nested ``/* ... */`` block comments while preserving line numbers.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if source.startswith('"""', i):
+            out.append("   " if mask_strings else '"""')
+            i += 3
+            while i < n:
+                if source.startswith('"""', i):
+                    while i + 3 < n and source[i + 3] == '"':
+                        out.append(" " if mask_strings else source[i])
+                        i += 1
+                    out.append("   " if mask_strings else '"""')
+                    i += 3
+                    break
+                if mask_strings:
+                    out.append("\n" if source[i] == "\n" else " ")
+                else:
+                    out.append(source[i])
+                i += 1
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" " if mask_strings else ch)
+            i += 1
+            while i < n:
+                c = source[i]
+                if c == "\\" and i + 1 < n:
+                    if mask_strings:
+                        out.append(" ")
+                        out.append("\n" if source[i + 1] == "\n" else " ")
+                    else:
+                        out.append(c)
+                        out.append(source[i + 1])
+                    i += 2
+                    continue
+                if mask_strings:
+                    out.append("\n" if c == "\n" else " ")
+                else:
+                    out.append(c)
+                i += 1
+                if c == quote:
+                    break
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            start = i
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            if preserve_offsets:
+                out.append(" " * (i - start))
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            depth = 1
+            i += 2
+            out.append("  " if preserve_offsets else " ")
+            while i < n and depth > 0:
+                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
+                    depth += 1
+                    if preserve_offsets:
+                        out.append("  ")
+                    i += 2
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    if preserve_offsets:
+                        out.append("  ")
+                    i += 2
+                else:
+                    if source[i] == "\n":
+                        out.append("\n")
+                    elif preserve_offsets:
+                        out.append(" ")
+                    i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def strip_kotlin_comments(source: str, *, preserve_offsets: bool = False) -> str:
+    """Strip // and nested /* ... */ comments while preserving string/char literals and newlines."""
+    return _lex_kotlin_strip(source, mask_strings=False, preserve_offsets=preserve_offsets)
+
+
+def strip_kotlin_comments_and_strings(source: str, *, preserve_offsets: bool = False) -> str:
+    """Strip comments and mask string/char literals with spaces while preserving newlines."""
+    return _lex_kotlin_strip(source, mask_strings=True, preserve_offsets=preserve_offsets)
+
+
+@lru_cache(maxsize=16)
+def strip_kotlin_comments_preserving_strings(source: str) -> str:
+    """Strip // and nested /* ... */ comments while preserving strings, newlines, and offsets."""
+    return _lex_kotlin_strip(source, mask_strings=False, preserve_offsets=True)
 
 
 @lru_cache(maxsize=16)

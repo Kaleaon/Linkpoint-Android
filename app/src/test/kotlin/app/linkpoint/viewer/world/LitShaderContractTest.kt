@@ -629,20 +629,44 @@ class LitShaderContractTest {
             "prim_lit_ext_mask",
             "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
             "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
             "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj",
             "prim_lit_ext_proj_instanced",
             "prim_lit_ext_proj_mask",
             "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
         )) {
             val header = extractMaterialHeaderBlock(mat("$name.mat"))
             val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
             assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
+        }
+    }
+
+    @Test
+    fun twoPassExtendedPbrBlendShadersDeclareTwoPassesTwoSidesAndDoubleSidedTrue() {
+        for (name in listOf(
+            "prim_lit_ext_blend_2pass",
+            "prim_lit_ext_probe_blend_2pass",
+            "prim_lit_ext_proj_blend_2pass",
+        )) {
+            val src = mat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals("$name.mat name must match", name, parsed.name)
+            assertEquals("$name.mat must use lit shadingModel", "lit", parsed.shadingModel)
+            assertEquals("$name.mat must use transparent blending", "transparent", parsed.blending)
+            assertEquals("$name.mat must disable depthWrite", false, parsed.depthWrite)
+            assertEquals("$name.mat must declare transparency : twoPassesTwoSides", "twoPassesTwoSides", parsed.transparency)
+            assertTrue("$name.mat must declare doubleSided : true", parsed.doubleSided)
+            assertEquals("$name.mat must use additive postLightingBlending", "add", parsed.postLightingBlending)
+            assertEquals("$name.mat must keep default reflections", "default", parsed.reflections)
+            assertEquals("$name.mat must keep variantFilter = [stereo, fog]", listOf("stereo", "fog"), parsed.variantFilter)
         }
     }
 
@@ -664,16 +688,19 @@ class LitShaderContractTest {
             "prim_lit_ext_mask",
             "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
             "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
             "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj",
             "prim_lit_ext_proj_instanced",
             "prim_lit_ext_proj_mask",
             "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -715,16 +742,19 @@ class LitShaderContractTest {
             "prim_lit_ext_mask",
             "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
+            "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
             "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
             "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj",
             "prim_lit_ext_proj_instanced",
             "prim_lit_ext_proj_mask",
             "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
+            "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",

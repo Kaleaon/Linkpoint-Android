@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,20 +40,25 @@ import app.linkpoint.viewer.data.GestureTileStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import java.util.Locale
@@ -271,11 +277,32 @@ internal fun WorldGesturesSheetContent(
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_gestures_sheet"),
     ) {
+        // Mirror c1172 / iOS s2097: world-gestures status error
+        // migrates to ThemedInline — ERROR tone (assertive by
+        // default, explicit here), explicit bodySmall (footnote
+        // analog), no bottom action; incumbent dismiss kept as
+        // trailing action and testTag kept.
         actionError?.let { err ->
-            LinkpointInlineStatusBanner(
-                feedback = AsyncActionFeedback.Error(err),
-                onDismiss = onDismissActionError,
-                testTag = "world_gestures_action_error_banner",
+            ThemedInlineStatusBanner(
+                message = err,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                trailingAction = {
+                    ThemedIconButton(
+                        onClick = onDismissActionError,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("world_gestures_action_error_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.world_gestures_dismiss_error_cd),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+                modifier = Modifier.testTag("world_gestures_action_error_banner"),
             )
         }
         if (!gesturesEnabled) {
@@ -291,7 +318,9 @@ internal fun WorldGesturesSheetContent(
                 Text(
                     text = stringResource(R.string.world_gestures_disabled_banner),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(
+                    modifier = Modifier
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .padding(
                         horizontal = LocalLinkpointDensity.current.screenPadding,
                         vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                     ),
@@ -353,6 +382,7 @@ internal fun WorldGesturesSheetContent(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         if (viewMode == WorldGesturesViewMode.SOUNDBOARD) {
             WorldGesturesSoundboardView(
                 activeGestures = activeGestures,
@@ -366,7 +396,7 @@ internal fun WorldGesturesSheetContent(
                 onSetTileStyle = onSetTileStyle,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             )
         } else {
             if (activeGestures.isNotEmpty() || inventoryGestures.isNotEmpty() || searchQuery.isNotEmpty()) {
@@ -408,7 +438,17 @@ internal fun WorldGesturesSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier.adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 240.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                        } else {
+                            Modifier.weight(1f, fill = false)
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 item(key = "sec_active") {
@@ -418,16 +458,38 @@ internal fun WorldGesturesSheetContent(
                 }
                 if (filteredActiveGestures.isEmpty()) {
                     item(key = "empty_active") {
-                        Text(
-                            text = if (trimmedQuery.isNotEmpty()) {
+                        val isSearching = trimmedQuery.isNotEmpty()
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            surface = StateBlockSurface.INLINE,
+                            icon = LinkpointIcons.Avatar.GestureHand,
+                            title = stringResource(
+                                if (isSearching) {
+                                    R.string.world_gestures_empty_search_title
+                                } else {
+                                    R.string.world_gestures_empty_active_title
+                                },
+                            ),
+                            message = if (isSearching) {
                                 stringResource(R.string.world_gestures_no_search_matches, trimmedQuery)
                             } else {
-                                stringResource(
-                                    R.string.world_gestures_no_active_gestures_yet_activate,
-                                )
+                                stringResource(R.string.world_gestures_no_active_gestures_yet_activate)
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            actionLabel = if (isSearching) {
+                                stringResource(R.string.world_gestures_clear_search_cd)
+                            } else {
+                                stringResource(R.string.world_gestures_open_manager)
+                            },
+                            onAction = if (isSearching) {
+                                { searchQuery = "" }
+                            } else {
+                                onOpenManager
+                            },
+                            scrollable = false,
+                            primaryActionTestTag = "world_gestures_active_empty_cta",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("world_gestures_active_empty"),
                         )
                     }
                 } else {
@@ -449,14 +511,39 @@ internal fun WorldGesturesSheetContent(
                 }
                 if (filteredInventoryGestures.isEmpty()) {
                     item(key = "empty_inv") {
-                        Text(
-                            text = if (trimmedQuery.isNotEmpty()) {
+                        val isSearching = trimmedQuery.isNotEmpty()
+                        val showClearSearch = isSearching && filteredActiveGestures.isNotEmpty()
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            surface = StateBlockSurface.INLINE,
+                            icon = LinkpointIcons.Inventory.FolderOpen,
+                            title = stringResource(
+                                if (isSearching) {
+                                    R.string.world_gestures_empty_inventory_search_title
+                                } else {
+                                    R.string.world_gestures_empty_inventory_title
+                                },
+                            ),
+                            message = if (isSearching) {
                                 stringResource(R.string.world_gestures_no_search_matches, trimmedQuery)
                             } else {
                                 stringResource(R.string.world_gestures_open_your_gestures_folder_in)
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            actionLabel = if (showClearSearch) {
+                                stringResource(R.string.world_gestures_clear_search_cd)
+                            } else {
+                                null
+                            },
+                            onAction = if (showClearSearch) {
+                                { searchQuery = "" }
+                            } else {
+                                null
+                            },
+                            scrollable = false,
+                            primaryActionTestTag = "world_gestures_inventory_empty_cta",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("world_gestures_inventory_empty"),
                         )
                     }
                 } else {

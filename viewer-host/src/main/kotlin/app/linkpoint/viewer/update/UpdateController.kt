@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.StatFs
 import android.os.storage.StorageManager
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.AppVersion
@@ -120,6 +121,15 @@ class UpdateController(
         if (suppressed && _state.value is UpdateUiState.Available) {
             _state.value = UpdateUiState.Idle
         }
+    }
+
+    /**
+     * Evicts idle HTTP connections from the update checker under memory pressure without
+     * interrupting active update checks or downloads.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val _ = tier
+        checker.evictIdleConnections()
     }
 
     companion object {

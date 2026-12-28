@@ -1906,11 +1906,15 @@ internal fun ConferenceSelectionActionBar(
     barTestTag: String,
     buttonTestTag: String,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+    feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onDismissFeedback: () -> Unit = {},
+    feedbackTestTag: String? = null,
     onTeleport: (() -> Unit)? = null,
     teleportEnabled: Boolean = false,
     teleportButtonTestTag: String? = null,
 ) {
-    val canStart = selectedCount >= 2
+    val canStart = isConnected && selectedCount >= 2
     val startLabel = if (selectedCount > 0) {
         stringResource(R.string.social_conference_start_count, selectedCount)
     } else {
@@ -1932,6 +1936,15 @@ internal fun ConferenceSelectionActionBar(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag(barTestTag),
     ) {
+        LinkpointInlineStatusBanner(
+            feedback = feedback,
+            onDismiss = onDismissFeedback,
+            testTag = feedbackTestTag,
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
+        )
         ThemedFlowActionRow(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = 8.dp,

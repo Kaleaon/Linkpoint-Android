@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,8 +48,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.launch
@@ -90,7 +90,7 @@ internal fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
  * proxy parity (SOCKS5 UDP Proxy with Keystore-encrypted auth, HTTP Proxy, Other HTTP Traffic
  * routing, live handshake test, and Save & Apply).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProxySettingsSheet(
     host: ViewerHost,
@@ -167,7 +167,7 @@ internal fun ProxySettingsSheet(
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
-                                statusBanner = ProxyStatusBanner.Error(validation.message)
+                                statusBanner = ProxyStatusBanner.Error(validation.toLocalizedMessage(ctx))
                                 return@ThemedButton
                             }
 
@@ -179,20 +179,11 @@ internal fun ProxySettingsSheet(
                             val result = host.testProxyConfig(draft)
                             isTesting = false
                             statusBanner = when (result) {
-                                is ProxyTestResult.Success -> {
-                                    val msg = if (result.latencyMs > 0L) {
-                                        ctx.getString(
-                                            R.string.settings_proxy_test_success_latency,
-                                            result.summary,
-                                            result.latencyMs,
-                                        )
-                                    } else {
-                                        result.summary
-                                    }
-                                    ProxyStatusBanner.Success(msg)
-                                }
+                                is ProxyTestResult.Success ->
+                                    ProxyStatusBanner.Success(result.toLocalizedMessage(ctx))
 
-                                is ProxyTestResult.Failure -> ProxyStatusBanner.Error(result.message)
+                                is ProxyTestResult.Failure ->
+                                    ProxyStatusBanner.Error(result.toLocalizedMessage(ctx))
                             }
                         }
                     },
@@ -210,7 +201,7 @@ internal fun ProxySettingsSheet(
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
-                                statusBanner = ProxyStatusBanner.Error(validation.message)
+                                statusBanner = ProxyStatusBanner.Error(validation.toLocalizedMessage(ctx))
                                 return@ThemedButton
                             }
 
@@ -256,10 +247,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_socks5_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_socks5_section),
+                        fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_proxy_socks5_enable_title),
@@ -319,7 +309,7 @@ internal fun ProxySettingsSheet(
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_proxy_auth_none),
                                 selected = socks5AuthKey == Socks5AuthMode.NONE.storageKey,
                                 accent = cs.primary,
@@ -327,7 +317,7 @@ internal fun ProxySettingsSheet(
                                 onClick = { socks5AuthKey = Socks5AuthMode.NONE.storageKey },
                                 modifier = Modifier.testTag("proxy_socks5_auth_none"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_proxy_auth_user_pass),
                                 selected = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey,
                                 accent = cs.primary,
@@ -396,10 +386,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_http_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_http_section),
+                        fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_proxy_http_enable_title),
@@ -460,10 +449,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_other_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_other_section),
+                        fillMaxWidth = true,
                     )
                     Text(
                         text = stringResource(R.string.settings_proxy_other_summary),
@@ -477,7 +465,7 @@ internal fun ProxySettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_direct),
                             selected = otherHttpKey == OtherHttpProxyMode.DIRECT.storageKey,
                             accent = cs.primary,
@@ -485,7 +473,7 @@ internal fun ProxySettingsSheet(
                             onClick = { otherHttpKey = OtherHttpProxyMode.DIRECT.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_direct"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_http),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_HTTP_PROXY.storageKey,
                             accent = cs.primary,
@@ -493,7 +481,7 @@ internal fun ProxySettingsSheet(
                             onClick = { otherHttpKey = OtherHttpProxyMode.USE_HTTP_PROXY.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_http"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_socks5),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_SOCKS5_PROXY.storageKey,
                             accent = cs.primary,

@@ -22,6 +22,12 @@ import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import java.util.UUID
 
+internal enum class TranscriptChatChannel {
+    LOCAL,
+    IM,
+    GROUP,
+}
+
 internal data class TranscriptMessage(
     val id: Long,
     val timestampMs: Long,
@@ -34,6 +40,8 @@ internal data class TranscriptMessage(
     val isHistorical: Boolean,
     val isSystem: Boolean = false,
     val namesHidden: Boolean = false,
+    val chatType: Int = 1,
+    val channel: TranscriptChatChannel = TranscriptChatChannel.LOCAL,
 )
 
 internal fun ChatEntry.toTranscriptMessage(
@@ -75,6 +83,8 @@ internal fun ChatEntry.toTranscriptMessage(
         isSystem = kind == ChatKind.SYSTEM,
         namesHidden = hideNames && kind != ChatKind.SYSTEM && !isObject &&
             sanitizedSenderId != selfId,
+        chatType = this.chatType,
+        channel = if (kind == ChatKind.IM) TranscriptChatChannel.IM else TranscriptChatChannel.LOCAL,
     )
 }
 
@@ -112,6 +122,7 @@ internal fun GroupChatEntry.toTranscriptMessage(
         isObject = false,
         isHistorical = isHistorical,
         namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        channel = TranscriptChatChannel.GROUP,
     )
 }
 
@@ -149,6 +160,7 @@ internal fun ConferenceChatEntry.toTranscriptMessage(
         isObject = false,
         isHistorical = false,
         namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        channel = TranscriptChatChannel.IM,
     )
 }
 

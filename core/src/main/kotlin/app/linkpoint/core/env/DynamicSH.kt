@@ -325,11 +325,16 @@ object DynamicSH {
      *
      * Returns `null` if [faceSize] <= 0, [stride] < 3, or [facesLinear] does not supply 6 faces
      * with at least `faceSize * faceSize * stride` floats each.
+     *
+     * Set [flipY] to `true` when [facesLinear] comes from a Vulkan `Renderer.readPixels`
+     * bottom-up readback of a canonically oriented cubemap (where framebuffer row `0`, `tc = -1`,
+     * is stored at buffer row `faceSize - 1`).
      */
     fun projectCubemapMip(
         faceSize: Int,
         facesLinear: Array<FloatArray>,
         stride: Int = 4,
+        flipY: Boolean = false,
     ): FloatArray? {
         if (faceSize <= 0 || stride < 3 || facesLinear.size < DynamicCubemap.FACE_COUNT) return null
         val requiredLength = faceSize * faceSize * stride
@@ -347,6 +352,7 @@ object DynamicSH {
         for (face in 0 until DynamicCubemap.FACE_COUNT) {
             val pixels = facesLinear[face]
             for (y in 0 until faceSize) {
+                val srcY = if (flipY) faceSize - 1 - y else y
                 val v = (y + 0.5) * invSize
                 val tc = 2.0 * v - 1.0
                 for (x in 0 until faceSize) {
@@ -359,7 +365,7 @@ object DynamicSH {
                     DynamicCubemap.faceDirectionInto(face, u, v, dir)
                     basis(dir[0], dir[1], dir[2], yBasis)
 
-                    val base = (y * faceSize + x) * stride
+                    val base = (srcY * faceSize + x) * stride
                     val r = sanitizeLocalProbeChannel(pixels[base])
                     val g = sanitizeLocalProbeChannel(pixels[base + 1])
                     val b = sanitizeLocalProbeChannel(pixels[base + 2])
@@ -393,6 +399,7 @@ object DynamicSH {
     fun projectCubemapMipRgba8(
         faceSize: Int,
         facesRgbaBytes: Array<ByteArray>,
+        flipY: Boolean = false,
     ): FloatArray? {
         if (faceSize <= 0 || facesRgbaBytes.size < DynamicCubemap.FACE_COUNT) return null
         val requiredBytes = faceSize * faceSize * 4
@@ -405,7 +412,12 @@ object DynamicSH {
                 (src[idx].toInt() and 0xFF) * (1f / 255f)
             }
         }
-        return projectCubemapMip(faceSize = faceSize, facesLinear = floatFaces, stride = 4)
+        return projectCubemapMip(
+            faceSize = faceSize,
+            facesLinear = floatFaces,
+            stride = 4,
+            flipY = flipY,
+        )
     }
 
     private fun sanitizeLocalProbeChannel(value: Float): Double {

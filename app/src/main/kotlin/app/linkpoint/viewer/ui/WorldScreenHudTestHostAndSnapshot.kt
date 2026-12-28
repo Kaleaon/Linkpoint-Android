@@ -45,12 +45,14 @@ internal fun WorldScreenHudTestHost(
     onOpenMoreDestination: (String) -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
     isSplitCockpitDocked: Boolean = false,
+    isDesktopFloatersActive: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -100,12 +102,14 @@ internal fun WorldScreenHudTestHost(
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenWorldMap = onOpenWorldMap,
             isSplitCockpitDocked = isSplitCockpitDocked,
+            isDesktopFloatersActive = isDesktopFloatersActive,
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
             desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
             hasDesktopTaskbar = hasDesktopTaskbar,
             onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
             onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
+            desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
         )
     }
 }

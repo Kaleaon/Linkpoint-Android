@@ -242,19 +242,24 @@ class ChatLogStoreSegmentedTest {
         val noticeFnStart = viewerHost.indexOf("private fun startGroupNoticeChatLogging()")
         assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
         val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))
+        val launchesOnIo = Regex("""scope\.launch\(Dispatchers\.IO\)""").find(noticeFnSnippet) != null ||
+            (
+                Regex("""scope\.launch\(persistenceIoDispatcher\)""").find(noticeFnSnippet) != null &&
+                    Regex("""persistenceIoDispatcher\s*:\s*CoroutineDispatcher\s*=\s*Dispatchers\.IO""").find(viewerHost) != null
+                )
         assertTrue(
-            "startGroupNoticeChatLogging must execute on Dispatchers.IO",
-            noticeFnSnippet.contains("scope.launch(Dispatchers.IO)"),
+            "startGroupNoticeChatLogging must execute on Dispatchers.IO (directly or via persistenceIoDispatcher defaulting to Dispatchers.IO)",
+            launchesOnIo,
         )
         assertTrue(
             "ViewerHost must pass DeviceTierDefaults.chatLogMaxBytes to ChatLogStore",
             viewerHost.contains("maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes"),
         )
 
-        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ChatLogHistorySheet")
         val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
         assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
-        val sheetCode = presenceLogs.substring(sheetStart)
+        val sheetCode = presenceLogs.substring(sheetStart).split("\npackage ", limit = 2).first()
         assertTrue("ChatLogHistorySheet must debounce search input", sheetCode.contains("delay(180L)"))
         assertTrue("ChatLogHistorySheet must run ChatLogStore.filter on Dispatchers.Default", sheetCode.contains("withContext(Dispatchers.Default)"))
         assertTrue("ChatLogHistorySheet must stream SAF and share exports via exportChatLogsToStream", sheetCode.contains("host.exportChatLogsToStream("))

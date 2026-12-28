@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.EstateAccessState
@@ -54,9 +55,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -81,7 +79,7 @@ class EstateAdminTabsComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = liveIoTestScope()
     private var activeCircuit: Circuit? = null
     private var receiverSocket: DatagramSocket? = null
 

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -747,9 +748,11 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
-    Row(
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         ThemedChip(
             label = stringResource(
@@ -765,7 +768,6 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
             enabled = !recordingOrBusy,
             onClick = { onToggleFreezeFrame(!freezeFrameEnabled) },
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_freeze_frame"),
         )
@@ -774,7 +776,6 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
             icon = LinkpointIcons.Action.VisibilityOff,
             onClick = onHideHud,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_hide_hud"),
         )

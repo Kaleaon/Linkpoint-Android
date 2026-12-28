@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -36,8 +37,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -68,7 +67,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
      */
     private fun awaitGridCacheIdle(host: ViewerHost) {
         val idle = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()

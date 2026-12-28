@@ -551,6 +551,7 @@
     <string name="land_watchdog_dismiss_cd">토지 할당량 경고 닫기</string>
     <string name="land_watchdog_edit_lease_title">임대 계약 편집</string>
     <string name="land_watchdog_empty_state">추적 중인 임대 계약이 없습니다. 임대 박스에 결제하거나 만료 IM을 받거나 임대 추가를 탭하세요.</string>
+    <string name="land_watchdog_empty_title">추적 중인 임대 계약이 없습니다</string>
     <string name="land_watchdog_error_expiry_format">만료 시간은 YYYY-MM-DD HH:MM 형식으로 입력하세요.</string>
     <string name="land_watchdog_error_name_required">임대 박스 또는 구획 이름을 입력하세요.</string>
     <string name="land_watchdog_field_box_name">임대 박스 이름</string>
@@ -964,6 +965,7 @@
     <string name="teleport_transfer_failed">이동을 완료할 수 없습니다</string>
     <string name="teleport_within_region">%1$s 내에서 순간이동 중</string>
     <string name="texture_console_action_copied">복사됨</string>
+    <string name="texture_console_action_copied_cd">텍스처 UUID %1$s 복사됨</string>
     <string name="texture_console_action_copy">복사</string>
     <string name="texture_console_action_copy_cd">텍스처 UUID %1$s 복사</string>
     <string name="texture_console_action_evict">제거</string>
@@ -1005,11 +1007,10 @@
     <string name="texture_console_state_stream">스트림</string>
     <string name="texture_console_subtitle_format">%1$s개 상주 · %2$s개 대기</string>
     <string name="texture_console_title">텍스처 콘솔</string>
-    <string name="texture_console_truncated_notice">%2$d개 텍스처 중 상위 %1$d개 표시 중</string>
-    <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
     </plurals>
+    <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
     <string name="unpack_banner_done_title">%1$s 언팩 완료</string>
     <string name="unpack_banner_error_title">%1$s 언팩 실패</string>
     <string name="unpack_banner_unconfirmed_title">복사 미확인 — 상자가 월드에 유지됨</string>
@@ -1035,9 +1036,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">폴더를 만들고 항목 %1$d개를 복사하는 중…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
     <string name="unpack_fallback_item">포장 해제된 항목</string>
@@ -1266,6 +1264,7 @@
     <string name="world_animation_explorer_title">애니메이션 탐색기</string>
     <string name="world_animation_explorer_unknown_source">알 수 없는 출처</string>
     <string name="world_ao_add_animation_chip">애니메이션 추가</string>
+    <string name="world_ao_body_attachment_fallback">신체 부착물 AO</string>
     <string name="world_ao_client_enabled_summary">스크립트 HUD 없이 서기, 걷기, 뛰기, 비행, 호버, 앉기를 덮어씁니다</string>
     <string name="world_ao_client_enabled_title">클라이언트 AO 활성화</string>
     <string name="world_ao_confirm_delete_set_message">영구적으로 \"%1$s\"애니메이션 오버레이너 세트 및 슬롯 할당을 삭제합니다.</string>
@@ -1330,6 +1329,7 @@
     <string name="world_ao_rename_set_title">AO 세트 이름 바꾸기</string>
     <string name="world_ao_section_animation_slots">애니메이션 슬롯</string>
     <string name="world_ao_section_sets">AO 세트</string>
+    <string name="world_ao_server_override_fallback">서버 측 AO</string>
     <string name="world_ao_shuffle_chip">무작위</string>
     <string name="world_ao_sit_mode_always">항상</string>
     <string name="world_ao_sit_mode_always_summary">스크립트 가구와 포즈볼에서도 항상 AO 앉기를 재생합니다</string>
@@ -1338,6 +1338,7 @@
     <string name="world_ao_sit_mode_smart">스마트</string>
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
     <string name="world_ao_stop_preview_anim_cd">%1$s 로컬 미리보기 중지</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · 신체 AO 충돌 (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 충돌(%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">마우스룩에서 일시 중지됨</string>
     <string name="world_ao_subtitle_no_override">활성 · %1$s (오버라이드 미지정)</string>
@@ -1345,6 +1346,7 @@
         <item quantity="other">꺼짐 · %1$s(%2$d개 애니메이션)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">가구 착석 시 일시 중지됨</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · 서버 AO 충돌 (%3$s)</string>
     <string name="world_ao_subtitle_yielded">%1$s에 양보됨</string>
     <string name="world_ao_subtitle_yielded_furniture">스크립트 가구에 양보함</string>
     <string name="world_ao_subtitle_yielded_furniture_named">%1$s에 양보함</string>
@@ -1352,8 +1354,8 @@
     <string name="world_ao_tab_slots">AO 슬롯</string>
     <string name="world_ao_transport_idle_format">활성: %1$s</string>
     <string name="world_ao_transport_off">클라이언트 AO 꺼짐</string>
-    <string name="world_ao_yield_hud_summary">착용한 스크립트 HUD가 아바타를 애니메이션할 때 클라이언트 AO를 일시 중지합니다</string>
-    <string name="world_ao_yield_hud_title">착용한 HUD AO에 양보</string>
+    <string name="world_ao_yield_hud_summary">착용한 HUD, 신체 부착물 AO 또는 서버 측 오버라이드가 아바타를 움직일 때 클라이언트 AO를 일시 중지합니다</string>
+    <string name="world_ao_yield_hud_title">외부 AO에 양보</string>
     <string name="world_area_search_action_clear_beacon">비콘 지우기</string>
     <string name="world_area_search_action_derez">제거</string>
     <string name="world_area_search_action_deselect">선택 해제</string>
@@ -1752,7 +1754,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">스튜디오 플랜에 프림 %1$d개가 포함되어 허용된 최대 한도(%2$d개)를 초과합니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
@@ -1847,6 +1851,7 @@
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
     <string name="world_build_studio_blank_texture_name">빈 텍스처</string>
+    <string name="world_build_studio_box_select">박스 선택</string>
     <string name="world_build_studio_browse">팟캐스트</string>
     <string name="world_build_studio_bulk_content_perms_all">전체</string>
     <string name="world_build_studio_bulk_content_perms_apply">일치하는 항목에 적용</string>
@@ -1869,7 +1874,9 @@
         <item quantity="other">수정 가능한 프림 %1$d개</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">권한</string>
-    <string name="world_build_studio_bulk_content_perms_progress">일치하는 항목 %1$d/%2$d 업데이트 중 · %3$d건 건너뜀</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">일치하는 항목 %1$d/%2$d 업데이트 중 · %3$d건 건너뜀</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">범위</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">전체 링크셋</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">선택한 프림</string>
@@ -1925,9 +1932,14 @@
     <string name="world_build_studio_close">닫기</string>
     <string name="world_build_studio_copy_all_to_inventory">Inventory에 모두 복사</string>
     <string name="world_build_studio_copy_and_wear">복사 &amp; 착용</string>
+    <string name="world_build_studio_copy_center">복사 중앙 정렬</string>
     <string name="world_build_studio_copy_face">면 복사</string>
+    <string name="world_build_studio_copy_keep_tool">도구 유지</string>
+    <string name="world_build_studio_copy_pill_hint">표면을 탭하여 선택 복사</string>
     <string name="world_build_studio_copy_position_cd">위치 복사</string>
+    <string name="world_build_studio_copy_rotate">복사 회전</string>
     <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
+    <string name="world_build_studio_copy_selection">선택 복사</string>
     <string name="world_build_studio_copy_shape">모양 복사</string>
     <string name="world_build_studio_copy_size_cd">크기 복사</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s 항목을 인벤토리로 복사할 수 없습니다.</string>
@@ -2136,6 +2148,9 @@
     <string name="world_build_studio_mapping">매핑</string>
     <string name="world_build_studio_mapping_default">기본값</string>
     <string name="world_build_studio_mapping_planar">평면</string>
+    <string name="world_build_studio_marquee_none_found">선택 영역에 조건에 맞는 오브젝트가 없습니다</string>
+    <string name="world_build_studio_marquee_pill_drag">드래그하여 박스 선택</string>
+    <string name="world_build_studio_marquee_pill_drag_count">드래그하여 박스 선택 · %1$d개 선택됨</string>
     <string name="world_build_studio_max_select_distance_label">최대 선택 거리 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">1에서 256 사이의 값을 입력하세요</string>
     <string name="world_build_studio_max_select_distance_range_hint">범위: 아바타로부터 1~256m</string>
@@ -2501,12 +2516,17 @@
     <string name="world_build_studio_status_added_item">%1$s 추가됨</string>
     <string name="world_build_studio_status_applied_base_material">%1$s에 기본 재질 적용됨</string>
     <string name="world_build_studio_status_applied_transform">변형 및 회전 적용됨</string>
+    <string name="world_build_studio_status_box_select_off">박스 선택 해제됨</string>
+    <string name="world_build_studio_status_box_select_on">박스 선택 활성 — 뷰포트를 드래그하여 선택하세요</string>
     <string name="world_build_studio_status_changed_shape">모양을 %1$s(으)로 변경함</string>
     <string name="world_build_studio_status_cleared_multi_select">다중 선택 해제됨</string>
     <string name="world_build_studio_status_cleared_pbr_override">%1$s의 PBR 재정의 지워짐</string>
     <string name="world_build_studio_status_commit_pbr_failed">%1$s 반영 실패. 마지막 저장 값으로 되돌렸습니다.</string>
     <string name="world_build_studio_status_committed_pbr_override">%1$s에 PBR 재정의 반영됨</string>
+    <string name="world_build_studio_status_copied_selection">선택 항목을 표면에 복사했습니다</string>
     <string name="world_build_studio_status_copied_to_inventory">%1$s을(를) 인벤토리로 복사함</string>
+    <string name="world_build_studio_status_copy_selection_off">선택 복사 해제됨</string>
+    <string name="world_build_studio_status_copy_selection_on">선택 복사 활성 — 표면을 탭하여 복제본 배치</string>
     <string name="world_build_studio_status_created_new_script">프림에 새 스크립트 생성됨</string>
     <string name="world_build_studio_status_delink_requested">연결 해제 요청됨</string>
     <string name="world_build_studio_status_duplicated_object">오브젝트 복제됨</string>
@@ -2758,8 +2778,8 @@
     <string name="world_eep_editor_apply_to_region">지방에 적용</string>
     <string name="world_eep_editor_confirm_apply">적용</string>
     <string name="world_eep_editor_confirm_cancel">취소</string>
-    <string name="world_eep_editor_confirm_parcel_body">소포 \"%1$s\"의 EEP 환경을 덮어? 이 소포에 다른 주민은 즉시이 변경을 볼 수 있습니다.</string>
-    <string name="world_eep_editor_confirm_parcel_title">소포에 적용?</string>
+    <string name="world_eep_editor_confirm_parcel_body">구획 \"%1$s\"의 EEP 환경을 덮어쓰시겠습니까? 이 구획의 다른 주민에게도 변경 사항이 즉시 표시됩니다.</string>
+    <string name="world_eep_editor_confirm_parcel_title">구획에 적용하시겠습니까?</string>
     <string name="world_eep_editor_confirm_region_body">지역 \"%1$s\"의 EEP 환경을 덮어? 이 지역의 모든 거주자는 즉시이 변경 사항을 볼 수 있습니다.</string>
     <string name="world_eep_editor_confirm_region_title">지역에 적용?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 환경</string>
@@ -2951,6 +2971,10 @@
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
     <string name="world_gestures_done_selecting">완료</string>
+    <string name="world_gestures_empty_active_title">활성 제스처가 없습니다</string>
+    <string name="world_gestures_empty_inventory_search_title">인벤토리에서 일치 항목이 없습니다</string>
+    <string name="world_gestures_empty_inventory_title">인벤토리에 제스처가 없습니다</string>
+    <string name="world_gestures_empty_search_title">일치하는 제스처가 없습니다</string>
     <string name="world_gestures_enable_action">제스처 사용</string>
     <string name="world_gestures_enabled_label">제스처 활성화</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
@@ -3191,6 +3215,7 @@
     <string name="world_inspect_attachments_creator_profile">제작자 프로필</string>
     <string name="world_inspect_attachments_derender_cd">%1$s 숨기기</string>
     <string name="world_inspect_attachments_derender_temp">임시 숨기기</string>
+    <string name="world_inspect_attachments_empty_title">착용 중인 부착물이 없습니다</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · 부착물 %3$d개</item>
     </plurals>
@@ -3199,6 +3224,7 @@
     <string name="world_inspect_attachments_mesh_badge">메시</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 삼각형</string>
     <string name="world_inspect_attachments_no_matches">일치하는 부착물이 없습니다.</string>
+    <string name="world_inspect_attachments_no_matches_title">일치하는 부착물이 없습니다</string>
     <string name="world_inspect_attachments_owner_profile">소유자 프로필</string>
     <string name="world_inspect_attachments_search_placeholder">부착물 또는 제작자 검색</string>
     <string name="world_inspect_attachments_sort_attach_point">부착 위치</string>
@@ -3635,7 +3661,10 @@
     <string name="world_map_landmark_saved_pinned">랜드마크가 저장되어 즐겨찾기에 고정되었습니다</string>
     <string name="world_map_landmarks_all">전체</string>
     <string name="world_map_landmarks_empty">아직 불러온 랜드마크가 없습니다. 현재 위치를 북마크하거나 인벤토리의 랜드마크를 여세요.</string>
+    <string name="world_map_landmarks_empty_favorites">아직 즐겨찾는 랜드마크가 없습니다.</string>
     <string name="world_map_landmarks_empty_filtered">\"%1$s\"와(과) 일치하는 랜드마크가 없습니다.</string>
+    <string name="world_map_landmarks_empty_filtered_title">일치하는 랜드마크가 없습니다</string>
+    <string name="world_map_landmarks_empty_title">아직 랜드마크가 없습니다</string>
     <string name="world_map_landmarks_favorites">즐겨찾기</string>
     <string name="world_map_landmarks_filter">랜드마크 필터링…</string>
     <string name="world_map_landmarks_locate">위치 보기</string>
@@ -4870,7 +4899,7 @@
     <string name="world_sound_stream_unsupported_url">지원되지 않는 스트림 URL입니다 (http:// 또는 https://여야 합니다)</string>
     <string name="world_sound_streaming_media">스트리밍 미디어: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
-    <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
+    <string name="world_sound_this_parcel_has_no_media">이 구획에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_track_copy">트랙 복사</string>
     <string name="world_sound_track_copy_cd">%1$s 복사</string>
     <string name="world_sound_track_search">트랙 검색</string>

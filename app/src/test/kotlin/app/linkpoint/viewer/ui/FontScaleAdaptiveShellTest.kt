@@ -439,8 +439,8 @@ class FontScaleAdaptiveShellTest {
             "defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)" in winamp,
         )
 
-        val lcarsSrc = uiFile("RootLcarsShell.kt")
-        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsSplitFrameShell(")
+        val lcarsSrc = uiFile("LcarsSplitFrameSections.kt")
+        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsStartRailSpine(")
         assertFalse(
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
             ".height(22.dp)" in lcars,
@@ -455,6 +455,7 @@ class FontScaleAdaptiveShellTest {
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootLcars = uiFile("RootLcarsShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
@@ -482,7 +483,11 @@ class FontScaleAdaptiveShellTest {
             )
 
         for ((src, sig) in shellsWithAdaptiveRails) {
-            val body = sliceFunction(src, sig)
+            val body = if (sig == "internal fun LcarsSplitFrameShell(") {
+                sliceFunction(src, sig) + "\n" + lcarsSections
+            } else {
+                sliceFunction(src, sig)
+            }
             assertTrue(
                 "$sig must use baseWidth or rememberAdaptiveRailWidth for its rail",
                 "baseWidth =" in body || "rememberAdaptiveRailWidth(" in body,
@@ -849,12 +854,15 @@ class FontScaleAdaptiveShellTest {
     fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",
+            rootNav to "internal fun CompactDockShell(",
             rootOrbital to "internal fun OrbitalHudShell(",
+            lcarsSections to "internal fun LcarsTopHeaderBand(",
             design to "internal fun LiquidGlassShell(",
             design to "internal fun M3ExpressiveShell(",
             classic to "internal fun PspXmbShell(",

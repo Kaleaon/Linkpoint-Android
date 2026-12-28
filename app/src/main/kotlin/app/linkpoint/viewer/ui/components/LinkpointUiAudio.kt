@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -27,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import kotlinx.coroutines.CancellationException
 
 /**
  * CompositionLocal providing the centralized, layout-pack-aware UI interaction audio dispatcher.
@@ -442,6 +446,70 @@ fun Modifier.audioSelectable(
             onClick()
         },
     )
+}
+
+/**
+ * Audio-aware [BackHandler] wrapper that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.DRAWER_CLOSE]) before invoking [onBack] when [enabled] is
+ * `true`. Pass `sound = null` for intentionally quiet back actions or callbacks that already emit
+ * transition audio.
+ */
+@Composable
+fun AudioBackHandler(
+    enabled: Boolean = true,
+    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
+    onBack: () -> Unit,
+) {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentSound by rememberUpdatedState(sound)
+    val currentOnBack by rememberUpdatedState(onBack)
+    // ui-audio-primitive: AudioBackHandler wraps Compose BackHandler with UI audio
+    BackHandler(enabled = enabled) {
+        currentSound?.let(currentPerformUiAudio)
+        currentOnBack()
+    }
+}
+
+/**
+ * Audio-aware [PredictiveBackHandler] wrapper that collects predictive back progress events via
+ * [onProgress], invokes [onCancel] when the gesture is cancelled (emitting zero audio cues and
+ * rethrowing [CancellationException]), and dispatches [sound] (defaulting to
+ * [UiInteractionSound.DRAWER_CLOSE]) before invoking [onCommit] when the gesture commits. Pass
+ * `sound = null` for intentionally quiet back actions or callbacks that manage their own
+ * transition audio.
+ */
+@Composable
+fun AudioPredictiveBackHandler(
+    enabled: Boolean = true,
+    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
+    onProgress: suspend (BackEventCompat) -> Unit = {},
+    onCancel: () -> Unit = {},
+    onCommit: suspend () -> Unit,
+) {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentSound by rememberUpdatedState(sound)
+    val currentOnProgress by rememberUpdatedState(onProgress)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val currentOnCommit by rememberUpdatedState(onCommit)
+    // ui-audio-primitive: AudioPredictiveBackHandler wraps Compose PredictiveBackHandler with UI audio
+    PredictiveBackHandler(enabled = enabled) { progressFlow ->
+        var committed = false
+        try {
+            progressFlow.collect { event ->
+                currentOnProgress(event)
+            }
+            committed = true
+            currentSound?.let(currentPerformUiAudio)
+            currentOnCommit()
+        } catch (e: CancellationException) {
+            if (!committed) {
+                currentOnCancel()
+            }
+            throw e
+        }
+    }
 }
 
 /**

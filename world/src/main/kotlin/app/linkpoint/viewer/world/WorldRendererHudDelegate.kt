@@ -290,6 +290,7 @@ internal class WorldRendererHudDelegate(
             maxTextureDimension = textureFetcherRef.maxDimension.takeIf { it > 0 }
                 ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
             avatarPhysicsDetail = avatarRenderer.avatarPhysicsDetail,
+            maxNonImpostorAvatars = maxNonImpostorAvatars,
         )
     }
 
@@ -453,6 +454,7 @@ internal class WorldRendererHudDelegate(
             }
             opts.sharpness = profile.upscalingSharpness
             view.dynamicResolutionOptions = opts
+            environmentDelegate.syncActiveSecondaryViews()
             val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
             if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
                 appliedDynamicResolutionEnabled = profile.enabled

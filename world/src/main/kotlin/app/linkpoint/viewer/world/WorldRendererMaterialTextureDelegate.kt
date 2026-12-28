@@ -299,9 +299,12 @@ internal class WorldRendererMaterialTextureDelegate(
                     }
 
                     AlphaMode.BLEND -> if (extPlan.anisotropyId == null) {
-                        materials.isPrimLitExtProbeBlendReady || materials.isPrimLitExtBlendReady
+                        materials.isPrimLitExtProbeBlendReady ||
+                            materials.isPrimLitExtProbeBlend2PassReady ||
+                            materials.isPrimLitExtBlendReady ||
+                            materials.isPrimLitExtBlend2PassReady
                     } else {
-                        materials.isPrimLitExtBlendReady
+                        materials.isPrimLitExtBlendReady || materials.isPrimLitExtBlend2PassReady
                     }
 
                     else -> if (extPlan.anisotropyId == null) {
@@ -312,7 +315,10 @@ internal class WorldRendererMaterialTextureDelegate(
                 }
                 val extProbeUpgradePending = extPlan.hasAnyId && extPlan.anisotropyId == null && when (pbr?.alphaMode) {
                     AlphaMode.MASK -> materials.isPrimLitExtProbeMaskReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
-                    AlphaMode.BLEND -> materials.isPrimLitExtProbeBlendReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
+
+                    AlphaMode.BLEND -> (materials.isPrimLitExtProbeBlendReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND) ||
+                        (materials.isPrimLitExtProbeBlend2PassReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS)
+
                     else -> materials.isPrimLitExtProbeReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT
                 }
                 val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
@@ -1946,8 +1952,17 @@ internal class WorldRendererMaterialTextureDelegate(
 
     private fun destroyDrawnSkinningBuffer(d: Drawn) {
         with(host) {
+            val slice = d.skinningSlice
+            if (slice != null) {
+                d.skinningSlice = null
+                d.skinningBuffer = null
+                d.skinningBufferOffset = 0
+                avatarRenderer.releaseAttachmentSkinningSlice(slice)
+                return
+            }
             d.skinningBuffer?.let { sb ->
                 d.skinningBuffer = null
+                d.skinningBufferOffset = 0
                 engine.destroySkinningBuffer(sb)
             }
         }

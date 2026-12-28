@@ -719,17 +719,18 @@ class ThemedModalChromeComposeRobolectricTest {
                         fontScale = 2.0f,
                     ),
                 ) {
-                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
                         ThemedBottomSheet(
                             onDismissRequest = {},
-                            paneTitleText = "Experience Details",
-                            delegateHeaderFocus = true,
+                            title = "Experience Details",
+                            onClose = {},
+                            closeTestTag = "experience_detail_close",
+                            compactHeightScrollAdaptive = false,
                             playTransitionSound = false,
                         ) {
                             ExperienceDetailSheetContent(
                                 item = item,
                                 actionsEnabled = true,
-                                onClose = {},
                                 onForget = {},
                                 onBlock = { blockClicked = true },
                                 onAllow = {},
@@ -740,6 +741,10 @@ class ThemedModalChromeComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            val _ = composeRule
+                .onNodeWithTag("experience_detail_close")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
             val _ = composeRule
                 .onNodeWithTag("experience_detail_forget")
                 .performScrollTo()
