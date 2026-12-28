@@ -3,15 +3,19 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -32,29 +36,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
 import androidx.core.net.toUri
-import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
 import java.util.UUID
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** Standard Second Life / OpenSim profile and classified bitflags. */
 object ProfileFlagBits {
@@ -191,67 +199,6 @@ internal fun ProfileTexturePreview(
     }
 }
 
-internal const val DEFAULT_PROFILE_PREVIEW_MAX_PX = 256
-
-internal fun TextureData.toUiBitmap(
-    maxDimensionPx: Int = DEFAULT_PROFILE_PREVIEW_MAX_PX,
-): Bitmap? {
-    if (pixelFormat != TexturePixelFormat.RGBA8) return null
-    if (levels.isEmpty() || width <= 0 || height <= 0) return null
-    val targetPx = maxDimensionPx.coerceAtLeast(1)
-
-    var firstValidLevel = -1
-    var coveringLevel = -1
-    var validLevelCount = 0
-    for (levelIndex in levels.indices) {
-        val raw = levels[levelIndex]
-        val lw = levelWidth(levelIndex)
-        val lh = levelHeight(levelIndex)
-        val requiredBytes = lw.toLong() * lh.toLong() * 4L
-        if (raw.isEmpty() || requiredBytes <= 0L || raw.size.toLong() < requiredBytes) continue
-        if (firstValidLevel < 0) firstValidLevel = levelIndex
-        validLevelCount += 1
-        if (lw >= targetPx && lh >= targetPx) {
-            coveringLevel = levelIndex
-        }
-    }
-    val selectedLevel = if (coveringLevel >= 0) coveringLevel else firstValidLevel
-    if (selectedLevel < 0) return null
-
-    val raw = levels[selectedLevel]
-    val lw = levelWidth(selectedLevel)
-    val lh = levelHeight(selectedLevel)
-    val rowBytes = lw * 4
-    val totalBytes = rowBytes * lh
-    val pixelBytes = if (isTopDown) {
-        if (raw.size == totalBytes) raw else raw.copyOf(totalBytes)
-    } else {
-        ByteArray(totalBytes).also { flipped ->
-            for (y in 0 until lh) {
-                val srcOffset = (lh - 1 - y) * rowBytes
-                raw.copyInto(flipped, destinationOffset = y * rowBytes, startIndex = srcOffset, endIndex = srcOffset + rowBytes)
-            }
-        }
-    }
-
-    return runCatching {
-        val bmp = createBitmap(lw, lh)
-        bmp.copyPixelsFromBuffer(ByteBuffer.wrap(pixelBytes))
-        if (validLevelCount == 1 && max(lw, lh) > targetPx) {
-            val scale = targetPx.toFloat() / max(lw, lh).toFloat()
-            val dstW = (lw * scale).roundToInt().coerceIn(1, targetPx)
-            val dstH = (lh * scale).roundToInt().coerceIn(1, targetPx)
-            val scaled = bmp.scale(dstW, dstH)
-            if (scaled !== bmp && !bmp.isRecycled) {
-                bmp.recycle()
-            }
-            scaled
-        } else {
-            bmp
-        }
-    }.getOrNull()
-}
-
 internal fun isProfileBioDirty(
     profile: AvatarProfile?,
     editingBio: Boolean,
@@ -298,6 +245,16 @@ internal fun isProfileAdDirty(
         adUseCurrentLoc != adBaselineUseCurrentLoc
     )
 
+internal fun <T> Result<T>.toProfileUserFacingError(
+    context: Context,
+    @StringRes fallbackResId: Int,
+): String {
+    val err = exceptionOrNull()
+    if (err is CancellationException) throw err
+    return err?.toUserFacingError(context, fallbackResId = fallbackResId)
+        ?: context.getString(fallbackResId)
+}
+
 @Composable
 internal fun ProfileAddFriendActionButton(
     host: ViewerHost,
@@ -316,7 +273,7 @@ internal fun ProfileAddFriendActionButton(
                 setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle), false)
             } else {
                 setStatus(
-                    res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request),
+                    res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request),
                     true,
                 )
             }
@@ -339,5 +296,76 @@ internal fun ProfileAddFriendActionButton(
                 },
             ),
         )
+    }
+}
+
+@Composable
+internal fun <T> ProfileSelectableEntryList(
+    state: AsyncLoadState<List<T>>,
+    loadingLabel: String,
+    emptyMessage: String,
+    errorMessage: String,
+    testTagPrefix: String,
+    isOwnProfile: Boolean,
+    deleteContentDescription: String,
+    isSelected: (T) -> Boolean,
+    itemLabel: (T) -> String,
+    itemTestTag: (T) -> String,
+    deleteTestTag: (T) -> String,
+    onRetry: () -> Unit,
+    onSelect: (T) -> Unit,
+    onDelete: (T) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    LinkpointAsyncStateContainer(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        loadingLabel = loadingLabel,
+        loadingLayout = LinkpointLoadingLayout.Block,
+        emptyMessage = emptyMessage,
+        errorMessage = errorMessage,
+        onRetry = onRetry,
+        testTagPrefix = testTagPrefix,
+    ) { loadedItems ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            for (item in loadedItems) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = if (isSelected(item)) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerLow
+                    },
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioClickable(role = Role.Button) { onSelect(item) }
+                        .testTag(itemTestTag(item)),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            itemLabel(item),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (isOwnProfile) {
+                            ThemedIconButton(
+                                onClick = { onDelete(item) },
+                                modifier = Modifier.testTag(deleteTestTag(item)),
+                            ) {
+                                Icon(LinkpointIcons.Action.Trash, contentDescription = deleteContentDescription)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

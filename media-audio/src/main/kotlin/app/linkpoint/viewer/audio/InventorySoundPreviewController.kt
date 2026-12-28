@@ -334,7 +334,7 @@ class InventorySoundPreviewController internal constructor(
             stopInternal(cancelDeferred = false)
             return
         }
-        if (!policyGate.allowsTonePreview()) {
+        if (!policyGate.allowsTonePreview(refreshIfCold = false)) {
             stop()
         }
     }
@@ -486,7 +486,14 @@ class InventorySoundPreviewController internal constructor(
         private val sounds: SoundFetcher? = null,
         private val stagedFileProvider: (UUID) -> File? = { null },
         private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
-        private val pcmDecoder: (ByteArray?, File?) -> FloatArray? = OggVorbisPcmDecoder::decode,
+        private val pcmDecoder: (ByteArray?, File?, () -> Boolean) -> FloatArray? =
+            { bytes, stagedFile, isCancelled ->
+                OggVorbisPcmDecoder.decode(
+                    bytes = bytes,
+                    stagedFile = stagedFile,
+                    isCancelled = isCancelled,
+                )
+            },
         private val trackFactory: (Int) -> PcmAudioTrack = ::createPlatformAudioTrack,
         private val minBufferBytesProvider: () -> Int = ::defaultMinBufferBytes,
     ) : SoundPreviewPlayerBridge {
@@ -526,7 +533,7 @@ class InventorySoundPreviewController internal constructor(
                 var failed = false
                 try {
                     if (handle.stopped.get() || !isActive) return@launch
-                    val mono = pcmDecoder(bytes, stagedFile)
+                    val mono = pcmDecoder(bytes, stagedFile) { handle.stopped.get() || !isActive }
                     if (handle.stopped.get() || !isActive) {
                         return@launch
                     }

@@ -1,1 +1,0 @@
-teleport_rally_detail_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|tag='teleport_rally_member_list'

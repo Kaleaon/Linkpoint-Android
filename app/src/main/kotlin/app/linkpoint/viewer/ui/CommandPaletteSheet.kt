@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,9 +85,11 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -97,6 +101,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -925,6 +931,16 @@ internal fun CommandPaletteSheetContent(
     )
 }
 
+internal fun resolveCommandPaletteSearchBarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isListening: Boolean,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = if (isListening) colorScheme.primary else colorScheme.outlineVariant)
+}
+
 @Composable
 private fun CommandPaletteSearchBar(
     query: String,
@@ -967,6 +983,7 @@ private fun CommandPaletteSearchBar(
     }
 
     val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+    val tonalListening = isListening && look.look.card == CardStyle.TONAL && !look.highContrast
     LinkpointInlineTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -977,8 +994,11 @@ private fun CommandPaletteSearchBar(
         textStyle = MaterialTheme.typography.bodyMedium,
         imeAction = ImeAction.Go,
         onSubmit = onSubmit,
-        border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant,
+        containerColor = if (tonalListening) cs.secondaryContainer else null,
+        border = resolveCommandPaletteSearchBarBorder(
+            look = look,
+            colorScheme = cs,
+            isListening = isListening,
         ),
         contentPadding = PaddingValues(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
         minHeight = 52.dp,
@@ -1061,49 +1081,25 @@ private fun CommandPaletteCategoryRow(
     selected: CommandPaletteCategory,
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    LinkpointHorizontalScrollStrip(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (cat in CommandPaletteCategory.entries) {
-            val isSelected = cat == selected
-            val label = stringResource(categoryLabelRes(cat))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioSelectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        hapticEffect = HapticEffect.CHIP_TAP,
-                        onClick = { onSelect(cat) },
-                    )
-                    .testTag("command_palette_category_${cat.name.lowercase()}"),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                    border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
-            }
-        }
+    val options = CommandPaletteCategory.entries.map { cat ->
+        ThemedSegmentedOption(
+            value = cat,
+            label = stringResource(categoryLabelRes(cat)),
+            testTag = "command_palette_category_${cat.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selected,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = true,
+        compact = true,
+        sound = UiInteractionSound.SELECTION_TICK,
+        hapticEffect = HapticEffect.CHIP_TAP,
+    )
 }
 
 @Composable

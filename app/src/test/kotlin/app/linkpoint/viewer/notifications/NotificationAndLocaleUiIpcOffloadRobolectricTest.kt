@@ -39,6 +39,9 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.setRetiredNotificationChannelIds
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -254,6 +257,9 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             // ON_RESUME triggers another off-main-thread check returning true -> banner hides.
             val _ = scenario.moveToState(Lifecycle.State.STARTED)
             assertEquals(Lifecycle.State.STARTED, scenario.state)
+            ShadowLooper.idleMainLooper()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+            assertEquals("Pause must not schedule an OS check", 1, checkCount.get())
             checkResult.set(true)
             checkEntered.set(CountDownLatch(1))
             allowCheck.set(CountDownLatch(1))
@@ -274,6 +280,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             ShadowLooper.idleMainLooper()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertDoesNotExist()
+            assertEquals("Settled ON_RESUME must still have exactly two checks", 2, checkCount.get())
 
             // Permission version change (e.g. from permission result) triggers a fresh IO check.
             checkResult.set(false)
@@ -296,6 +303,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             ShadowLooper.idleMainLooper()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertIsDisplayed()
+            assertEquals("Settled permission result must still have exactly three checks", 3, checkCount.get())
         } finally {
             allowCheck.get().countDown()
             ioDispatcher.close()

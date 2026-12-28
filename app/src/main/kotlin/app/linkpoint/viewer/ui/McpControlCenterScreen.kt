@@ -20,9 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dangerous
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
@@ -305,7 +302,7 @@ fun McpControlCenterScreen(
                                 when (scopeMode) {
                                     McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
                                     McpAccessScope.LAN -> Icons.Filled.Wifi
-                                    McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
+                                    McpAccessScope.REMOTE_PUBLIC -> LinkpointIcons.World.PublicGlobe
                                     McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
                                 }
                             ThemedChip(
@@ -658,7 +655,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_show_qr_button"),
                             variant = ThemedButtonVariant.TONAL,
                         ) {
-                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.qr_action_show))
                         }
@@ -997,7 +994,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_clear_audit_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.settings_cache_settings_clear))
                         }
