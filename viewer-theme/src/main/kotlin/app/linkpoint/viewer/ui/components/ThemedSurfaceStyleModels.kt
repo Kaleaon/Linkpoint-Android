@@ -257,7 +257,15 @@ fun resolveThemedSurfaceStyle(
                     containerColor = contrastBg,
                     clampOpaque = true,
                 )
-                if (clampedColor != solidColor) BorderStroke(stroke.width, clampedColor) else stroke
+                if (clampedColor != solidColor) {
+                    look.borderStroke(
+                        color = clampedColor,
+                        width = stroke.width,
+                        enforceContrast = false,
+                    )
+                } else {
+                    stroke
+                }
             } else {
                 stroke
             }
