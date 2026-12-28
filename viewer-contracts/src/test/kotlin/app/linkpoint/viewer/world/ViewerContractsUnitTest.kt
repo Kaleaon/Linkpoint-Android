@@ -25,6 +25,15 @@ class ViewerContractsUnitTest {
         assertEquals(RenderSettingBounds.MIN_LOD_FACTOR, RenderSettingBounds.clampLodFactor(0.1f), 0.001f)
         assertEquals(RenderSettingBounds.MAX_LOD_FACTOR, RenderSettingBounds.clampLodFactor(5.0f), 0.001f)
 
+        assertEquals(RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED, RenderSettingBounds.clampMaxAvatarComplexity(-10))
+        assertEquals(RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED, RenderSettingBounds.clampMaxAvatarComplexity(0))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(1))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(10_000))
+        assertEquals(RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(15_000))
+        assertEquals(120_000, RenderSettingBounds.clampMaxAvatarComplexity(120_000))
+        assertEquals(RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(350_000))
+        assertEquals(RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY, RenderSettingBounds.clampMaxAvatarComplexity(500_000))
+
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-10))
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-1))
         assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED, RenderSettingBounds.clampMaxNonImpostorAvatars(0))
@@ -65,6 +74,27 @@ class ViewerContractsUnitTest {
         assertEquals(original, decoded.single())
         assertEquals(18, decoded.single().snapshot.maxNonImpostorAvatars)
         assertTrue(SavedGraphicsPresetCodec.decode("not valid json").isEmpty())
+
+        val unlimitedPreset = original.copy(
+            name = "Unlimited ARC",
+            snapshot = original.snapshot.copy(maxAvatarComplexity = RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED),
+        )
+        val minArcPreset = original.copy(
+            name = "Min ARC",
+            snapshot = original.snapshot.copy(maxAvatarComplexity = RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY),
+        )
+        val roundTrippedBounds = SavedGraphicsPresetCodec.decode(
+            SavedGraphicsPresetCodec.encode(listOf(unlimitedPreset, minArcPreset)),
+        )
+        assertEquals(2, roundTrippedBounds.size)
+        assertEquals(
+            RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED,
+            roundTrippedBounds[0].snapshot.maxAvatarComplexity,
+        )
+        assertEquals(
+            RenderSettingBounds.MIN_MAX_AVATAR_COMPLEXITY,
+            roundTrippedBounds[1].snapshot.maxAvatarComplexity,
+        )
     }
 
     @Test
