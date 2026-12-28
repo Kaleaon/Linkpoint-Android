@@ -89,3 +89,27 @@ internal fun SceneStore.hasMeshInLinksetHelper(root: SimObject): Boolean {
     }
     return false
 }
+
+internal fun SceneStore.refreshAnimeshLinksetSpatialEntriesHelper(
+    root: SimObject,
+    worldSpatialIndex: SpatialOctree,
+) {
+    if (root.isAvatar || isAttachedOrHasAttachedAncestorHelper(root)) return
+    val rootWt = worldTransform(root) ?: return
+    val radius = spatialBoundingRadius(root, root)
+    worldSpatialIndex.upsert(root.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
+    val childIds = childrenByParent[root.localId] ?: return
+    var frontier = childIds.toList()
+    var depth = 0
+    while (frontier.isNotEmpty() && depth++ < 8) {
+        val next = ArrayList<Long>()
+        for (cid in frontier) {
+            val child = objects[cid] ?: continue
+            if (!child.isAvatar && !isAttachedOrHasAttachedAncestorHelper(child) && child.sculpt?.kind == SculptKind.MESH) {
+                worldSpatialIndex.upsert(child.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
+            }
+            childrenByParent[cid]?.let { next.addAll(it) }
+        }
+        frontier = next
+    }
+}

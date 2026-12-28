@@ -139,6 +139,7 @@ data class ThemedControlStateTokens(
             frostedBackdrop: Boolean = false,
             isLight: Boolean = look.isLight,
             specularHighlight: Color = look.specularHighlight,
+            glassEnabled: Boolean = true,
         ): ThemedControlStateTokens {
             val textFloor = ColorContrast.textFloor(highContrast)
             val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -454,6 +455,7 @@ data class ThemedControlStateTokens(
             val hudDisabledContainerColor = colorScheme.hudDisabledOverlaySurface(
                 look = look,
                 baseColor = hudDisabledBase,
+                glassEnabled = glassEnabled,
             )
             val hudSceneBackdrops = listOf(
                 Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),

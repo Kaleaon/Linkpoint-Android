@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,16 +82,14 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -2146,28 +2146,20 @@ private fun SnapshotPreviewFeeAndStatusSection(
 
         else -> Unit
     }
-
     if (!inlineStatus.isNullOrBlank()) {
-        val bannerColors = cs.opaqueContainerColors(
-            if (inlineStatusIsError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
+        // Mirror c1190 (Apple s2130 parity): snapshot upload-success
+        // status -> ThemedInline NEUTRAL polite (explicitly not
+        // positive/primary); errors ERROR assertive. Incumbent
+        // bodySmall + snapshot_preview_status tag kept, no bottom action.
+        ThemedInlineStatusBanner(
+            message = inlineStatus,
+            tone = if (inlineStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = if (inlineStatusIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
             modifier = Modifier
                 .fillMaxWidth()
-                .linkpointPoliteStatus()
                 .testTag("snapshot_preview_status"),
-            containerColor = bannerColors.container,
-            contentColor = bannerColors.content,
-            useDefaultBorder = false,
-        ) {
-            Text(
-                text = inlineStatus,
-                style = MaterialTheme.typography.bodySmall,
-                color = bannerColors.content,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            )
-        }
+        )
     }
 }
 

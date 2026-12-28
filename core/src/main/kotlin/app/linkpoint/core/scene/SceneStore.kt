@@ -126,8 +126,16 @@ class SceneStore(
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
+    private val _revision = MutableStateFlow(0L)
+
+    /** Flow mirror of [version]: bumps on any object change, incl. motion [structuralRevision] excludes. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     @Volatile var version: Long = 0
-        internal set
+        internal set(value) {
+            field = value
+            _revision.value = value
+        }
 
     @Volatile var structuralVersion: Long = 0
         private set
@@ -137,10 +145,7 @@ class SceneStore(
 
     private val _animationEpoch = AtomicLong(0L)
 
-    /**
-     * Monotonic simulator animation epoch incremented on scene clears and simulator handoffs
-     * so retained [AnimationPlayer] instances rebase incoming `AnimSequenceID` values.
-     */
+    /** Animation epoch bumped on scene clears/handoffs so retained players rebase AnimSequenceID. */
     val animationEpoch: Long get() = _animationEpoch.get()
 
     /** Advance [animationEpoch] so retained [AnimationPlayer] instances rebase sequence IDs. */
@@ -2833,26 +2838,7 @@ class SceneStore(
         }
     }
 
-    private fun refreshAnimeshLinksetSpatialEntries(root: SimObject) {
-        if (root.isAvatar || isAttachedOrHasAttachedAncestor(root)) return
-        val rootWt = worldTransform(root) ?: return
-        val radius = spatialBoundingRadius(root, root)
-        worldSpatialIndex.upsert(root.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
-        val childIds = childrenByParent[root.localId] ?: return
-        var frontier = childIds.toList()
-        var depth = 0
-        while (frontier.isNotEmpty() && depth++ < 8) {
-            val next = ArrayList<Long>()
-            for (cid in frontier) {
-                val child = objects[cid] ?: continue
-                if (!child.isAvatar && !isAttachedOrHasAttachedAncestor(child) && child.sculpt?.kind == SculptKind.MESH) {
-                    worldSpatialIndex.upsert(child.localId, rootWt.first.x, rootWt.first.y, rootWt.first.z, radius)
-                }
-                childrenByParent[cid]?.let { next.addAll(it) }
-            }
-            frontier = next
-        }
-    }
+    private fun refreshAnimeshLinksetSpatialEntries(root: SimObject) = refreshAnimeshLinksetSpatialEntriesHelper(root, worldSpatialIndex)
 
     private fun updateSpatialSubtree(rootObj: SimObject, movedIdsOut: MutableList<Long>) {
         movedIdsOut += rootObj.localId

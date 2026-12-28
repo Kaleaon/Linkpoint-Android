@@ -848,7 +848,8 @@ class CacheStorageBreakdownComposeRobolectricTest {
         val pinsBytes = 2L * mib
         val deckBytes = 1L * mib
         val soundboardBytes = 512L * 1024L
-        val totalShared = pinsBytes + deckBytes + soundboardBytes
+        val shortcutsBytes = 256L * 1024L
+        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes
 
         val testOverview = CacheOverview(
             totalBytesUsed = 4L * mib,
@@ -879,6 +880,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS to pinsBytes,
                 AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK to deckBytes,
                 AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD to soundboardBytes,
+                AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS to shortcutsBytes,
             ),
             sharedReclaimableExternalBytes = 0L,
             sharedPreservedExternalBytes = totalShared,
@@ -916,6 +918,11 @@ class CacheStorageBreakdownComposeRobolectricTest {
                     AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
                     app.getString(R.string.settings_cache_shared_gesture_soundboard_label),
                     soundboardBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
+                    app.getString(R.string.settings_cache_shared_script_dialog_shortcuts_label),
+                    shortcutsBytes,
                 ),
             )
             for ((contributorId, expectedLabel, bytes) in expectedEntries) {

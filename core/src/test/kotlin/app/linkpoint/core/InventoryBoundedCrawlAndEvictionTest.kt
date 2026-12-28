@@ -11,7 +11,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -209,7 +208,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchedIds = MutableStateFlow<List<UUID>>(emptyList())
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -274,7 +273,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchedCount = MutableStateFlow(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // 5 items per folder, ceiling = 20 items -> crawl must stop after ~4 folders instead of all 21.
                 val session = buildConnectedSession(
@@ -360,7 +359,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         skeleton.forEach { fetchCounts[it.id] = AtomicInteger(0) }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // Allow 20 items across at most 6 loaded folders; 4 essential + activeFolder = 5 pinned folders.
                 val session = buildConnectedSession(
@@ -478,7 +477,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -608,7 +607,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         lateinit var session: ViewerSession
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
                 session = buildConnectedSession(
@@ -685,7 +684,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -756,7 +755,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -825,7 +824,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         lateinit var session: ViewerSession
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 session = buildConnectedSession(
                     sim = sim,
@@ -895,7 +894,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val totalFetched = AtomicInteger(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -961,7 +960,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = folders.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,

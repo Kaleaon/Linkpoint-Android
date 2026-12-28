@@ -910,7 +910,7 @@ class SystemDialogAndCsubTest {
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
 
-        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt")
+        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt") + readAppSource("app/linkpoint/viewer/ui/OfflineGridScreen.kt")
         assertTrue("OfflineGridScreen must wire SCREEN_OFFLINE_GRID", destinations.contains("ScreenSubViewRegistry.SCREEN_OFFLINE_GRID"))
         assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
@@ -1009,7 +1009,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
             ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
-            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
         )
 
@@ -1740,6 +1740,7 @@ class SystemDialogAndCsubTest {
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
+            "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",

@@ -82,6 +82,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -211,7 +212,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val floatingColors = resolveNotificationBellFloatingColors(cs, LocalLinkpointLook.current, hasCaution)
+        val floatingColors = resolveNotificationBellFloatingColors(
+            colorScheme = cs,
+            look = LocalLinkpointLook.current,
+            hasCaution = hasCaution,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -243,11 +249,12 @@ internal fun resolveNotificationBellFloatingColors(
     colorScheme: ColorScheme,
     look: ResolvedLook,
     hasCaution: Boolean,
+    glassEnabled: Boolean = true,
 ): ContrastSafeContainerColors = if (hasCaution) {
     colorScheme.opaqueContainerColors(ContainerTone.ERROR)
 } else {
     ContrastSafeContainerColors(
-        container = colorScheme.hudOverlaySurface(look),
+        container = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
         content = colorScheme.onSurface,
     )
 }
