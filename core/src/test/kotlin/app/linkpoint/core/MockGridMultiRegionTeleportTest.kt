@@ -17,6 +17,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.LlMesh
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
