@@ -2416,7 +2416,7 @@ class StudioPlanRezCoordinator(
                     val existingRecord = manifestPrims[projectPrimId] ?: continue
                     val liveObj = session.scene.get(liveLocalId) ?: continue
                     if (expectedPhase4Ids[liveLocalId] != liveObj.fullId || liveObj.fullId == null) continue
-                    val finalProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                    val finalProps = session.objectProperties.value[liveObj.fullId]
                     val finalLiveHash = computeLiveObjectHash(liveObj, session.scene, finalProps)
                     if (existingRecord.lastLivePropertyHash != finalLiveHash) {
                         manifestPrims[projectPrimId] = existingRecord.copy(
