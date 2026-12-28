@@ -1772,6 +1772,7 @@
     <string name="social_rlva_desc_sendgesture">Gesten blockieren</string>
     <string name="social_rlva_desc_sendim">Ausgehende IMs blockieren</string>
     <string name="social_rlva_desc_setenv">Umgebung sperren</string>
+    <string name="social_rlva_desc_setgroup">Aktive Gruppe sperren</string>
     <string name="social_rlva_desc_setsphere">Sichtkugel aktiv</string>
     <string name="social_rlva_desc_share">Teilen blockieren</string>
     <string name="social_rlva_desc_showhud">HUDs ausblenden</string>
@@ -1807,6 +1808,7 @@
     <string name="social_rlva_flag_location_hidden">Standort ausgeblendet</string>
     <string name="social_rlva_flag_minimap_hidden">Minikarte ausgeblendet</string>
     <string name="social_rlva_flag_names_hidden">Namen ausgeblendet</string>
+    <string name="social_rlva_flag_setgroup_locked">Gruppe gesperrt</string>
     <string name="social_rlva_flag_sit_locked">Sitzen gesperrt</string>
     <string name="social_rlva_flag_sprint_locked">Sprint gesperrt</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP-Köder blockiert</string>
@@ -1815,12 +1817,14 @@
     <string name="social_rlva_flag_viewscript_locked">Skripte gesperrt</string>
     <string name="social_rlva_flag_vision_sphere">Sichtkugel</string>
     <string name="social_rlva_flag_world_map_locked">Weltkarte gesperrt</string>
+    <string name="social_rlva_group_locked_notice">Aktive Gruppe und Titel sind durch RLVa gesperrt</string>
     <string name="social_rlva_guard_cam_max">Kamera ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Kamera ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Sitzen ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Berühren ≤ %1$s</string>
     <string name="social_rlva_hub_title">RLVa-Sicherheitszentrale</string>
     <string name="social_rlva_last_blocked_preview">Zuletzt blockiert: %1$s von %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Das Verlassen deiner aktiven Gruppe ist durch RLVa gesperrt</string>
     <string name="social_rlva_log_clear">Protokoll leeren</string>
     <string name="social_rlva_log_empty">In dieser Sitzung wurden noch keine RLVa-Befehle protokolliert.</string>
     <string name="social_rlva_log_owner_trusted">Besitzer vertraut</string>
