@@ -641,6 +641,27 @@ internal fun frostedPanelCompositeEnvelope(
     )
 }
 
+internal fun resolveToolPanelCloseIconTint(
+    tint: Color,
+    closeEnabled: Boolean,
+    closeStyle: PanelCloseStyle,
+    stateTokens: ThemedControlStateTokens,
+    hostBackgroundColor: Color? = null,
+): Color {
+    if (closeEnabled) return tint
+    val rawDisabled = tint.copy(alpha = stateTokens.disabledAlpha)
+    if (closeStyle != PanelCloseStyle.ICON_BUTTON) return rawDisabled
+    val hostBg = hostBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f) ?: return rawDisabled
+    val composited = ColorContrast.compositeOver(rawDisabled, hostBg)
+    return ColorContrast.ensureMinContrast(
+        fg = composited,
+        bg = hostBg,
+        minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+    )
+}
+
 @Composable
 internal fun ToolPanelCloseButton(
     onClose: () -> Unit,
@@ -651,11 +672,18 @@ internal fun ToolPanelCloseButton(
     closeTestTag: String? = null,
     playInteractionSound: Boolean = true,
     closeEnabled: Boolean = true,
+    hostBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)
+    val effectiveTint = resolveToolPanelCloseIconTint(
+        tint = tint,
+        closeEnabled = closeEnabled,
+        closeStyle = closeStyle,
+        stateTokens = stateTokens,
+        hostBackgroundColor = hostBackgroundColor,
+    )
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
@@ -1489,6 +1517,7 @@ internal fun PanelChromeHeader(
                     closeTestTag = closeTestTag,
                     playInteractionSound = playCloseSound,
                     closeEnabled = closeEnabled,
+                    hostBackgroundColor = style.headerBackground.takeIf { !style.useMacAquaPinstripeHeader },
                 )
             }
         }

@@ -580,6 +580,85 @@ class ReportJunitTest(unittest.TestCase):
             self.assertEqual(rc_fail, 1)
             self.assertIn("new_supported_op", out.getvalue())
 
+    def test_report_junit_forwards_100ms_noise_floor_and_fails_multi_hundred_ms_regressions(self):
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            100.0,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            results = os.path.join(tmp, "results")
+            latency = os.path.join(tmp, "live-latency")
+            os.makedirs(results)
+            os.makedirs(latency)
+            with open(os.path.join(results, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveSessionTest" tests="1" skipped="0" failures="0" errors="0">\n'
+                    '  <testcase name="eventQueueGetDeliversAndRecoversFromTransientError" classname="app.linkpoint.core.OpenSimLiveSessionTest"/>\n'
+                    '</testsuite>\n'
+                )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {"elapsedMs": 29.0},\n'
+                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::asset_fetch": {"elapsedMs": 500.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+            report_path = os.path.join(latency, "live.json")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            # 29ms -> 102ms (+73ms) login jitter is within the 100.0ms noise floor -> PASS
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSessionTest",\n'
+                    '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            rc_jitter = report_junit.main([
+                "--results-dir", results,
+                "--latency-dir", latency,
+                "--latency-baseline", baseline_path,
+                "--fail-on-latency-regression",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc_jitter, 0)
+
+            # 500ms -> 1300ms (+800ms, +160%) regression must still FAIL
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSessionTest",\n'
+                    '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "asset_fetch", "elapsedMs": 1300.0}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                rc_regression = report_junit.main([
+                    "--results-dir", results,
+                    "--latency-dir", latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_regression, 1)
+            self.assertIn("asset_fetch", out.getvalue())
+
 
 class WorkloadProfileHarnessTest(unittest.TestCase):
     _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")

@@ -126,7 +126,13 @@ data class OarExportResult(
     val primCount: Int,
     val bytesWritten: Long,
     val assetCount: Int = 0,
-)
+    val flattenedPrimCount: Int = 0,
+    val brokenCycleCount: Int = 0,
+) {
+    /** True when the exporter flattened nested child prims or broke parent reference cycles. */
+    val hasNormalizationWarnings: Boolean
+        get() = flattenedPrimCount > 0 || brokenCycleCount > 0
+}
 
 /** Limit category exceeded while importing an `.oar` archive. */
 enum class OarLimitType {
@@ -246,8 +252,11 @@ object LocalGridOarCodec {
         for (prim in prims) {
             prim.textures?.let { te ->
                 addRef(te.default.textureId, ASSET_TYPE_TEXTURE)
+                addRef(te.default.materialId, ASSET_TYPE_MATERIAL)
                 for (faceIdx in te.explicitFaces) {
-                    addRef(te.face(faceIdx).textureId, ASSET_TYPE_TEXTURE)
+                    val face = te.face(faceIdx)
+                    addRef(face.textureId, ASSET_TYPE_TEXTURE)
+                    addRef(face.materialId, ASSET_TYPE_MATERIAL)
                 }
             }
             prim.sculpt?.let { sculpt ->
@@ -268,6 +277,9 @@ object LocalGridOarCodec {
                 addRef(legacy.normMap, ASSET_TYPE_TEXTURE)
                 addRef(legacy.specMap, ASSET_TYPE_TEXTURE)
             }
+            for (item in prim.taskInventory) {
+                addRef(item.assetId, item.assetType)
+            }
         }
         return refs
     }
@@ -279,22 +291,26 @@ object LocalGridOarCodec {
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
+        val normalized = normalizeLinksetsForOar(prims)
+        var writtenPrimCount = 0
         val bytesWritten = OpenSimTarArchive.writeGzip(output) { tar ->
-            writeOarTar(tar, regionName, prims, nonEmptyAssets)
+            writtenPrimCount = writeOarTar(tar, regionName, normalized.groups, nonEmptyAssets)
         }
         return OarExportResult(
-            primCount = prims.size,
+            primCount = writtenPrimCount,
             bytesWritten = bytesWritten,
             assetCount = nonEmptyAssets.size,
+            flattenedPrimCount = normalized.flattenedPrimCount,
+            brokenCycleCount = normalized.brokenCycleCount,
         )
     }
 
     private fun writeOarTar(
         tar: OpenSimTarArchive.TarWriter,
         regionName: String,
-        prims: List<LocalScenePrim>,
+        groups: List<NormalizedLinksetGroup>,
         nonEmptyAssets: List<OarArchiveAsset>,
-    ) {
+    ): Int {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="8">""")
@@ -308,24 +324,12 @@ object LocalGridOarCodec {
             "<RegionSettings><RegionName>${escapeXml(regionName)}</RegionName></RegionSettings>"
         tar.add("settings/${sanitizeFileName(regionName)}.xml", settingsXml.toByteArray(Charsets.UTF_8))
 
-        val primById = prims.associateBy { it.localId }
-        val childrenByParent = LinkedHashMap<Long, MutableList<LocalScenePrim>>()
-        val roots = ArrayList<LocalScenePrim>()
-        for (prim in prims) {
-            if (prim.parentId != 0L && prim.parentId != prim.localId && prim.parentId in primById) {
-                childrenByParent.getOrPut(prim.parentId) { ArrayList() }.add(prim)
-            } else {
-                roots.add(prim)
-            }
-        }
-
-        roots.forEachIndexed { idx, root ->
-            val children = childrenByParent[root.localId]
-                ?.sortedWith(compareBy<LocalScenePrim> { it.linkOrder }.thenBy { it.localId })
-                .orEmpty()
-            val objXml = serializeSceneObjectGroup(root, children)
-            val fileName = "objects/${sanitizeFileName(root.name)}_${idx + 1}_${root.fullId}.xml"
+        var writtenParts = 0
+        groups.forEachIndexed { idx, group ->
+            val objXml = serializeSceneObjectGroup(group.root, group.children)
+            val fileName = "objects/${sanitizeFileName(group.root.name)}_${idx + 1}_${group.root.fullId}.xml"
             tar.add(fileName, objXml.toByteArray(Charsets.UTF_8))
+            writtenParts += 1 + group.children.size
         }
 
         for (asset in nonEmptyAssets) {
@@ -333,6 +337,7 @@ object LocalGridOarCodec {
             val assetPath = "assets/${asset.assetId}_$suffix"
             tar.add(assetPath, asset.data)
         }
+        return writtenParts
     }
 
     fun importOar(
@@ -604,11 +609,22 @@ object LocalGridOarCodec {
         encodeExtraParams(prim)?.let { extra ->
             append("<ExtraParams>${Base64.Default.encode(extra)}</ExtraParams>")
         }
+        appendMediaXml(this, prim.mediaEntries)
         append("</Shape>")
 
         append("<Scale><X>${prim.sx}</X><Y>${prim.sy}</Y><Z>${prim.sz}</Z></Scale>")
         append("<ParentID>${prim.parentId}</ParentID>")
         append("<Flags>${formatObjectFlags(prim.updateFlags)}</Flags>")
+        prim.particles?.let { ps ->
+            append("<ParticleSystem>${Base64.Default.encode(ps.encode())}</ParticleSystem>")
+        }
+        prim.textureAnim?.let { anim ->
+            append("<TextureAnimation>${Base64.Default.encode(encodeTextureAnim(anim))}</TextureAnimation>")
+        }
+        appendPhysicsXml(this, prim.physicsData)
+        appendInspectInfoXml(this, prim.inspectInfo)
+        appendTaskInventoryXml(this, prim.taskInventory)
+        appendDynAttrsXml(this, prim.faceMaterialOverrides, prim.faceLegacyMaterials)
         append("</SceneObjectPart>")
     }
 
@@ -754,6 +770,14 @@ object LocalGridOarCodec {
         val particles = decodeBase64Child(partEl, "ParticleSystem")?.takeIf { it.isNotEmpty() }?.let { bytes ->
             runCatching { ParticleParams.parse(bytes, 0, bytes.size) }.getOrNull()
         }
+        val textureAnim = decodeBase64Child(partEl, "TextureAnimation")?.takeIf { it.isNotEmpty() }?.let { bytes ->
+            runCatching { TextureAnimParams.parse(bytes) }.getOrNull()
+        }
+        val physicsData = parsePhysicsXml(partEl)
+        val inspectInfo = parseInspectInfoXml(partEl, fullId, name)
+        val taskInventory = parseTaskInventoryXml(partEl, fullId)
+        val mediaEntries = parseMediaXml(shapeEl, partEl)
+        val (faceMaterialOverrides, faceLegacyMaterials) = parseDynAttrsXml(partEl)
 
         return LocalScenePrim(
             localId = localId,
@@ -774,8 +798,10 @@ object LocalGridOarCodec {
             light = extra.light,
             lightImage = extra.lightImage,
             flexible = extra.flexible,
+            physicsData = physicsData,
             sculpt = sculpt,
             reflectionProbe = extra.reflectionProbe,
+            textureAnim = textureAnim,
             particles = particles,
             isAnimesh = extra.isAnimesh,
             pcode = pcode,
@@ -784,6 +810,11 @@ object LocalGridOarCodec {
             updateFlags = updateFlags,
             text = text,
             textColor = textColor,
+            mediaEntries = mediaEntries,
+            inspectInfo = inspectInfo,
+            taskInventory = taskInventory,
+            faceMaterialOverrides = faceMaterialOverrides,
+            faceLegacyMaterials = faceLegacyMaterials,
         )
     }
 
