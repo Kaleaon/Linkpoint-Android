@@ -3038,7 +3038,10 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
 
         "ExperienceMessage" -> {
             val notice = ExperienceProtocol.parseExperienceMessage(e.body)
-            if (notice != null) {
+            if (notice != null &&
+                !isMuted(notice.objectId, notice.objectName) &&
+                !isMuted(notice.experienceId, notice.experienceName)
+            ) {
                 val senderLabel = notice.experienceName.ifBlank { notice.objectName }
                 onAlertMessage(
                     message = notice.message,

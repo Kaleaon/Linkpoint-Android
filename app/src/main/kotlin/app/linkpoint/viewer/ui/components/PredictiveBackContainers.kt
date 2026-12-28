@@ -280,6 +280,7 @@ fun PredictiveBackDrawerContainer(
         }
     }
 
+    // ui-audio-quiet: drawer container delegates dismissal audio to caller's onDismiss callback (e.g. AccessibleModalOverlayHost)
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -371,6 +372,7 @@ fun PredictiveBackSheetContainer(
         }
     }
 
+    // ui-audio-quiet: sheet container delegates dismissal audio to caller's onDismiss callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -443,6 +445,7 @@ fun PredictiveBackContentHost(
         }
     }
 
+    // ui-audio-quiet: navigation content host delegates back transition audio to caller's onBack callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->

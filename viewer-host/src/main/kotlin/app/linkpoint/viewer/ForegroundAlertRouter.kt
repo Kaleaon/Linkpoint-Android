@@ -90,6 +90,9 @@ class ForegroundAlertRouter(
     },
     private val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> =
         MutableStateFlow(ReconnectRestoreWatermark.EMPTY),
+    private val moneyChangeSoundThresholdProvider: () -> Int = {
+        app.linkpoint.viewer.audio.AudioSettings.DEFAULT_MONEY_CHANGE_SOUND_THRESHOLD
+    },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -135,7 +138,8 @@ class ForegroundAlertRouter(
             return
         }
         val channel = classification.backgroundChannel.takeIf {
-            classification.soundEffect != UiSoundEffect.PAYMENT
+            classification.soundEffect != UiSoundEffect.MONEY_INCREASE &&
+                classification.soundEffect != UiSoundEffect.MONEY_DECREASE
         }
         if (companionAccountScope != null) {
             playCompanionSound(
@@ -428,7 +432,12 @@ class ForegroundAlertRouter(
                         PaymentStatus.SENT, PaymentStatus.FAILED -> false
                     }
                     if (isNew) {
-                        dispatch(AlertEventClassifier.classifyPaymentNotice(notice))
+                        dispatch(
+                            AlertEventClassifier.classifyPaymentNotice(
+                                notice = notice,
+                                moneyChangeThreshold = moneyChangeSoundThresholdProvider(),
+                            ),
+                        )
                     }
                 }
             }
@@ -579,7 +588,10 @@ class ForegroundAlertRouter(
         notice: PaymentNotice,
     ) {
         if (notice.status != PaymentStatus.RECEIVED && notice.status != PaymentStatus.CONFIRMED) return
-        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+        val classification = AlertEventClassifier.classifyPaymentNotice(
+            notice = notice,
+            moneyChangeThreshold = moneyChangeSoundThresholdProvider(),
+        ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
         if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return

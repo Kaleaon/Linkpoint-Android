@@ -480,6 +480,14 @@
     <string name="bom_layer_channels_title">Каналы Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">Сбросить</string>
     <string name="bom_layer_clear_slot_cd">Очистить все слои %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">Очистить слот</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Снять %1$d надетый слой из %2$s?</item>
+        <item quantity="few">Снять все %1$d надетых слоя из %2$s?</item>
+        <item quantity="many">Снять все %1$d надетых слоёв из %2$s?</item>
+        <item quantity="other">Снять все надетые слои (%1$d) из %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Очистить слои %1$s?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d слой</item>
         <item quantity="few">%1$d слоя</item>
@@ -3004,6 +3012,7 @@
         <item quantity="other">%1$s друзей</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Нет доступных друзей</string>
+    <string name="event_ready_kit_friends_empty_title">Нет друзей для приглашения</string>
     <string name="event_ready_kit_friends_label">Пригласить друзей</string>
     <string name="event_ready_kit_friends_picker_subtitle">Выбрано %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">Выберите друзей для приглашения</string>
@@ -3594,6 +3603,7 @@
     <string name="hop_itinerary_name_label">Название маршрута</string>
     <string name="hop_itinerary_new_tour">Новый маршрут</string>
     <string name="hop_itinerary_no_stops_hint">Добавляйте остановки из Избранного, Закладок, Истории, ввода SLURL или напоминаний Календаря.</string>
+    <string name="hop_itinerary_no_stops_title">Остановок пока нет</string>
     <string name="hop_itinerary_progress_summary">Посещено: %1$d/%2$d · Отложено: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Маршрут %1$s поставлен в очередь до следующего входа (остановок: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Переименовать маршрут</string>
@@ -4477,6 +4487,7 @@
     <string name="land_watchdog_dismiss_cd">Скрыть предупреждение о квоте земли</string>
     <string name="land_watchdog_edit_lease_title">Редактировать аренду</string>
     <string name="land_watchdog_empty_state">Отслеживаемых аренд пока нет. Оплатите терминал аренды, получите IM об истечении или нажмите «Добавить аренду».</string>
+    <string name="land_watchdog_empty_title">Нет отслеживаемых аренд</string>
     <string name="land_watchdog_error_expiry_format">Используйте формат YYYY-MM-DD HH:MM для срока истечения.</string>
     <string name="land_watchdog_error_name_required">Введите название терминала аренды или участка.</string>
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
@@ -4933,6 +4944,9 @@
     <string name="more_transactions_subtitle">Баланс и история платежей сеанса</string>
     <string name="my_environments_active_badge">Активно</string>
     <string name="my_environments_empty">В загруженных папках инвентаря не найдено ресурсов настроек EEP.</string>
+    <string name="my_environments_empty_filtered">Нет окружений, соответствующих текущему поиску или фильтру.</string>
+    <string name="my_environments_empty_filtered_title">Подходящие окружения не найдены</string>
+    <string name="my_environments_empty_title">Окружения не найдены</string>
     <string name="my_environments_error_load_failed">Не удалось загрузить актив настроек</string>
     <string name="my_environments_filter_all">Все</string>
     <string name="my_environments_filter_day_cycle">Цикл дня</string>
@@ -6974,6 +6988,7 @@
     <string name="settings_auto_replace_new_list">Новый список</string>
     <string name="settings_auto_replace_new_list_dialog_title">Новый список автозамены</string>
     <string name="settings_auto_replace_no_entries">Записей пока нет. Нажмите «Добавить запись», чтобы создать правило замены.</string>
+    <string name="settings_auto_replace_no_entries_title">Нет записей автозамены</string>
     <string name="settings_auto_replace_no_lists">Списки автозамены не настроены. Нажмите «Новый список» или «Импорт списка».</string>
     <string name="settings_auto_replace_replacement_empty_error">Текст замены не может быть пустым.</string>
     <string name="settings_auto_replace_replacement_label">Замена</string>
@@ -8682,6 +8697,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Локально обновляет объёмы fitted-mesh и синхронизирует VisualParams с сетью</string>
     <string name="settings_outfits_appearance_loading_wearable">Загрузка носимого…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">В инвентаре пока не загружены текстуры. Откройте папку «Текстуры» или вставьте UUID ниже.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Текстуры не загружены</string>
     <string name="settings_outfits_appearance_no_modify_hint">Неизменяемый предмет — используйте «Сохранить как копию»</string>
     <string name="settings_outfits_appearance_outfits">Наряды</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Упругость живота</string>
@@ -8743,6 +8759,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Не удалось сохранить форму тела.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
     <string name="settings_outfits_appearance_shape_search_empty">Нет ползунков формы для \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Подходящие ползунки не найдены</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Поиск среди %1$d ползунка формы…</item>
         <item quantity="few">Поиск среди %1$d ползунков формы…</item>
@@ -8989,6 +9006,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Выбрать заменяющую текстуру</string>
     <string name="settings_parcel_admin_media_width">Ширина (px)</string>
     <string name="settings_parcel_admin_no_object_owners">На этом участке пока не найдено объектов.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">На участке нет объектов</string>
     <string name="settings_parcel_admin_not_authorized">У вас нет прав на редактирование этого участка.</string>
     <string name="settings_parcel_admin_object_owners_title">Владельцы объектов</string>
     <string name="settings_parcel_admin_objects_section_title">Объекты участка и автовозврат</string>
@@ -10086,6 +10104,7 @@
     <string name="shell_help_live_grid_status_title">Статус грида в реальном времени</string>
     <string name="shell_help_no_region">Нет региона</string>
     <string name="shell_help_no_support_links">Этот грид не публикует внешние ссылки поддержки.</string>
+    <string name="shell_help_no_support_links_title">Нет ссылок поддержки</string>
     <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
     <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
     <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
@@ -11713,6 +11732,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Профиль группы недоступен для %1$s.</string>
     <string name="social_profile_groups_empty">Открытых групп нет.</string>
+    <string name="social_profile_groups_empty_title">Нет публичных групп</string>
     <string name="social_profile_groups_header">Открытые группы (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Нажмите для просмотра группы</string>
     <string name="social_profile_hidden_from_search">Скрыто из поиска</string>
@@ -12306,6 +12326,9 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">На устройстве нет доступного движка синтеза речи. Установите или включите речевые службы в настройках Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Включить чтение</string>
     <string name="sound_spoken_readout_volume_label">Громкость речи</string>
+    <string name="sound_tab_alerts">Оповещения</string>
+    <string name="sound_tab_mixer">Микшер</string>
+    <string name="sound_tab_ui_sounds">Звуки интерфейса</string>
     <string name="sound_ui_categories_section">Категории звуков</string>
     <string name="sound_ui_category_camera_summary">Щелчок затвора 2D и 360° снимков</string>
     <string name="sound_ui_category_camera_title">Камера и интерфейс</string>
@@ -12320,14 +12343,44 @@
     <string name="sound_ui_chimes_summary">Локальные сигналы для чата, ЛС, предложений, платежей, телепортов и снимков.</string>
     <string name="sound_ui_chimes_title">Звуки интерфейса и оповещений</string>
     <string name="sound_ui_chimes_volume_label">Громкость звуков интерфейса и оповещений</string>
+    <string name="sound_ui_copy_uuid_cd">Копировать UUID звука</string>
+    <string name="sound_ui_event_alert">Оповещение мира</string>
+    <string name="sound_ui_event_chat_message">Сообщение чата</string>
+    <string name="sound_ui_event_friend_offline">Друг не в сети</string>
+    <string name="sound_ui_event_friend_online">Друг в сети</string>
+    <string name="sound_ui_event_group_notice">Уведомление группы</string>
+    <string name="sound_ui_event_im_received">Личное сообщение</string>
+    <string name="sound_ui_event_inventory_unpacked">Инвентарь распакован</string>
+    <string name="sound_ui_event_keyword_alert">Оповещение по ключевому слову</string>
+    <string name="sound_ui_event_money_decrease">Списание средств</string>
+    <string name="sound_ui_event_money_increase">Поступление средств</string>
+    <string name="sound_ui_event_offer_received">Предложение инвентаря</string>
+    <string name="sound_ui_event_preview_cd">Прослушать %1$s</string>
+    <string name="sound_ui_event_snapshot_shutter">Затвор снимка</string>
+    <string name="sound_ui_event_teleport">Телепортация</string>
+    <string name="sound_ui_filter_clear">Очистить фильтр</string>
+    <string name="sound_ui_filter_empty">Нет звуков интерфейса, подходящих под фильтр.</string>
+    <string name="sound_ui_filter_placeholder">Фильтр звуков интерфейса</string>
     <string name="sound_ui_interaction_cues_summary">Ненавязчивый звуковой отклик для кнопок, переключателей, ползунков, вкладок и панелей.</string>
     <string name="sound_ui_interaction_cues_title">Звуковые сигналы интерфейса и смены макета</string>
+    <string name="sound_ui_money_threshold_decrease">Уменьшить порог звука платежей L$</string>
+    <string name="sound_ui_money_threshold_increase">Увеличить порог звука платежей L$</string>
+    <string name="sound_ui_money_threshold_summary">Не проигрывать звук для платежей ниже этой суммы</string>
+    <string name="sound_ui_money_threshold_title">Порог звука платежей L$</string>
     <string name="sound_ui_pack_theme_summary">Подбирать тембр сигналов под активный пакет макетов (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Используется нейтральный акустический профиль для всех пакетов макетов.</string>
     <string name="sound_ui_pack_theme_title">Акустические темы пакетов макетов</string>
     <string name="sound_ui_panel_subtitle_off">Выкл.</string>
     <string name="sound_ui_panel_subtitle_on">Вкл. (%1$d%%)</string>
     <string name="sound_ui_panel_title">Звуки интерфейса и обратной связи</string>
+    <string name="sound_ui_pick_from_inventory">Выбрать из инвентаря</string>
+    <string name="sound_ui_picker_empty">В вашем инвентаре не найдено звуков.</string>
+    <string name="sound_ui_picker_preview_cd">Прослушать %1$s</string>
+    <string name="sound_ui_picker_search_placeholder">Поиск звуков в инвентаре</string>
+    <string name="sound_ui_picker_select">Выбрать</string>
+    <string name="sound_ui_picker_stop_preview_cd">Остановить прослушивание</string>
+    <string name="sound_ui_picker_title">Выбор звука из инвентаря</string>
+    <string name="sound_ui_preview_button">Прослушать</string>
     <string name="sound_ui_preview_chat">Локальный чат</string>
     <string name="sound_ui_preview_im">Сигнал ЛС</string>
     <string name="sound_ui_preview_offer">Предложение</string>
@@ -12335,6 +12388,17 @@
     <string name="sound_ui_preview_section">Прослушать сигналы</string>
     <string name="sound_ui_preview_shutter">Затвор</string>
     <string name="sound_ui_preview_teleport">Телепорт</string>
+    <string name="sound_ui_reset_button">Сбросить</string>
+    <string name="sound_ui_source_android_tone">Звук Android</string>
+    <string name="sound_ui_source_custom">Пользовательский звук SL</string>
+    <string name="sound_ui_source_custom_named">Звук SL · %1$s</string>
+    <string name="sound_ui_source_default_chime">Звук по умолчанию</string>
+    <string name="sound_ui_source_muted">Отключено</string>
+    <string name="sound_ui_source_parent_muted">Отключено категорией</string>
+    <string name="sound_ui_uuid_error_malformed">Введите корректный 36-символьный UUID</string>
+    <string name="sound_ui_uuid_error_sentinel">Нулевые и служебные UUID нельзя использовать для звуков интерфейса</string>
+    <string name="sound_ui_uuid_field_label">UUID звукового ресурса</string>
+    <string name="sound_ui_uuid_field_placeholder">Вставьте UUID звука Second Life</string>
     <string name="spatial_pin_badge_cd">%1$s, метка «%2$s», %3$s</string>
     <string name="spatial_pin_cancel">Отмена</string>
     <string name="spatial_pin_category_build">Строительство</string>
@@ -15740,6 +15804,10 @@
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
     <string name="world_gestures_done_selecting">Готово</string>
+    <string name="world_gestures_empty_active_title">Нет активных жестов</string>
+    <string name="world_gestures_empty_inventory_search_title">Нет совпадений в инвентаре</string>
+    <string name="world_gestures_empty_inventory_title">В инвентаре нет жестов</string>
+    <string name="world_gestures_empty_search_title">Подходящие жесты не найдены</string>
     <string name="world_gestures_enable_action">Включить жесты</string>
     <string name="world_gestures_enabled_label">Жесты включены</string>
     <string name="world_gestures_fallback_name">Жест %1$s</string>
@@ -16053,6 +16121,7 @@
     <string name="world_inspect_attachments_creator_profile">Профиль создателя</string>
     <string name="world_inspect_attachments_derender_cd">Скрыть %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Скрыть временно</string>
+    <string name="world_inspect_attachments_empty_title">Нет надетых вложений</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d вложение</item>
         <item quantity="few">%1$s · %2$s ARC · %3$d вложения</item>
@@ -16064,6 +16133,7 @@
     <string name="world_inspect_attachments_mesh_badge">Меш</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s треуг.</string>
     <string name="world_inspect_attachments_no_matches">Подходящих вложений нет.</string>
+    <string name="world_inspect_attachments_no_matches_title">Подходящие вложения не найдены</string>
     <string name="world_inspect_attachments_owner_profile">Профиль владельца</string>
     <string name="world_inspect_attachments_search_placeholder">Поиск вложений или создателей</string>
     <string name="world_inspect_attachments_sort_attach_point">Точка крепления</string>
@@ -16539,7 +16609,10 @@
     <string name="world_map_landmark_saved_pinned">Закладка сохранена и закреплена в Избранном</string>
     <string name="world_map_landmarks_all">Все</string>
     <string name="world_map_landmarks_empty">Закладки пока не загружены. Сохраните текущее место или откройте «Закладки» в Инвентаре.</string>
+    <string name="world_map_landmarks_empty_favorites">Избранных закладок пока нет.</string>
     <string name="world_map_landmarks_empty_filtered">Нет закладок, соответствующих «%1$s».</string>
+    <string name="world_map_landmarks_empty_filtered_title">Подходящие закладки не найдены</string>
+    <string name="world_map_landmarks_empty_title">Закладок пока нет</string>
     <string name="world_map_landmarks_favorites">Избранное</string>
     <string name="world_map_landmarks_filter">Фильтр закладок…</string>
     <string name="world_map_landmarks_locate">Показать</string>

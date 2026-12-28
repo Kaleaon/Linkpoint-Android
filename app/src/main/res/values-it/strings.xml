@@ -468,6 +468,13 @@
     <string name="bom_layer_channels_title">Canali Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">Cancella</string>
     <string name="bom_layer_clear_slot_cd">Rimuovi tutti i livelli di %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">Svuota slot</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Rimuovere %1$d livello indossato da %2$s?</item>
+        <item quantity="many">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+        <item quantity="other">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Rimuovere i livelli di %1$s?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d livello</item>
         <item quantity="many">%1$d livelli</item>
@@ -2937,6 +2944,7 @@
         <item quantity="other">%1$s amici</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Nessun amico disponibile</string>
+    <string name="event_ready_kit_friends_empty_title">Nessun amico da invitare</string>
     <string name="event_ready_kit_friends_label">Amici da invitare</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selezionati</string>
     <string name="event_ready_kit_friends_picker_title">Seleziona amici da invitare</string>
@@ -3512,6 +3520,7 @@
     <string name="hop_itinerary_name_label">Nome tour</string>
     <string name="hop_itinerary_new_tour">Nuovo tour</string>
     <string name="hop_itinerary_no_stops_hint">Aggiungi tappe da Preferiti, Segnalibri, Cronologia, input SLURL o promemoria del Calendario.</string>
+    <string name="hop_itinerary_no_stops_title">Ancora nessuna tappa</string>
     <string name="hop_itinerary_progress_summary">Visitate: %1$d/%2$d · Rinviate: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Tour %1$s in coda per il prossimo accesso (tappe: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Rinomina tour</string>
@@ -4359,6 +4368,7 @@
     <string name="land_watchdog_dismiss_cd">Ignora avviso quota terreno</string>
     <string name="land_watchdog_edit_lease_title">Modifica contratto di affitto</string>
     <string name="land_watchdog_empty_state">Nessun affitto monitorato. Paga una cassa d\'affitto, ricevi un IM di scadenza o tocca Aggiungi affitto.</string>
+    <string name="land_watchdog_empty_title">Nessun affitto monitorato</string>
     <string name="land_watchdog_error_expiry_format">Usa YYYY-MM-DD HH:MM per la scadenza.</string>
     <string name="land_watchdog_error_name_required">Inserisci il nome della cassa d\'affitto o della parcella.</string>
     <string name="land_watchdog_field_box_name">Nome cassa d\'affitto</string>
@@ -4801,6 +4811,9 @@
     <string name="more_transactions_subtitle">Saldo e cronologia pagamenti della sessione</string>
     <string name="my_environments_active_badge">Attivo</string>
     <string name="my_environments_empty">Nessuna risorsa Impostazioni EEP trovata nelle cartelle caricate dell\'inventario.</string>
+    <string name="my_environments_empty_filtered">Nessun ambiente corrisponde alla ricerca o al filtro attuale.</string>
+    <string name="my_environments_empty_filtered_title">Nessun ambiente corrispondente</string>
+    <string name="my_environments_empty_title">Nessun ambiente trovato</string>
     <string name="my_environments_error_load_failed">Caricamento dell’asset Impostazioni non riuscito</string>
     <string name="my_environments_filter_all">Tutti</string>
     <string name="my_environments_filter_day_cycle">Ciclo giorno</string>
@@ -6780,6 +6793,7 @@
     <string name="settings_auto_replace_new_list">Nuovo elenco</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nuovo elenco di sostituzione</string>
     <string name="settings_auto_replace_no_entries">Nessuna voce ancora. Tocca Aggiungi voce per creare una sostituzione.</string>
+    <string name="settings_auto_replace_no_entries_title">Nessuna voce di sostituzione</string>
     <string name="settings_auto_replace_no_lists">Nessun elenco di sostituzione configurato. Tocca Nuovo elenco o Importa elenco.</string>
     <string name="settings_auto_replace_replacement_empty_error">Il testo sostitutivo non può essere vuoto.</string>
     <string name="settings_auto_replace_replacement_label">Sostituzione</string>
@@ -8444,6 +8458,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Aggiorna i volumi fitted-mesh localmente e sincronizza VisualParams sulla grid</string>
     <string name="settings_outfits_appearance_loading_wearable">Caricamento indossabile…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Nessuna texture caricata nell\'inventario. Apri la cartella Texture o incolla un UUID qui sotto.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Nessuna texture caricata</string>
     <string name="settings_outfits_appearance_no_modify_hint">Elemento non modificabile — usa Salva come copia</string>
     <string name="settings_outfits_appearance_outfits">Outfit</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rimbalzo pancia</string>
@@ -8503,6 +8518,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Nessun cursore corrispondente</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Cerca %1$d cursore forma…</item>
         <item quantity="many">Cerca %1$d cursori forma…</item>
@@ -8742,6 +8758,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Scegli la texture sostitutiva</string>
     <string name="settings_parcel_admin_media_width">Larghezza (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nessun oggetto segnalato su questa parcella ancora.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Nessun oggetto sulla parcella</string>
     <string name="settings_parcel_admin_not_authorized">Non hai il permesso di modificare questa parcella.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietari oggetti</string>
     <string name="settings_parcel_admin_objects_section_title">Oggetti parcella e restituzione automatica</string>
@@ -9812,6 +9829,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Stato griglia in tempo reale</string>
     <string name="shell_help_no_region">Nessuna regione</string>
     <string name="shell_help_no_support_links">Questa griglia non pubblica link di supporto esterni.</string>
+    <string name="shell_help_no_support_links_title">Nessun link di supporto</string>
     <string name="shell_help_open_diagnostics">Apri diagnostica e segnalazioni bug</string>
     <string name="shell_help_support_links_title">Link di supporto e griglia</string>
     <string name="shell_help_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
@@ -11389,6 +11407,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Profilo gruppo non disponibile per %1$s.</string>
     <string name="social_profile_groups_empty">Nessun gruppo pubblico elencato.</string>
+    <string name="social_profile_groups_empty_title">Nessun gruppo pubblico</string>
     <string name="social_profile_groups_header">Gruppi pubblici (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Tocca per ispezionare il gruppo</string>
     <string name="social_profile_hidden_from_search">Nascosto dalla ricerca</string>
@@ -11969,6 +11988,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_spoken_readout_tts_unavailable_notice">Nessun motore di sintesi vocale disponibile sul dispositivo. Installa o attiva i Servizi vocali nelle impostazioni Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Riattiva lettura</string>
     <string name="sound_spoken_readout_volume_label">Volume voce</string>
+    <string name="sound_tab_alerts">Avvisi</string>
+    <string name="sound_tab_mixer">Mixer audio</string>
+    <string name="sound_tab_ui_sounds">Suoni UI</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>
@@ -11983,14 +12005,44 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_chimes_summary">Segnali locali per chat, IM, offerte, pagamenti, teletrasporti e foto.</string>
     <string name="sound_ui_chimes_title">Suoni UI e avvisi del viewer</string>
     <string name="sound_ui_chimes_volume_label">Volume suoni UI e avvisi del viewer</string>
+    <string name="sound_ui_copy_uuid_cd">Copia UUID audio</string>
+    <string name="sound_ui_event_alert">Avviso del mondo</string>
+    <string name="sound_ui_event_chat_message">Messaggio di chat</string>
+    <string name="sound_ui_event_friend_offline">Amico offline</string>
+    <string name="sound_ui_event_friend_online">Amico online</string>
+    <string name="sound_ui_event_group_notice">Avviso di gruppo</string>
+    <string name="sound_ui_event_im_received">Messaggio istantaneo</string>
+    <string name="sound_ui_event_inventory_unpacked">Inventario spacchettato</string>
+    <string name="sound_ui_event_keyword_alert">Avviso parola chiave</string>
+    <string name="sound_ui_event_money_decrease">Denaro pagato</string>
+    <string name="sound_ui_event_money_increase">Denaro ricevuto</string>
+    <string name="sound_ui_event_offer_received">Offerta di inventario</string>
+    <string name="sound_ui_event_preview_cd">Anteprima %1$s</string>
+    <string name="sound_ui_event_snapshot_shutter">Otturatore foto</string>
+    <string name="sound_ui_event_teleport">Teletrasporto</string>
+    <string name="sound_ui_filter_clear">Cancella filtro</string>
+    <string name="sound_ui_filter_empty">Nessun suono UI corrisponde al filtro.</string>
+    <string name="sound_ui_filter_placeholder">Filtra suoni UI</string>
     <string name="sound_ui_interaction_cues_summary">Feedback audio discreto per pulsanti, interruttori, cursori, schede e pannelli strumenti.</string>
     <string name="sound_ui_interaction_cues_title">Segnali acustici di interazione UI e cambio layout</string>
+    <string name="sound_ui_money_threshold_decrease">Riduci soglia pagamenti L$</string>
+    <string name="sound_ui_money_threshold_increase">Aumenta soglia pagamenti L$</string>
+    <string name="sound_ui_money_threshold_summary">Silenzia i suoni di pagamento sotto questo importo</string>
+    <string name="sound_ui_money_threshold_title">Soglia audio pagamenti L$</string>
     <string name="sound_ui_pack_theme_summary">Abbina il timbro dei segnali al pacchetto layout attivo (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Profilo acustico neutro in uso su tutti i pacchetti layout.</string>
     <string name="sound_ui_pack_theme_title">Temi acustici dei pacchetti layout</string>
     <string name="sound_ui_panel_subtitle_off">Spento</string>
     <string name="sound_ui_panel_subtitle_on">Attivo (%1$d%%)</string>
     <string name="sound_ui_panel_title">Suoni locali UI e feedback</string>
+    <string name="sound_ui_pick_from_inventory">Scegli dall\'inventario</string>
+    <string name="sound_ui_picker_empty">Nessun suono trovato nel tuo inventario.</string>
+    <string name="sound_ui_picker_preview_cd">Anteprima %1$s</string>
+    <string name="sound_ui_picker_search_placeholder">Cerca suoni nell\'inventario</string>
+    <string name="sound_ui_picker_select">Seleziona</string>
+    <string name="sound_ui_picker_stop_preview_cd">Ferma anteprima audio</string>
+    <string name="sound_ui_picker_title">Scegli suono dall\'inventario</string>
+    <string name="sound_ui_preview_button">Anteprima</string>
     <string name="sound_ui_preview_chat">Chat locale</string>
     <string name="sound_ui_preview_im">Suono IM</string>
     <string name="sound_ui_preview_offer">Offerta</string>
@@ -11998,6 +12050,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_preview_section">Anteprima segnali</string>
     <string name="sound_ui_preview_shutter">Otturatore</string>
     <string name="sound_ui_preview_teleport">Teletrasporto</string>
+    <string name="sound_ui_reset_button">Ripristina</string>
+    <string name="sound_ui_source_android_tone">Tono Android</string>
+    <string name="sound_ui_source_custom">Suono SL personalizzato</string>
+    <string name="sound_ui_source_custom_named">Suono SL personalizzato · %1$s</string>
+    <string name="sound_ui_source_default_chime">Suono predefinito</string>
+    <string name="sound_ui_source_muted">Silenziato</string>
+    <string name="sound_ui_source_parent_muted">Silenziato dalla categoria</string>
+    <string name="sound_ui_uuid_error_malformed">Inserisci un UUID valido di 36 caratteri</string>
+    <string name="sound_ui_uuid_error_sentinel">Gli UUID nulli o segnaposto non possono essere usati come suoni UI</string>
+    <string name="sound_ui_uuid_field_label">UUID risorsa audio</string>
+    <string name="sound_ui_uuid_field_placeholder">Incolla UUID audio di Second Life</string>
     <string name="spatial_pin_badge_cd">%1$s, segnaposto %2$s, %3$s</string>
     <string name="spatial_pin_cancel">Annulla</string>
     <string name="spatial_pin_category_build">Costruisci</string>
@@ -15262,6 +15325,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_gestures_deactivate_cd">Disattiva %1$s</string>
     <string name="world_gestures_disabled_banner">I gesti sono disattivati. I comandi in chat e la riproduzione sono in pausa mentre i tuoi gesti attivi restano salvati.</string>
     <string name="world_gestures_done_selecting">Fine</string>
+    <string name="world_gestures_empty_active_title">Nessun gesto attivo</string>
+    <string name="world_gestures_empty_inventory_search_title">Nessuna corrispondenza nell\'inventario</string>
+    <string name="world_gestures_empty_inventory_title">Nessun gesto nell\'inventario</string>
+    <string name="world_gestures_empty_search_title">Nessun gesto corrispondente</string>
     <string name="world_gestures_enable_action">Attiva gesti</string>
     <string name="world_gestures_enabled_label">Gesti attivati</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
@@ -15559,6 +15626,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inspect_attachments_creator_profile">Profilo creatore</string>
     <string name="world_inspect_attachments_derender_cd">Nascondi %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Nascondi temporaneamente</string>
+    <string name="world_inspect_attachments_empty_title">Nessun allegato indossato</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d allegato</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d allegati</item>
@@ -15569,6 +15637,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inspect_attachments_mesh_badge">Maglia</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangoli</string>
     <string name="world_inspect_attachments_no_matches">Nessun allegato corrispondente.</string>
+    <string name="world_inspect_attachments_no_matches_title">Nessun allegato corrispondente</string>
     <string name="world_inspect_attachments_owner_profile">Profilo proprietario</string>
     <string name="world_inspect_attachments_search_placeholder">Cerca allegati o creatori</string>
     <string name="world_inspect_attachments_sort_attach_point">Punto di attacco</string>
@@ -16031,7 +16100,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_landmark_saved_pinned">Segnaposto salvato e fissato nei Preferiti</string>
     <string name="world_map_landmarks_all">Tutti</string>
     <string name="world_map_landmarks_empty">Nessun segnalibro caricato. Salva il punto attuale o apri i Segnalibri dell\'Inventario.</string>
+    <string name="world_map_landmarks_empty_favorites">Ancora nessun segnaposto preferito.</string>
     <string name="world_map_landmarks_empty_filtered">Nessun segnalibro corrisponde a \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Nessun segnaposto corrispondente</string>
+    <string name="world_map_landmarks_empty_title">Ancora nessun segnaposto</string>
     <string name="world_map_landmarks_favorites">Preferiti</string>
     <string name="world_map_landmarks_filter">Filtra segnalibri…</string>
     <string name="world_map_landmarks_locate">Localizza</string>

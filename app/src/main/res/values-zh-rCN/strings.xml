@@ -444,6 +444,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh 通道 (11)</string>
     <string name="bom_layer_clear_filter">清除</string>
     <string name="bom_layer_clear_slot_cd">清空所有 %1$s 图层</string>
+    <string name="bom_layer_clear_slot_confirm_action">清空槽位</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">要移除 %2$s 中所有 %1$d 个已穿戴图层吗？</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">清空 %1$s 图层？</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d 个图层</item>
     </plurals>
@@ -2803,6 +2808,7 @@
         <item quantity="other">%1$s 位好友</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">没有可邀请的好友</string>
+    <string name="event_ready_kit_friends_empty_title">暂无可邀请的好友</string>
     <string name="event_ready_kit_friends_label">邀请好友</string>
     <string name="event_ready_kit_friends_picker_subtitle">已选择 %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">选择要邀请的好友</string>
@@ -3348,6 +3354,7 @@
     <string name="hop_itinerary_name_label">行程名称</string>
     <string name="hop_itinerary_new_tour">新建行程</string>
     <string name="hop_itinerary_no_stops_hint">可从收藏夹、地标、历史记录、SLURL 输入或日历提醒中添加站点。</string>
+    <string name="hop_itinerary_no_stops_title">暂无站点</string>
     <string name="hop_itinerary_progress_summary">已访问: %1$d/%2$d · 已延后: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">行程 %1$s 已加入下次登录队列 (站点: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">重命名巡游行程</string>
@@ -4123,6 +4130,7 @@
     <string name="land_watchdog_dismiss_cd">关闭土地配额警告</string>
     <string name="land_watchdog_edit_lease_title">编辑租赁合约</string>
     <string name="land_watchdog_empty_state">尚未跟踪任何租约。支付租箱、接收到期私信，或点击“添加租约”。</string>
+    <string name="land_watchdog_empty_title">暂无追踪的租约</string>
     <string name="land_watchdog_error_expiry_format">到期时间请使用 YYYY-MM-DD HH:MM 格式。</string>
     <string name="land_watchdog_error_name_required">请输入租箱或地块名称。</string>
     <string name="land_watchdog_field_box_name">租箱名称</string>
@@ -4537,6 +4545,9 @@
     <string name="more_transactions_subtitle">余额和会话支付历史</string>
     <string name="my_environments_active_badge">当前</string>
     <string name="my_environments_empty">已加载的物品栏文件夹中未找到 EEP 设置资产。</string>
+    <string name="my_environments_empty_filtered">没有符合当前搜索或筛选条件的环境。</string>
+    <string name="my_environments_empty_filtered_title">没有匹配的环境</string>
+    <string name="my_environments_empty_title">未找到环境设置</string>
     <string name="my_environments_error_load_failed">加载设置资源失败</string>
     <string name="my_environments_filter_all">全部</string>
     <string name="my_environments_filter_day_cycle">昼夜循环</string>
@@ -6392,6 +6403,7 @@
     <string name="settings_auto_replace_new_list">新建列表</string>
     <string name="settings_auto_replace_new_list_dialog_title">新建替换列表</string>
     <string name="settings_auto_replace_no_entries">暂无条目。点击“添加条目”创建关键词替换。</string>
+    <string name="settings_auto_replace_no_entries_title">暂无替换条目</string>
     <string name="settings_auto_replace_no_lists">未配置替换列表。点击“新建列表”或“导入列表”进行添加。</string>
     <string name="settings_auto_replace_replacement_empty_error">替换文本不能为空。</string>
     <string name="settings_auto_replace_replacement_label">替换内容</string>
@@ -7968,6 +7980,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">更新装入- mesh 相撞的本地相撞卷并同步 VisualParams 到网格</string>
     <string name="settings_outfits_appearance_loading_wearable">正在装入可穿戴…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">尚未装入目录的纹理。 打开您的纹理文件夹, 或者粘贴下面的纹理 UUID 。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">尚未加载纹理</string>
     <string name="settings_outfits_appearance_no_modify_hint">无修改项目 - 使用“ 另存为副本”</string>
     <string name="settings_outfits_appearance_outfits">装扮</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部弹跳</string>
@@ -8023,6 +8036,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">无法保存体型。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">清除搜索</string>
     <string name="settings_outfits_appearance_shape_search_empty">没有与\"%1$s\"相匹配的形状滑轮.</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">没有匹配的滑块</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">搜索 %1$d 形状滑动器…</item>
     </plurals>
@@ -8248,6 +8262,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">选择替换纹理</string>
     <string name="settings_parcel_admin_media_width">宽度 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
+    <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
     <string name="settings_parcel_admin_not_authorized">您没有权限编辑此包裹 。</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
     <string name="settings_parcel_admin_objects_section_title">地块物体与自动退回</string>
@@ -9264,6 +9279,7 @@
     <string name="shell_help_live_grid_status_title">实时网格状态</string>
     <string name="shell_help_no_region">无区域</string>
     <string name="shell_help_no_support_links">此网格未发布外部支持链接。</string>
+    <string name="shell_help_no_support_links_title">暂无支持链接</string>
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
@@ -10741,6 +10757,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s 无法使用组配置文件 。</string>
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
+    <string name="social_profile_groups_empty_title">暂无公开群组</string>
     <string name="social_profile_groups_header">公共团体(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">磁带检查组</string>
     <string name="social_profile_hidden_from_search">在搜索中隐藏</string>
@@ -11295,6 +11312,9 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">设备上没有可用的文字转语音引擎。请在 Android 设置中安装或启用语音服务以使用通勤语音朗读。</string>
     <string name="sound_spoken_readout_unmute_chip">取消静音</string>
     <string name="sound_spoken_readout_volume_label">朗读音量</string>
+    <string name="sound_tab_alerts">提醒</string>
+    <string name="sound_tab_mixer">混音器</string>
+    <string name="sound_tab_ui_sounds">界面音效</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>
@@ -11309,14 +11329,44 @@
     <string name="sound_ui_chimes_summary">用于聊天、IM、赠送、付款、传送和快照的本地提示音。</string>
     <string name="sound_ui_chimes_title">客户端界面与提醒提示音</string>
     <string name="sound_ui_chimes_volume_label">客户端界面与提醒提示音音量</string>
+    <string name="sound_ui_copy_uuid_cd">复制音效 UUID</string>
+    <string name="sound_ui_event_alert">世界提醒</string>
+    <string name="sound_ui_event_chat_message">聊天消息</string>
+    <string name="sound_ui_event_friend_offline">好友离线</string>
+    <string name="sound_ui_event_friend_online">好友上线</string>
+    <string name="sound_ui_event_group_notice">群组通知</string>
+    <string name="sound_ui_event_im_received">即时消息</string>
+    <string name="sound_ui_event_inventory_unpacked">物品栏已解包</string>
+    <string name="sound_ui_event_keyword_alert">关键词提醒</string>
+    <string name="sound_ui_event_money_decrease">支付款项</string>
+    <string name="sound_ui_event_money_increase">收到付款</string>
+    <string name="sound_ui_event_offer_received">物品栏赠与</string>
+    <string name="sound_ui_event_preview_cd">试听%1$s</string>
+    <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
+    <string name="sound_ui_event_teleport">传送</string>
+    <string name="sound_ui_filter_clear">清除筛选</string>
+    <string name="sound_ui_filter_empty">没有匹配的界面音效。</string>
+    <string name="sound_ui_filter_placeholder">筛选界面音效</string>
     <string name="sound_ui_interaction_cues_summary">为按钮、开关、滑块、标签页和工具抽屉提供柔和的音频反馈。</string>
     <string name="sound_ui_interaction_cues_title">界面交互与布局切换提示音</string>
+    <string name="sound_ui_money_threshold_decrease">降低 L$ 付款音效阈值</string>
+    <string name="sound_ui_money_threshold_increase">提高 L$ 付款音效阈值</string>
+    <string name="sound_ui_money_threshold_summary">低于此金额时静音付款提示音</string>
+    <string name="sound_ui_money_threshold_title">L$ 付款音效阈值</string>
     <string name="sound_ui_pack_theme_summary">使提示音色与当前布局包匹配 (%1$s · %2$s)。</string>
     <string name="sound_ui_pack_theme_summary_neutral">在所有布局包中使用中性音效配置。</string>
     <string name="sound_ui_pack_theme_title">布局包音效主题</string>
     <string name="sound_ui_panel_subtitle_off">已关闭</string>
     <string name="sound_ui_panel_subtitle_on">已开启 (%1$d%%)</string>
     <string name="sound_ui_panel_title">本地界面与反馈音效</string>
+    <string name="sound_ui_pick_from_inventory">从物品栏选择</string>
+    <string name="sound_ui_picker_empty">物品栏中未找到音效。</string>
+    <string name="sound_ui_picker_preview_cd">试听%1$s</string>
+    <string name="sound_ui_picker_search_placeholder">搜索物品栏音效</string>
+    <string name="sound_ui_picker_select">选择</string>
+    <string name="sound_ui_picker_stop_preview_cd">停止试听</string>
+    <string name="sound_ui_picker_title">从物品栏选择音效</string>
+    <string name="sound_ui_preview_button">试听</string>
     <string name="sound_ui_preview_chat">本地聊天</string>
     <string name="sound_ui_preview_im">IM 提示音</string>
     <string name="sound_ui_preview_offer">赠送</string>
@@ -11324,6 +11374,17 @@
     <string name="sound_ui_preview_section">试听音效</string>
     <string name="sound_ui_preview_shutter">快门</string>
     <string name="sound_ui_preview_teleport">传送</string>
+    <string name="sound_ui_reset_button">重置</string>
+    <string name="sound_ui_source_android_tone">系统提示音</string>
+    <string name="sound_ui_source_custom">自定义 SL 音效</string>
+    <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
+    <string name="sound_ui_source_default_chime">默认提示音</string>
+    <string name="sound_ui_source_muted">已静音</string>
+    <string name="sound_ui_source_parent_muted">已由分类静音</string>
+    <string name="sound_ui_uuid_error_malformed">请输入有效的 36 位 UUID</string>
+    <string name="sound_ui_uuid_error_sentinel">不能将空 UUID 或占位 UUID 用作界面音效</string>
+    <string name="sound_ui_uuid_field_label">音效资源 UUID</string>
+    <string name="sound_ui_uuid_field_placeholder">粘贴 Second Life 音效 UUID</string>
     <string name="spatial_pin_badge_cd">%1$s，%2$s 标记，%3$s</string>
     <string name="spatial_pin_cancel">取消</string>
     <string name="spatial_pin_category_build">建造</string>
@@ -14306,6 +14367,10 @@
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
     <string name="world_gestures_done_selecting">完成</string>
+    <string name="world_gestures_empty_active_title">暂无激活的手势</string>
+    <string name="world_gestures_empty_inventory_search_title">库存中无匹配项</string>
+    <string name="world_gestures_empty_inventory_title">库存中暂无手势</string>
+    <string name="world_gestures_empty_search_title">没有匹配的手势</string>
     <string name="world_gestures_enable_action">启用手势</string>
     <string name="world_gestures_enabled_label">已启用手势</string>
     <string name="world_gestures_fallback_name">手势 %1$s</string>
@@ -14571,6 +14636,7 @@
     <string name="world_inspect_attachments_creator_profile">创建者资料</string>
     <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
     <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <string name="world_inspect_attachments_empty_title">暂无佩戴的附件</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
     </plurals>
@@ -14579,6 +14645,7 @@
     <string name="world_inspect_attachments_mesh_badge">网格</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
     <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_no_matches_title">没有匹配的附件</string>
     <string name="world_inspect_attachments_owner_profile">所有者资料</string>
     <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
     <string name="world_inspect_attachments_sort_attach_point">附着点</string>
@@ -15015,7 +15082,10 @@
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>
     <string name="world_map_landmarks_all">全部</string>
     <string name="world_map_landmarks_empty">尚未加载地标。请收藏当前位置或打开库存中的地标。</string>
+    <string name="world_map_landmarks_empty_favorites">暂无收藏的地标。</string>
     <string name="world_map_landmarks_empty_filtered">没有与“%1$s”匹配的地标。</string>
+    <string name="world_map_landmarks_empty_filtered_title">没有匹配的地标</string>
+    <string name="world_map_landmarks_empty_title">暂无地标</string>
     <string name="world_map_landmarks_favorites">收藏</string>
     <string name="world_map_landmarks_filter">筛选地标…</string>
     <string name="world_map_landmarks_locate">定位</string>

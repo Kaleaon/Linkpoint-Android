@@ -444,6 +444,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh 채널 (11)</string>
     <string name="bom_layer_clear_filter">지우기</string>
     <string name="bom_layer_clear_slot_cd">모든 %1$s 레이어 지우기</string>
+    <string name="bom_layer_clear_slot_confirm_action">슬롯 비우기</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">%2$s에 착용 중인 %1$d개의 레이어를 모두 제거할까요?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">%1$s 레이어를 지울까요?</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d개 레이어</item>
     </plurals>
@@ -2803,6 +2808,7 @@
         <item quantity="other">친구 %1$s명</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_empty_title">초대할 친구가 없습니다</string>
     <string name="event_ready_kit_friends_label">초대할 친구</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
     <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
@@ -3348,6 +3354,7 @@
     <string name="hop_itinerary_name_label">투어 이름</string>
     <string name="hop_itinerary_new_tour">새 투어</string>
     <string name="hop_itinerary_no_stops_hint">즐겨찾기, 랜드마크, 기록, SLURL 입력 또는 캘린더 알림에서 경유지를 추가하세요.</string>
+    <string name="hop_itinerary_no_stops_title">아직 경유지가 없습니다</string>
     <string name="hop_itinerary_progress_summary">방문: %1$d/%2$d · 보류: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">투어 %1$s이(가) 다음 로그인을 위해 대기열에 추가됨 (경유지: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">홉 투어 이름 변경</string>
@@ -4123,6 +4130,7 @@
     <string name="land_watchdog_dismiss_cd">토지 할당량 경고 닫기</string>
     <string name="land_watchdog_edit_lease_title">임대 계약 편집</string>
     <string name="land_watchdog_empty_state">추적 중인 임대 계약이 없습니다. 임대 박스에 결제하거나 만료 IM을 받거나 임대 추가를 탭하세요.</string>
+    <string name="land_watchdog_empty_title">추적 중인 임대 계약이 없습니다</string>
     <string name="land_watchdog_error_expiry_format">만료 시간은 YYYY-MM-DD HH:MM 형식으로 입력하세요.</string>
     <string name="land_watchdog_error_name_required">임대 박스 또는 구획 이름을 입력하세요.</string>
     <string name="land_watchdog_field_box_name">임대 박스 이름</string>
@@ -4537,6 +4545,9 @@
     <string name="more_transactions_subtitle">균형 및 세션 결제 내역</string>
     <string name="my_environments_active_badge">활성</string>
     <string name="my_environments_empty">로드된 인벤토리 폴더에서 EEP 설정 애셋을 찾을 수 없습니다.</string>
+    <string name="my_environments_empty_filtered">현재 검색어 또는 필터와 일치하는 환경이 없습니다.</string>
+    <string name="my_environments_empty_filtered_title">일치하는 환경이 없습니다</string>
+    <string name="my_environments_empty_title">환경을 찾을 수 없습니다</string>
     <string name="my_environments_error_load_failed">설정 에셋을 불러오지 못했습니다</string>
     <string name="my_environments_filter_all">전체</string>
     <string name="my_environments_filter_day_cycle">일주기</string>
@@ -6392,6 +6403,7 @@
     <string name="settings_auto_replace_new_list">새 목록</string>
     <string name="settings_auto_replace_new_list_dialog_title">새 치환 목록</string>
     <string name="settings_auto_replace_no_entries">항목이 없습니다. 항목 추가를 눌러 키워드 치환을 만드세요.</string>
+    <string name="settings_auto_replace_no_entries_title">치환 항목이 없습니다</string>
     <string name="settings_auto_replace_no_lists">구성된 치환 목록이 없습니다. 새 목록 또는 목록 가져오기를 눌러 추가하세요.</string>
     <string name="settings_auto_replace_replacement_empty_error">치환 텍스트는 비워 둘 수 없습니다.</string>
     <string name="settings_auto_replace_replacement_label">치환 내용</string>
@@ -7968,6 +7980,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">locally &amp; syncs VisualParams를 그리드에 장착된 메쉬 충돌 볼륨</string>
     <string name="settings_outfits_appearance_loading_wearable">적재 착용 가능 …</string>
     <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">불러온 텍스처가 없습니다</string>
     <string name="settings_outfits_appearance_no_modify_hint">수정 불가 아이템 — 사본으로 저장을 사용하세요</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">복부 탄성</string>
@@ -8023,6 +8036,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">체형을 저장할 수 없습니다.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">검색하기</string>
     <string name="settings_outfits_appearance_shape_search_empty">모양 슬라이더 일치 \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">일치하는 슬라이더가 없습니다</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 모양 슬라이더를 검색 …</item>
     </plurals>
@@ -8248,6 +8262,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">교체 텍스처 선택</string>
     <string name="settings_parcel_admin_media_width">너비 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">이 토지에 아직 보고된 오브젝트가 없습니다.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">구획에 오브젝트가 없습니다</string>
     <string name="settings_parcel_admin_not_authorized">이 소포를 편집할 수 없습니다.</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
     <string name="settings_parcel_admin_objects_section_title">토지 오브젝트 및 자동 반환</string>
@@ -9264,6 +9279,7 @@
     <string name="shell_help_live_grid_status_title">실시간 그리드 상태</string>
     <string name="shell_help_no_region">지역 없음</string>
     <string name="shell_help_no_support_links">이 그리드는 외부 지원 링크를 제공하지 않습니다.</string>
+    <string name="shell_help_no_support_links_title">지원 링크가 없습니다</string>
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
@@ -10741,6 +10757,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s에 사용할 수없는 그룹 프로필.</string>
     <string name="social_profile_groups_empty">공개 그룹이 없습니다.</string>
+    <string name="social_profile_groups_empty_title">공개 그룹이 없습니다</string>
     <string name="social_profile_groups_header">퍼블릭 그룹 (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">그룹을 검사하는 탭</string>
     <string name="social_profile_hidden_from_search">검색에서 숨김</string>
@@ -11295,6 +11312,9 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">기기에 사용 가능한 TTS 엔진이 없습니다. Android 설정에서 음성 서비스를 설치하거나 활성화하세요.</string>
     <string name="sound_spoken_readout_unmute_chip">읽기 음소거 해제</string>
     <string name="sound_spoken_readout_volume_label">음성 볼륨</string>
+    <string name="sound_tab_alerts">알림</string>
+    <string name="sound_tab_mixer">믹서</string>
+    <string name="sound_tab_ui_sounds">UI 소리</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
@@ -11309,14 +11329,44 @@
     <string name="sound_ui_chimes_summary">채팅, IM, 제안, 결제, 텔레포트 및 스냅샷을 위한 로컬 차임입니다.</string>
     <string name="sound_ui_chimes_title">뷰어 UI 및 알림 차임</string>
     <string name="sound_ui_chimes_volume_label">뷰어 UI 및 알림 차임 음량</string>
+    <string name="sound_ui_copy_uuid_cd">소리 UUID 복사</string>
+    <string name="sound_ui_event_alert">월드 알림</string>
+    <string name="sound_ui_event_chat_message">채팅 메시지</string>
+    <string name="sound_ui_event_friend_offline">친구 오프라인</string>
+    <string name="sound_ui_event_friend_online">친구 온라인</string>
+    <string name="sound_ui_event_group_notice">그룹 공지</string>
+    <string name="sound_ui_event_im_received">인스턴트 메시지</string>
+    <string name="sound_ui_event_inventory_unpacked">인벤토리 압축 해제</string>
+    <string name="sound_ui_event_keyword_alert">키워드 알림</string>
+    <string name="sound_ui_event_money_decrease">결제</string>
+    <string name="sound_ui_event_money_increase">입금</string>
+    <string name="sound_ui_event_offer_received">인벤토리 제안</string>
+    <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
+    <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
+    <string name="sound_ui_event_teleport">텔레포트</string>
+    <string name="sound_ui_filter_clear">필터 지우기</string>
+    <string name="sound_ui_filter_empty">필터와 일치하는 UI 소리가 없습니다.</string>
+    <string name="sound_ui_filter_placeholder">UI 소리 필터</string>
     <string name="sound_ui_interaction_cues_summary">버튼, 토글, 슬라이더, 탭 및 도구 서랍을 위한 은은한 오디오 피드백.</string>
     <string name="sound_ui_interaction_cues_title">UI 상호작용 및 레이아웃 전환 효과음</string>
+    <string name="sound_ui_money_threshold_decrease">L$ 결제 알림음 기준액 감소</string>
+    <string name="sound_ui_money_threshold_increase">L$ 결제 알림음 기준액 증가</string>
+    <string name="sound_ui_money_threshold_summary">이 금액 미만의 결제 알림음을 음소거합니다</string>
+    <string name="sound_ui_money_threshold_title">L$ 결제 알림음 기준액</string>
     <string name="sound_ui_pack_theme_summary">활성 레이아웃 팩에 음색을 맞춥니다 (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">모든 레이아웃 팩에서 중립 음향 프로필을 사용 중입니다.</string>
     <string name="sound_ui_pack_theme_title">레이아웃 팩 음향 테마</string>
     <string name="sound_ui_panel_subtitle_off">꺼짐</string>
     <string name="sound_ui_panel_subtitle_on">켜짐 (%1$d%%)</string>
     <string name="sound_ui_panel_title">로컬 UI 및 피드백 사운드</string>
+    <string name="sound_ui_pick_from_inventory">인벤토리에서 선택</string>
+    <string name="sound_ui_picker_empty">인벤토리에 소리가 없습니다.</string>
+    <string name="sound_ui_picker_preview_cd">%1$s 미리 듣기</string>
+    <string name="sound_ui_picker_search_placeholder">인벤토리 소리 검색</string>
+    <string name="sound_ui_picker_select">선택</string>
+    <string name="sound_ui_picker_stop_preview_cd">소리 미리 듣기 중지</string>
+    <string name="sound_ui_picker_title">인벤토리에서 소리 선택</string>
+    <string name="sound_ui_preview_button">미리 듣기</string>
     <string name="sound_ui_preview_chat">로컬 채팅</string>
     <string name="sound_ui_preview_im">IM 차임</string>
     <string name="sound_ui_preview_offer">제안</string>
@@ -11324,6 +11374,17 @@
     <string name="sound_ui_preview_section">신호음 미리 듣기</string>
     <string name="sound_ui_preview_shutter">셔터</string>
     <string name="sound_ui_preview_teleport">텔레포트</string>
+    <string name="sound_ui_reset_button">초기화</string>
+    <string name="sound_ui_source_android_tone">Android 알림음</string>
+    <string name="sound_ui_source_custom">사용자 지정 SL 소리</string>
+    <string name="sound_ui_source_custom_named">사용자 지정 SL 소리 · %1$s</string>
+    <string name="sound_ui_source_default_chime">기본 알림음</string>
+    <string name="sound_ui_source_muted">음소거됨</string>
+    <string name="sound_ui_source_parent_muted">카테고리에서 음소거됨</string>
+    <string name="sound_ui_uuid_error_malformed">유효한 36자리 UUID를 입력하세요</string>
+    <string name="sound_ui_uuid_error_sentinel">빈 UUID나 자리표시자 UUID는 UI 소리로 사용할 수 없습니다</string>
+    <string name="sound_ui_uuid_field_label">소리 에셋 UUID</string>
+    <string name="sound_ui_uuid_field_placeholder">Second Life 소리 UUID 붙여넣기</string>
     <string name="spatial_pin_badge_cd">%1$s, %2$s 핀, %3$s</string>
     <string name="spatial_pin_cancel">취소</string>
     <string name="spatial_pin_category_build">빌드</string>
@@ -14306,6 +14367,10 @@
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
     <string name="world_gestures_done_selecting">완료</string>
+    <string name="world_gestures_empty_active_title">활성 제스처가 없습니다</string>
+    <string name="world_gestures_empty_inventory_search_title">인벤토리에서 일치 항목이 없습니다</string>
+    <string name="world_gestures_empty_inventory_title">인벤토리에 제스처가 없습니다</string>
+    <string name="world_gestures_empty_search_title">일치하는 제스처가 없습니다</string>
     <string name="world_gestures_enable_action">제스처 사용</string>
     <string name="world_gestures_enabled_label">제스처 활성화</string>
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
@@ -14571,6 +14636,7 @@
     <string name="world_inspect_attachments_creator_profile">제작자 프로필</string>
     <string name="world_inspect_attachments_derender_cd">%1$s 숨기기</string>
     <string name="world_inspect_attachments_derender_temp">임시 숨기기</string>
+    <string name="world_inspect_attachments_empty_title">착용 중인 부착물이 없습니다</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · 부착물 %3$d개</item>
     </plurals>
@@ -14579,6 +14645,7 @@
     <string name="world_inspect_attachments_mesh_badge">메시</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 삼각형</string>
     <string name="world_inspect_attachments_no_matches">일치하는 부착물이 없습니다.</string>
+    <string name="world_inspect_attachments_no_matches_title">일치하는 부착물이 없습니다</string>
     <string name="world_inspect_attachments_owner_profile">소유자 프로필</string>
     <string name="world_inspect_attachments_search_placeholder">부착물 또는 제작자 검색</string>
     <string name="world_inspect_attachments_sort_attach_point">부착 위치</string>
@@ -15015,7 +15082,10 @@
     <string name="world_map_landmark_saved_pinned">랜드마크가 저장되어 즐겨찾기에 고정되었습니다</string>
     <string name="world_map_landmarks_all">전체</string>
     <string name="world_map_landmarks_empty">아직 불러온 랜드마크가 없습니다. 현재 위치를 북마크하거나 인벤토리의 랜드마크를 여세요.</string>
+    <string name="world_map_landmarks_empty_favorites">아직 즐겨찾는 랜드마크가 없습니다.</string>
     <string name="world_map_landmarks_empty_filtered">\"%1$s\"와(과) 일치하는 랜드마크가 없습니다.</string>
+    <string name="world_map_landmarks_empty_filtered_title">일치하는 랜드마크가 없습니다</string>
+    <string name="world_map_landmarks_empty_title">아직 랜드마크가 없습니다</string>
     <string name="world_map_landmarks_favorites">즐겨찾기</string>
     <string name="world_map_landmarks_filter">랜드마크 필터링…</string>
     <string name="world_map_landmarks_locate">위치 보기</string>

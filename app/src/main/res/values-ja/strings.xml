@@ -444,6 +444,11 @@
     <string name="bom_layer_channels_title">Bakes on Mesh チャンネル (11)</string>
     <string name="bom_layer_clear_filter">クリア</string>
     <string name="bom_layer_clear_slot_cd">%1$s の全レイヤーをクリア</string>
+    <string name="bom_layer_clear_slot_confirm_action">スロットをクリア</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="other">%2$s に装着中の %1$d 個のレイヤーをすべて外しますか？</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">%1$s のレイヤーをクリアしますか？</string>
     <plurals name="bom_layer_count">
         <item quantity="other">%1$d レイヤー</item>
     </plurals>
@@ -2803,6 +2808,7 @@
         <item quantity="other">フレンド%1$s人</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">利用可能なフレンドがいません</string>
+    <string name="event_ready_kit_friends_empty_title">招待できるフレンドがいません</string>
     <string name="event_ready_kit_friends_label">招待するフレンド</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s 人を選択中</string>
     <string name="event_ready_kit_friends_picker_title">招待するフレンドを選択</string>
@@ -3348,6 +3354,7 @@
     <string name="hop_itinerary_name_label">ツアー名</string>
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
+    <string name="hop_itinerary_no_stops_title">経由地がありません</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
@@ -4123,6 +4130,7 @@
     <string name="land_watchdog_dismiss_cd">土地クォータ警告を閉じる</string>
     <string name="land_watchdog_edit_lease_title">レンタル契約を編集</string>
     <string name="land_watchdog_empty_state">追跡中のレンタルはまだありません。レンタルボックスに支払うか、期限IMを受信するか、「レンタルを追加」をタップしてください。</string>
+    <string name="land_watchdog_empty_title">追跡中の賃貸契約がありません</string>
     <string name="land_watchdog_error_expiry_format">有効期限には YYYY-MM-DD HH:MM 形式を使用してください。</string>
     <string name="land_watchdog_error_name_required">レンタルボックス名または区画名を入力してください。</string>
     <string name="land_watchdog_field_box_name">レンタルボックス名</string>
@@ -4537,6 +4545,9 @@
     <string name="more_transactions_subtitle">残高とセッションの支払い履歴</string>
     <string name="my_environments_active_badge">有効</string>
     <string name="my_environments_empty">読み込み済みのインベントリフォルダーに EEP 環境アセットが見つかりません。</string>
+    <string name="my_environments_empty_filtered">現在の検索やフィルターに一致する環境はありません。</string>
+    <string name="my_environments_empty_filtered_title">一致する環境がありません</string>
+    <string name="my_environments_empty_title">環境が見つかりません</string>
     <string name="my_environments_error_load_failed">設定アセットを読み込めませんでした</string>
     <string name="my_environments_filter_all">すべて</string>
     <string name="my_environments_filter_day_cycle">デイサイクル</string>
@@ -6392,6 +6403,7 @@
     <string name="settings_auto_replace_new_list">新規リスト</string>
     <string name="settings_auto_replace_new_list_dialog_title">新しい置換リスト</string>
     <string name="settings_auto_replace_no_entries">項目がありません。「項目を追加」をタップして置換ルールを作成してください。</string>
+    <string name="settings_auto_replace_no_entries_title">置換エントリがありません</string>
     <string name="settings_auto_replace_no_lists">置換リストがありません。「新規リスト」または「リストを読み込む」から追加してください。</string>
     <string name="settings_auto_replace_replacement_empty_error">置換後のテキストを入力してください。</string>
     <string name="settings_auto_replace_replacement_label">置換後</string>
@@ -7968,6 +7980,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">組み込み型の衝突ボリュームをローカルに更新し、VisualParamsをグリッドに同期</string>
     <string name="settings_outfits_appearance_loading_wearable">ウェアラブルなローディング…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">テクスチャが読み込まれていません</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
@@ -8023,6 +8036,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">体形を保存できませんでした。</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">明確な検索</string>
     <string name="settings_outfits_appearance_shape_search_empty">形状のスライダは「%1$s」と一致しません。</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">一致するスライダーがありません</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="other">%1$d 形状のスライダを検索…</item>
     </plurals>
@@ -8248,6 +8262,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">置換テクスチャを選択</string>
     <string name="settings_parcel_admin_media_width">幅 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">この区画にはまだオブジェクトが報告されていません。</string>
+    <string name="settings_parcel_admin_no_object_owners_title">区画にオブジェクトがありません</string>
     <string name="settings_parcel_admin_not_authorized">この小包を編集する許可はありません。</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>
     <string name="settings_parcel_admin_objects_section_title">区画オブジェクトと自動返却</string>
@@ -9264,6 +9279,7 @@
     <string name="shell_help_live_grid_status_title">ライブグリッド状況</string>
     <string name="shell_help_no_region">リージョンなし</string>
     <string name="shell_help_no_support_links">このグリッドには外部サポートリンクが公開されていません。</string>
+    <string name="shell_help_no_support_links_title">サポートリンクがありません</string>
     <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
     <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
     <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
@@ -10741,6 +10757,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
+    <string name="social_profile_groups_empty_title">公開グループがありません</string>
     <string name="social_profile_groups_header">パブリックグループ(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">タップしてグループを調べる</string>
     <string name="social_profile_hidden_from_search">検索に非表示</string>
@@ -11295,6 +11312,9 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">端末にテキスト読み上げエンジンがありません。Android の設定で音声サービスをインストールまたは有効にしてください。</string>
     <string name="sound_spoken_readout_unmute_chip">ミュート解除</string>
     <string name="sound_spoken_readout_volume_label">読み上げ音量</string>
+    <string name="sound_tab_alerts">アラート</string>
+    <string name="sound_tab_mixer">ミキサー</string>
+    <string name="sound_tab_ui_sounds">UIサウンド</string>
     <string name="sound_ui_categories_section">サウンドカテゴリ</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_category_camera_title">カメラとUI</string>
@@ -11309,14 +11329,44 @@
     <string name="sound_ui_chimes_summary">チャット、IM、提供、支払い、テレポート、スナップショット用のローカルチャイムです。</string>
     <string name="sound_ui_chimes_title">ビューアUI・アラートチャイム</string>
     <string name="sound_ui_chimes_volume_label">ビューアUIおよびアラートチャイムの音量</string>
+    <string name="sound_ui_copy_uuid_cd">サウンドUUIDをコピー</string>
+    <string name="sound_ui_event_alert">ワールドアラート</string>
+    <string name="sound_ui_event_chat_message">チャットメッセージ</string>
+    <string name="sound_ui_event_friend_offline">フレンドがオフライン</string>
+    <string name="sound_ui_event_friend_online">フレンドがオンライン</string>
+    <string name="sound_ui_event_group_notice">グループ通知</string>
+    <string name="sound_ui_event_im_received">IM受信</string>
+    <string name="sound_ui_event_inventory_unpacked">インベントリ展開</string>
+    <string name="sound_ui_event_keyword_alert">キーワードアラート</string>
+    <string name="sound_ui_event_money_decrease">支払い</string>
+    <string name="sound_ui_event_money_increase">入金</string>
+    <string name="sound_ui_event_offer_received">持ち物の受け渡し</string>
+    <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
+    <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
+    <string name="sound_ui_event_teleport">テレポート</string>
+    <string name="sound_ui_filter_clear">絞り込みをクリア</string>
+    <string name="sound_ui_filter_empty">条件に一致するUIサウンドがありません。</string>
+    <string name="sound_ui_filter_placeholder">UIサウンドを絞り込み</string>
     <string name="sound_ui_interaction_cues_summary">ボタン、トグル、スライダー、タブ、ツールドロワー用の控えめな操作音。</string>
     <string name="sound_ui_interaction_cues_title">UI 操作・レイアウト切替サウンド</string>
+    <string name="sound_ui_money_threshold_decrease">L$支払い音のしきい値を下げる</string>
+    <string name="sound_ui_money_threshold_increase">L$支払い音のしきい値を上げる</string>
+    <string name="sound_ui_money_threshold_summary">この金額未満の支払い音をミュートします</string>
+    <string name="sound_ui_money_threshold_title">L$支払い音のしきい値</string>
     <string name="sound_ui_pack_theme_summary">使用中のレイアウトパックに音色を合わせます (%1$s · %2$s)。</string>
     <string name="sound_ui_pack_theme_summary_neutral">すべてのレイアウトパックでニュートラル音響プロファイルを使用しています。</string>
     <string name="sound_ui_pack_theme_title">レイアウトパック音響テーマ</string>
     <string name="sound_ui_panel_subtitle_off">オフ</string>
     <string name="sound_ui_panel_subtitle_on">オン (%1$d%%)</string>
     <string name="sound_ui_panel_title">ローカルUI・フィードバック音</string>
+    <string name="sound_ui_pick_from_inventory">インベントリから選択</string>
+    <string name="sound_ui_picker_empty">インベントリにサウンドが見つかりません。</string>
+    <string name="sound_ui_picker_preview_cd">%1$sをプレビュー</string>
+    <string name="sound_ui_picker_search_placeholder">インベントリのサウンドを検索</string>
+    <string name="sound_ui_picker_select">選択</string>
+    <string name="sound_ui_picker_stop_preview_cd">サウンドプレビューを停止</string>
+    <string name="sound_ui_picker_title">インベントリからサウンドを選択</string>
+    <string name="sound_ui_preview_button">プレビュー</string>
     <string name="sound_ui_preview_chat">ローカルチャット</string>
     <string name="sound_ui_preview_im">IMチャイム</string>
     <string name="sound_ui_preview_offer">提供</string>
@@ -11324,6 +11374,17 @@
     <string name="sound_ui_preview_section">サウンドの試聴</string>
     <string name="sound_ui_preview_shutter">シャッター</string>
     <string name="sound_ui_preview_teleport">テレポート</string>
+    <string name="sound_ui_reset_button">リセット</string>
+    <string name="sound_ui_source_android_tone">Android通知音</string>
+    <string name="sound_ui_source_custom">カスタムSLサウンド</string>
+    <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
+    <string name="sound_ui_source_default_chime">既定のチャイム</string>
+    <string name="sound_ui_source_muted">ミュート中</string>
+    <string name="sound_ui_source_parent_muted">カテゴリによりミュート中</string>
+    <string name="sound_ui_uuid_error_malformed">有効な36文字のUUIDを入力してください</string>
+    <string name="sound_ui_uuid_error_sentinel">空またはプレースホルダーUUIDはUIサウンドに使用できません</string>
+    <string name="sound_ui_uuid_field_label">サウンドアセットUUID</string>
+    <string name="sound_ui_uuid_field_placeholder">Second LifeサウンドUUIDを貼り付け</string>
     <string name="spatial_pin_badge_cd">%1$s、%2$sピン、%3$s</string>
     <string name="spatial_pin_cancel">キャンセル</string>
     <string name="spatial_pin_category_build">建築</string>
@@ -14306,6 +14367,10 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_empty_active_title">有効なジェスチャーがありません</string>
+    <string name="world_gestures_empty_inventory_search_title">インベントリに一致がありません</string>
+    <string name="world_gestures_empty_inventory_title">インベントリにジェスチャーがありません</string>
+    <string name="world_gestures_empty_search_title">一致するジェスチャーがありません</string>
     <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
@@ -14571,6 +14636,7 @@
     <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
     <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
     <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <string name="world_inspect_attachments_empty_title">装着中のアタッチメントがありません</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
     </plurals>
@@ -14579,6 +14645,7 @@
     <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
     <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_no_matches_title">一致するアタッチメントがありません</string>
     <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
     <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
     <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
@@ -15015,7 +15082,10 @@
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>
     <string name="world_map_landmarks_all">すべて</string>
     <string name="world_map_landmarks_empty">ランドマークはまだ読み込まれていません。現在地をブックマークするか、インベントリのランドマークを開いてください。</string>
+    <string name="world_map_landmarks_empty_favorites">お気に入りのランドマークはまだありません。</string>
     <string name="world_map_landmarks_empty_filtered">「%1$s」に一致するランドマークはありません。</string>
+    <string name="world_map_landmarks_empty_filtered_title">一致するランドマークがありません</string>
+    <string name="world_map_landmarks_empty_title">ランドマークがありません</string>
     <string name="world_map_landmarks_favorites">お気に入り</string>
     <string name="world_map_landmarks_filter">ランドマークを絞り込む…</string>
     <string name="world_map_landmarks_locate">位置を表示</string>
