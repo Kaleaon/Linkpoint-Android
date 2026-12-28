@@ -402,6 +402,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Il collegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">Il collegamento a %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Il collegamento della cartella condivisa %1$s è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">L\'acquisto di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Questo allegato è bloccato dalle restrizioni RLVa e non può essere scollegato.</string>
     <string name="core_notice_rlva_detach_point_restricted">Lo scollegamento da %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Lo scollegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
@@ -412,7 +413,9 @@
     <string name="core_notice_rlva_gesture_restricted">La riproduzione delle gesture è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restrizione RLVa attiva: i messaggi istantanei sono bloccati</string>
+    <string name="core_notice_rlva_interact_restricted">L\'interazione con il mondo è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">Il cambio di outfit è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">Il pagamento di oggetti o residenti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrizione RLVa attiva: la chat pubblica è bloccata</string>
     <string name="core_notice_rlva_remove_wearable_restricted">La rimozione di %1$s è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Il riordino dei livelli di %1$s è bloccato dalle restrizioni RLVa.</string>

@@ -216,6 +216,13 @@ sealed class RlvaEffect {
         val localZ: Float,
         val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
+    data class ForceTeleportByName(
+        val regionName: String,
+        val localX: Float,
+        val localY: Float,
+        val localZ: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
     data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
     data class FindSharedFolder(val channel: Int, val criteria: String) : RlvaEffect()

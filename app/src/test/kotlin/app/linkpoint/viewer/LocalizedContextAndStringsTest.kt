@@ -667,6 +667,27 @@ class LocalizedContextAndStringsTest {
         }
 
         val missing = mutableListOf<String>()
+        val worldActionSheetSymbols = listOf(
+            "WorldActionSheet",
+            "WorldActionAccordionSection",
+            "ObjectDetailsDialog",
+        )
+        for (symbol in worldActionSheetSymbols) {
+            val src = KotlinPackageSourceLookup.readPackageSource(
+                moduleDir = "app",
+                packageName = "app.linkpoint.viewer.ui",
+                symbolName = symbol,
+            )
+            for (key in extractMatches(STRING_REF_PATTERN, src)) {
+                for (folder in SUPPORTED_LOCALE_FOLDERS) {
+                    if (folder != "values" && key in nonTranslatableKeys) continue
+                    val declared = localeKeys[folder].orEmpty()
+                    if (key !in declared) {
+                        missing += "$folder missing <string name=\"$key\"> (referenced in $symbol)"
+                    }
+                }
+            }
+        }
         for (relPath in AUDITED_UI_SCREEN_FILES) {
             val src = readSource(resolveViewerSource(repoRoot, relPath))
             val referencedKeys = extractMatches(STRING_REF_PATTERN, src)
@@ -1039,7 +1060,6 @@ class LocalizedContextAndStringsTest {
             "ui/components/AccessibleModalOverlayHost.kt",
             "ui/components/ThemedInlineStatusBanner.kt",
             "ui/components/HoldActionAccessibility.kt",
-            "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
             "ui/WornAttachmentRowCard.kt",
             "ui/ActiveOutfitHeroCard.kt",
