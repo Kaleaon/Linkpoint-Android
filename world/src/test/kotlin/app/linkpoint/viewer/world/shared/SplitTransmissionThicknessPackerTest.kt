@@ -6,7 +6,17 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -507,5 +517,88 @@ class SplitTransmissionThicknessPackerTest {
         } finally {
             pool.shutdown()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun boundedAdmissionAndClearCancelStaleSharedPermitWork() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = 1)
+        val specCache = SplitSpecularPackCache(maxEntries = 2, workerScope = scope, ownsScope = false, workerPermitLimiter = limiter)
+        val transCache = SplitTransmissionThicknessPackCache(maxEntries = 2, workerScope = scope, ownsScope = false, workerPermitLimiter = limiter)
+        var staleFetches = 0
+        val neverReady: suspend (UUID, Int) -> TextureData? = { _, _ ->
+            staleFetches++
+            awaitCancellation()
+        }
+        fun specKey() = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        fun transKey() = SplitTransmissionThicknessKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        try {
+            repeat(100) {
+                assertNull(specCache.getOrEnqueue(specKey(), neverReady))
+                assertNull(transCache.getOrEnqueue(transKey(), neverReady))
+            }
+            assertEquals(2, specCache.pendingJobCount)
+            assertEquals(2, transCache.pendingJobCount)
+            runCurrent()
+            assertEquals(1, staleFetches)
+            assertEquals(1, limiter.activeWorkerCount)
+
+            specCache.clear()
+            transCache.clear()
+            assertEquals(0, specCache.pendingJobCount)
+            assertEquals(0, transCache.pendingJobCount)
+            val next = transKey()
+            assertNull(transCache.getOrEnqueue(next, { _, _ -> solidRgba(4, 4, r = 200, g = 120) }))
+            runCurrent()
+            assertNotNull(transCache.get(next))
+            assertEquals(1, staleFetches)
+            assertEquals(0, limiter.activeWorkerCount)
+            assertEquals(0, transCache.pendingJobCount)
+
+            // Cancellation before the worker body starts must also release admission.
+            val beforeStart = specKey()
+            assertNull(specCache.getOrEnqueue(beforeStart, neverReady))
+            assertEquals(1, specCache.pendingJobCount)
+            scope.cancel()
+            runCurrent()
+            assertEquals(0, specCache.pendingJobCount)
+            assertEquals(1, staleFetches)
+            assertEquals(0, limiter.activeWorkerCount)
+        } finally {
+            specCache.close()
+            transCache.close()
+            scope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun canceledHandedOffWaiterReleasesPermitToFollowingWaiter() = runTest {
+        val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = 1)
+        limiter.acquire()
+        var secondEntered = false
+        val first = launch(start = CoroutineStart.UNDISPATCHED) {
+            limiter.acquire()
+            try {
+                awaitCancellation()
+            } finally {
+                limiter.release()
+            }
+        }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) {
+            limiter.acquire()
+            try {
+                secondEntered = true
+            } finally {
+                limiter.release()
+            }
+        }
+        limiter.release()
+        first.cancel()
+        runCurrent()
+        assertTrue(secondEntered)
+        assertTrue(second.isCompleted)
+        assertEquals(0, limiter.activeWorkerCount)
     }
 }
