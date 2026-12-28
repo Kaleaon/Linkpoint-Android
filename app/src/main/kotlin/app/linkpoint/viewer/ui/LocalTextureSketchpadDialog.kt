@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -305,6 +306,8 @@ internal fun LocalTextureSketchpadDialog(
     val isFlushing = activeFlushCount > 0
     var pendingHotReload by remember { mutableStateOf(false) }
     var pendingHotReloadForceImmediate by remember { mutableStateOf(false) }
+    var pendingFinish by remember { mutableStateOf<SketchpadFinishAction?>(null) }
+    var showDiscardConfirmation by remember { mutableStateOf(false) }
     var reloadError by remember { mutableStateOf<String?>(null) }
 
     var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first().argb) }
@@ -470,6 +473,7 @@ internal fun LocalTextureSketchpadDialog(
     }
 
     fun performUndo() {
+        if (pendingFinish != null) return
         if (strokeEngine.undo()) {
             showClearUndoBanner = false
             rerasterizeCanvas()
@@ -480,6 +484,7 @@ internal fun LocalTextureSketchpadDialog(
     }
 
     fun performRedo() {
+        if (pendingFinish != null) return
         if (strokeEngine.redo()) {
             showClearUndoBanner = false
             rerasterizeCanvas()
@@ -563,15 +568,56 @@ internal fun LocalTextureSketchpadDialog(
         return (unscaledX / boxW) * canvasDim to (unscaledY / boxH) * canvasDim
     }
 
-    val canPromote = activeLocalTextureId != null && !isFlushing
+    fun requestFinish(action: SketchpadFinishAction) {
+        if (pendingFinish != null || showDiscardConfirmation) return
+        if (strokeEngine.isStrokeInProgress) {
+            val _ = strokeEngine.endStroke()
+            rerasterizeCanvas()
+            syncHistoryFlags()
+            hotReloadThrottler.markDirty()
+        }
+        if (activeFlushCount == 0) reloadError = null
+        pendingFinish = action
+    }
+
+    LaunchedEffect(pendingFinish, activeFlushCount, reloadError, activeLocalTextureId, canvasRevision) {
+        val action = pendingFinish ?: return@LaunchedEffect
+        when (
+            resolveSketchpadFinishStep(
+                activeFlush = activeFlushCount > 0 || reloadMutex.isLocked,
+                dirty = hotReloadThrottler.shouldFlushOnStrokeEnd(),
+                failed = reloadError != null,
+            )
+        ) {
+            SketchpadFinishStep.WAIT -> Unit
+
+            SketchpadFinishStep.FLUSH -> scheduleHotReload(forceImmediate = true)
+
+            SketchpadFinishStep.FAILED -> {
+                pendingFinish = null
+                if (action == SketchpadFinishAction.CLOSE) showDiscardConfirmation = true
+            }
+
+            SketchpadFinishStep.COMPLETE -> {
+                pendingFinish = null
+                when (action) {
+                    SketchpadFinishAction.CLOSE -> onDismiss()
+                    SketchpadFinishAction.PROMOTE -> activeLocalTextureId?.let(onPromoteToUpload)
+                }
+            }
+        }
+    }
+
+    val canPromote = activeLocalTextureId != null && !isFlushing && pendingFinish == null
 
     ThemedDialog(
         title = stringResource(R.string.sketchpad_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = { requestFinish(SketchpadFinishAction.CLOSE) },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                enabled = pendingFinish == null,
+                onClick = { requestFinish(SketchpadFinishAction.CLOSE) },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -584,13 +630,7 @@ internal fun LocalTextureSketchpadDialog(
             if (onPromoteToUpload != null) {
                 ThemedButton(
                     enabled = canPromote,
-                    onClick = {
-                        val targetId = activeLocalTextureId ?: return@ThemedButton
-                        if (hotReloadThrottler.shouldFlushOnStrokeEnd()) {
-                            scheduleHotReload(forceImmediate = true)
-                        }
-                        onPromoteToUpload(targetId)
-                    },
+                    onClick = { requestFinish(SketchpadFinishAction.PROMOTE) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sketchpad_promote_btn"),
@@ -640,7 +680,7 @@ internal fun LocalTextureSketchpadDialog(
                     modifier = Modifier.testTag("sketchpad_eraser_toggle"),
                 )
                 ThemedIconButton(
-                    enabled = canUndo,
+                    enabled = canUndo && pendingFinish == null,
                     onClick = { performUndo() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -652,7 +692,7 @@ internal fun LocalTextureSketchpadDialog(
                     )
                 }
                 ThemedIconButton(
-                    enabled = canRedo,
+                    enabled = canRedo && pendingFinish == null,
                     onClick = { performRedo() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -664,7 +704,7 @@ internal fun LocalTextureSketchpadDialog(
                     )
                 }
                 ThemedIconButton(
-                    enabled = canClear,
+                    enabled = canClear && pendingFinish == null,
                     onClick = {
                         if (strokeEngine.clearAll()) {
                             showClearUndoBanner = true
@@ -805,7 +845,7 @@ internal fun LocalTextureSketchpadDialog(
                             .testTag("sketchpad_reload_error_text"),
                     )
                     ThemedButton(
-                        enabled = !isFlushing,
+                        enabled = !isFlushing && pendingFinish == null,
                         onClick = { retryReload() },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
@@ -863,12 +903,14 @@ internal fun LocalTextureSketchpadDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .clip(MaterialTheme.shapes.small)
                         .semantics {
                             contentDescription = canvasCd
                             stateDescription = canvasState
                         }
                         .onSizeChanged { canvasBoxSize = it }
                         .pointerInteropFilter { event ->
+                            if (pendingFinish != null || showDiscardConfirmation) return@pointerInteropFilter true
                             val actionMasked = event.actionMasked
                             val actionIndex = event.actionIndex
                             val toolType = event.getToolType(actionIndex)
@@ -1136,6 +1178,15 @@ internal fun LocalTextureSketchpadDialog(
                     .testTag("sketchpad_live_status"),
             )
         }
+    }
+    if (showDiscardConfirmation) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirmation = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirmation = false },
+        )
     }
 }
 

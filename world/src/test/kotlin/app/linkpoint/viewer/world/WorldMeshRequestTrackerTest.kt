@@ -9,7 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -172,7 +171,7 @@ class WorldMeshRequestTrackerTest {
             HttpResponse(200, meshBytes)
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val meshes = MeshFetcher(
                 http = http,
@@ -220,7 +219,6 @@ class WorldMeshRequestTrackerTest {
                 ownerId = 4L,
             )!!
             tracker.cancelUnseen(meshes)
-            delay(80)
 
             // Frame 2: object 1 switches to high_lod, object 2 and object 3 are culled, object 4 stays visible.
             tracker.beginSync()

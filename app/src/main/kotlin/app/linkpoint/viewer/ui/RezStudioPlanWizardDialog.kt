@@ -388,13 +388,6 @@ internal fun RezStudioPlanWizardDialog(
         confirmInPlaceUpdates = false
     }
 
-    fun cancelFileLoad() {
-        activeFileLoadToken++
-        fileLoadJob?.cancel()
-        fileLoadJob = null
-        isLoadingFile = false
-    }
-
     fun clearSelectedProjectState() {
         selectedProject = null
         rawPickedProject = null
@@ -402,6 +395,13 @@ internal fun RezStudioPlanWizardDialog(
         importedFromExternalPicker = false
         bindExternalToExistingManifest = false
         confirmInPlaceUpdates = false
+    }
+
+    fun cancelFileLoad() {
+        activeFileLoadToken++
+        fileLoadJob?.cancel()
+        fileLoadJob = null
+        isLoadingFile = false
     }
 
     LaunchedEffect(trimMemoryEvent) {

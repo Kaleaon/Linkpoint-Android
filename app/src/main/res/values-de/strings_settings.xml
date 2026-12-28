@@ -2224,6 +2224,7 @@
         <item quantity="other">%1$d von %2$d sichtbar · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">Navigationslayout</string>
+    <string name="settings_nav_layout_pivot_preview_title">Vorschau der Pivot-Leiste</string>
     <string name="settings_nav_layout_preset_builder">Erbauer</string>
     <string name="settings_nav_layout_preset_custom">Benutzerdefiniert</string>
     <string name="settings_nav_layout_preset_default">Standard</string>
@@ -2237,12 +2238,16 @@
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
+    <string name="settings_nav_layout_status_pivot_bar">Pivot-Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
+    <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">Vorschau der breiten Seitenleiste</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
     <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>

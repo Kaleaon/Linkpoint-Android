@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Compose Robolectric tests verifying that in BOOK posture:
@@ -472,5 +474,261 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
             "Flat PipBoyTelemetryStrip width (${telemetryBounds.width}) should span full 720dp viewport",
             telemetryBounds.width.value >= 680f,
         )
+    }
+
+    private fun seedGlobalBarsAndParcelAudio(host: app.linkpoint.viewer.ViewerHost) {
+        host.session.lovense.setEnabled(true)
+        val intercepted = host.session.lovense.handleOwnerSay(
+            objectId = UUID.randomUUID(),
+            objectName = "Interactive Sofa",
+            ownerId = UUID.randomUUID(),
+            ownerName = "Club Host",
+            rawMessage = """{"command":"Function","action":"Vibrate:12","timeSec":4}""",
+        )
+        assertTrue("Expected Lovense OwnerSay prompt to be intercepted", intercepted)
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/non-world-book.mp3")
+    }
+
+    @Test
+    fun bookPosture720dp_globalTopBarsAndNonWorldParcelAudioBar_clampedToLeadingPane_ltrAndRtl() {
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(720, 900, density)
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                        ) {
+                            val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+                                useStartRail = false,
+                                leadingOffsetDp = leadingOffsetDp,
+                            )
+                            val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                            Column(Modifier.fillMaxSize()) {
+                                FavoritesBar(host = host, modifier = bookBarModifier)
+                                LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    ShellBodyWithOverlayInsets(
+                                        host = host,
+                                        destination = NavDestination.CHAT,
+                                        shellHeight = 900.dp,
+                                    ) {
+                                        Box(Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread { direction = dir }
+                composeRule.waitForIdle()
+
+                for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                    val bounds = composeRule.onNodeWithTag(tag)
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertDisjointFromHinge("720dp $tag", bounds, 352f, 368f, dir)
+                    assertTrue(
+                        "720dp $tag width (${bounds.width}) must not exceed leading pane 352dp",
+                        bounds.width.value <= 352f + 1.5f,
+                    )
+                }
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
+    }
+
+    @Test
+    fun bookPosture840dpWithStartRail_globalTopBarsAndNonWorldParcelAudioBar_subtractStartRail_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(840, 600, density)
+                val railPolicy = ShellCompactHeightPolicy(
+                    isCompactHeight = false,
+                    useStartRail = true,
+                    hideBottomBar = true,
+                    collapseHeaderToSingleLine = false,
+                    mergeHeaderIntoRail = false,
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                    LocalShellCompactHeightPolicy provides railPolicy,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .width(84.dp)
+                                    .fillMaxHeight()
+                                    .testTag("test_start_rail"),
+                            )
+                            var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                            ) {
+                                val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+                                    useStartRail = true,
+                                    leadingOffsetDp = leadingOffsetDp,
+                                )
+                                val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                                Column(Modifier.fillMaxSize()) {
+                                    FavoritesBar(host = host, modifier = bookBarModifier)
+                                    LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        ShellBodyWithOverlayInsets(
+                                            host = host,
+                                            destination = NavDestination.CHAT,
+                                            shellHeight = 600.dp,
+                                        ) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread { direction = dir }
+                composeRule.waitForIdle()
+
+                for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                    val bounds = composeRule.onNodeWithTag(tag)
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertDisjointFromHinge("840dp rail $tag", bounds, 412f, 428f, dir)
+                    assertTrue(
+                        "840dp rail $tag width (${bounds.width}) must fit inside 412dp - 84dp = 328dp",
+                        bounds.width.value <= 328f + 1.5f,
+                    )
+                }
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
+    }
+
+    @Test
+    fun bookPosture840dpWithFloatingOverlayStartInset_nonWorldParcelAudioBar_clampedToLeadingPane_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val host = testApp().host
+        host.parcelAudio.setCustomMusicUrl("https://stream.example.test/non-world-overlay-book.mp3")
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(840, 600, density)
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalShellOverlayInsets provides PaddingValues(start = 88.dp),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("midnight_slate"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    ShellBodyWithOverlayInsets(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        shellHeight = 600.dp,
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { direction = dir }
+            composeRule.waitForIdle()
+
+            val bounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("840dp floating-overlay parcel_audio_bar", bounds, 412f, 428f, dir)
+            assertTrue(
+                "840dp floating-overlay parcel_audio_bar width (${bounds.width}) must fit inside 412dp - 88dp = 324dp",
+                bounds.width.value <= 324f + 1.5f,
+            )
+        }
+    }
+
+    @Test
+    fun flatPosture720dp_globalTopBarsAndNonWorldParcelAudioBar_remainUnclamped() {
+        val host = testApp().host
+        seedGlobalBarsAndParcelAudio(host)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("midnight_slate"),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        val bookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(useStartRail = false)
+                        val bookBarModifier = bookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
+                        Column(Modifier.fillMaxSize()) {
+                            FavoritesBar(host = host, modifier = bookBarModifier)
+                            LovenseConsentBanner(host = host, modifier = bookBarModifier)
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                ShellBodyWithOverlayInsets(
+                                    host = host,
+                                    destination = NavDestination.CHAT,
+                                    shellHeight = 900.dp,
+                                ) {
+                                    Box(Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            for (tag in listOf("favorites_bar", "lovense_consent_banner", "parcel_audio_bar")) {
+                val bounds = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Flat $tag width (${bounds.width}) should span full 720dp viewport",
+                    bounds.width.value >= 680f,
+                )
+            }
+        } finally {
+            host.session.lovense.setEnabled(false)
+        }
     }
 }

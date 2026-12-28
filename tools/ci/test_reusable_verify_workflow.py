@@ -971,9 +971,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ github.event_name == 'workflow_dispatch' && "
                 "format('ci-dispatch-{0}', github.run_id) || "
-                "(github.event_name == 'pull_request' && "
-                "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
-                "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
                 "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
             ),
         )
@@ -2918,19 +2915,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(resolve_steps), 1)
 
-        bin_cache_steps = [
+        bin_restore_steps = [
             s for s in steps
             if isinstance(s, dict)
-            and s.get("id") == "cache-ccache-bin"
-            and s.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+            and s.get("id") == "restore-ccache-bin"
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
         ]
-        self.assertEqual(len(bin_cache_steps), 1)
+        self.assertEqual(len(bin_restore_steps), 1)
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("path"),
+            bin_restore_steps[0]["with"].get("path"),
             "${{ steps.ccache-bin.outputs.archive_path }}",
         )
         self.assertEqual(
-            bin_cache_steps[0]["with"].get("key"),
+            bin_restore_steps[0]["with"].get("key"),
+            "${{ steps.ccache-bin.outputs.cache_key }}",
+        )
+
+        bin_save_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("id") == "save-ccache-bin"
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(bin_save_steps), 1)
+        self.assertIs(bin_save_steps[0].get("continue-on-error"), True)
+        bin_save_if = str(bin_save_steps[0].get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", bin_save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", bin_save_if)
+        self.assertIn("steps.restore-ccache-bin.outputs.cache-hit != 'true'", bin_save_if)
+        self.assertIn("steps.install-ccache.outputs.static-installed == 'true'", bin_save_if)
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("path"),
+            "${{ steps.ccache-bin.outputs.archive_path }}",
+        )
+        self.assertEqual(
+            bin_save_steps[0]["with"].get("key"),
             "${{ steps.ccache-bin.outputs.cache_key }}",
         )
 
@@ -3063,6 +3082,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             installed_bin.chmod(installed_bin.stat().st_mode | stat.S_IXUSR)
             action = _load_workflow(REPO_ROOT / ".github/actions/setup-ccache/action.yml")
             action_script = next(step["run"] for step in action["runs"]["steps"] if step.get("id") == "install-ccache")
+            action_output = tmp_path / "action-output"
             action_env = static_env.copy()
             action_env.update(
                 {
@@ -3070,7 +3090,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     "CCACHE_DOWNLOAD_URL": (tmp_path / "unreachable.tar.gz").as_uri(),
                     "MALICIOUS_MARKER": str(marker),
                     "GITHUB_ENV": str(tmp_path / "action-env"),
-                    "GITHUB_OUTPUT": str(tmp_path / "action-output"),
+                    "GITHUB_OUTPUT": str(action_output),
                     "GITHUB_PATH": str(tmp_path / "action-path"),
                     "GITHUB_WORKSPACE": str(REPO_ROOT),
                     "HOME": str(tmp_path),
@@ -3084,6 +3104,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertFalse(marker.exists(), "Never run an executable restored from an untrusted cache")
             self.assertIn("Using checksum-verified cached official archive", cache_run.stdout)
             self.assertEqual(installed_bin.read_bytes(), fake_bin.read_bytes())
+            self.assertIn("static-installed=true", action_output.read_text(encoding="utf-8").splitlines())
 
             # 4. Corrupt cached archive and old binary both get replaced using
             # the original pinned archive, without executing either cached file.
