@@ -220,6 +220,7 @@ class ViewerHostSettingsBackupController(
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
+        host.reloadVisualComfortFromPrefs()
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.miniMapState.value = host.miniMapState.value.copy(
             visible = prefs.miniMapVisible,

@@ -395,7 +395,21 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal var griefPanicShieldActive: Boolean = false
 
     @Volatile
+    internal var visualComfortSettings: app.linkpoint.core.scene.VisualComfortSettings =
+        app.linkpoint.core.scene.VisualComfortSettings.OFF
+
+    @Volatile
     internal var safeArrivalOverrideActive: Boolean = false
+
+    /**
+     * Resolves effective visual comfort settings, letting strictly in-memory Grief Panic Shield
+     * override saved settings without mutating them.
+     */
+    internal fun effectiveVisualComfortSettings(): app.linkpoint.core.scene.VisualComfortSettings = if (griefPanicShieldActive) {
+        app.linkpoint.core.scene.VisualComfortSettings.PANIC_SHIELD
+    } else {
+        visualComfortSettings
+    }
 
     /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
@@ -449,6 +463,12 @@ abstract class BaseWorldRenderEngine internal constructor(
         if (griefPanicShieldActive == active) return
         griefPanicShieldActive = active
         setBackendForceJellyDollNonSelf(griefPanicShieldActive || safeArrivalOverrideActive)
+        forceSync = true
+    }
+
+    override fun setVisualComfortSettings(settings: app.linkpoint.core.scene.VisualComfortSettings) {
+        if (visualComfortSettings == settings) return
+        visualComfortSettings = settings
         forceSync = true
     }
 

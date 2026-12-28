@@ -3262,6 +3262,7 @@
         <item quantity="one">%1$s lure/%2$s</item>
         <item quantity="other">%1$s lures/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz flash</string>
     <string name="world_grief_guard_detail_window_seconds">%1$ss</string>
     <string name="world_grief_guard_incidents_empty">No auto-quarantined sources in this session.</string>
     <string name="world_grief_guard_incidents_header">Staged Incidents (%1$d)</string>
@@ -3280,6 +3281,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Script dialog flood</string>
     <string name="world_grief_guard_reason_sound_spam">Sound spam</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Teleport lure flood</string>
+    <string name="world_grief_guard_reason_visual_strobe">Visual strobe</string>
     <string name="world_grief_guard_status_permanent">Blacklisted permanently</string>
     <string name="world_grief_guard_status_restored">Restored (session exempt)</string>
     <string name="world_grief_guard_status_temporary">Temporarily quarantined</string>
@@ -5288,6 +5290,8 @@
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
+    <string name="world_tools_visual_comfort">Visual Comfort</string>
+    <string name="world_tools_visual_comfort_active">Visual Comfort · %1$s</string>
     <string name="world_tools_world_map">World Map</string>
     <string name="world_touch_cockpit_disconnected_state">Disconnected</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
@@ -5367,6 +5371,24 @@
     <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
     <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Isolate objects flashing above 3 Hz</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Auto-quarantine strobes</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Soften HDR emissive glow on OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Glare &amp; bloom ceiling</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Open Quarantine Tray</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Open Quarantine Tray (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Panic Shield</string>
+    <string name="world_visual_comfort_panic_shield_on">Panic Shield On</string>
+    <string name="world_visual_comfort_preset_comfort">Comfort</string>
+    <string name="world_visual_comfort_preset_off">Off</string>
+    <string name="world_visual_comfort_preset_strict">Strict</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Ease abrupt sky shifts and storm flashes</string>
+    <string name="world_visual_comfort_smooth_sky_title">Smooth sky &amp; lightning</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Freeze flashing discrete textures</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Limit flashing textures to 2 Hz</string>
+    <string name="world_visual_comfort_strobe_cap_title">Strobe rate cap</string>
+    <string name="world_visual_comfort_subtitle">Protect against 3D flashing, HDR glare, and sudden sky spikes</string>
+    <string name="world_visual_comfort_title">Visual Comfort Shield</string>
     <string name="world_wireframe_mode_summary">Draw triangle edges for meshes and prims</string>
     <string name="world_wireframe_mode_title">Wireframe Mode</string>
     <string name="world_world_action_beacon">Beacon</string>

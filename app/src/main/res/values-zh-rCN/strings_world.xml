@@ -3085,6 +3085,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">%1$s 次传送邀请/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 闪烁</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">本次会话暂无自动隔离的来源。</string>
     <string name="world_grief_guard_incidents_header">暂存事件 (%1$d)</string>
@@ -3103,6 +3104,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">脚本弹窗刷屏</string>
     <string name="world_grief_guard_reason_sound_spam">音频刷屏</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">传送邀请刷屏</string>
+    <string name="world_grief_guard_reason_visual_strobe">视觉频闪</string>
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>
@@ -5039,6 +5041,8 @@
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
+    <string name="world_tools_visual_comfort">视觉舒适</string>
+    <string name="world_tools_visual_comfort_active">视觉舒适 · %1$s</string>
     <string name="world_tools_world_map">世界地图</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
@@ -5118,6 +5122,24 @@
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">自动隔离闪烁超过 3 Hz 的物体</string>
+    <string name="world_visual_comfort_auto_quarantine_title">自动隔离频闪</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">柔化 OLED 上的 HDR 自发光眩光</string>
+    <string name="world_visual_comfort_glare_ceiling_title">眩光与泛光上限</string>
+    <string name="world_visual_comfort_open_quarantine_tray">打开隔离托盘</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">打开隔离托盘 (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">紧急护盾</string>
+    <string name="world_visual_comfort_panic_shield_on">紧急护盾已开启</string>
+    <string name="world_visual_comfort_preset_comfort">舒适</string>
+    <string name="world_visual_comfort_preset_off">关闭</string>
+    <string name="world_visual_comfort_preset_strict">严格</string>
+    <string name="world_visual_comfort_smooth_sky_summary">缓和天空突变与雷暴闪光</string>
+    <string name="world_visual_comfort_smooth_sky_title">平滑天空与闪电</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">冻结离散闪烁纹理动画</string>
+    <string name="world_visual_comfort_strobe_cap_summary">将闪烁纹理限制在 2 Hz 以内</string>
+    <string name="world_visual_comfort_strobe_cap_title">频闪频率上限</string>
+    <string name="world_visual_comfort_subtitle">防护 3D 频闪、HDR 眩光和突发天空亮度骤变</string>
+    <string name="world_visual_comfort_title">视觉舒适护盾</string>
     <string name="world_wireframe_mode_summary">绘制网格和基础体的三角形边线</string>
     <string name="world_wireframe_mode_title">线框模式</string>
     <string name="world_world_action_beacon">灯塔</string>

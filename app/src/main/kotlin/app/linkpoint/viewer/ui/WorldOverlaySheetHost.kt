@@ -66,6 +66,11 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
+import app.linkpoint.viewer.setVisualComfortAutoQuarantineStrobes
+import app.linkpoint.viewer.setVisualComfortGlareCeiling
+import app.linkpoint.viewer.setVisualComfortMode
+import app.linkpoint.viewer.setVisualComfortSmoothSkyLightning
+import app.linkpoint.viewer.setVisualComfortStrobeRateCap
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1652,6 +1657,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
+                        ActiveWorldTool.VISUAL_COMFORT -> stringResource(R.string.world_visual_comfort_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
@@ -1711,6 +1717,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
                                     griefGuardIncidentCount = griefGuardState.activeIncidentCount,
+                                    visualComfortMode = host.visualComfortMode.collectAsStateWithLifecycle().value,
                                     recentTeleports = recentTeleports,
                                     canTeleportNow = PlacesUiLogic.canExecuteLocationTeleport(
                                         connectionState = connectionState,
@@ -1920,6 +1927,26 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
+
+                                    ActiveWorldTool.VISUAL_COMFORT -> {
+                                        val comfortSettings by host.visualComfortSettings.collectAsStateWithLifecycle()
+                                        VisualComfortShieldSheet(
+                                            settings = comfortSettings,
+                                            panicShieldActive = griefPanicShield.active,
+                                            activeQuarantineCount = griefGuardState.activeIncidentCount,
+                                            onSelectMode = host::setVisualComfortMode,
+                                            onToggleStrobeRateCap = host::setVisualComfortStrobeRateCap,
+                                            onToggleGlareCeiling = host::setVisualComfortGlareCeiling,
+                                            onToggleSmoothSkyLightning = host::setVisualComfortSmoothSkyLightning,
+                                            onToggleAutoQuarantineStrobes = host::setVisualComfortAutoQuarantineStrobes,
+                                            onOpenQuarantineTray = { activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY },
+                                            onTogglePanicShield = {
+                                                val _ = host.toggleGriefPanicShield()
+                                            },
+                                            onClose = { activeTool = ActiveWorldTool.NONE },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
 
                                     ActiveWorldTool.GESTURES -> WorldGesturesSheet(
                                         host = host,

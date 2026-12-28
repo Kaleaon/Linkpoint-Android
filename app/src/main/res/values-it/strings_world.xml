@@ -3365,6 +3365,7 @@
         <item quantity="many">%1$s inviti/%2$s</item>
         <item quantity="other">%1$s inviti/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">Lampeggio a %1$s Hz</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Nessuna fonte in quarantena automatica in questa sessione.</string>
     <string name="world_grief_guard_incidents_header">Incidenti rilevati (%1$d)</string>
@@ -3383,6 +3384,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Flood finestre script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam audio</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Flood inviti teletrasporto</string>
+    <string name="world_grief_guard_reason_visual_strobe">Stroboscopio visivo</string>
     <string name="world_grief_guard_status_permanent">Bloccato permanentemente</string>
     <string name="world_grief_guard_status_restored">Ripristinato (esente per la sessione)</string>
     <string name="world_grief_guard_status_temporary">In quarantena temporanea</string>
@@ -5423,6 +5425,8 @@
     <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_terrain_sculpt">Scultura terreno</string>
+    <string name="world_tools_visual_comfort">Comfort visivo</string>
+    <string name="world_tools_visual_comfort_active">Comfort visivo · %1$s</string>
     <string name="world_tools_world_map">Mappa del mondo</string>
     <string name="world_touch_cockpit_disconnected_state">Disconnesso</string>
     <string name="world_touch_cockpit_exit">Esci da Teatro</string>
@@ -5502,6 +5506,24 @@
     <string name="world_video_error_storage_record">Spazio libero insufficiente per registrare il video (richiesti almeno %1$d MB liberi)</string>
     <string name="world_video_error_storage_save_replay">Spazio libero insufficiente per salvare il replay (richiesti almeno %1$d MB liberi)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mondo</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Isola gli oggetti che lampeggiano oltre 3 Hz</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Quarantena auto strobo</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Attenua il bagliore emissivo HDR su OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Tetto bagliore e bloom</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Apri quarantena</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Apri quarantena (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Scudo panico</string>
+    <string name="world_visual_comfort_panic_shield_on">Scudo panico attivo</string>
+    <string name="world_visual_comfort_preset_comfort">Confortevole</string>
+    <string name="world_visual_comfort_preset_off">Disattivo</string>
+    <string name="world_visual_comfort_preset_strict">Rigoroso</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Smorza i cambi improvvisi di cielo e i lampi</string>
+    <string name="world_visual_comfort_smooth_sky_title">Cielo e fulmini fluidi</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Blocca le texture lampeggianti discrete</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Limita le texture lampeggianti a 2 Hz</string>
+    <string name="world_visual_comfort_strobe_cap_title">Limite frequenza strobo</string>
+    <string name="world_visual_comfort_subtitle">Protegge da lampeggi 3D, abbagliamento HDR e sbalzi del cielo</string>
+    <string name="world_visual_comfort_title">Scudo comfort visivo</string>
     <string name="world_wireframe_mode_summary">Disegna gli spigoli dei triangoli per mesh e primitive</string>
     <string name="world_wireframe_mode_title">Modalità reticolo</string>
     <string name="world_world_action_beacon">Radiofaro</string>

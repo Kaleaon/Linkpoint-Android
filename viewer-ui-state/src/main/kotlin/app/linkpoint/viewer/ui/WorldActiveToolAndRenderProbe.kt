@@ -59,6 +59,7 @@ enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
     COMBAT_STATUS(WorldToolPresentationMode.MODAL_SHEET),
     PARCEL_BUDGET(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
+    VISUAL_COMFORT(WorldToolPresentationMode.MODAL_SHEET),
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),
     TARGET_PICKER(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),

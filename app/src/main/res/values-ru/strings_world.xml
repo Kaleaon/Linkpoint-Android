@@ -3505,6 +3505,7 @@
         <item quantity="many">%1$s приглашений/%2$s</item>
         <item quantity="other">%1$s приглашения/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">Вспышка %1$s Гц</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s с</string>
     <string name="world_grief_guard_incidents_empty">В этой сессии нет источников в автокарантине.</string>
     <string name="world_grief_guard_incidents_header">Зафиксированные инциденты (%1$d)</string>
@@ -3523,6 +3524,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Флуд диалогов скриптов</string>
     <string name="world_grief_guard_reason_sound_spam">Звуковой спам</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Флуд приглашений телепорта</string>
+    <string name="world_grief_guard_reason_visual_strobe">Визуальный стробоскоп</string>
     <string name="world_grief_guard_status_permanent">В постоянном черном списке</string>
     <string name="world_grief_guard_status_restored">Восстановлено (исключение сессии)</string>
     <string name="world_grief_guard_status_temporary">Во временном карантине</string>
@@ -5615,6 +5617,8 @@
     <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
+    <string name="world_tools_visual_comfort">Зрительный комфорт</string>
+    <string name="world_tools_visual_comfort_active">Зрительный комфорт · %1$s</string>
     <string name="world_tools_world_map">Карта мира</string>
     <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
@@ -5694,6 +5698,24 @@
     <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
     <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Изолировать объекты с мерцанием выше 3 Гц</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Автокарантин стробоскопов</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Смягчить свечение HDR на OLED-экранах</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Потолок бликов и свечения</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Открыть карантин</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Открыть карантин (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Щит паники</string>
+    <string name="world_visual_comfort_panic_shield_on">Щит паники вкл.</string>
+    <string name="world_visual_comfort_preset_comfort">Комфорт</string>
+    <string name="world_visual_comfort_preset_off">Выкл.</string>
+    <string name="world_visual_comfort_preset_strict">Строгий</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Сглаживать скачки неба и вспышки грозы</string>
+    <string name="world_visual_comfort_smooth_sky_title">Плавное небо и молнии</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Заморозить дискретное мигание текстур</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Ограничить мигающие текстуры до 2 Гц</string>
+    <string name="world_visual_comfort_strobe_cap_title">Лимит мерцания</string>
+    <string name="world_visual_comfort_subtitle">Защита от 3D-мерцания, бликов HDR и резких вспышек неба</string>
+    <string name="world_visual_comfort_title">Щит зрительного комфорта</string>
     <string name="world_wireframe_mode_summary">Рисовать рёбра треугольников для мешей и примитивов</string>
     <string name="world_wireframe_mode_title">Каркасный режим</string>
     <string name="world_world_action_beacon">Маяк</string>

@@ -3365,6 +3365,7 @@
         <item quantity="many">%1$s invitations/%2$s</item>
         <item quantity="other">%1$s invitations/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">Flash à %1$s Hz</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s s</string>
     <string name="world_grief_guard_incidents_empty">Aucune source mise en quarantaine durant cette session.</string>
     <string name="world_grief_guard_incidents_header">Incidents détectés (%1$d)</string>
@@ -3383,6 +3384,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">Flood de dialogues de script</string>
     <string name="world_grief_guard_reason_sound_spam">Spam sonore</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">Flood d\'invitations de téléportation</string>
+    <string name="world_grief_guard_reason_visual_strobe">Stroboscope visuel</string>
     <string name="world_grief_guard_status_permanent">Bloqué définitivement</string>
     <string name="world_grief_guard_status_restored">Restauré (exempté pour la session)</string>
     <string name="world_grief_guard_status_temporary">En quarantaine temporaire</string>
@@ -5423,6 +5425,8 @@
     <string name="world_tools_teleport_history_title">Historique des téléportations</string>
     <string name="world_tools_teleports">Téléportations</string>
     <string name="world_tools_terrain_sculpt">Sculpture du terrain</string>
+    <string name="world_tools_visual_comfort">Confort visuel</string>
+    <string name="world_tools_visual_comfort_active">Confort visuel · %1$s</string>
     <string name="world_tools_world_map">Carte du monde</string>
     <string name="world_touch_cockpit_disconnected_state">Déconnecté</string>
     <string name="world_touch_cockpit_exit">Quitter Cinéma</string>
@@ -5502,6 +5506,24 @@
     <string name="world_video_error_storage_record">Espace libre insuffisant pour enregistrer la vidéo (%1$d Mo libres requis au minimum)</string>
     <string name="world_video_error_storage_save_replay">Espace libre insuffisant pour enregistrer la relecture (%1$d Mo libres requis au minimum)</string>
     <string name="world_viewport_3d_cd">Vue 3D du monde</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">Isoler les objets clignotant au-delà de 3 Hz</string>
+    <string name="world_visual_comfort_auto_quarantine_title">Quarantaine auto des flashs</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">Adoucir la lueur émissive HDR sur OLED</string>
+    <string name="world_visual_comfort_glare_ceiling_title">Plafond éblouissement &amp; bloom</string>
+    <string name="world_visual_comfort_open_quarantine_tray">Ouvrir la quarantaine</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">Ouvrir la quarantaine (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">Bouclier panique</string>
+    <string name="world_visual_comfort_panic_shield_on">Bouclier panique actif</string>
+    <string name="world_visual_comfort_preset_comfort">Confort</string>
+    <string name="world_visual_comfort_preset_off">Désactivé</string>
+    <string name="world_visual_comfort_preset_strict">Stricte</string>
+    <string name="world_visual_comfort_smooth_sky_summary">Lisser les sauts de ciel et les éclairs d\'orage</string>
+    <string name="world_visual_comfort_smooth_sky_title">Ciel &amp; éclairs adoucis</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">Figer les textures clignotantes discrètes</string>
+    <string name="world_visual_comfort_strobe_cap_summary">Limiter les textures clignotantes à 2 Hz</string>
+    <string name="world_visual_comfort_strobe_cap_title">Limite stroboscopique</string>
+    <string name="world_visual_comfort_subtitle">Protège contre les flashs 3D, l\'éblouissement HDR et les pics du ciel</string>
+    <string name="world_visual_comfort_title">Bouclier de confort visuel</string>
     <string name="world_wireframe_mode_summary">Afficher les arêtes des triangles pour les maillages et primitives</string>
     <string name="world_wireframe_mode_title">Mode fil de fer</string>
     <string name="world_world_action_beacon">Balise</string>

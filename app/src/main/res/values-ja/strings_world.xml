@@ -3085,6 +3085,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">%1$s件の招待/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 点滅</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s秒</string>
     <string name="world_grief_guard_incidents_empty">このセッションで自動隔離されたソースはありません。</string>
     <string name="world_grief_guard_incidents_header">検出されたインシデント (%1$d)</string>
@@ -3103,6 +3104,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">スクリプトダイアログ連投</string>
     <string name="world_grief_guard_reason_sound_spam">サウンドスパム</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">テレポート招待連投</string>
+    <string name="world_grief_guard_reason_visual_strobe">視覚ストロボ</string>
     <string name="world_grief_guard_status_permanent">永久ブラックリスト登録済み</string>
     <string name="world_grief_guard_status_restored">復元済み (セッション除外)</string>
     <string name="world_grief_guard_status_temporary">一時隔離中</string>
@@ -5039,6 +5041,8 @@
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
+    <string name="world_tools_visual_comfort">視覚保護</string>
+    <string name="world_tools_visual_comfort_active">視覚保護 · %1$s</string>
     <string name="world_tools_world_map">ワールドマップ</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
@@ -5118,6 +5122,24 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">3 Hz超で点滅するオブジェクトを隔離</string>
+    <string name="world_visual_comfort_auto_quarantine_title">ストロボ自動隔離</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">OLED画面のHDR発光を和らげる</string>
+    <string name="world_visual_comfort_glare_ceiling_title">眩しさ・ブルーム上限</string>
+    <string name="world_visual_comfort_open_quarantine_tray">隔離トレイを開く</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">隔離トレイを開く (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">パニックシールド</string>
+    <string name="world_visual_comfort_panic_shield_on">パニックシールド有効</string>
+    <string name="world_visual_comfort_preset_comfort">快適</string>
+    <string name="world_visual_comfort_preset_off">オフ</string>
+    <string name="world_visual_comfort_preset_strict">厳格</string>
+    <string name="world_visual_comfort_smooth_sky_summary">急な空の変化と雷の閃光を緩やかにする</string>
+    <string name="world_visual_comfort_smooth_sky_title">空と雷の緩和</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">点滅するコマ送りテクスチャを停止</string>
+    <string name="world_visual_comfort_strobe_cap_summary">点滅テクスチャを 2 Hz に制限</string>
+    <string name="world_visual_comfort_strobe_cap_title">ストロボ速度上限</string>
+    <string name="world_visual_comfort_subtitle">3Dの点滅、HDRの眩しさ、急な空の輝度変化から保護します</string>
+    <string name="world_visual_comfort_title">ビジュアルコンフォートシールド</string>
     <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
     <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>

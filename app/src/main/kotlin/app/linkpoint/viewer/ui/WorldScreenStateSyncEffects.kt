@@ -645,8 +645,10 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.showSpatialPinLabels = effectiveShowSpatialPins
     }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
+    val visualComfortSettings by host.visualComfortSettings.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
+    LaunchedEffect(renderer, visualComfortSettings) { renderer.setVisualComfortSettings(visualComfortSettings) }
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
