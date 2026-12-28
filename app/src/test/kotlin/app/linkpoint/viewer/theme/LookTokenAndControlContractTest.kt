@@ -890,8 +890,8 @@ class LookTokenAndControlContractTest {
                     resolved.focusRingStyle,
                 )
                 assertEquals(
-                    "$tag focusRingExtraInset must be 2.dp iff BEVEL + TITLEBAR",
-                    if (isRetroOsBevelTitlebar) 2.dp else 0.dp,
+                    "$tag focusRingExtraInset must be 4.dp iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) 4.dp else 0.dp,
                     resolved.focusRingExtraInset,
                 )
 
@@ -1081,7 +1081,7 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
         )
         assertEquals(FocusRingStyle.DOTTED, win95.focusRingStyle)
-        assertEquals(2.dp, win95.focusRingExtraInset)
+        assertEquals(4.dp, win95.focusRingExtraInset)
 
         for (nonRetroPack in listOf(LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)) {
             val resolved = LookResolver.resolve(
@@ -1100,7 +1100,7 @@ class LookTokenAndControlContractTest {
                 buildLinkpointExtraColors(palette, layout),
             )
             val expectedStyle = if (layout.key == LayoutPacks.WIN95.key) FocusRingStyle.DOTTED else FocusRingStyle.SOLID
-            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 2.dp else 0.dp
+            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 4.dp else 0.dp
             assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
             assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
         }

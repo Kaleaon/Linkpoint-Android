@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -80,8 +81,10 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.computeInsetFocusOutline
 import app.linkpoint.viewer.theme.drawInsetFocusRing
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -101,6 +104,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -884,7 +888,7 @@ class LinkpointFocusIndicationTest {
         assertEquals(4f, solidRing.strokeWidth, 0.01f)
         assertNull("SOLID primary ring stroke must not use a PathEffect", solidRing.pathEffect)
 
-        // 2. Retro OS DOTTED focus ring adds extraInset (2.dp = 4px) to clear the 2.dp bevel and uses a dotted PathEffect
+        // 2. Retro OS DOTTED focus ring adds extraInset (4.dp = 8px) to clear the 4.dp double bevel and uses a dotted PathEffect
         val dottedCanvas = RecordingRectCanvas()
         drawScope.draw(density, LayoutDirection.Ltr, dottedCanvas, Size(200f, 96f)) {
             drawInsetFocusRing(
@@ -892,34 +896,34 @@ class LinkpointFocusIndicationTest {
                 ringColor = Color.Yellow,
                 haloColor = Color.Black,
                 focusRingStyle = FocusRingStyle.DOTTED,
-                extraInset = 2.dp,
+                extraInset = 4.dp,
             )
         }
         assertEquals(2, dottedCanvas.drawnRects.size)
         val (dottedHalo, dottedRing) = dottedCanvas.drawnRects
-        assertEquals(Rect(8f, 8f, 192f, 88f), dottedHalo.rect)
+        assertEquals(Rect(12f, 12f, 188f, 84f), dottedHalo.rect)
         assertEquals(8f, dottedHalo.strokeWidth, 0.01f)
         assertNull("DOTTED contrasting halo stroke must remain solid for WCAG 2.2 AA", dottedHalo.pathEffect)
-        assertEquals(Rect(8f, 8f, 192f, 88f), dottedRing.rect)
+        assertEquals(Rect(12f, 12f, 188f, 84f), dottedRing.rect)
         assertEquals(4f, dottedRing.strokeWidth, 0.01f)
         assertNotNull("DOTTED primary ring stroke must apply PathEffect.dashPathEffect", dottedRing.pathEffect)
 
-        // 3. Compact control too small for combined inset (14px <= 2 * 8px) falls back cleanly to un-inset outline
+        // 3. Compact control too small for combined inset (24px <= 2 * 12px) falls back cleanly to un-inset outline
         val tinyCanvas = RecordingRectCanvas()
-        drawScope.draw(density, LayoutDirection.Ltr, tinyCanvas, Size(14f, 14f)) {
+        drawScope.draw(density, LayoutDirection.Ltr, tinyCanvas, Size(24f, 24f)) {
             drawInsetFocusRing(
                 shape = RectangleShape,
                 ringColor = Color.Yellow,
                 haloColor = Color.Black,
                 focusRingStyle = FocusRingStyle.DOTTED,
-                extraInset = 2.dp,
+                extraInset = 4.dp,
             )
         }
         assertEquals(2, tinyCanvas.drawnRects.size)
         val (tinyHalo, tinyRing) = tinyCanvas.drawnRects
-        assertEquals(Rect(0f, 0f, 14f, 14f), tinyHalo.rect)
+        assertEquals(Rect(0f, 0f, 24f, 24f), tinyHalo.rect)
         assertNull(tinyHalo.pathEffect)
-        assertEquals(Rect(0f, 0f, 14f, 14f), tinyRing.rect)
+        assertEquals(Rect(0f, 0f, 24f, 24f), tinyRing.rect)
         assertNotNull(tinyRing.pathEffect)
     }
 
@@ -959,7 +963,7 @@ class LinkpointFocusIndicationTest {
         }
 
         assertEquals(FocusRingStyle.DOTTED, observedStyle)
-        assertEquals(2.dp, observedExtraInset)
+        assertEquals(4.dp, observedExtraInset)
 
         composeRule.runOnUiThread { val _ = buttonFocus.requestFocus() }
         composeRule.waitForIdle()
@@ -975,6 +979,56 @@ class LinkpointFocusIndicationTest {
             assertEquals("$solidKey must use SOLID focusRingStyle", FocusRingStyle.SOLID, observedStyle)
             assertEquals("$solidKey must use 0.dp focusRingExtraInset", 0.dp, observedExtraInset)
         }
+    }
+
+    @Test
+    fun shellTabFocusRingBeforeRetroBevelChromeDrawsFocusOverlayAfterBevel() {
+        val focusRequester = FocusRequester()
+        val drawEvents = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                val look = LocalLinkpointLook.current
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .focusRequester(focusRequester)
+                        .shellTabFocusRing(interactionSource, RectangleShape)
+                        .drawWithContent {
+                            drawContent()
+                            drawEvents += "post_bevel_pre_focus"
+                        }
+                        .retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
+                        .drawWithContent {
+                            drawEvents += "pre_bevel"
+                            drawContent()
+                        }
+                        .focusable(interactionSource = interactionSource)
+                        .testTag("win95_focus_over_bevel"),
+                )
+            }
+        }
+
+        composeRule.runOnUiThread { val _ = focusRequester.requestFocus() }
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("win95_focus_over_bevel")
+        val _ = node.assertIsFocused()
+        val modifiers = node.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier }
+        val focusIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "LinkpointFocusRingElement" }
+        val bevelIndex = modifiers.indexOfFirst { it is Bevel3DFrameElement }
+
+        assertTrue("Expected LinkpointFocusRingElement in modifier chain", focusIndex >= 0)
+        assertTrue("Expected Bevel3DFrameElement in modifier chain", bevelIndex >= 0)
+        assertTrue(
+            "LinkpointFocusRingElement ($focusIndex) must precede Bevel3DFrameElement ($bevelIndex) so focus ring paints after bevel",
+            focusIndex < bevelIndex,
+        )
+        assertTrue(
+            "Expected drawContent() unwind to run pre_bevel before post_bevel_pre_focus, observed=$drawEvents",
+            drawEvents.indexOf("pre_bevel") in 0 until drawEvents.lastIndexOf("post_bevel_pre_focus"),
+        )
     }
 
     private data class RecordedRectStroke(

@@ -4179,11 +4179,11 @@ class AccessibleControlsTest {
             assertEquals("${pack.key} bottom", maxOf(4.dp, expectedClearance), padding.calculateBottomPadding())
         }
         assertEquals(FocusRingStyle.DOTTED, LookResolver.focusRingStyleFor(LayoutPacks.RETRO_OS))
-        assertEquals(2.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
-        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 2.dp)
-        assertEquals(6.dp, retroPadding.calculateTopPadding())
-        assertEquals(6.dp, retroPadding.calculateBottomPadding())
-        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 2.dp)
+        assertEquals(4.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
+        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 4.dp)
+        assertEquals(8.dp, retroPadding.calculateTopPadding())
+        assertEquals(8.dp, retroPadding.calculateBottomPadding())
+        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 4.dp)
         assertEquals(4.dp, solidPadding.calculateTopPadding())
         assertEquals(4.dp, solidPadding.calculateBottomPadding())
     }

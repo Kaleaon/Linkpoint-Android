@@ -581,12 +581,12 @@ internal fun Win95ClassicShell(
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             )
+                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                             .shellChatDropTarget(state, dest, navShape)
                             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing)
                             .testTag("nav_tab_${dest.testTagKey}"),
@@ -817,9 +817,9 @@ internal fun Win95ClassicShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(cs.surface)
+                                            .shellTabFocusRing(startInteractionSource, navShape)
                                             .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected))
                                             .semantics { selected = startSelected }
-                                            .shellTabFocusRing(startInteractionSource, navShape)
                                             .audioClickable(
                                                 interactionSource = startInteractionSource,
                                                 indication = ripple(),
@@ -858,12 +858,12 @@ internal fun Win95ClassicShell(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
                                     .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                                    .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
+                                    .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
                                     .shellChatDropTarget(state, dest, navShape)
                                     .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("nav_tab_${dest.testTagKey}")
