@@ -26,8 +26,10 @@ import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -38,12 +40,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -1602,6 +1606,281 @@ class LegacyRebakeContextPreservationTest {
             } finally {
                 session.legacyBakeCompositeHookForTest = null
                 responders.forEach { it.cancel() }
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trackerEmptyFastPathRequiresPopulatedAppearance() {
+        val tracker = LegacyBakeTracker()
+        val deferredJob = Job()
+        val unpopulatedOutcome = tracker.scheduleOrDefer(
+            isRebake = false,
+            forcedRebakeIndices = emptySet(),
+            allowEmptyFastPath = true,
+            hasUploadCap = false,
+            hasPopulatedAppearance = false,
+        ) { effective ->
+            LegacyBakeTracker.ActiveBakeContext(job = deferredJob, forcedRebakeIndices = effective, isWearableSave = false)
+        }
+        assertTrue(
+            "Empty wearables with unpopulated appearance must start a tracked deferred job",
+            unpopulatedOutcome is LegacyBakeTracker.ScheduleOutcome.Start,
+        )
+        assertEquals(deferredJob, tracker.currentJob())
+
+        val populatedOutcome = tracker.scheduleOrDefer(
+            isRebake = false,
+            forcedRebakeIndices = emptySet(),
+            allowEmptyFastPath = true,
+            hasUploadCap = false,
+            hasPopulatedAppearance = true,
+        ) {
+            error("Empty wearables with populated appearance must use EmptyFastPath")
+        }
+        assertEquals(LegacyBakeTracker.ScheduleOutcome.EmptyFastPath(previousJob = deferredJob), populatedOutcome)
+        assertNull(tracker.currentJob())
+        deferredJob.cancel()
+    }
+
+    @Test
+    fun emptyWearablesLegacySyncDefersUntilAvatarAppearancePopulatesAndPreservesAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = emptyMap(),
+            uploadedAssets = CopyOnWriteArrayList(),
+        )
+        NonSsaRebakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.capabilitiesSettled.awaitState(what = "caps settled") { it }
+                assertTrue("Expected empty wornWearables", session.wornWearables.value.isEmpty())
+                assertNull("Expected cleared self appearance", session.scene.avatarAppearance(sim.agent))
+
+                session.scheduleLegacyBake(isRebake = false, forcedRebakeIndices = emptySet())
+                val deferredJob = session.legacyBakeTracker.currentJob()
+                assertNotNull("Expected tracked deferred legacy sync job", deferredJob)
+                yield()
+                assertTrue("Deferred sync must remain active while appearance is unpopulated", deferredJob!!.isActive)
+                assertTrue(
+                    "Must not transmit AgentSetAppearance with defaults before AvatarAppearance arrives",
+                    sim.appearancePackets.isEmpty(),
+                )
+
+                // A hover-only scene entry still has empty persistedVisualParams and must keep waiting.
+                session.scene.setAvatarHoverHeight(sim.agent, 0.25f)
+                assertFalse(isSelfAppearancePopulatedForLegacySync(session.scene.avatarAppearance(sim.agent)))
+                yield()
+                assertTrue("Hover-only scene entry must not trigger default AgentSetAppearance", sim.appearancePackets.isEmpty())
+
+                val customTexId = UUID.randomUUID()
+                val customTeBytes = TextureEntry(
+                    FaceAppearance(customTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    emptyMap(),
+                ).serialize()
+                val customParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 213.toByte()
+                    this[0] = 187.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = customTeBytes,
+                    visualParams = customParams,
+                    appearanceVersion = 2,
+                    cofVersion = 2,
+                    hoverHeight = Vec3(0f, 0f, 0.25f),
+                )
+
+                sim.activitySignal.awaitCondition(what = "deferred AgentSetAppearance after appearance populates") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                deferredJob.join()
+                assertEquals(1, sim.appearancePackets.size)
+                val sent = sim.appearancePackets.single()
+                assertArrayEquals("Must transmit populated persistedVisualParams", customParams, sent.visualParams)
+                val sentTe = TextureEntry.parse(sent.textureEntry)
+                assertNotNull(sentTe)
+                assertEquals("Must preserve real avatar texture instead of IMG_DEFAULT_AVATAR", customTexId, sentTe!!.default.textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun emptyWearablesManualRebakeSendsWearablesRequestImmediatelyWhileDeferringAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = emptyMap(),
+            uploadedAssets = CopyOnWriteArrayList(),
+        )
+        NonSsaRebakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.capabilitiesSettled.awaitState(what = "caps settled") { it }
+                val wearablesReqBefore = sim.wearablesRequests.get()
+
+                session.scheduleLegacyBake(
+                    isRebake = true,
+                    forcedRebakeIndices = BakedTextureLayer.entries.map { it.bakeIndex }.toSet(),
+                )
+                sim.activitySignal.awaitCondition(what = "immediate AgentWearablesRequest on manual rebake") {
+                    sim.wearablesRequests.get() > wearablesReqBefore
+                }
+                val deferredJob = session.legacyBakeTracker.currentJob()
+                assertNotNull("Expected tracked deferred job for empty-wearables manual rebake", deferredJob)
+                assertTrue("Must not send AgentSetAppearance before AvatarAppearance populates", sim.appearancePackets.isEmpty())
+
+                val customTexId = UUID.randomUUID()
+                val customTeBytes = TextureEntry(
+                    FaceAppearance(customTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    emptyMap(),
+                ).serialize()
+                val customParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 199.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = customTeBytes,
+                    visualParams = customParams,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                sim.activitySignal.awaitCondition(what = "AgentSetAppearance after appearance populates") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                deferredJob!!.join()
+                assertArrayEquals(customParams, sim.appearancePackets.last().visualParams)
+                assertEquals(customTexId, TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!.default.textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun emptyWearablesDeferredLegacySyncCancelsCleanlyOnRegionChangeAndDisconnect() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = emptyMap(),
+            uploadedAssets = CopyOnWriteArrayList(),
+        )
+        NonSsaRebakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.capabilitiesSettled.awaitState(what = "caps settled") { it }
+
+                // 1. Region transition cancels waiting deferred sync cleanly with zero packets sent.
+                session.scheduleLegacyBake(isRebake = false, forcedRebakeIndices = emptySet())
+                val regionWaitJob = session.legacyBakeTracker.currentJob()
+                assertNotNull(regionWaitJob)
+                val _ = session.appearanceSyncState.awaitState(what = "deferred sync entered Baking") {
+                    it is AppearanceSyncState.Baking
+                }
+                val _ = session.appearanceBakeCoordinator.onRegionChanging()
+                regionWaitJob!!.join()
+                assertTrue("Deferred sync must cancel cleanly on region change", regionWaitJob.isCancelled)
+                assertNull(session.legacyBakeTracker.currentJob())
+                assertTrue("Zero packets must be sent on region change", sim.appearancePackets.isEmpty())
+
+                // 2. Disconnect cancels waiting deferred sync cleanly with zero packets sent.
+                session.scheduleLegacyBake(isRebake = false, forcedRebakeIndices = emptySet())
+                val disconnectWaitJob = session.legacyBakeTracker.currentJob()
+                assertNotNull(disconnectWaitJob)
+                val _ = session.appearanceSyncState.awaitState(what = "deferred sync entered Baking before disconnect") {
+                    it is AppearanceSyncState.Baking
+                }
+                session.logout()
+                disconnectWaitJob!!.join()
+                assertTrue("Deferred sync must cancel cleanly on disconnect", disconnectWaitJob.isCancelled)
+                assertTrue("Zero packets must be sent on disconnect", sim.appearancePackets.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun stalePerformLegacyBakeEmptyFastPathThrowsSupersededAndSendsNoPacket() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = emptyMap(),
+            uploadedAssets = CopyOnWriteArrayList(),
+        )
+        NonSsaRebakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.capabilitiesSettled.awaitState(what = "caps settled") { it }
+
+                val customParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 205.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = customParams,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                val staleGeneration = session.appearanceBakeCoordinator.currentRegionGeneration()
+                val _ = session.appearanceBakeCoordinator.onRegionChanging()
+
+                try {
+                    session.performLegacyBake(
+                        forcedRebakeIndices = emptySet(),
+                        expectedRegionGeneration = staleGeneration,
+                    )
+                    fail("Expected LegacyBakeSupersededException when region generation is stale")
+                } catch (_: LegacyBakeSupersededException) {
+                    // Expected publication guard rejection.
+                }
+                assertTrue("Stale performLegacyBake must send zero AgentSetAppearance packets", sim.appearancePackets.isEmpty())
+            } finally {
                 session.logout()
                 scope.cancel()
             }
