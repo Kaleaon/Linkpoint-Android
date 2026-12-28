@@ -1294,40 +1294,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                             }
                                         }
                                     },
-                                    selectionModes = BuildStudioSelectionModes(
-                                        boxSelectEnabled = buildBoxSelectMode,
-                                        onToggleBoxSelect = { enabled ->
-                                            buildBoxSelectMode = enabled
-                                            if (enabled) {
-                                                buildEditLinkedMode = false
-                                                buildCopySelectionMode = false
-                                                val currentObj = buildStudioTarget?.first?.obj
-                                                if (currentObj != null) {
-                                                    val rootObj = host.session.scene.linksetRoot(currentObj)
-                                                    if (rootObj != null && rootObj.localId != currentObj.localId) {
-                                                        selectBuildStudioObject(rootObj)
-                                                    }
-                                                }
-                                            } else {
-                                                buildMarqueeRect = null
-                                            }
-                                        },
-                                        copySelectionEnabled = buildCopySelectionMode,
-                                        copySelectionKeepTool = buildCopySelectionKeepTool,
-                                        copySelectionCenterCopy = buildCopySelectionCenterCopy,
-                                        copySelectionRotateCopy = buildCopySelectionRotateCopy,
-                                        onToggleCopySelection = { enabled ->
-                                            buildCopySelectionMode = enabled
-                                            if (enabled) {
-                                                buildEditLinkedMode = false
-                                                buildBoxSelectMode = false
-                                                buildMarqueeRect = null
-                                            }
-                                        },
-                                        onToggleCopySelectionKeepTool = { buildCopySelectionKeepTool = it },
-                                        onToggleCopySelectionCenterCopy = { buildCopySelectionCenterCopy = it },
-                                        onToggleCopySelectionRotateCopy = { buildCopySelectionRotateCopy = it },
-                                    ),
+                                    selectionModes = buildStudioSelectionModes(),
                                     onSelectObject = { nextObj ->
                                         selectBuildStudioObject(nextObj)
                                     },
