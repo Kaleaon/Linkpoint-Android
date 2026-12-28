@@ -8,9 +8,11 @@ import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 internal suspend fun ViewerSession.executeTeleportByName(
     regionName: String,
@@ -116,6 +118,18 @@ internal fun ViewerSession.rlvaTeleportRetryBlockNotice(destination: String): Vi
         typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
     )
 
+    preservedFailedTeleportLureSenderId != null -> {
+        val senderId = preservedFailedTeleportLureSenderId!!
+        if (!rlva.canAcceptTeleportLure(senderId)) {
+            ViewerNotice.Error(
+                "Teleport lures are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaTeleportLureRestricted,
+            )
+        } else {
+            null
+        }
+    }
+
     destination.equals("home", ignoreCase = true) -> {
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             ViewerNotice.Error(
@@ -148,4 +162,104 @@ internal fun ViewerSession.rlvaTeleportRetryBlockNotice(destination: String): Vi
             null
         }
     }
+}
+
+/**
+ * Script-forced RLVa `@tpto:regionName/x/y/z=force` teleport.
+ * Bypasses user `@tploc` restrictions while still enforcing `canForceUnsitBy`, uses the local
+ * region handle when already in [regionName], and fails cleanly without crashing if region lookup
+ * times out or returns no match.
+ */
+internal suspend fun ViewerSession.forceTeleportByName(
+    regionName: String,
+    localX: Float,
+    localY: Float,
+    localZ: Float,
+    sourceObjectId: UUID? = null,
+    bypassUnsitCheck: Boolean = false,
+    lookupTimeoutMs: Long = 15_000L,
+): Boolean {
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val trimmed = regionName.trim()
+    if (trimmed.isEmpty()) return false
+    if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+    if (!bypassUnsitCheck) {
+        val blockedByUnsit = synchronized(sitStateLock) {
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                !rlva.canForceUnsitBy(sourceObjectId)
+        }
+        if (blockedByUnsit) return false
+    }
+    val clampedX = localX.coerceIn(0f, 256f)
+    val clampedY = localY.coerceIn(0f, 256f)
+    val clampedZ = localZ.coerceIn(0f, 4096f)
+    if (isSameRegionDestination(trimmed)) {
+        val currentHandle = _region.value?.handle ?: 0L
+        if (currentHandle != 0L) {
+            return forceTeleportByRegionHandle(
+                regionHandle = currentHandle,
+                localX = clampedX,
+                localY = clampedY,
+                localZ = clampedZ,
+                destinationLabel = trimmed,
+                sourceObjectId = sourceObjectId,
+                bypassUnsitCheck = true,
+            )
+        }
+    }
+    val c = circuit ?: return false
+    val attempt = startTeleportSession(trimmed, TeleportPresentationMode.BANNER_REMOTE).attemptId
+    pendingMapNameTarget = trimmed
+    val wait = CompletableDeferred<List<MapBlockInfo>>().also { mapReply = it }
+    val blocks = try {
+        c.send(Messages.mapNameRequest(agentId, sessionId, trimmed))
+        withTimeoutOrNull(lookupTimeoutMs) { wait.await() }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        failTeleportSession(e.message ?: "The grid did not answer the region lookup", attemptId = attempt)
+        return false
+    } finally {
+        if (mapReply === wait) {
+            mapReply = null
+            pendingMapNameTarget = null
+        }
+    }
+    if (blocks == null) {
+        failTeleportSession("The grid did not answer the region lookup", attemptId = attempt)
+        return false
+    }
+    val block = blocks.firstOrNull { it.name.equals(trimmed, true) }
+    if (block == null) {
+        failTeleportSession("No region named \"$regionName\"", attemptId = attempt)
+        return false
+    }
+    if (block.access == 254) {
+        val classified = TeleportMessages.classifyFailure(TeleportMessages.CODE_NO_HOST)
+        failTeleportSession(
+            classified.message,
+            attemptId = attempt,
+            reasonCode = TeleportMessages.CODE_NO_HOST,
+        )
+        return false
+    }
+    val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
+    if (handle == 0L) {
+        failTeleportSession("No region named \"$regionName\"", attemptId = attempt)
+        return false
+    }
+    if (_region.value?.handle == handle) {
+        cancelTeleportSession()
+        recordDepartureForHistory()
+        sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, clampedX, clampedY, clampedZ))
+        return true
+    }
+    recordDepartureForHistory()
+    settleChildren()
+    if (_state.value != ConnectionState.CONNECTED || _teleportSession.value?.attemptId != attempt) {
+        return false
+    }
+    sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, clampedX, clampedY, clampedZ))
+    return true
 }

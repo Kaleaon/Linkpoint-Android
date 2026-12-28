@@ -123,6 +123,10 @@ internal class RlvaRestrictionStore {
 
     fun hasRestrictionKeyForObject(objectId: UUID, key: String): Boolean = restrictionsByObject[objectId]?.contains(key) == true
 
+    fun hasRestrictionMatchingForObject(objectId: UUID, predicate: (String) -> Boolean): Boolean = restrictionsByObject[objectId]?.any(predicate) == true
+
+    fun restrictionKeysForObject(objectId: UUID): List<String> = restrictionsByObject[objectId]?.sorted() ?: emptyList()
+
     fun objectIdsHoldingRestrictionKey(key: String): Set<UUID> {
         val out = LinkedHashSet<UUID>()
         for ((id, set) in restrictionsByObject) {

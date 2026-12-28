@@ -37,7 +37,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -110,14 +109,13 @@ internal fun SecurityBiometricSettingsPanel(
         modifier = Modifier.testTag("settings_security_panel"),
     ) {
         if (!capability.isAvailable) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_security_unavailable_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("settings_security_unavailable_notice"),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_security_unavailable_notice),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("settings_security_unavailable_notice"),
+            )
         }
         ThemedSwitchRow(
             title = stringResource(R.string.settings_security_biometric_payment_title),

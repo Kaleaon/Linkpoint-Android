@@ -945,6 +945,7 @@ internal fun GroupsChat(
                             showDetail = showRoster,
                             onDismissDetail = { showRoster = false },
                             detailSheetTitle = stringResource(R.string.social_chat_group_roster),
+                            layoutKey = isWide,
                             primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("group_transcript_pane") },
                             detailTwoPaneModifier = {
                                 Modifier

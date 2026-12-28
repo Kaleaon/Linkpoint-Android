@@ -1969,7 +1969,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_send_teleport">Enviar teleporte</string>
     <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
-    <string name="shell_notification_center_teleport_now">Teleportar agora</string>
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no navegador do seu dispositivo fora do Linkpoint. Verifique o host antes de continuar.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir tela completa de avisos</string>
     <string name="shell_notification_hub_empty_im">Nenhum aviso social ou acionável</string>

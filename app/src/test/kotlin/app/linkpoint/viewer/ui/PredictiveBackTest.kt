@@ -149,7 +149,7 @@ class PredictiveBackTest {
             "LinkpointApp",
             "MoreScreen",
             "InventoryScreen",
-            "ChatScreen",
+            "Messages",
             "AssetUploadScreen",
             "LoginStartupOverlay",
         )

@@ -43,6 +43,7 @@ import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -340,9 +341,9 @@ internal fun OutfitsSavedSubView(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = 840.dp,
+        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
         lookMeasure = look.measure,
-        respectLookMeasure = false,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
     )
     PredictiveBackContentHost(
         enabled = currentCategoryId != null,

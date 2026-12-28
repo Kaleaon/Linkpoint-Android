@@ -1837,7 +1837,6 @@
     <string name="shell_notification_center_send_teleport">发送传送</string>
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
-    <string name="shell_notification_center_teleport_now">立即传送</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
     <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>

@@ -36,6 +36,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -85,8 +86,7 @@ fun OutfitsAppearanceScreen(
 
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
-        maxWidth = 840.dp,
-        respectLookMeasure = false,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {

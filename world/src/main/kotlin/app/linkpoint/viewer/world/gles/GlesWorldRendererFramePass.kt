@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import android.opengl.Matrix
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.parcel.BanLineMode
@@ -580,22 +581,21 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantParticleDepthSnapshot = wantParticleSoftDepth || wantGodRaysDepth,
             ) == true
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
+        val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
+        val usesFixedSurfaceScaling = fixedSurfaceScaled ||
+            (
+                (!isEs3 || fboBroken || !softwareRendererCaps.allowOffscreenPostProcessing || deviceTier == DeviceTier.CONSTRAINED) &&
+                    observedSurfaceScale < 0.999f
+                )
         val effectiveScale =
             when {
-                fixedSurfaceScaled -> resolveGlesSurfaceScale(
-                    deviceTier = deviceTier,
-                    batterySaverEnabled = effectiveBatterySaver,
-                    pictureInPictureMode = pictureInPictureMode,
-                    thermalTier = appliedThermalTier,
-                )
-
+                usesFixedSurfaceScaling -> observedSurfaceScale
                 usingOffscreen -> targetScale
-
                 else -> 1.0f
             }
         val dynamicResActive =
             (isEs3 && softwareRendererCaps.allowOffscreenPostProcessing && post?.isFboBroken != true && profile.enabled) ||
-                (fixedSurfaceScaled && effectiveScale < 0.999f)
+                (usesFixedSurfaceScaling && effectiveScale < 0.999f)
         syncAppliedRenderScaleStats(scale = effectiveScale, dynamicResActive = dynamicResActive)
 
         val renderW = if (usingOffscreen) sceneW else viewportWidth
