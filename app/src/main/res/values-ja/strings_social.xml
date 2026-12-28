@@ -1709,6 +1709,7 @@
     <string name="social_rlva_desc_showminimap">ミニマップを非表示</string>
     <string name="social_rlva_desc_shownames">名前を非表示</string>
     <string name="social_rlva_desc_shownametags">アバターネームプレートを非表示</string>
+    <string name="social_rlva_desc_shownearby">近くの住民を非表示</string>
     <string name="social_rlva_desc_showworldmap">ワールドマップを非表示</string>
     <string name="social_rlva_desc_sit">着席を禁止</string>
     <string name="social_rlva_desc_sitground">地面着席を禁止</string>
@@ -1736,6 +1737,7 @@
     <string name="social_rlva_flag_location_hidden">位置非表示</string>
     <string name="social_rlva_flag_minimap_hidden">ミニマップ非表示</string>
     <string name="social_rlva_flag_names_hidden">名前非表示</string>
+    <string name="social_rlva_flag_nearby_hidden">近くの住民非表示</string>
     <string name="social_rlva_flag_sit_locked">座るロック中</string>
     <string name="social_rlva_flag_sprint_locked">スプリントロック中</string>
     <string name="social_rlva_flag_tp_lures_blocked">TP ルアーをブロック中</string>

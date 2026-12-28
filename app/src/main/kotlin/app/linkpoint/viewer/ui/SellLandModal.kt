@@ -109,7 +109,7 @@ fun SellLandModal(
     val balance by session.balance.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
     val gridSearch by session.gridSearch.collectAsStateWithLifecycle()
-    val nearbyAvatars by session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val friends by session.friends.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
 

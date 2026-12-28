@@ -894,7 +894,8 @@ internal fun NonWorldDetailSidePane(
         scope = coordinatorScope,
     )
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
@@ -917,11 +918,15 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
-    val nearbySummary = pluralStringResource(
-        R.plurals.shell_non_world_nearby_count,
-        nearby.size,
-        LocaleFormatters.formatInteger(nearby.size),
-    )
+    val nearbySummary = if (!canShowNearby) {
+        stringResource(R.string.outfits_action_blocked_by_rlva)
+    } else {
+        pluralStringResource(
+            R.plurals.shell_non_world_nearby_count,
+            nearby.size,
+            LocaleFormatters.formatInteger(nearby.size),
+        )
+    }
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -1175,7 +1180,8 @@ internal fun PersistentRadarMapPane(
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
     val refX = agentPos?.x ?: 128f
     val refY = agentPos?.y ?: 128f
@@ -1205,12 +1211,16 @@ internal fun PersistentRadarMapPane(
         PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
         PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
     }
-    val censusLabel = pluralStringResource(
-        R.plurals.radar_avatar_census,
-        nearby.size,
-        nearby.size,
-        inChatCount,
-    )
+    val censusLabel = if (!canShowNearby) {
+        stringResource(R.string.outfits_action_blocked_by_rlva)
+    } else {
+        pluralStringResource(
+            R.plurals.radar_avatar_census,
+            nearby.size,
+            nearby.size,
+            inChatCount,
+        )
+    }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current

@@ -113,7 +113,7 @@ internal fun ResidentPickerDialog(
     mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableIntStateOf(0) }

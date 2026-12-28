@@ -218,7 +218,7 @@ fun AutoPilotStatusBanner(
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
