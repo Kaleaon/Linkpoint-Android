@@ -429,6 +429,9 @@ class CompanionSessionManager(
         }
     }
 
+    // Serializes event delivery with attach/detach; never acquire this while holding the
+    // state lock. Listeners may query companion state without a lock inversion.
+    private val eventDeliveryLock = Any()
     private val lock = Any()
     private val companions = LinkedHashMap<String, ManagedCompanion>()
 
@@ -789,21 +792,22 @@ class CompanionSessionManager(
                 gridKey = grid.key.trim().lowercase(Locale.US)
                 gridCacheKey = GridCacheKey.fromGrid(grid)
             }
-            companions[accountScope] = entry
+
+            publishSnapshot()
+            deliverIfCurrent(entry) {
+                listener.onCompanionSessionAttached(accountScope, profile.residentName, entry.session)
+                attachSessionObservers(entry)
+                entry.connectJob = launchCompanionLogin(
+                    entry = entry,
+                    grid = grid,
+                    profile = profile,
+                    password = password,
+                    mfaHash = mfaHash,
+                )
+            }
+
+            return CompanionStartResult.Started(accountScope)
         }
-
-        publishSnapshot()
-        listener.onCompanionSessionAttached(accountScope, profile.residentName, entry.session)
-        attachSessionObservers(entry)
-        entry.connectJob = launchCompanionLogin(
-            entry = entry,
-            grid = grid,
-            profile = profile,
-            password = password,
-            mfaHash = mfaHash,
-        )
-
-        return CompanionStartResult.Started(accountScope)
     }
 
     /**
@@ -1157,16 +1161,21 @@ class CompanionSessionManager(
      * affecting the primary 3D session or any other companion session.
      */
     suspend fun disconnectCompanion(accountScope: String) {
-        val entry = synchronized(lock) {
-            companions.remove(accountScope)?.also { removed ->
-                removed.userDisconnected = true
-                removed.armedForAutoReconnect = false
-                removed.autoReconnectController.cancel()
-            }
-        } ?: return
-        updateAggregateAutoReconnectState()
-        publishSnapshot()
-        listener.onCompanionSessionDetached(accountScope)
+        // Any in-flight callback finishes before cleanup; a replacement session cannot
+        // attach until this old generation's account-scoped cleanup has completed.
+        val entry = synchronized(eventDeliveryLock) {
+            val detached = synchronized(lock) {
+                companions.remove(accountScope)?.also { removed ->
+                    removed.userDisconnected = true
+                    removed.armedForAutoReconnect = false
+                    removed.autoReconnectController.cancel()
+                }
+            } ?: return
+            updateAggregateAutoReconnectState()
+            listener.onCompanionSessionDetached(accountScope)
+            publishSnapshot()
+            detached
+        }
         entry.connectJob?.cancel()
         logoutAndCancelSession(entry)
     }
@@ -1405,13 +1414,13 @@ class CompanionSessionManager(
         }
 
         val _ = entry.sessionScope.launch {
-            var lastLiveChatId = Long.MIN_VALUE
+            var previousLiveTailId: Long? = null
             var historicalPrefixCount = 0
             var firstHistoricalId = Long.MIN_VALUE
             var lastHistoricalId = Long.MIN_VALUE
             entry.session.chat.collect { entries ->
                 if (entries.isEmpty()) {
-                    lastLiveChatId = Long.MIN_VALUE
+                    previousLiveTailId = null
                     historicalPrefixCount = 0
                     firstHistoricalId = Long.MIN_VALUE
                     lastHistoricalId = Long.MIN_VALUE
@@ -1457,12 +1466,8 @@ class CompanionSessionManager(
                     lastHistoricalId = Long.MIN_VALUE
                 }
 
-                // 2. Scan live tail entries in O(1) amortized time.
-                val tailLiveId = entries.latestLiveChatId()
-                if (tailLiveId != null && tailLiveId < lastLiveChatId) {
-                    lastLiveChatId = Long.MIN_VALUE
-                }
-                lastLiveChatId = entries.forEachNewLiveChatEntry(lastLiveChatId) { chat ->
+                // 2. Scan the append suffix by previous tail identity, not allocation order.
+                previousLiveTailId = entries.forEachLiveChatAfterTail(previousLiveTailId) { chat ->
                     if (chat.kind == ChatKind.IM || chat.kind == ChatKind.OBJECT_IM) {
                         val list = candidates ?: ArrayList<ChatEntry>(1).also { candidates = it }
                         val _ = list.add(chat)
@@ -1510,11 +1515,13 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     newlyArrived?.forEach { chat ->
-                        listener.onCompanionIncomingIm(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            entry = chat,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionIncomingIm(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                entry = chat,
+                            )
+                        }
                     }
                 }
             }
@@ -1544,11 +1551,13 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for (notice in newlyArrived) {
-                        listener.onCompanionPaymentNotice(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            notice = notice,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionPaymentNotice(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                notice = notice,
+                            )
+                        }
                     }
                 }
             }
@@ -1585,12 +1594,14 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for ((offer, ts) in newlyArrived) {
-                        listener.onCompanionInventoryOffer(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            offer = offer,
-                            timestampMs = ts,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionInventoryOffer(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                offer = offer,
+                                timestampMs = ts,
+                            )
+                        }
                     }
                 }
             }
@@ -1618,14 +1629,23 @@ class CompanionSessionManager(
                 if (mutated) {
                     publishSnapshot()
                     for (notice in newlyArrived) {
-                        listener.onCompanionGroupNotice(
-                            accountScope = entry.accountScope,
-                            residentName = entry.profile.residentName,
-                            notice = notice,
-                        )
+                        deliverIfCurrent(entry) {
+                            listener.onCompanionGroupNotice(
+                                accountScope = entry.accountScope,
+                                residentName = entry.profile.residentName,
+                                notice = notice,
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private fun deliverIfCurrent(entry: ManagedCompanion, deliver: () -> Unit) {
+        synchronized(eventDeliveryLock) {
+            if (!synchronized(lock) { companions[entry.accountScope] === entry }) return
+            deliver()
         }
     }
 

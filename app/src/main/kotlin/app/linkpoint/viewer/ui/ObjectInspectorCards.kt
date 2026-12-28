@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1259,7 +1257,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_buy"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ShoppingCart,
+                            imageVector = LinkpointIcons.Inventory.ShoppingCart,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

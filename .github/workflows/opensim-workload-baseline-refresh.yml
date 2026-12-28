@@ -87,21 +87,13 @@ jobs:
             profile_ok=1
             for sample_idx in $(seq 1 "${OPENSIM_SAMPLES}"); do
               sample_dir="build/opensim-workload-samples/${profile}/sample-${sample_idx}"
-              sample_ok=0
-              for attempt in 1 2; do
-                echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} (attempt ${attempt}/2) ==="
-                rm -rf "${sample_dir}"
-                if python3 tools/opensim/live.py \
-                  --profile "${profile}" \
-                  --report-dir "${sample_dir}" \
-                  --strict-budgets; then
-                  sample_ok=1
-                  break
-                fi
-                echo "::warning::OpenSim workload profile=${profile} sample=${sample_idx} attempt ${attempt}/2 failed; retrying..."
-              done
-              if [ "${sample_ok}" -ne 1 ]; then
-                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts; continuing with remaining profiles."
+              echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} ==="
+              rm -rf "${sample_dir}"
+              if ! python3 tools/opensim/live.py \
+                --profile "${profile}" \
+                --report-dir "${sample_dir}" \
+                --strict-budgets; then
+                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed; continuing with remaining profiles."
                 profile_ok=0
                 break
               fi
@@ -151,8 +143,7 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
-            --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml \
-            --warn-on-spread
+            --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

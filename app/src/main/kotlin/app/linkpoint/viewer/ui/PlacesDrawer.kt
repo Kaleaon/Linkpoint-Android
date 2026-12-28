@@ -31,10 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1406,7 +1403,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                     label = stringResource(
                         if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
-                    icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                    icon = if (showTileGrid) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                     accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                     enabled = !favoritesReorderMode,
                     onClick = onToggleTileView,
@@ -1686,7 +1683,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     label = stringResource(
                         if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
-                    icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                    icon = if (tileView) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                     accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                     onClick = onToggleTileView,
                     modifier = Modifier
@@ -2324,7 +2321,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                             icon = if (destinationsExpanded) {
                                 Icons.Filled.CloseFullscreen
                             } else {
-                                Icons.Filled.OpenInFull
+                                LinkpointIcons.Layout.OpenInFull
                             },
                             testTag = "places_destinations_open_fullscreen",
                         ),
@@ -2643,103 +2640,6 @@ private fun placesHistoryRegionHealth(
 }
 
 @Composable
-internal fun LandmarkDestinationFolderPicker(
-    label: String,
-    selectedPath: String,
-    folders: List<LandmarkDestinationFolder>,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelect: (LandmarkDestinationFolder) -> Unit,
-    selectorTag: String,
-    optionTagPrefix: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    Box(modifier = Modifier.fillMaxWidth()) {
-        ThemedClickableSurface(
-            onClick = { onExpandedChange(true) },
-            shape = LocalLinkpointLook.current.tileShape,
-            color = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .linkpointExpandableSemantics(
-                    expanded = expanded,
-                    role = Role.DropdownList,
-                )
-                .testTag(selectorTag),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Inventory.Folder,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = selectedPath,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        ThemedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-        ) {
-            for (folder in folders) {
-                ThemedDropdownMenuItem(
-                    text = {
-                        Text(
-                            text = if (folder.depth > 0) {
-                                "${"  ".repeat(folder.depth)}${folder.name}"
-                            } else {
-                                folder.name
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Folder,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onSelect(folder) },
-                    modifier = Modifier.testTag("$optionTagPrefix${folder.folderId}"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun PlacesLandmarkFolderRow(
     name: String,
     landmarkCount: Int,
@@ -2820,7 +2720,7 @@ private fun PlacesPanelHeaderActions(
             onClick = onCreateLandmarkHere,
             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_create_landmark_here"),
         ) {
-            Icon(Icons.Filled.AddLocationAlt, stringResource(R.string.world_places_create_landmark_cd), tint = if (isConnected) cs.primary else cs.onSurfaceVariant)
+            Icon(LinkpointIcons.World.AddLocation, stringResource(R.string.world_places_create_landmark_cd), tint = if (isConnected) cs.primary else cs.onSurfaceVariant)
         }
         ThemedIconButton(
             onClick = { onShareCurrentQr(regionName) },
