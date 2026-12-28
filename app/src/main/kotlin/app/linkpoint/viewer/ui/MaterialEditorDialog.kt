@@ -420,14 +420,17 @@ fun MaterialEditorDialog(
         }
     }
 
-    val inventoryTextureNames = remember(inv.items) {
+    val inventoryTextureNames = remember(inv.items, draft.textures) {
         buildMap<UUID, String> {
-            for (items in inv.items.values) {
-                for (item in items) {
-                    val assetId = item.assetId ?: continue
-                    if (item.assetType == InventoryActionLogic.ASSET_TEXTURE && item.name.isNotBlank()) {
-                        putIfAbsent(assetId, item.name)
-                    }
+            for (assetId in draft.textures.values) {
+                if (assetId in this) continue
+                val name = inv.findItemNameByAssetId(
+                    assetId = assetId,
+                    assetType = InventoryActionLogic.ASSET_TEXTURE,
+                    requireNonBlankName = true,
+                )
+                if (name != null) {
+                    this[assetId] = name
                 }
             }
         }

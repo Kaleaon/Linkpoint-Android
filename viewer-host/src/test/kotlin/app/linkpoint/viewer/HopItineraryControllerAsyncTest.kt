@@ -271,10 +271,12 @@ class HopItineraryControllerAsyncTest {
             )
 
             controller.bindAccount(accountA)
+            controller.ensureHydrated()
             assertTrue(loadAStarted.await(5, TimeUnit.SECONDS))
 
             // Switch to account B while account A's hydration is still running.
             controller.bindAccount(accountB)
+            controller.ensureHydrated()
             allowLoadAFinish.countDown()
 
             // Wait for load(B) to start, apply a local edit before it finishes, then release load(B).
