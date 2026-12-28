@@ -54,13 +54,28 @@ internal class AvatarRenderer(
     private var skinningFrameIndex: Long = 0L
     private val pendingBoundsBySlice = HashMap<AvatarSkinningAtlas.Slice<SkinningBuffer>, MutableList<Drawn>>()
 
+    fun acquireSkinningSlice(
+        ownerKind: AvatarSkinningAtlas.PoolOwnerKind,
+        ownerLocalId: Long,
+        skin: LlMesh.MeshSkin,
+        activeJointIndices: IntArray?,
+        boneCount: Int,
+    ): AvatarSkinningAtlas.SliceHandle<SkinningBuffer> = skinningAtlas.acquire(
+        ownerKind = ownerKind,
+        ownerLocalId = ownerLocalId,
+        skin = skin,
+        activeJointIndices = activeJointIndices,
+        boneCount = boneCount,
+    )
+
     fun acquireAttachmentSkinningSlice(
         avatarLocalId: Long,
         skin: LlMesh.MeshSkin,
         activeJointIndices: IntArray?,
         boneCount: Int,
-    ): AvatarSkinningAtlas.SliceHandle<SkinningBuffer> = skinningAtlas.acquire(
-        avatarLocalId = avatarLocalId,
+    ): AvatarSkinningAtlas.SliceHandle<SkinningBuffer> = acquireSkinningSlice(
+        ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+        ownerLocalId = avatarLocalId,
         skin = skin,
         activeJointIndices = activeJointIndices,
         boneCount = boneCount,
@@ -572,8 +587,10 @@ internal class AvatarRenderer(
         drawn: Drawn,
         rm: RenderableManager,
     ) {
-        val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
-        uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm)
+        val state = coordinator.stateFor(avatarLocalId)
+        val pose = state?.pose ?: AvatarRig.computePose(fallbackScaleZ)
+        val poseRevision = state?.poseRevision ?: -1L
+        uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm, poseRevision = poseRevision)
     }
 
     /** Upload freshly CPU-skinned faces for a rigged mesh attachment or Animesh object. Caller owns the returned [GpuFace]s. */
@@ -595,71 +612,6 @@ internal class AvatarRenderer(
                 Geometry.upload(engine, skinned, retainWireframeIndices = retainWireframeIndices)
             }
         }
-    }
-
-    /** Upload static bind-pose rigged faces with GPU bone indices + weights for hardware vertex skinning. */
-    fun buildGpuSkinnedFaces(
-        faces: List<MeshFace>,
-        boneCount: Int,
-        assetId: UUID? = null,
-        lod: String? = null,
-        meshLevelCompacted: Boolean = false,
-        retainWireframeIndices: Boolean = false,
-    ): List<GpuFace>? {
-        if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES || faces.isEmpty()) return null
-        val maxIdx = boneCount - 1
-        if (sharedPool != null && assetId != null && lod != null) {
-            val key = SharedGeometryKey.RiggedMesh(
-                assetId = assetId,
-                lod = lod,
-                maxBoneIndex = maxIdx,
-                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                meshLevelCompacted = meshLevelCompacted,
-            )
-            val entry = sharedPool.getGeometry(key)
-            val existingPacked = entry?.currentFilamentPacked()
-            if (existingPacked != null) {
-                sharedPool.recordPackedHit()
-                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
-                val uploaded = Geometry.uploadPacked(
-                    engine,
-                    existingPacked,
-                    stagingPool,
-                    retainWireframeIndices = retainWireframeIndices,
-                )
-                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
-                return uploaded
-            }
-            if (sharedPool.isBackendSwapPinned) {
-                val layout = Geometry.selectConsolidatedVertexLayout(faces)
-                val packed = faces.map {
-                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
-                }
-                val uploaded = Geometry.uploadPacked(
-                    engine,
-                    packed,
-                    stagingPool = null,
-                    retainWireframeIndices = retainWireframeIndices,
-                )
-                sharedPool.attachFilamentPacked(key, faces, packed)
-                return uploaded
-            }
-            val uploaded = Geometry.uploadConsolidatedRigged(
-                engine,
-                faces,
-                maxIdx,
-                sharedPool.geometryScratchPool,
-                retainWireframeIndices = retainWireframeIndices,
-            )
-            sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
-            return uploaded
-        }
-        return Geometry.uploadConsolidatedRigged(
-            engine,
-            faces,
-            maxIdx,
-            retainWireframeIndices = retainWireframeIndices,
-        )
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */
@@ -1044,10 +996,10 @@ internal class AvatarRenderer(
         val ri = if (targetUsesSharedBuffer) 0 else rm.getInstance(entity)
         if (!targetUsesSharedBuffer && ri == 0) return
         val slice = drawn.skinningSlice
-        if (targetUsesSharedBuffer && slice != null && !isSystemAvatar) {
+        if (targetUsesSharedBuffer && slice != null) {
             val pose = resolveActivePose(
                 coordinator = coordinator,
-                isSystemAvatar = false,
+                isSystemAvatar = isSystemAvatar,
                 isAnimesh = drawn.isAnimesh,
                 objectLocalId = objectLocalId,
                 animeshRootLocalId = drawn.animeshRootLocalId,
@@ -1219,7 +1171,15 @@ internal class AvatarRenderer(
                 }
             },
             uploadGpuBonePalette = { pose ->
-                uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm)
+                val slice = drawn.skinningSlice
+                if (slice != null && inBatchedSkinningFrame) {
+                    skinningAtlas.markSliceDirty(slice, pose, st.poseRevision)
+                    if (drawn.jointBounds != null) {
+                        pendingBoundsBySlice.getOrPut(slice.slice) { ArrayList(2) }.add(drawn)
+                    }
+                } else {
+                    uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm, poseRevision = st.poseRevision)
+                }
             },
             skinCpuBody = { compacted, pose ->
                 val _ = skinFacesCpuInto(
