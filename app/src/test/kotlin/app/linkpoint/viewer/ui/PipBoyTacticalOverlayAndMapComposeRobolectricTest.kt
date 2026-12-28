@@ -122,6 +122,7 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
                 val accent = resolvePipBoyTacticalAccentColor(
                     accentColor = cs.primary,
                     surfaceBackground = opaqueBg,
+                    highContrast = false,
                 )
                 assertTrue(
                     "Pip-Boy tactical accent contrast < 3.0:1 for palette=${palette.key}",
@@ -133,6 +134,7 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
                 colorScheme = cs,
                 isLight = lp.isLight,
                 trackOutline = lp.trackOutline,
+                highContrast = false,
             )
             val scopeHalo = runtimeTokens.scopeHalo.copy(alpha = 1f)
             assertTrue(

@@ -169,12 +169,14 @@ class BackgroundHeartbeatWakeTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val sc = CoroutineScope(SupervisorJob() + dispatcher)
         val net = FakeNetworkMonitor(online = true)
+        val elapsed = AtomicLong(100_000L)
         val controller = AutoReconnectController(
             scope = sc,
             networkMonitor = net,
             maxAttempts = 3,
             baseDelayMs = 30_000L,
             maxDelayMs = 30_000L,
+            monotonicClock = elapsed::get,
         )
         val attemptEntered = CompletableDeferred<Unit>()
         val attemptGate = CompletableDeferred<Unit>()
@@ -193,6 +195,8 @@ class BackgroundHeartbeatWakeTest {
             assertTrue("Expected Scheduled state", controller.state.value is AutoReconnectState.Scheduled)
             assertFalse(attemptEntered.isCompleted)
 
+            // Simulate Doze clock advancing to the scheduled deadline while coroutine delay stayed frozen.
+            elapsed.set(130_000L)
             val wakeDeferred = async(dispatcher) {
                 controller.wakeScheduledBackoffAndAwait(timeoutMs = 3_500L)
             }
@@ -208,6 +212,80 @@ class BackgroundHeartbeatWakeTest {
             )
             assertTrue(attemptEntered.isCompleted)
             assertEquals(0L, testScheduler.currentTime)
+
+            val _ = attemptGate.complete(Unit)
+            runCurrent()
+        } finally {
+            controller.cancel()
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun autoReconnectWakeScheduledBackoffAndAwaitGatesOnScheduledDeadlineAndPreservesScheduledState() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val net = FakeNetworkMonitor(online = true)
+        val elapsed = AtomicLong(50_000L)
+        val controller = AutoReconnectController(
+            scope = sc,
+            networkMonitor = net,
+            maxAttempts = 3,
+            baseDelayMs = 30_000L,
+            maxDelayMs = 30_000L,
+            monotonicClock = elapsed::get,
+        )
+        val attempts = AtomicInteger(0)
+        val attemptGate = CompletableDeferred<Unit>()
+
+        try {
+            val started = controller.start(
+                shouldContinue = { true },
+                attemptReconnect = {
+                    val count = attempts.incrementAndGet()
+                    if (count == 1) {
+                        ReconnectAttemptResult.RETRY
+                    } else {
+                        attemptGate.await()
+                        ReconnectAttemptResult.CONNECTED
+                    }
+                },
+            )
+            assertTrue(started)
+            runCurrent()
+            val firstScheduled = controller.state.value as AutoReconnectState.Scheduled
+            assertEquals(80_000L, firstScheduled.scheduledDeadlineElapsedMs)
+
+            // Before the deadline elapses, wakeScheduledBackoffAndAwait must return false without waking.
+            elapsed.set(79_999L)
+            val earlyWake = async(dispatcher) {
+                controller.wakeScheduledBackoffAndAwait(timeoutMs = 3_500L)
+            }
+            runCurrent()
+            assertFalse("Early alarm must not wake controller before scheduledDeadlineElapsedMs", earlyWake.await())
+            assertEquals(firstScheduled, controller.state.value)
+            assertEquals(0, attempts.get())
+
+            // At exact deadline equality, wakeScheduledBackoffAndAwait wakes the controller.
+            elapsed.set(80_000L)
+            val dueWake = async(dispatcher) {
+                controller.wakeScheduledBackoffAndAwait(timeoutMs = 3_500L)
+            }
+            runCurrent()
+            assertTrue("Due alarm must wake controller when monotonicClock >= deadline", dueWake.await())
+            assertEquals(1, attempts.get())
+
+            // Second attempt is now Scheduled for 80_000 + 30_000 = 110_000L.
+            val secondScheduled = controller.state.value as AutoReconnectState.Scheduled
+            assertEquals(110_000L, secondScheduled.scheduledDeadlineElapsedMs)
+
+            // Unconditional wakeScheduledBackoff() (Doze exit / foreground return) still wakes early.
+            elapsed.set(85_000L)
+            controller.wakeScheduledBackoff()
+            runCurrent()
+            assertEquals(2, attempts.get())
+            assertTrue(controller.state.value is AutoReconnectState.Attempting)
 
             val _ = attemptGate.complete(Unit)
             runCurrent()
