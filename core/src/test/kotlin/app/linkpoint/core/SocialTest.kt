@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Sending friend requests and teleport offers, and what happens when the other side answers. */
 class SocialTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(), sessionId = UUID.randomUUID().toString(), secureSessionId = "", circuitCode = 99,
@@ -110,7 +110,7 @@ class SocialTest {
     }
 
     @Test fun socialActionsNeedAConnection() {
-        val s = ViewerSession(noHttp, CoroutineScope(Dispatchers.Default), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val s = ViewerSession(noHttp, liveIoTestScope(), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         assertThrows(IllegalStateException::class.java) { s.sendFriendRequest(UUID.randomUUID()) }
         assertTrue(s.outgoingFriendRequests.value.isEmpty())
         assertThrows(IllegalStateException::class.java) { s.offerTeleport(UUID.randomUUID()) }
@@ -170,7 +170,7 @@ class SocialTest {
  */
 class MuteListTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     /** Loopback simulator that speaks the mute-list and Xfer packets on top of handshake traffic. */
     private class MuteSim(
@@ -916,7 +916,7 @@ class RadarTest {
      */
     @Test fun coarseLocationsAreReadWithAgentIdsParallelToLocations() = runBlocking {
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
@@ -1041,7 +1041,7 @@ class RadarTest {
 
     @Test fun radarTeleportToAvatarTeleportHistoryAndAutoPilotWorkEndToEnd() = runBlocking {
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 LoginResult(
@@ -1135,7 +1135,7 @@ class RadarTest {
  * and single-fetch-per-login guarding across teleports.
  */
 class OfflineImTest {
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seed: String = "", sessionId: UUID = UUID.randomUUID()) = LoginResult(
         agentId = sim.agent.toString(),

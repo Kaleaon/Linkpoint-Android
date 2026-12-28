@@ -36,7 +36,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -99,7 +98,7 @@ class MobileNetworkRecoveryTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     // ---- NetworkMonitor handover counter -----------------------------------------------------
 
@@ -601,7 +600,7 @@ class MobileNetworkRecoveryTest {
             val accepted = CompletableDeferred<Unit>()
             val releaseServer = CompletableDeferred<Unit>()
             val serverJob =
-                launch(Dispatchers.IO) {
+                launch(liveIoTestDispatcher()) {
                     try {
                         server.accept().use { sock ->
                             accepted.complete(Unit)
@@ -614,7 +613,7 @@ class MobileNetworkRecoveryTest {
 
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val reqJob =
-                launch(Dispatchers.IO) {
+                launch(liveIoTestDispatcher()) {
                     http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
                 }
 
@@ -1036,7 +1035,7 @@ class MobileNetworkRecoveryTest {
 
             s.probeOrReconnectAfterHandover()
 
-            // The Disconnected notice is collected on Dispatchers.Default, so await its
+            // The Disconnected notice is collected on a real dispatcher, so await its
             // delivery (and the terminal state) with a generous deadline instead of
             // asserting in the same instant the probe returns — under a loaded CI runner
             // the collector can lag the escalation it is reporting.

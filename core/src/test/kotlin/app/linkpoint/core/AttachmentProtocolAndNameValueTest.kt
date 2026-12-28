@@ -24,9 +24,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -369,7 +367,7 @@ class AttachmentProtocolAndNameValueTest {
         val hud2 = InventoryItem(UUID.randomUUID(), rootId, "HUD Two", 6, 6, "", UUID.randomUUID())
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -405,7 +403,7 @@ class AttachmentProtocolAndNameValueTest {
         val att3 = InventoryItem(UUID.randomUUID(), folderId, "AO HUD", 6, 6, "", UUID.randomUUID())
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -440,7 +438,7 @@ class AttachmentProtocolAndNameValueTest {
         val cofLinkId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -516,7 +514,7 @@ class AttachmentProtocolAndNameValueTest {
         val hudFullId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -607,7 +605,7 @@ class AttachmentProtocolAndNameValueTest {
         val newDefaultId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -725,7 +723,7 @@ class AttachmentProtocolAndNameValueTest {
         val worldObjFullId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -798,7 +796,7 @@ class AttachmentProtocolAndNameValueTest {
         val worldAttachItemId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val notices = CopyOnWriteArrayList<ViewerNotice>()
             val noticeJob = scope.launch(Dispatchers.Unconfined) {
@@ -889,7 +887,7 @@ class AttachmentProtocolAndNameValueTest {
         val otherAvatarItemId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
@@ -987,7 +985,7 @@ class AttachmentProtocolAndNameValueTest {
         val cofLinkId = UUID.randomUUID()
 
         AttachmentFakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
