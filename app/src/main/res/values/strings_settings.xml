@@ -2502,6 +2502,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s to %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -2512,6 +2513,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Worn shape is no-modify. Apply to preview, then use Save as New Shape.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Import Shape Preview</string>
     <string name="settings_outfits_appearance_xml_import_read_error">Could not read shape XML: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">Include %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">This XML changes avatar sex from Male to Female and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">This XML changes avatar sex from Female to Male and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Selected XML file exceeds the 512 KB safety limit.</string>

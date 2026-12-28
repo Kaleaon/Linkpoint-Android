@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.HudTapMacroResolver
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.PointerCaptureStateTracker
@@ -1529,19 +1530,13 @@ internal class WorldScreenState(
                 } else {
                     0
                 }
-                val captureMaxLongEdgePx = resolveSnapshotCaptureMaxLongEdgePx(
+                val capturePolicy = PixelCopyCapturePolicy.TierAwareViewport(
                     deviceTier = currentDeviceTier,
-                    batterySaver = effectiveBatterySaver,
+                    batterySaverEnabled = effectiveBatterySaver,
                     thermalProtectionActive = thermalProtectionActive,
+                    additionalMaxLongEdgePx = passthroughMaxLongEdgePx,
                 )
-                val effectiveMaxLongEdgePx = when {
-                    passthroughMaxLongEdgePx > 0 && captureMaxLongEdgePx > 0 ->
-                        minOf(passthroughMaxLongEdgePx, captureMaxLongEdgePx)
-
-                    passthroughMaxLongEdgePx > 0 -> passthroughMaxLongEdgePx
-
-                    else -> captureMaxLongEdgePx
-                }
+                val effectiveMaxLongEdgePx = capturePolicy.resolveMaxLongEdgePx(sv.width, sv.height)
                 val passthroughBgProvider: (suspend () -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
                     {
                         passthroughPreviewViewRef?.let { previewView ->
@@ -1559,9 +1554,9 @@ internal class WorldScreenState(
                     renderer = renderer,
                     requestHdr = !captureViewerUi && renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
                     batterySaver = effectiveBatterySaver,
+                    capturePolicy = capturePolicy,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
                     thermalProtectionActive = thermalProtectionActive,
-                    maxLongEdgePx = effectiveMaxLongEdgePx,
                     showUiInSnapshot = captureViewerUi,
                     hostWindowView = hostWindowView,
                 )
@@ -1586,9 +1581,9 @@ internal class WorldScreenState(
                             renderer = renderer,
                             requestHdr = false,
                             batterySaver = effectiveBatterySaver,
+                            capturePolicy = capturePolicy,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
                             thermalProtectionActive = thermalProtectionActive,
-                            maxLongEdgePx = effectiveMaxLongEdgePx,
                             showUiInSnapshot = captureViewerUi,
                             hostWindowView = hostWindowView,
                         )
@@ -1663,6 +1658,7 @@ internal class WorldScreenState(
                 }
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
+                val faceCapturePolicy = PixelCopyCapturePolicy.PanoramaCubemapFace(faceSizePx = faceSize)
                 val outWidth = tierDefaults.panoramaOutputWidth
                 val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
@@ -1672,7 +1668,12 @@ internal class WorldScreenState(
                     perFaceTimeoutMs = CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
                     scrimDelayMs = CubemapCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
                     captureFace = {
-                        SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
+                        SnapshotCapture.captureSurfaceBitmap(
+                            surfaceView = sv,
+                            capturePolicy = faceCapturePolicy,
+                            targetWidth = faceSize,
+                            targetHeight = faceSize,
+                        )
                     },
                     recycleFace = { bmp ->
                         if (!bmp.isRecycled) bmp.recycle()

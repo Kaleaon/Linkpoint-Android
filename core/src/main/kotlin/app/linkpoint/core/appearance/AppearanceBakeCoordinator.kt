@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -151,6 +153,8 @@ class AppearanceBakeCoordinator(
     )
 
     private val regionGeneration = AtomicLong(0L)
+    private val _regionGenerationFlow = MutableStateFlow(0L)
+    internal val regionGenerationFlow: StateFlow<Long> = _regionGenerationFlow.asStateFlow()
     private val bakeGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private val cofVersionStale = AtomicBoolean(false)
@@ -258,6 +262,7 @@ class AppearanceBakeCoordinator(
         explicitSsaJobToCancel?.cancel()
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
         onCancelLegacyBake()
+        _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
         return gen
     }
@@ -446,8 +451,8 @@ class AppearanceBakeCoordinator(
     fun onDisconnected() {
         var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
         var explicitSsaJobToCancel: Job? = null
-        synchronized(scheduleLock) {
-            val _ = regionGeneration.incrementAndGet()
+        val gen = synchronized(scheduleLock) {
+            val nextGen = regionGeneration.incrementAndGet()
             val _ = bakeGeneration.incrementAndGet()
             regionConfigured.set(false)
             _regionConfig.value = RegionSsaConfig()
@@ -465,10 +470,12 @@ class AppearanceBakeCoordinator(
             pendingDeferredLegacyIndices.clear()
             clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
+            nextGen
         }
         explicitSsaJobToCancel?.cancel()
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
         onCancelLegacyBake()
+        _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
     }
 
