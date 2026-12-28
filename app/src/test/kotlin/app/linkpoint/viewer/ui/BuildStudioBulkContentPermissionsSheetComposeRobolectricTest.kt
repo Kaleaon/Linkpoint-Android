@@ -10,6 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +22,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -34,13 +43,16 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -253,8 +265,10 @@ class BuildStudioBulkContentPermissionsSheetComposeRobolectricTest {
             fetchingInventories = false,
         )
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("bulk_content_progress").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("bulk_content_progress_text")
+        val _ = composeRule.onNodeWithTag("bulk_content_progress")
+            .assertIsDisplayed()
+            .assertTextContains("Updating 6 of 9 matching items · 1 skipped", substring = true)
+        val _ = composeRule.onNodeWithTag("bulk_content_progress_text", useUnmergedTree = true)
             .assertTextContains("Updating 6 of 9 matching items · 1 skipped", substring = true)
         val _ = composeRule.onNodeWithTag("bulk_content_apply").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("bulk_content_cancel").assertIsEnabled().performClick()
@@ -337,5 +351,324 @@ class BuildStudioBulkContentPermissionsSheetComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("bulk_content_close").assertIsNotEnabled()
+    }
+
+    @Test
+    fun exposesHeadingsSelectionRolesAndNextOwnerTraversalGroup() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Vendor Booth",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 4,
+                    canMutate = true,
+                    applying = false,
+                    progress = null,
+                    result = null,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headingMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        for (heading in listOf("Scope", "Asset Types", "Permissions", "Next Owner")) {
+            val _ = composeRule.onNode(hasText(heading) and headingMatcher).assertExists()
+        }
+
+        // Scope group exposes SelectableGroup and RadioButton roles
+        val _ = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .assertExists()
+        val radioRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        val _ = composeRule.onNodeWithTag("bulk_content_scope_selected_prim").assert(radioRole)
+        val _ = composeRule.onNodeWithTag("bulk_content_scope_entire_linkset").assert(radioRole)
+
+        // Asset Types chips expose Checkbox role and ToggleableState
+        val checkboxRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        val _ = composeRule.onNodeWithTag("bulk_content_asset_script")
+            .assert(checkboxRole)
+            .assertIsOn()
+        val _ = composeRule.onNodeWithTag("bulk_content_asset_object")
+            .performScrollTo()
+            .assert(checkboxRole)
+            .assertIsOff()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("bulk_content_asset_object").assertIsOn()
+
+        // Next Owner section groups heading + switches with isTraversalGroup = true
+        val _ = composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true) and
+                hasAnyChild(hasText("Next Owner") and headingMatcher) and
+                hasAnyChild(hasTestTag("bulk_content_perm_next_modify")) and
+                hasAnyChild(hasTestTag("bulk_content_perm_next_copy")) and
+                hasAnyChild(hasTestTag("bulk_content_perm_next_transfer")),
+        ).assertExists()
+    }
+
+    @Test
+    fun exposesLiveRegionsAndInlineEmptyAssetTypeError() {
+        var canMutate by mutableStateOf(true)
+        var applying by mutableStateOf(false)
+        var progress by mutableStateOf<BulkContentPermissionsProgress?>(null)
+        var result by mutableStateOf<BulkContentPermissionsResult?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Vendor Booth",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 4,
+                    canMutate = canMutate,
+                    applying = applying,
+                    progress = progress,
+                    result = result,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val politeLive = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        val assertiveLive = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+
+        // Interactive empty selection shows assertive inline error
+        composeRule.onNodeWithTag("bulk_content_asset_error").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("bulk_content_asset_clear").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("bulk_content_asset_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(assertiveLive)
+            .assertTextContains("Select at least one asset type to apply permissions.", substring = true)
+
+        // Read-only state hides empty-selection error and marks read-only banner as polite live region
+        canMutate = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bulk_content_asset_error").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("bulk_content_readonly_banner")
+            .assertExists()
+            .assert(politeLive)
+
+        // Applying state hides empty-selection error and marks progress as polite live region
+        canMutate = true
+        applying = true
+        progress = BulkContentPermissionsProgress(
+            processedPrims = 1,
+            totalPrims = 4,
+            processedItems = 2,
+            totalMatchingItems = 5,
+            updatedItems = 2,
+            skippedItems = 0,
+            failedItems = 0,
+            fetchingInventories = false,
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bulk_content_asset_error").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("bulk_content_progress")
+            .assertIsDisplayed()
+            .assert(politeLive)
+
+        // Successful result uses polite live region
+        applying = false
+        result = BulkContentPermissionsResult(
+            traversedPrims = 4,
+            skippedPrims = 0,
+            updatedItems = 5,
+            skippedItems = 0,
+            failedItems = 0,
+            cancelled = false,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
+            .assertIsDisplayed()
+            .assert(politeLive)
+
+        // Cancelled result without failures uses polite live region
+        result = BulkContentPermissionsResult(
+            traversedPrims = 2,
+            skippedPrims = 0,
+            updatedItems = 2,
+            skippedItems = 1,
+            failedItems = 0,
+            cancelled = true,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
+            .assertIsDisplayed()
+            .assert(politeLive)
+
+        // Result with failures uses assertive live region
+        result = BulkContentPermissionsResult(
+            traversedPrims = 4,
+            skippedPrims = 0,
+            updatedItems = 3,
+            skippedItems = 1,
+            failedItems = 1,
+            cancelled = false,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
+            .assertIsDisplayed()
+            .assert(assertiveLive)
+    }
+
+    @Test
+    fun hostEmitsCancelledStatusOnCancelAndSuppressesStatusOnDispose() {
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 777L, fullId = objId)
+        val info = ObjectInspectInfo(
+            objectId = objId,
+            name = "Vendor Booth",
+            ownerId = null,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val delegate = OfflineSceneBuildBackend(OfflineBuildStudioState())
+        val suspendingBackend = object : BuildMutationBackend by delegate {
+            override suspend fun bulkUpdateTaskInventoryPermissions(
+                selectedLocalId: Long,
+                includeLinkset: Boolean,
+                assetTypes: Set<Int>,
+                desiredNextOwnerMask: Long,
+                shareWithGroup: Boolean,
+                allowEveryoneCopy: Boolean,
+                onProgress: (BulkContentPermissionsProgress) -> Unit,
+                onError: (String) -> Unit,
+            ): BulkContentPermissionsResult? {
+                onProgress(
+                    BulkContentPermissionsProgress(
+                        processedPrims = 1,
+                        totalPrims = 2,
+                        processedItems = 3,
+                        totalMatchingItems = 6,
+                        updatedItems = 2,
+                        skippedItems = 1,
+                        failedItems = 0,
+                        fetchingInventories = false,
+                    ),
+                )
+                awaitCancellation()
+            }
+        }
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+        var showHost by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showHost) {
+                    BuildStudioBulkContentPermissionsHost(
+                        backend = suspendingBackend,
+                        selectedObject = selected,
+                        linksetMembers = listOf(selected),
+                        inspectInfo = info,
+                        propsMap = mapOf(objId to info),
+                        canMutate = true,
+                        readOnlyMessage = "Read only",
+                        onDismiss = {},
+                        onStatus = { message, isError -> statuses += message to isError },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start batch and cancel via Cancel button -> onStatus must receive cancelled summary
+        val _ = composeRule.onNodeWithTag("bulk_content_apply").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bulk_content_cancel").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, statuses.size)
+        assertTrue(
+            "Expected cancelled summary in onStatus, got: ${statuses.first().first}",
+            statuses.first().first.contains("Cancelled · Updated 2 · Skipped 1 · Failed 0"),
+        )
+        assertFalse(statuses.first().second)
+
+        // Start batch again and dispose host -> onStatus must NOT emit stale cancellation status
+        statuses.clear()
+        val _ = composeRule.onNodeWithTag("bulk_content_apply").performClick()
+        composeRule.waitForIdle()
+        showHost = false
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Disposed host must not emit cancellation onStatus, got: $statuses",
+            statuses.isEmpty(),
+        )
+    }
+
+    @Test
+    fun portrait320dpAt2xFontScaleReflowsAssetTypesHeaderWithoutOverlapOrClipping() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp-port")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    BuildStudioBulkContentPermissionsSheet(
+                        objectName = "Vendor Booth",
+                        totalLinksetPrims = 4,
+                        modifiableLinksetPrimCount = 4,
+                        canMutate = true,
+                        applying = false,
+                        progress = null,
+                        result = null,
+                        onApply = {},
+                        onCancelApply = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetBounds = composeRule.onNodeWithTag("build_bulk_content_permissions_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headingNode = composeRule.onNode(
+            hasText("Asset Types") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
+        )
+        val titleBounds = headingNode
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val allBounds = composeRule.onNodeWithTag("bulk_content_asset_all")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val clearBounds = composeRule.onNodeWithTag("bulk_content_asset_clear")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "All button must stack beneath Asset Types heading at 320dp (allTop=${allBounds.top}, titleBottom=${titleBounds.bottom})",
+            allBounds.top >= titleBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Clear button must stack beneath Asset Types heading at 320dp (clearTop=${clearBounds.top}, titleBottom=${titleBounds.bottom})",
+            clearBounds.top >= titleBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "All button must stay within sheet width (allRight=${allBounds.right}, sheetRight=${sheetBounds.right})",
+            allBounds.right <= sheetBounds.right + 1.dp,
+        )
+        assertTrue(
+            "Clear button must stay within sheet width (clearRight=${clearBounds.right}, sheetRight=${sheetBounds.right})",
+            clearBounds.right <= sheetBounds.right + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("bulk_content_cancel")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("bulk_content_apply")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 }

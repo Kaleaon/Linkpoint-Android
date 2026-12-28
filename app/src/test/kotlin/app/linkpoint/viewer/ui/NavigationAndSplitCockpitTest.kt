@@ -363,7 +363,11 @@ class NavigationAndSplitCockpitTest {
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
         ).forEach { fileName ->
-            val src = uiSource(fileName)
+            val src = if (fileName == "RootLcarsShell.kt") {
+                uiSource(fileName) + "\n" + uiSource("LcarsSplitFrameSections.kt")
+            } else {
+                uiSource(fileName)
+            }
             assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
             assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))
             assertTrue(

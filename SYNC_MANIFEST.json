@@ -1,7 +1,8 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 2102,
+  "import_build_file_count": 2103,
   "included_exact_files": [
+    "tools/ci/app_test_shard_timings.json",
     "tools/ci/baseline_common.py",
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
@@ -19,6 +20,7 @@
     "tools/ci/strict_json.py",
     "tools/ci/thermal_stability_baseline.json",
     "tools/ci/thermal_stability_baseline_physical.json",
+    "tools/ci/ui_ratcheted_token_allowlists.json",
     "tools/ci/ui_token_exemption_manifest.json",
     "tools/ci/wall_clock_polling_baseline.txt"
   ],
@@ -55,7 +57,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "54b783b2c8fa18ed7c5f8692197b752bc62877f0",
-  "tests_only_file_count": 5028,
-  "tests_only_total_files": 5029
+  "source_sha": "676f85e04e6bf20d7a9c2951c5483072e1b7aaff",
+  "tests_only_file_count": 5031,
+  "tests_only_total_files": 5032
 }
