@@ -25,11 +25,11 @@ import kotlinx.coroutines.Dispatchers
 suspend fun SnapshotCapture.captureWindowBitmap(
     surfaceView: SurfaceView,
     hostWindowView: View?,
+    capturePolicy: PixelCopyCapturePolicy,
     targetWidth: Int = 0,
     targetHeight: Int = 0,
     framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
     preferredColorSpace: ColorSpace? = null,
-    maxLongEdgePx: Int = 0,
 ): Bitmap? {
     val window = hostWindowView?.context?.findHostActivityWindow()
     val srcRect = if (window != null) {
@@ -41,11 +41,11 @@ suspend fun SnapshotCapture.captureWindowBitmap(
         hasWindow = window != null && srcRect != null,
         srcW = srcRect?.width() ?: 0,
         srcH = srcRect?.height() ?: 0,
+        capturePolicy = capturePolicy,
         targetWidth = targetWidth,
         targetHeight = targetHeight,
         framingMode = framingMode,
         preferredColorSpace = preferredColorSpace,
-        maxLongEdgePx = maxLongEdgePx,
         requestWindowPixelCopy = { bmp, onFinished ->
             val attachedWindow = window
             val rect = srcRect
@@ -64,11 +64,11 @@ suspend fun SnapshotCapture.captureWindowBitmap(
         fallbackSurfaceCapture = {
             captureSurfaceBitmap(
                 surfaceView = surfaceView,
+                capturePolicy = capturePolicy,
                 targetWidth = targetWidth,
                 targetHeight = targetHeight,
                 framingMode = framingMode,
                 preferredColorSpace = preferredColorSpace,
-                maxLongEdgePx = maxLongEdgePx,
             )
         },
     )
@@ -78,11 +78,11 @@ internal suspend fun SnapshotCapture.captureWindowBitmapInternal(
     hasWindow: Boolean,
     srcW: Int,
     srcH: Int,
+    capturePolicy: PixelCopyCapturePolicy,
     targetWidth: Int = 0,
     targetHeight: Int = 0,
     framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
     preferredColorSpace: ColorSpace? = null,
-    maxLongEdgePx: Int = 0,
     framingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     requestWindowPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
     fallbackSurfaceCapture: suspend () -> Bitmap?,
@@ -91,12 +91,12 @@ internal suspend fun SnapshotCapture.captureWindowBitmapInternal(
         val windowBitmap = captureSurfaceBitmapInternal(
             srcW = srcW,
             srcH = srcH,
+            capturePolicy = capturePolicy,
             isSurfaceValid = true,
             targetWidth = targetWidth,
             targetHeight = targetHeight,
             framingMode = framingMode,
             preferredColorSpace = preferredColorSpace,
-            maxLongEdgePx = maxLongEdgePx,
             framingDispatcher = framingDispatcher,
             requestPixelCopy = requestWindowPixelCopy,
         )
@@ -112,15 +112,18 @@ internal suspend fun SnapshotCapture.captureSnapshotSourceBitmap(
     showUiInSnapshot: Boolean,
     hostWindowView: View?,
     preferredColorSpace: ColorSpace?,
+    capturePolicy: PixelCopyCapturePolicy,
 ): Bitmap? = if (showUiInSnapshot && hostWindowView != null) {
     captureWindowBitmap(
         surfaceView = surfaceView,
         hostWindowView = hostWindowView,
+        capturePolicy = capturePolicy,
         preferredColorSpace = preferredColorSpace,
     )
 } else {
     captureSurfaceBitmap(
         surfaceView = surfaceView,
+        capturePolicy = capturePolicy,
         preferredColorSpace = preferredColorSpace,
     )
 }

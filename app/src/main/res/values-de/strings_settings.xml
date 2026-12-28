@@ -2441,6 +2441,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Importvorschau schließen</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s einklappen</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s zu %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML-Fehler verwerfen</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Die ausgewählte XML-Datei ist leer.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Die ausgewählte XML-Datei enthält keine erkannten Formparameter.</string>
@@ -2451,6 +2452,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Getragene Form ist nicht änderbar. Für die Vorschau anwenden und dann „Als neue Form speichern“ verwenden.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Form-Importvorschau</string>
     <string name="settings_outfits_appearance_xml_import_read_error">Form-XML konnte nicht gelesen werden: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">%1$s einschließen</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Dieses XML ändert das Avatar-Geschlecht von Männlich zu Weiblich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Dieses XML ändert das Avatar-Geschlecht von Weiblich zu Männlich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Die ausgewählte XML-Datei überschreitet das Sicherheitslimit von 512 KB.</string>

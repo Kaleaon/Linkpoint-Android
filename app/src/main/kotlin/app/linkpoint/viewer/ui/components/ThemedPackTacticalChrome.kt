@@ -757,47 +757,6 @@ internal fun Modifier.chromeSurfaceFrame(
 }
 
 /**
- * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
- * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
- * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
- */
-internal fun Modifier.themedChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    showTopEdgeTicks: Boolean = showChevronNotches,
-    topSurfaceColor: Color? = null,
-    cyberpunkCutSize: Dp = 8.dp,
-    highContrast: Boolean = false,
-): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
-    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
-    -> chromeSurfaceFrame(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        showTopEdgeTicks = showTopEdgeTicks,
-        topSurfaceColor = topSurfaceColor,
-        cyberpunkCutSize = cyberpunkCutSize,
-        includeCyberpunkCornerTicks = true,
-        highContrast = highContrast,
-    )
-
-    SurfaceCornerFrame.NONE,
-    SurfaceCornerFrame.PIP_BOY_BRACKETS,
-    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
-    -> this
-}
-
-/**
  * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
  * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
  * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -847,89 +806,6 @@ internal fun Modifier.rememberChromeSurfaceFrame(
         includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
         artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
         highContrast = highContrast,
-    )
-}
-
-/**
- * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
- * for persistent bars and transient snackbars.
- */
-@Immutable
-internal data class StargateChromeFramingSpec(
-    val isStargateFrame: Boolean,
-    val surfaceBorder: BorderStroke?,
-    val tacticalColors: StargateTacticalColors?,
-    val chamferSize: Dp,
-    val strokeWidth: Dp,
-    val showChevronNotches: Boolean,
-)
-
-/**
- * Resolves Stargate Command framing, WCAG 2.2 AA contrast-verified tactical colors, and outer
- * `Surface` border suppression for persistent bars (`ParcelAudioBar`, `ChatComposer`) and
- * transient snackbars (`LinkpointSnackbarHost`) against the actual [containerColor].
- *
- * Non-Stargate layout packs leave [surfaceBorder] untouched (via [resolveChromeSurfaceBorder]
- * with `glassEnabled = false`) and return `isStargateFrame = false`.
- */
-internal fun resolveStargateChromeFramingSpec(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    border: BorderStroke? = null,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    highContrast: Boolean = false,
-): StargateChromeFramingSpec {
-    val spec = resolveChromeSurfaceFramingSpec(
-        pack = pack,
-        colorScheme = colorScheme,
-        containerColor = containerColor,
-        border = border,
-        accentColor = accentColor,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        highContrast = highContrast,
-    )
-    return StargateChromeFramingSpec(
-        isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
-        surfaceBorder = spec.surfaceBorder,
-        tacticalColors = spec.stargateTacticalColors,
-        chamferSize = spec.chamferSize,
-        strokeWidth = spec.strokeWidth,
-        showChevronNotches = spec.showChevronNotches,
-    )
-}
-
-/**
- * Applies [stargateTacticalFrameForSurface] when [pack] uses [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME],
- * resolving WCAG 2.2 AA contrast-safe border and chevron colors against [containerColor].
- * Returns `this` unchanged for all non-Stargate layout packs.
- */
-internal fun Modifier.stargateChromeSurfaceFrame(
-    pack: LayoutPack,
-    colorScheme: ColorScheme,
-    containerColor: Color,
-    accentColor: Color = colorScheme.primary,
-    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
-    strokeWidth: Dp = 1.5.dp,
-    showChevronNotches: Boolean = true,
-    topSurfaceColor: Color? = null,
-): Modifier {
-    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-        return this
-    }
-    return stargateTacticalFrameForSurface(
-        accentColor = accentColor,
-        containerColor = containerColor,
-        colorScheme = colorScheme,
-        chamferSize = chamferSize,
-        strokeWidth = strokeWidth,
-        showChevronNotches = showChevronNotches,
-        topSurfaceColor = topSurfaceColor,
     )
 }
 

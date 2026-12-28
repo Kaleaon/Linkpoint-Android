@@ -1068,6 +1068,7 @@ private fun LslScriptEditorDialogContent(
         maxHeight = Dp.Unspecified,
         fillMaxHeight = true,
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         closeTestTag = "lsl_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
