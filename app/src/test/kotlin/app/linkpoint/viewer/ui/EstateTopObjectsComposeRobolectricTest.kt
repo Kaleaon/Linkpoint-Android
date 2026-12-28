@@ -279,6 +279,20 @@ class EstateTopObjectsComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun largeTypeKeepsCurrentSortCaptionReadable() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EstateTopObjectsSheetChromeContainer(width = 360.dp, fontScale = 2.0f)
+            }
+        }
+        val caption = composeRule.onNodeWithTag("estate_top_objects_caption")
+        val _ = caption.assertIsDisplayed()
+        assertButtonLabelHasNoVisualOverflow("Current sort at 2.0x", caption)
+        val _ = composeRule.onNodeWithTag("estate_top_objects_sort_btn").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
     @Config(qualifiers = "+es")
     fun compact360DpSpanishLabelsWrapCleanlyWithoutTruncationAcrossDensities() {
         var activeProfile by mutableStateOf(DensityProfile.COMPACT)

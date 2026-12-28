@@ -279,4 +279,28 @@ class GlesWaterLodAndVertexWavesTest {
         assertEquals(4, GlesWaterUniformPolicy.WAVE_DIRECTION_23.size)
         assertEquals(1.7f, GlesWaterUniformPolicy.WAVE_AMPLITUDE.sum(), 1e-6f)
     }
+
+    @Test
+    fun waterShadersCoupleAnalyticVertexSwellGradientIntoFragmentNormalBeforeLightingAndReflection() {
+        for (useEs3 in listOf(false, true)) {
+            val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = useEs3)
+            val vs = pair.vertexSource
+            val fs = pair.fragmentSource
+
+            assertTrue("Expected computeWaterWaveSlope helper in vertex shader", vs.contains("vec2 computeWaterWaveSlope(vec2 worldXY)"))
+            assertTrue("Expected vWaveSlope varying output in vertex shader", vs.contains("vec2 vWaveSlope;"))
+            assertTrue("Expected 4-octave analytic cosine derivative in vertex shader", vs.contains("amplitude.x * frequency.x * cos(dot(uWaveDirection01.xy, worldXY)"))
+            assertTrue("Expected 4-octave analytic cosine derivative octave 4 in vertex shader", vs.contains("amplitude.w * frequency.w * cos(dot(uWaveDirection23.zw, worldXY)"))
+            assertTrue("Expected vWaveSlope varying input in fragment shader", fs.contains("vec2 vWaveSlope;"))
+
+            val slopeFoldIdx = fs.indexOf("n = normalize(vec3(n.xy - vWaveSlope, n.z));")
+            val ndvIdx = fs.indexOf("float ndv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);")
+            val fresnelIdx = fs.indexOf("float fresnel = clamp(uFresnelParams.y")
+            val specIdx = fs.indexOf("float spec = pow(max(dot(n, halfVec), 0.0)")
+            assertTrue("Fragment shader must fold -vWaveSlope into normal n", slopeFoldIdx >= 0)
+            assertTrue("Wave slope must fold into normal n before ndv", slopeFoldIdx < ndvIdx)
+            assertTrue("Wave slope must fold into normal n before fresnel", slopeFoldIdx < fresnelIdx)
+            assertTrue("Wave slope must fold into normal n before specular", slopeFoldIdx < specIdx)
+        }
+    }
 }
