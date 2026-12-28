@@ -1980,9 +1980,13 @@ private fun ScriptDialogSheetContent(
                 )
             }
             if (dialog.message.isNotBlank()) {
-                Text(
-                    text = dialog.message,
-                    style = MaterialTheme.typography.bodyMedium,
+                TranslatableTextBlock(
+                    contentKey = "script_dialog:${dialog.objectId}:${dialog.channel}:${dialog.message.hashCode()}",
+                    rawText = dialog.message,
+                    controller = host.chatTranslationController,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    textColor = cs.onSurface,
+                    textModifier = Modifier.testTag("script_dialog_message_text"),
                 )
             }
             ScriptDialogInteractionContent(

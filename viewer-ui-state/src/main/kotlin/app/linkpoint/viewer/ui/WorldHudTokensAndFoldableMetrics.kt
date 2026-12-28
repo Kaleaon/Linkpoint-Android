@@ -408,3 +408,20 @@ fun resolveWorldHudFoldableSafePaneMetrics(
         bottomPaneTopDp = (bottomPane.topPx / safeDensity).dp,
     )
 }
+
+/**
+ * Clamps a bottom-anchored overlay's bottom padding against [paneHeightDp] during `TABLETOP`
+ * posture so the overlay remains visible inside the lower pane with at least [minVisibleHeightDp]
+ * of vertical room below the horizontal hinge. In non-tabletop postures, returns [bottomPaddingDp]
+ * unchanged.
+ */
+fun clampTabletopOverlayBottomPaddingDp(
+    bottomPaddingDp: Dp,
+    paneHeightDp: Dp,
+    isTabletopConstrained: Boolean,
+    minVisibleHeightDp: Dp = HUD_MIN_TOUCH_TARGET,
+): Dp = if (isTabletopConstrained) {
+    bottomPaddingDp.coerceAtMost((paneHeightDp - minVisibleHeightDp).coerceAtLeast(0.dp))
+} else {
+    bottomPaddingDp
+}

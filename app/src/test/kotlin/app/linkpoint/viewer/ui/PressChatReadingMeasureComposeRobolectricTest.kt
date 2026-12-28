@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -782,24 +783,10 @@ class PressChatReadingMeasureComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
-            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-
-            assertWithinCenteredColumn(presenceBounds, rootBounds, "non-Press presence status chip", measureDp = 760f)
-            assertWithinCenteredColumn(searchBounds, rootBounds, "non-Press search header button", measureDp = 760f)
-            assertWithinCenteredColumn(moreBounds, rootBounds, "non-Press overflow action button", measureDp = 760f)
-            val chromeSpan = moreBounds.right.value - presenceBounds.left.value
-            assertTrue(
-                "Expected non-Press topChromeBar controls span ($chromeSpan dp) to exceed 520 dp and stay <= 760 dp",
-                chromeSpan > 520f && chromeSpan <= 760f + 1f,
-            )
+            // Standalone topChromeBar was merged into SubViewBarHost; ChatScreen mounts no duplicate chrome row.
+            composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true).assertDoesNotExist()
 
             val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
                 .assertIsDisplayed()
@@ -843,19 +830,9 @@ class PressChatReadingMeasureComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
-            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-
-            assertWithinCenteredColumn(presenceBounds, rootBounds, "Press presence status chip", measureDp = 520f)
-            assertWithinCenteredColumn(searchBounds, rootBounds, "Press search header button", measureDp = 520f)
-            assertWithinCenteredColumn(moreBounds, rootBounds, "Press overflow action button", measureDp = 520f)
+            composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true).assertDoesNotExist()
 
             val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
                 .assertIsDisplayed()
@@ -894,21 +871,8 @@ class PressChatReadingMeasureComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
-            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected presence chip left (${presenceBounds.left.value} dp) near viewport start on narrow phone",
-                presenceBounds.left.value >= 0f && presenceBounds.left.value <= 24f,
-            )
-            assertTrue(
-                "Expected overflow button right (${moreBounds.right.value} dp) near viewport end (${rootBounds.right.value} dp)",
-                moreBounds.right.value <= rootBounds.right.value + 1f &&
-                    moreBounds.right.value >= rootBounds.right.value - 24f,
-            )
+            composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true).assertDoesNotExist()
 
             val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
                 .assertIsDisplayed()
@@ -961,19 +925,11 @@ class PressChatReadingMeasureComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
+        // Standalone topChromeBar and <280dp folding workaround were removed; transcript remains mounted.
+        composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("Compact height folded chrome test line.", substring = true)
             .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-
-        assertWithinCenteredColumn(presenceBounds, rootBounds, "folded Press presence status chip", measureDp = 520f)
-        assertWithinCenteredColumn(searchBounds, rootBounds, "folded Press search header button", measureDp = 520f)
-        assertWithinCenteredColumn(moreBounds, rootBounds, "folded Press overflow action button", measureDp = 520f)
     }
 }

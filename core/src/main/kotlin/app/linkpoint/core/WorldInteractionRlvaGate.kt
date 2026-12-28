@@ -23,8 +23,9 @@ enum class RlvaTouchBlockReason {
 /**
  * Unified RLVa world-interaction policy gate for [ViewerSession], covering in-world, attachment,
  * and HUD touches (`@touchall`, `@touchworld`, `@touchattach`, `@touchattachself`,
- * `@touchattachother`, `@touchthis`, `@touchhud`, `@fartouch`) and object editing (`@edit`,
- * `@editobj`).
+ * `@touchattachother`, `@touchthis`, `@touchme`, `@touchhud`, `@fartouch`, `@interact`), object
+ * editing (`@edit`, `@editobj`, `@editworld`, `@editattach`, `@interact`), and commerce (`@pay`,
+ * `@buy`, `@interact`).
  *
  * Preserves the opt-in guarantee: when [RlvaEngine.enabled] is `false`, every gate returns
  * allowed immediately with zero scene traversal or allocations.
@@ -159,7 +160,8 @@ internal class WorldInteractionRlvaGate(
 
     /**
      * Evaluate whether editing the target object identified by [localId] and/or [objectId] is
-     * permitted by RLVa (`@edit=n`, `@edit:<uuid>=add`, and `@editobj:<uuid>=n`).
+     * permitted by RLVa (`@interact=n`, `@edit=n`, `@edit:<uuid>=add`, `@editobj:<uuid>=n`,
+     * `@editworld=n`, `@editworld:<uuid>=add`, `@editattach=n`, and `@editattach:<uuid>=add`).
      */
     fun canEditObject(
         localId: Long? = null,
@@ -167,21 +169,35 @@ internal class WorldInteractionRlvaGate(
         rlvaEnabled: Boolean = rlva.enabled,
     ): Decision {
         if (!rlvaEnabled || !rlva.enabled) return Decision.Allowed
+        if (!rlva.canInteract()) return BLOCKED_EDIT_DECISION
+
         val sceneObj = localId?.let { scene.get(it) }
             ?: objectId?.let { scene.findByFullId(it) }
-        val rootObj = sceneObj?.let { scene.linksetRoot(it) }
+        val attachRoot = sceneObj?.let { scene.attachmentRoot(it) }
+        val linksetRoot = sceneObj?.let { scene.linksetRoot(it) }
+        val (selfAvatar, _) = resolveSelfAvatarAndPosition()
+        val targetKind = classifyTarget(sceneObj, attachRoot, selfAvatar)
         val childId = sceneObj?.fullId
-        val rootId = rootObj?.fullId
+        val rootId = (attachRoot ?: linksetRoot)?.fullId
 
         if (isBlockedByEditObj(objectId, childId, rootId)) {
             return BLOCKED_EDIT_DECISION
         }
-        if (rlva.canEdit()) return Decision.Allowed
-        val hasException =
-            (objectId != null && rlva.hasException("edit", objectId.toString())) ||
-                (childId != null && childId != objectId && rlva.hasException("edit", childId.toString())) ||
-                (rootId != null && rootId != objectId && rootId != childId && rlva.hasException("edit", rootId.toString()))
-        return if (hasException) Decision.Allowed else BLOCKED_EDIT_DECISION
+        val scopeBehaviour = when (targetKind) {
+            TargetKind.WORLD_OBJECT -> "editworld"
+
+            TargetKind.HUD,
+            TargetKind.SELF_ATTACHMENT,
+            TargetKind.OTHER_ATTACHMENT,
+            -> "editattach"
+        }
+        val editRestricted = rlva.isRestricted("edit")
+        val scopeRestricted = rlva.isRestricted(scopeBehaviour)
+        if (!editRestricted && !scopeRestricted) return Decision.Allowed
+
+        val editAllowed = !editRestricted || hasAnyUuidException("edit", objectId, childId, rootId)
+        val scopeAllowed = !scopeRestricted || hasAnyUuidException(scopeBehaviour, objectId, childId, rootId)
+        return if (editAllowed && scopeAllowed) Decision.Allowed else BLOCKED_EDIT_DECISION
     }
 
     /**
@@ -239,6 +255,50 @@ internal class WorldInteractionRlvaGate(
         return true
     }
 
+    /**
+     * Evaluate whether L$ payments are permitted by RLVa (`@pay=n` and `@interact=n`).
+     */
+    fun canPay(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        if (!rlvaEnabled || !rlva.enabled) return Decision.Allowed
+        if (rlva.isRestricted("pay")) return BLOCKED_PAY_DECISION
+        if (!rlva.canInteract()) return BLOCKED_INTERACT_DECISION
+        return Decision.Allowed
+    }
+
+    /**
+     * Guard for L$ payment RPCs. Emits [SessionNoticeReason.RlvaPayRestricted] or
+     * [SessionNoticeReason.RlvaInteractRestricted] when blocked and returns the [Decision].
+     */
+    fun requireRlvaPayAllowed(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        val decision = canPay(rlvaEnabled)
+        if (decision is Decision.Blocked) {
+            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
+        }
+        return decision
+    }
+
+    /**
+     * Evaluate whether buying in-world objects is permitted by RLVa (`@buy=n` and `@interact=n`).
+     */
+    fun canBuyObject(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        if (!rlvaEnabled || !rlva.enabled) return Decision.Allowed
+        if (rlva.isRestricted("buy")) return BLOCKED_BUY_DECISION
+        if (!rlva.canInteract()) return BLOCKED_INTERACT_DECISION
+        return Decision.Allowed
+    }
+
+    /**
+     * Guard for in-world object purchase RPCs. Emits [SessionNoticeReason.RlvaBuyRestricted] or
+     * [SessionNoticeReason.RlvaInteractRestricted] when blocked and returns the [Decision].
+     */
+    fun requireRlvaBuyAllowed(rlvaEnabled: Boolean = rlva.enabled): Decision {
+        val decision = canBuyObject(rlvaEnabled)
+        if (decision is Decision.Blocked) {
+            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
+        }
+        return decision
+    }
+
     private fun classifyTarget(
         sceneObj: SimObject?,
         attachRoot: SimObject?,
@@ -266,6 +326,9 @@ internal class WorldInteractionRlvaGate(
         childId: UUID?,
         rootId: UUID?,
     ): Boolean {
+        if (!rlva.canInteract()) return false
+        if (!rlva.canTouchMe(childId)) return false
+        if (rootId != null && rootId != childId && !rlva.canTouchMe(rootId)) return false
         if (!rlva.canTouchThis(childId)) return false
         if (rootId != null && rootId != childId && !rlva.canTouchThis(rootId)) return false
         val hasDistinctRoot = rootId != null && rootId != childId
@@ -283,6 +346,15 @@ internal class WorldInteractionRlvaGate(
         }
     }
 
+    private fun hasAnyUuidException(
+        behaviour: String,
+        objectId: UUID?,
+        childId: UUID?,
+        rootId: UUID?,
+    ): Boolean = (objectId != null && rlva.hasException(behaviour, objectId.toString())) ||
+        (childId != null && childId != objectId && rlva.hasException(behaviour, childId.toString())) ||
+        (rootId != null && rootId != objectId && rootId != childId && rlva.hasException(behaviour, rootId.toString()))
+
     private fun isBlockedByEditObj(
         objectId: UUID?,
         childId: UUID?,
@@ -297,6 +369,9 @@ internal class WorldInteractionRlvaGate(
     companion object {
         private const val TOUCH_RESTRICTED_MESSAGE = "Touching objects is blocked by RLVa restrictions."
         private const val EDIT_RESTRICTED_MESSAGE = "Editing objects is blocked by RLVa restrictions."
+        private const val PAY_RESTRICTED_MESSAGE = "Paying objects or residents is blocked by RLVa restrictions."
+        private const val BUY_RESTRICTED_MESSAGE = "Buying objects is blocked by RLVa restrictions."
+        private const val INTERACT_RESTRICTED_MESSAGE = "World interaction is blocked by RLVa restrictions."
 
         private val ALLOWED_TOUCH_REACH = ViewerSession.RlvaTouchReach(
             allowed = true,
@@ -311,6 +386,21 @@ internal class WorldInteractionRlvaGate(
         private val BLOCKED_EDIT_DECISION = Decision.Blocked(
             reason = EDIT_RESTRICTED_MESSAGE,
             typedReason = SessionNoticeReason.RlvaEditRestricted,
+        )
+
+        private val BLOCKED_PAY_DECISION = Decision.Blocked(
+            reason = PAY_RESTRICTED_MESSAGE,
+            typedReason = SessionNoticeReason.RlvaPayRestricted,
+        )
+
+        private val BLOCKED_BUY_DECISION = Decision.Blocked(
+            reason = BUY_RESTRICTED_MESSAGE,
+            typedReason = SessionNoticeReason.RlvaBuyRestricted,
+        )
+
+        private val BLOCKED_INTERACT_DECISION = Decision.Blocked(
+            reason = INTERACT_RESTRICTED_MESSAGE,
+            typedReason = SessionNoticeReason.RlvaInteractRestricted,
         )
     }
 }

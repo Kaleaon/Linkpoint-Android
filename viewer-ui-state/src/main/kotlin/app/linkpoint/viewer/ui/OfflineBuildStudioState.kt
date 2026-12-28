@@ -1024,6 +1024,18 @@ class OfflineBuildStudioState(
     }
 
     /**
+     * Returns whether [localId] contains an LSL script in its offline task inventory or has the
+     * simulator scripted update flag set.
+     */
+    fun isPrimScripted(localId: Long): Boolean {
+        val _ = revision
+        val hasInventoryScript = taskInventoryMap[localId].orEmpty().any { it.assetType == SCRIPT_ASSET_TYPE }
+        if (hasInventoryScript) return true
+        val obj = scene.get(localId) ?: return false
+        return (obj.updateFlags and FLAG_SCRIPTED_MASK) != 0L
+    }
+
+    /**
      * Resolves the distinct prim IDs targeted by the 3D gizmo for the current selection and modes,
      * mirroring `ViewportGizmoController.resolveBuildTargetObjectsLocked`.
      */
@@ -1359,6 +1371,19 @@ class OfflineBuildStudioState(
         }.ifEmpty {
             primsSnapshot()
         }
+        return computeFocusBoundsFor(targets)
+    }
+
+    /**
+     * Computes a camera focus target and bounding radius for a single prim [localId] (resolving
+     * world transform for child prims), falling back to [computeFocusTargetAndRadius] if missing.
+     */
+    fun computeFocusTargetAndRadiusFor(localId: Long): Pair<Vec3, Float> {
+        val prim = scene.get(localId) ?: return computeFocusTargetAndRadius(useSelectionOnly = true)
+        return computeFocusBoundsFor(listOf(prim))
+    }
+
+    private fun computeFocusBoundsFor(targets: List<SimObject>): Pair<Vec3, Float> {
         if (targets.isEmpty()) {
             return DEFAULT_SPAWN_ORIGIN to DEFAULT_EMPTY_FOCUS_RADIUS
         }
@@ -1583,6 +1608,7 @@ class OfflineBuildStudioState(
 
     companion object {
         private const val SCRIPT_ASSET_TYPE: Int = 10
+        private const val FLAG_SCRIPTED_MASK: Long = 0x00000004L
         const val FIRST_LOCAL_ID: Long = 1001L
         const val ALL_FACES_INDEX: Int = -1
         const val DEFAULT_ORIGIN_X: Float = 128f

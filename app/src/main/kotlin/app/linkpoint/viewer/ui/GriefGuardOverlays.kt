@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,18 +22,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardSpamChannel
 import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.VisualComfortMode
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.setVisualComfortMode
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -40,6 +49,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -47,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @Composable
 internal fun griefGuardReasonLabel(reason: GriefGuardAnomalyKind): String = when (reason) {
@@ -60,6 +71,7 @@ internal fun griefGuardReasonLabel(reason: GriefGuardAnomalyKind): String = when
     GriefGuardAnomalyKind.OFFER_FLOOD -> stringResource(R.string.world_grief_guard_reason_offer_flood)
     GriefGuardAnomalyKind.TELEPORT_LURE_FLOOD -> stringResource(R.string.world_grief_guard_reason_teleport_lure_flood)
     GriefGuardAnomalyKind.NEWLINE_FLOOD -> stringResource(R.string.world_grief_guard_reason_newline_flood)
+    GriefGuardAnomalyKind.VISUAL_STROBE -> stringResource(R.string.world_grief_guard_reason_visual_strobe)
 }
 
 @Composable
@@ -155,6 +167,11 @@ internal fun griefGuardDetailLabel(detail: GriefGuardIncidentDetail): String = w
             detail.newlineCount,
             formattedLines,
         )
+    }
+
+    is GriefGuardIncidentDetail.VisualStrobe -> {
+        val formattedHz = LocaleFormatters.formatInteger(detail.flashHz.roundToInt().coerceAtLeast(1))
+        stringResource(R.string.world_grief_guard_detail_visual_strobe, formattedHz)
     }
 }
 
@@ -536,5 +553,267 @@ private fun GriefGuardIncidentCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Compact Visual Comfort Shield sheet matching the approved Stitch design mockup:
+ * - Header with title, subtitle, and close button
+ * - 3-way segmented pill selector (Off / Comfort / Strict)
+ * - Four individual shield switches (strobe rate cap, glare & bloom ceiling, smooth sky & lightning,
+ *   auto-quarantine strobes)
+ * - Footer action row with Open Quarantine Tray (count) and Panic Shield buttons
+ */
+@Composable
+internal fun VisualComfortShieldSheet(
+    settings: VisualComfortSettings,
+    panicShieldActive: Boolean,
+    activeQuarantineCount: Int,
+    onSelectMode: (VisualComfortMode) -> Unit,
+    onToggleStrobeRateCap: (Boolean) -> Unit,
+    onToggleGlareCeiling: (Boolean) -> Unit,
+    onToggleSmoothSkyLightning: (Boolean) -> Unit,
+    onToggleAutoQuarantineStrobes: (Boolean) -> Unit,
+    onOpenQuarantineTray: () -> Unit,
+    onTogglePanicShield: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val effective = if (panicShieldActive) VisualComfortSettings.PANIC_SHIELD else settings
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = density.sectionSpacing)
+            .testTag("visual_comfort_shield_sheet"),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_visual_comfort_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.world_visual_comfort_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedIconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("visual_comfort_close_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Close,
+                    contentDescription = stringResource(R.string.world_grief_guard_action_dismiss),
+                )
+            }
+        }
+
+        VisualComfortPresetSelector(
+            selectedMode = effective.mode,
+            onSelectMode = onSelectMode,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_visual_comfort_strobe_cap_title),
+                summary = stringResource(
+                    if (effective.freezeDiscreteTextureAnims) {
+                        R.string.world_visual_comfort_strobe_cap_strict_summary
+                    } else {
+                        R.string.world_visual_comfort_strobe_cap_summary
+                    },
+                ),
+                checked = effective.strobeRateCapEnabled,
+                onCheckedChange = onToggleStrobeRateCap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_comfort_strobe_cap_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_visual_comfort_glare_ceiling_title),
+                summary = stringResource(R.string.world_visual_comfort_glare_ceiling_summary),
+                checked = effective.glareBloomCeilingEnabled,
+                onCheckedChange = onToggleGlareCeiling,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_comfort_glare_ceiling_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_visual_comfort_smooth_sky_title),
+                summary = stringResource(R.string.world_visual_comfort_smooth_sky_summary),
+                checked = effective.smoothSkyLightningEnabled,
+                onCheckedChange = onToggleSmoothSkyLightning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_comfort_smooth_sky_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_visual_comfort_auto_quarantine_title),
+                summary = stringResource(R.string.world_visual_comfort_auto_quarantine_summary),
+                checked = effective.autoQuarantineStrobesEnabled,
+                onCheckedChange = onToggleAutoQuarantineStrobes,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visual_comfort_auto_quarantine_switch"),
+            )
+        }
+
+        ThemedFlowActionRow(
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedButton(
+                onClick = onOpenQuarantineTray,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("visual_comfort_open_quarantine_button"),
+            ) {
+                Text(
+                    text = if (activeQuarantineCount > 0) {
+                        stringResource(
+                            R.string.world_visual_comfort_open_quarantine_tray_count,
+                            activeQuarantineCount,
+                        )
+                    } else {
+                        stringResource(R.string.world_visual_comfort_open_quarantine_tray)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onTogglePanicShield,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("visual_comfort_panic_shield_button"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (panicShieldActive) {
+                            R.string.world_visual_comfort_panic_shield_on
+                        } else {
+                            R.string.world_visual_comfort_panic_shield
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VisualComfortPresetSelector(
+    selectedMode: VisualComfortMode,
+    onSelectMode: (VisualComfortMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurface,
+        contentPadding = PaddingValues(density.compactSpacing),
+        modifier = modifier.testTag("visual_comfort_preset_selector"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            val options = listOf(
+                Triple(VisualComfortMode.OFF, R.string.world_visual_comfort_preset_off, "visual_comfort_preset_off"),
+                Triple(VisualComfortMode.COMFORT, R.string.world_visual_comfort_preset_comfort, "visual_comfort_preset_comfort"),
+                Triple(VisualComfortMode.STRICT, R.string.world_visual_comfort_preset_strict, "visual_comfort_preset_strict"),
+            )
+            for ((mode, labelRes, tag) in options) {
+                val isSelected = selectedMode == mode
+                ThemedClickableSurface(
+                    onClick = { onSelectMode(mode) },
+                    shape = MaterialTheme.shapes.large,
+                    color = if (isSelected) cs.secondaryContainer else cs.surfaceContainer,
+                    contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                    borderColor = if (isSelected) cs.secondary else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            selected = isSelected
+                            this.role = Role.RadioButton
+                        }
+                        .testTag(tag),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VisualComfortSettingsSection(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val visualComfortMode by host.visualComfortMode.collectAsStateWithLifecycle()
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.world_visual_comfort_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.world_visual_comfort_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        VisualComfortPresetSelector(
+            selectedMode = visualComfortMode,
+            onSelectMode = host::setVisualComfortMode,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

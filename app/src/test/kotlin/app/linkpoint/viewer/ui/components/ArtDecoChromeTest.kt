@@ -34,6 +34,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -183,6 +184,38 @@ class ArtDecoChromeTest {
             Color(0xFFD4AF37),
             highContrast.subtleColor,
         )
+    }
+
+    @Test
+    fun functionalPerimeterIsOpaqueAndContrastSafeEvenOnMatchingMetallicSurface() {
+        val metallic = Palettes.byKey("deco").effects?.metallic
+        val gold = Color(0xFFD4AF37)
+        for (highContrast in listOf(false, true)) {
+            val raw = resolveArtDecoMetallicStyle(
+                metallic = metallic,
+                fallbackAccent = gold,
+                highContrast = highContrast,
+            )
+            for (surface in listOf(gold, gold.copy(alpha = 0.96f), Color.Black, Color.White)) {
+                val calibrated = calibrateArtDecoFramePerimeter(raw, surface, highContrast)
+                val perimeter = requireNotNull(calibrated.perimeterColor)
+                assertEquals(1f, perimeter.alpha, 0.0001f)
+                for (scene in listOf(Color.Black, Color.White)) {
+                    val background = ColorContrast.compositeOver(surface, scene)
+                    assertTrue(
+                        "Frame boundary must contrast with actual surface",
+                        ColorContrast.contrastRatio(perimeter, background) >= (if (highContrast) 4.5 else 3.0) - 0.01,
+                    )
+                }
+                if (highContrast) {
+                    assertEquals(perimeter, calibrated.solidColor)
+                    assertFalse(calibrated.useGradient)
+                } else {
+                    assertEquals(raw.gradientStops, calibrated.gradientStops)
+                    assertEquals(raw.useGradient, calibrated.useGradient)
+                }
+            }
+        }
     }
 
     @Test
@@ -1318,6 +1351,10 @@ class ArtDecoChromeTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(64.dp)
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings")

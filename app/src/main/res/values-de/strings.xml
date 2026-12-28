@@ -390,6 +390,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Das Anhängen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_attach_point_restricted">Das Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Das Anhängen des freigegebenen Ordners %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_buy_restricted">Das Kaufen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Dieser Anhang ist durch RLVa-Einschränkungen gesperrt und kann nicht abgenommen werden.</string>
     <string name="core_notice_rlva_detach_point_restricted">Das Abnehmen von %1$s ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_detach_restricted">Das Abnehmen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
@@ -400,7 +401,9 @@
     <string name="core_notice_rlva_gesture_restricted">Das Abspielen von Gesten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_im_restricted">RLVa-Einschränkung aktiv: Sofortnachrichten sind blockiert</string>
+    <string name="core_notice_rlva_interact_restricted">Weltinteraktionen sind durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_pay_restricted">Zahlungen an Objekte oder Einwohner sind durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa-Einschränkung aktiv: Öffentlicher Chat ist blockiert</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Das Entfernen von %1$s ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Das Neuordnen von %1$s-Schichten ist durch RLVa-Einschränkungen blockiert.</string>
@@ -421,6 +424,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa-Einschränkung aktiv: Teleport im Sitzen nicht möglich</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa-Einschränkung aktiv: Objekt ist außerhalb der Reichweite von %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Das Berühren dieses Objekts ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Das Anzeigen oder Bearbeiten von Notizkarten ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Das Anzeigen oder Bearbeiten von Skripten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_save_new_shape_failed">Neue Gestalt konnte nicht gespeichert werden.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Outfit %1$s konnte nicht gespeichert werden: der %2$d Link fehlgeschlagen.</item>
@@ -1329,6 +1334,134 @@
     <string name="inventory_folder_meta_folder">Ordner · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Bibliothek (schreibgeschützt) · %1$s</string>
     <string name="inventory_folder_meta_system">Systemordner · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Einige Bereinigungen sind fehlgeschlagen. Nach dem Sync erneut versuchen.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Geschützter Ordner</string>
+    <string name="inventory_hygiene_badge_keep">Behalten</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Nicht kopierbar · Geschützt</string>
+    <string name="inventory_hygiene_badge_worn_protected">Getragen · Geschützt</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Noch keine gefüllten persönlichen Ordner zum Bewerten.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Zyklischer Link</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">%1$d defekter Link entfernt.</item>
+        <item quantity="other">%1$d defekte Links entfernt.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Keine defekten Inventar-Links gefunden.</string>
+    <string name="inventory_hygiene_broken_links_caption">Defekte Links werden direkt entfernt</string>
+    <string name="inventory_hygiene_broken_null_target">Ziel-ID fehlt</string>
+    <string name="inventory_hygiene_broken_target_missing">Ziel fehlt</string>
+    <string name="inventory_hygiene_clean_badge">Sauber</string>
+    <string name="inventory_hygiene_confirm_action">Bestätigen</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">%1$d defekten Link dauerhaft löschen?</item>
+        <item quantity="other">%1$d defekte Links dauerhaft löschen?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">%1$d Demo-Eintrag in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d Demo-Einträge in den Papierkorb verschieben?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">%1$d Duplikat in den Papierkorb verschieben? Dies lässt sich rückgängig machen.</item>
+        <item quantity="other">%1$d Duplikate in den Papierkorb verschieben? Dies lässt sich rückgängig machen.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">%1$d leeren Ordner in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d leere Ordner in den Papierkorb verschieben?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Bereinigung bestätigen</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d Kopie</item>
+        <item quantity="other">%1$d Kopien</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d Link · Kopierbar</item>
+        <item quantity="other">%1$d Links · Kopierbar</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d von %2$d persönlichen Ordnern geprüft. Restliche Ordner für vollständige Ergebnisse scannen.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">%1$d defekten Link löschen</item>
+        <item quantity="other">%1$d defekte Links löschen</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Keine Demo-Objekte oder -Ordner gefunden.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Keine doppelten Assets in geladenen Ordnern gefunden.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Scanne zuerst alle restlichen Ordner, damit ungeladene Zweige nicht fälschlich als leer gelten.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Suche nach leeren Ordnern pausiert</string>
+    <string name="inventory_hygiene_empty_folders_none">Keine leeren Benutzerordner gefunden.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d Fund</item>
+        <item quantity="other">%1$d Funde</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">Alle %1$d persönlichen Ordner gescannt</item>
+        <item quantity="other">Alle %1$d persönlichen Ordner gescannt</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Ordner im Inventar öffnen</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Zum Element im Inventar springen</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Behalten · %1$d Link</item>
+        <item quantity="other">Behalten · %1$d Links</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Behalten · %1$d Outfit-Link</item>
+        <item quantity="other">Behalten · %1$d Outfit-Links</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Geschütztes Element</string>
+    <string name="inventory_hygiene_menu_item">Inventar-Hygiene…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">%1$d Kopie in den Papierkorb</item>
+        <item quantity="other">%1$d Kopien in den Papierkorb</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">%1$d Demo in den Papierkorb</item>
+        <item quantity="other">%1$d Demos in den Papierkorb</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">%1$d Ordner in den Papierkorb</item>
+        <item quantity="other">%1$d Ordner in den Papierkorb</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Enthält %1$d leeren Unterordner</item>
+        <item quantity="other">Enthält %1$d leere Unterordner</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Vollständige Inventar-Hygiene öffnen</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">%1$d Link vor dem Löschen auf die behaltene Kopie umleiten</item>
+        <item quantity="other">%1$d Links vor dem Löschen auf die behaltene Kopie umleiten</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Umkehrbar — Elemente werden in den Papierkorb verschoben</string>
+    <string name="inventory_hygiene_scanning">Inventar wird geprüft…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d Unterordner</item>
+        <item quantity="other">%1$d Unterordner</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d Überschuss gewählt</item>
+        <item quantity="other">%1$d Überschüsse gewählt</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Größe</string>
+    <string name="inventory_hygiene_tab_broken">Defekt</string>
+    <string name="inventory_hygiene_tab_demos">Teststücke</string>
+    <string name="inventory_hygiene_tab_duplicates">Duplikate</string>
+    <string name="inventory_hygiene_tab_empty">Leer</string>
+    <string name="inventory_hygiene_title">Inventar-Hygiene</string>
+    <string name="inventory_hygiene_type_animation">Bewegung</string>
+    <string name="inventory_hygiene_type_body_part">Körperteil</string>
+    <string name="inventory_hygiene_type_clothing">Kleidung</string>
+    <string name="inventory_hygiene_type_gesture">Geste</string>
+    <string name="inventory_hygiene_type_item">Element</string>
+    <string name="inventory_hygiene_type_landmark">Landmarke</string>
+    <string name="inventory_hygiene_type_mesh">3D-Netz</string>
+    <string name="inventory_hygiene_type_notecard">Notizkarte</string>
+    <string name="inventory_hygiene_type_object">Objekt</string>
+    <string name="inventory_hygiene_type_script">Skript</string>
+    <string name="inventory_hygiene_type_sound">Ton</string>
+    <string name="inventory_hygiene_type_texture">Textur</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d-Position indexiert</item>
         <item quantity="other">%1$d-Positionen indexiert</item>
@@ -2723,6 +2856,7 @@
     <string name="spatial_pin_delete_cd">Pin löschen</string>
     <string name="spatial_pin_delete_confirm_body">„%1$s“ aus deinen lokalen Feldnotizen entfernen?</string>
     <string name="spatial_pin_delete_confirm_title">Räumlichen Pin löschen?</string>
+    <string name="spatial_pin_drop_cd">Hier Ortsmarke setzen</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Pin bearbeiten</string>
     <string name="spatial_pin_edit_title">Räumlichen Pin bearbeiten</string>

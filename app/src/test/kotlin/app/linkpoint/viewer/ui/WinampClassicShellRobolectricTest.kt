@@ -340,76 +340,51 @@ class WinampClassicShellRobolectricTest {
 
         assertEquals("Winamp look.buttonShape must be RectangleShape", RectangleShape, capturedButtonShape)
 
-        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
-        assertTrue("Master mute button width ${muteBounds.width} must be >= 48.dp", muteBounds.width >= 47.5.dp)
-        assertTrue("Master mute button height ${muteBounds.height} must be >= 48.dp", muteBounds.height >= 47.5.dp)
+        val soundBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+        assertTrue("Sound button width ${soundBounds.width} must be >= 48.dp", soundBounds.width >= 47.5.dp)
+        assertTrue("Sound button height ${soundBounds.height} must be >= 48.dp", soundBounds.height >= 47.5.dp)
 
-        val voiceBounds = composeRule.onNodeWithTag("topbar_voice_status_button").getUnclippedBoundsInRoot()
-        assertTrue("Voice status button width ${voiceBounds.width} must be >= 48.dp", voiceBounds.width >= 47.5.dp)
-        assertTrue("Voice status button height ${voiceBounds.height} must be >= 48.dp", voiceBounds.height >= 47.5.dp)
-
-        val winampMuteNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
-        val winampMuteModifiers = winampMuteNode.layoutInfo.getModifierInfo().map { it.modifier }
-        val winampMuteBevels = winampMuteModifiers.filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, winampMuteBevels.size)
-        assertFalse("Unmuted Winamp topbar_master_mute_button must render raised bevel", winampMuteBevels.single().sunken)
+        val winampSoundNode = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode()
+        val winampSoundModifiers = winampSoundNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val winampSoundBevels = winampSoundModifiers.filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Winamp topbar_sound_button must attach one Bevel3DFrameElement", 1, winampSoundBevels.size)
+        assertFalse("Idle Winamp topbar_sound_button must render raised bevel", winampSoundBevels.single().sunken)
+        assertTrue(
+            "Winamp topbar_sound_button must not attach a flat border modifier",
+            winampSoundModifiers.none { it.javaClass.simpleName.contains("Border") },
+        )
 
         // Toggle master mute and verify bevel polarity flips to sunken.
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
-        val mutedWinampNode = composeRule.onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true).fetchSemanticsNode()
+        val mutedWinampNode = composeRule.onNodeWithTag("topbar_sound_button", useUnmergedTree = true).fetchSemanticsNode()
         val mutedWinampBevels = mutedWinampNode.layoutInfo
             .getModifierInfo()
             .map { it.modifier }
             .filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Muted Winamp topbar_master_mute_button must attach one Bevel3DFrameElement", 1, mutedWinampBevels.size)
-        assertTrue("Muted Winamp topbar_master_mute_button must render sunken bevel", mutedWinampBevels.single().sunken)
+        assertEquals("Muted Winamp topbar_sound_button must attach one Bevel3DFrameElement", 1, mutedWinampBevels.size)
+        assertTrue("Muted Winamp topbar_sound_button must render sunken bevel", mutedWinampBevels.single().sunken)
         // Restore unmuted host state.
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").performClick()
+        composeRule.runOnUiThread { host.toggleMasterMute() }
         composeRule.waitForIdle()
-
-        val winampVoiceNode = composeRule.onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true).fetchSemanticsNode()
-        val winampVoiceModifiers = winampVoiceNode.layoutInfo.getModifierInfo().map { it.modifier }
-        val winampVoiceBevels = winampVoiceModifiers.filterIsInstance<Bevel3DFrameElement>()
-        assertEquals("Winamp topbar_voice_status_button must attach one Bevel3DFrameElement", 1, winampVoiceBevels.size)
-        assertFalse("Idle Winamp topbar_voice_status_button must render raised bevel", winampVoiceBevels.single().sunken)
-        assertTrue(
-            "Winamp topbar_voice_status_button must not attach a flat border modifier",
-            winampVoiceModifiers.none { it.javaClass.simpleName.contains("Border") },
-        )
 
         // Switch to non-retro pack and verify flat border is preserved without retro bevels.
         activePackKey = "firestorm"
         composeRule.waitForIdle()
 
-        val flatMuteModifiers = composeRule
-            .onNodeWithTag("topbar_master_mute_button", useUnmergedTree = true)
+        val flatSoundModifiers = composeRule
+            .onNodeWithTag("topbar_sound_button", useUnmergedTree = true)
             .fetchSemanticsNode()
             .layoutInfo
             .getModifierInfo()
             .map { it.modifier }
         assertTrue(
-            "Non-retro topbar_master_mute_button must not attach Bevel3DFrameElement",
-            flatMuteModifiers.none { it is Bevel3DFrameElement },
+            "Non-retro topbar_sound_button must not attach Bevel3DFrameElement",
+            flatSoundModifiers.none { it is Bevel3DFrameElement },
         )
         assertTrue(
-            "Non-retro topbar_master_mute_button must keep a flat border modifier",
-            flatMuteModifiers.any { it.javaClass.simpleName.contains("Border") },
-        )
-
-        val flatVoiceModifiers = composeRule
-            .onNodeWithTag("topbar_voice_status_button", useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .map { it.modifier }
-        assertTrue(
-            "Non-retro topbar_voice_status_button must not attach Bevel3DFrameElement",
-            flatVoiceModifiers.none { it is Bevel3DFrameElement },
-        )
-        assertTrue(
-            "Non-retro topbar_voice_status_button must keep a flat border modifier",
-            flatVoiceModifiers.any { it.javaClass.simpleName.contains("Border") },
+            "Non-retro topbar_sound_button must keep a flat border modifier",
+            flatSoundModifiers.any { it.javaClass.simpleName.contains("Border") },
         )
     }
 

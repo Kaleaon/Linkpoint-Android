@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FilamentCameraExposurePlan
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.core.scene.exposureLuminanceProxy
@@ -76,6 +77,10 @@ internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
 /**
  * Update the Filament directional sun light direction/color (when [lighting] is provided) and
  * EEP v2 `sun_brightness`-scaled intensity, returning the newly applied intensity.
+ *
+ * When [visualComfort] enables sky/lightning smoothing and [dtSeconds] > 0, ramps large
+ * directional sun intensity jumps smoothly across frames via
+ * [VisualComfortSettings.slewLimitSunIntensity].
  */
 internal fun applyDirectionalSunLight(
     lm: LightManager,
@@ -85,6 +90,8 @@ internal fun applyDirectionalSunLight(
     lightningBoost: Float,
     previousIntensity: Float,
     lighting: Lighting? = null,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+    dtSeconds: Float = 0f,
 ): Float {
     val sunInst = lm.getInstance(sunEntity)
     if (sunInst == 0) return previousIntensity
@@ -92,7 +99,22 @@ internal fun applyDirectionalSunLight(
         lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
         lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
     }
-    val target = FilamentRenderPolicy.resolveSunLightIntensity(sky, baseSunIntensity, lightningBoost)
+    val rawTarget = FilamentRenderPolicy.resolveSunLightIntensity(
+        sky = sky,
+        baseSunIntensity = baseSunIntensity,
+        lightningBoost = lightningBoost,
+        visualComfort = visualComfort,
+    )
+    val target = if (visualComfort.smoothSkyLightningEnabled && dtSeconds > 0f && previousIntensity > 0f) {
+        VisualComfortSettings.slewLimitSunIntensity(
+            current = previousIntensity,
+            target = rawTarget,
+            dtSeconds = dtSeconds,
+            maxDeltaPerSecond = visualComfort.maxSunIntensitySlewPerSecond,
+        )
+    } else {
+        rawTarget
+    }
     if (lighting == null || abs(target - previousIntensity) > 1e-4f) {
         lm.setIntensity(sunInst, target)
     }

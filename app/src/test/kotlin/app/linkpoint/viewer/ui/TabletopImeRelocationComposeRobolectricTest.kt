@@ -515,6 +515,7 @@ class TabletopImeRelocationComposeRobolectricTest {
                             paneMode = PersistentSidePaneMode.BOTH,
                             onCyclePaneMode = {},
                             onSelectPaneMode = {},
+                            sidePaneVisible = true,
                         ) {
                             var primaryDraft by remember { mutableStateOf("") }
                             DisposableEffect(Unit) {

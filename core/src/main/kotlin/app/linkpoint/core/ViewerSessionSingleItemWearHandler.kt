@@ -1291,7 +1291,11 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
                 if (targetId in removedTargetIds || item.id in removedTargetIds) continue
                 val slot = resolveWearableSlot(item, inv) ?: continue
                 if (slot.isBodyPart) continue
-                if (!rlva.canRemoveOutfit(slot.rlvaName) || !attachmentRlvaGate.canDetachSharedFolderItem(listOf(item.id, targetId)).isAllowed) {
+                if (
+                    !rlva.canRemoveOutfit(slot.rlvaName) ||
+                    !attachmentRlvaGate.canDetachSharedFolderItem(listOf(item.id, targetId)).isAllowed ||
+                    !attachmentRlvaGate.canDetachUnsharedItem(listOf(item.id, targetId), slot = slot).isAllowed
+                ) {
                     skippedRlvaCount++
                     continue
                 }

@@ -429,6 +429,8 @@ class PowerAndWifiLockManager(
     val isWifiLockHeld: Boolean
         get() = synchronized(lock) { wifiLock?.isHeld == true }
 
+    internal var onWifiLockStateChanged: ((Boolean) -> Unit)? = null
+
     val isWakeLockHeld: Boolean
         get() = synchronized(lock) { wakeLock?.isHeld == true }
 
@@ -454,7 +456,7 @@ class PowerAndWifiLockManager(
         voiceContinuityActive: Boolean = false,
         reconnectActive: Boolean = false,
     ) {
-        synchronized(lock) {
+        val heldNow = synchronized(lock) {
             val want = sessionActive && (voiceContinuityActive || (keepWifiOn && (!agentPaused || reconnectActive)))
             if (want) {
                 val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
@@ -464,7 +466,9 @@ class PowerAndWifiLockManager(
             } else {
                 releaseWifiLockLocked()
             }
+            wifiLock?.isHeld == true
         }
+        onWifiLockStateChanged?.invoke(heldNow)
     }
 
     /**
