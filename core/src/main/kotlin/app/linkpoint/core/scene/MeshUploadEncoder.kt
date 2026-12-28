@@ -55,8 +55,6 @@ object MeshUploadEncoder {
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
-        val skinJoints: IntArray? = null,
-        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -569,8 +567,6 @@ object MeshUploadEncoder {
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
-            skinJoints = outSkinJoints,
-            skinWeights = outSkinWeights,
         )
     }
 
@@ -1309,21 +1305,6 @@ object MeshUploadEncoder {
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
             val textureIndex = matInfo?.textureIndex ?: -1
-            val primSkin = prim.skin
-            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
-                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = transformSkinToZUp(
-                    LlMesh.MeshSkin(
-                        jointNames = mappedNames,
-                        bindShape = primSkin.bindShapeMatrix,
-                        inverseBind = primSkin.inverseBindMatrices,
-                        altInverseBind = null,
-                        pelvisOffset = null,
-                    ),
-                    sourceUpAxis = upAxis,
-                    unitScale = unitScale,
-                )
-            }
             SubmeshInput(
                 name = prim.name,
                 positions = positions,
@@ -1681,7 +1662,7 @@ object MeshUploadEncoder {
                     bufferViews,
                     buffers,
                 )
-                val uvs = MeshUploadSourceDecodeGuards.readMatchingAttribute(
+                val rawUvs = MeshUploadSourceDecodeGuards.readMatchingAttribute(
                     "TEXCOORD_0",
                     2,
                     attrs,
@@ -1689,7 +1670,20 @@ object MeshUploadEncoder {
                     validated.declaredVertices,
                     bufferViews,
                     buffers,
-                ) ?: FloatArray(vertCount * 2)
+                )
+                val uvs = if (rawUvs != null) {
+                    // glTF 2.0 uses top-left UV origin; Second Life LLMesh uses bottom-left UV origin.
+                    FloatArray(rawUvs.size).also { flipped ->
+                        var uvIdx = 0
+                        while (uvIdx + 1 < rawUvs.size) {
+                            flipped[uvIdx] = rawUvs[uvIdx]
+                            flipped[uvIdx + 1] = 1f - rawUvs[uvIdx + 1]
+                            uvIdx += 2
+                        }
+                    }
+                } else {
+                    FloatArray(vertCount * 2)
+                }
                 val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
                 val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }
