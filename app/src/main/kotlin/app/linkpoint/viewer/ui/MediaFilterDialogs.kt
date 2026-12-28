@@ -37,12 +37,13 @@ import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
@@ -83,7 +84,7 @@ fun MediaFilterConsentDialog(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
                     .background(cs.surfaceContainerHighest)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                     .testTag("media_filter_source_badge"),
             ) {
                 Icon(
@@ -229,7 +230,7 @@ fun ManageMediaSitesDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         R.string.world_media_filter_tab_allowed,
                         snapshot.allowedDomains.size,
@@ -244,7 +245,7 @@ fun ManageMediaSitesDialog(
                         .weight(1f)
                         .testTag("media_filter_tab_allowed"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         R.string.world_media_filter_tab_blocked,
                         snapshot.blockedDomains.size,
@@ -321,7 +322,7 @@ fun ManageMediaSitesDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("media_filter_empty_list"),
                 )
             } else {
@@ -335,7 +336,7 @@ fun ManageMediaSitesDialog(
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.small)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp)
                                 .testTag("media_filter_row_$domain"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,

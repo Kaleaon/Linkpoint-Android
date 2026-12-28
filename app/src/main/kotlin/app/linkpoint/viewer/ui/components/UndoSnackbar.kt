@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ButtonDefaults
@@ -47,8 +49,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -56,6 +63,8 @@ import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.ModalSafePanePx
+import app.linkpoint.viewer.ui.resolveHingeSafeOverlayConsumedBottomInsetPx
 import app.linkpoint.viewer.ui.resolveHingeSafeOverlayPane
 import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import app.linkpoint.viewer.ui.safeSnackbarInsets
@@ -75,6 +84,13 @@ const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
  * recompositions and empty-state transitions within child screens.
  */
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+/**
+ * True when composed inside a separate modal Android window (such as [ThemedDialog] or
+ * [ThemedBottomSheet]) where the root Activity's [LocalSnackbarHostState] renders behind the modal
+ * and callers must prefer an in-modal undo banner fallback.
+ */
+internal val LocalInsideModalWindow = staticCompositionLocalOf { false }
 
 /**
  * Computes an accessible auto-dismiss timeout honoring Android's accessibility timeout preferences
@@ -311,61 +327,111 @@ internal data class LinkpointSnackbarStyle(
 internal fun resolveLinkpointSnackbarStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
+    pack: LayoutPack = LayoutPacks.byKey(look.layoutKey),
 ): LinkpointSnackbarStyle {
-    val containerColor = colorScheme.inverseSurface
-    val contrastBackgrounds = when (look.surfaceTreatment) {
-        SurfaceTreatment.FROSTED -> {
-            val opaqueContainer = containerColor.copy(alpha = 1f)
-            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-            val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = opaqueContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedTint,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-        }
+    val useDarkBevelChassis = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+        LookResolver.isSharpBevel(pack) &&
+        !ColorContrast.isLightSurface(colorScheme.surface)
+    val containerColor = if (useDarkBevelChassis) {
+        colorScheme.surfaceContainerHigh.takeIf { it != Color.Unspecified && it.alpha > 0f }
+            ?: colorScheme.surface
+    } else {
+        colorScheme.inverseSurface
+    }
+    val contrastBackgrounds = if (look.highContrast) {
+        listOf(containerColor)
+    } else {
+        when (look.surfaceTreatment) {
+            SurfaceTreatment.FROSTED -> {
+                val opaqueContainer = containerColor.copy(alpha = 1f)
+                val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+                val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = opaqueContainer,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = highlight,
+                    isLight = isLightBackdrop,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedTint,
+                    highlight = highlight,
+                    isLight = isLightBackdrop,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+            }
 
-        SurfaceTreatment.GLOSS -> {
-            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
-            listOf(
-                containerColor,
-                ColorContrast.aeroGlossCompositedSurface(
-                    base = containerColor,
-                    highlight = glossHighlight,
-                ),
-            )
-        }
+            SurfaceTreatment.GLOSS -> {
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+                listOf(
+                    containerColor,
+                    ColorContrast.aeroGlossCompositedSurface(
+                        base = containerColor,
+                        highlight = glossHighlight,
+                    ),
+                )
+            }
 
-        else -> listOf(containerColor)
+            SurfaceTreatment.AQUA_PORCELAIN -> {
+                val opaqueContainer = containerColor.copy(alpha = 1f)
+                val isLightBackdrop = ColorContrast.isLightSurface(opaqueContainer)
+                val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = look.specularHighlight,
+                )
+                ColorContrast.aquaPorcelainCompositeEnvelope(
+                    base = opaqueContainer,
+                    highlight = porcelainHighlight,
+                    shadow = colorScheme.scrim,
+                    isLightBackdrop = isLightBackdrop,
+                )
+            }
+
+            else -> listOf(containerColor)
+        }
+    }
+    val baseContentColor = if (useDarkBevelChassis) {
+        colorScheme.onSurface
+    } else {
+        colorScheme.inverseOnSurface
+    }
+    val baseActionColor = if (useDarkBevelChassis) {
+        colorScheme.primary
+    } else {
+        colorScheme.inversePrimary
     }
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
-        colorScheme.inverseOnSurface,
+        baseContentColor,
         contrastBackgrounds,
-        ColorContrast.WCAG_AA_TEXT,
+        look.textFloor,
     )
     val actionContentColor = ColorContrast.ensureMinContrastAgainstAll(
-        colorScheme.inversePrimary,
+        baseActionColor,
         contrastBackgrounds,
-        ColorContrast.WCAG_AA_TEXT,
+        look.textFloor,
     )
     val baseBorder = look.panelBorder ?: look.cardBorder ?: look.viewportOverlayBorder
-    val border = baseBorder?.let { stroke ->
+    val contrastSafeBorder = baseBorder?.let { stroke ->
         val rawColor = (stroke.brush as? SolidColor)?.value ?: colorScheme.outlineVariant
         val safeColor = ColorContrast.ensureMinContrastAgainstAll(
             rawColor,
             contrastBackgrounds,
-            ColorContrast.WCAG_AA_CHROME,
+            look.chromeFloor,
         )
-        look.borderStroke(color = safeColor, width = stroke.width)
+        look.borderStroke(color = safeColor, width = stroke.width, enforceContrast = false)
     }
+    val border = resolveChromeSurfaceFramingSpec(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        border = contrastSafeBorder,
+        chamferSize = 8.dp,
+        strokeWidth = 1.25.dp,
+        showChevronNotches = false,
+        showTopEdgeTicks = false,
+        highContrast = look.highContrast,
+    ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
         ShadowPolicy.BEVEL -> look.cardElevation
@@ -380,6 +446,69 @@ internal fun resolveLinkpointSnackbarStyle(
         border = border,
         elevation = elevation,
         tonalElevation = tonalElevation,
+    )
+}
+
+/**
+ * Resolved vertical placement for [LinkpointSnackbarHost] in `FLAT`, `BOOK`, and `TABLETOP`
+ * postures. When [useUpperPane] is true, the snackbar is lifted into the upper tabletop pane above
+ * the horizontal hinge and [consumedBottomInsetPx] reflects the lower-pane height + hinge gap
+ * already cleared below it.
+ */
+internal data class TabletopSnackbarPlacement(
+    val useUpperPane: Boolean,
+    val bottomPaddingPx: Int,
+    val consumedBottomInsetPx: Int,
+)
+
+/**
+ * Pure, JVM-testable resolver for [LinkpointSnackbarHost] vertical placement.
+ *
+ * In `FLAT` or `BOOK` posture, preserves [rawBottomInsetPx] verbatim. In `TABLETOP` posture, keeps
+ * the snackbar in the lower pane when `rawBottomInsetPx + snackbarHeightPx` stays strictly below
+ * [lowerPane] top (the horizontal hinge gap); otherwise moves it into [upperPane] above the hinge
+ * and consumes lower-pane insets via [resolveHingeSafeOverlayConsumedBottomInsetPx].
+ */
+internal fun resolveTabletopSnackbarPlacement(
+    lowerPane: ModalSafePanePx,
+    upperPane: ModalSafePanePx,
+    hostBottomInWindowPx: Float,
+    windowHeightPx: Float,
+    rawBottomInsetPx: Int,
+    snackbarHeightPx: Int,
+): TabletopSnackbarPlacement {
+    val safeRawBottomInsetPx = rawBottomInsetPx.coerceAtLeast(0)
+    val safeSnackbarHeightPx = snackbarHeightPx.coerceAtLeast(0)
+    if (!lowerPane.isConstrained || lowerPane.postureKind != DevicePostureKind.TABLETOP) {
+        return TabletopSnackbarPlacement(
+            useUpperPane = false,
+            bottomPaddingPx = safeRawBottomInsetPx,
+            consumedBottomInsetPx = 0,
+        )
+    }
+    val effectiveWindowHeightPx = windowHeightPx.coerceAtLeast(1f)
+    val effectiveHostBottomPx = hostBottomInWindowPx.coerceIn(0f, effectiveWindowHeightPx)
+    val lowerCandidateTopPx = effectiveHostBottomPx - safeRawBottomInsetPx - safeSnackbarHeightPx
+    if (lowerCandidateTopPx >= lowerPane.topPx - 0.5f) {
+        return TabletopSnackbarPlacement(
+            useUpperPane = false,
+            bottomPaddingPx = safeRawBottomInsetPx,
+            consumedBottomInsetPx = 0,
+        )
+    }
+    val consumedBottomInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
+        safePanePx = upperPane,
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        containerHeightPx = effectiveWindowHeightPx,
+        containerOriginY = 0f,
+        windowHeightPx = effectiveWindowHeightPx,
+    )
+    val remainingUpperPaneBottomInsetPx = (safeRawBottomInsetPx - consumedBottomInsetPx).coerceAtLeast(0)
+    val liftToUpperPanePx = (effectiveHostBottomPx - upperPane.bottomPx).roundToInt().coerceAtLeast(0)
+    return TabletopSnackbarPlacement(
+        useUpperPane = true,
+        bottomPaddingPx = liftToUpperPanePx + remainingUpperPaneBottomInsetPx,
+        consumedBottomInsetPx = consumedBottomInsetPx,
     )
 }
 
@@ -412,9 +541,10 @@ fun LinkpointSnackbarHost(
         }
     }
 
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val style = resolveLinkpointSnackbarStyle(look, cs)
+    val style = resolveLinkpointSnackbarStyle(look, cs, pack)
 
     val posture = LocalWindowPosture.current
     val layoutDirection = LocalLayoutDirection.current
@@ -422,6 +552,7 @@ fun LinkpointSnackbarHost(
     val windowContainerSize = LocalWindowInfo.current.containerSize
     var hostOriginX by remember { mutableIntStateOf(0) }
     var hostWidthPx by remember { mutableIntStateOf(0) }
+    var hostBottomInWindowPx by remember { mutableIntStateOf(0) }
     var hasHostBounds by remember { mutableStateOf(false) }
 
     val effectiveContainerWidthPx = if (hasHostBounds && hostWidthPx > 0) {
@@ -429,12 +560,18 @@ fun LinkpointSnackbarHost(
     } else {
         windowContainerSize.width.toFloat()
     }
+    val effectiveWindowHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f)
     val effectiveOriginX = if (hasHostBounds) hostOriginX.toFloat() else 0f
+    val effectiveHostBottomPx = if (hasHostBounds && hostBottomInWindowPx > 0) {
+        hostBottomInWindowPx.toFloat()
+    } else {
+        effectiveWindowHeightPx
+    }
 
     val safePane = remember(
         posture,
         effectiveContainerWidthPx,
-        windowContainerSize.height,
+        effectiveWindowHeightPx,
         layoutDirection,
         density,
         effectiveOriginX,
@@ -444,7 +581,7 @@ fun LinkpointSnackbarHost(
         resolveHingeSafeOverlayPane(
             posture = posture,
             containerWidthPx = effectiveContainerWidthPx,
-            containerHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f),
+            containerHeightPx = effectiveWindowHeightPx,
             verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
             layoutDirection = layoutDirection,
             density = density.density,
@@ -454,20 +591,63 @@ fun LinkpointSnackbarHost(
             containerOriginY = 0f,
         )
     }
+    val upperTabletopPane = remember(
+        posture,
+        effectiveContainerWidthPx,
+        effectiveWindowHeightPx,
+        layoutDirection,
+        density,
+        effectiveOriginX,
+    ) {
+        val minHingeGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
+        val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
+        resolveHingeSafeOverlayPane(
+            posture = posture,
+            containerWidthPx = effectiveContainerWidthPx,
+            containerHeightPx = effectiveWindowHeightPx,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            minHingeGapPx = minHingeGapPx,
+            minPaneSizePx = minPaneSizePx,
+            containerOriginX = effectiveOriginX,
+            containerOriginY = 0f,
+        )
+    }
     val constrainToBookPane = safePane.isConstrained && safePane.postureKind == DevicePostureKind.BOOK
+    val isTabletopConstrained = safePane.isConstrained && safePane.postureKind == DevicePostureKind.TABLETOP
+    val horizontalInsets = windowInsets.only(WindowInsetsSides.Horizontal)
+    val rawBottomInsetPx = windowInsets.getBottom(density)
+    val upperPaneConsumedBottomInsetPx = remember(upperTabletopPane, effectiveWindowHeightPx) {
+        resolveHingeSafeOverlayConsumedBottomInsetPx(
+            safePanePx = upperTabletopPane,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            containerHeightPx = effectiveWindowHeightPx,
+            containerOriginY = 0f,
+            windowHeightPx = effectiveWindowHeightPx,
+        )
+    }
 
     SnackbarHost(
         hostState = hostState,
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(windowInsets)
+            .windowInsetsPadding(if (isTabletopConstrained) horizontalInsets else windowInsets)
             .consumeWindowInsets(windowInsets)
             .onGloballyPositioned { coords ->
-                val nextOriginX = coords.positionInWindow().x.roundToInt()
+                val posInWindow = coords.positionInWindow()
+                val nextOriginX = posInWindow.x.roundToInt()
                 val nextWidthPx = coords.size.width
-                if (!hasHostBounds || nextOriginX != hostOriginX || nextWidthPx != hostWidthPx) {
+                val nextBottomInWindowPx = (posInWindow.y + coords.size.height).roundToInt()
+                if (
+                    !hasHostBounds ||
+                    nextOriginX != hostOriginX ||
+                    nextWidthPx != hostWidthPx ||
+                    nextBottomInWindowPx != hostBottomInWindowPx
+                ) {
                     hostOriginX = nextOriginX
                     hostWidthPx = nextWidthPx
+                    hostBottomInWindowPx = nextBottomInWindowPx
                     hasHostBounds = true
                 }
             },
@@ -486,17 +666,27 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(LocalLinkpointDensity.current.screenPadding)
+                    .rememberChromeSurfaceFrame(
+                        pack = pack,
+                        colorScheme = cs,
+                        containerColor = style.containerColor,
+                        chamferSize = 8.dp,
+                        strokeWidth = 1.25.dp,
+                        showChevronNotches = false,
+                        showTopEdgeTicks = false,
+                        includeCyberpunkCornerTicks = true,
+                    )
                     .testTag("linkpoint_snackbar_surface"),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 16.dp,
-                            end = if (hasTrailingControls) 8.dp else 16.dp,
-                            top = 4.dp,
-                            bottom = 4.dp,
+                            start = LocalLinkpointDensity.current.sectionSpacing,
+                            end = if (hasTrailingControls) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.sectionSpacing,
+                            top = LocalLinkpointDensity.current.microSpacing,
+                            bottom = LocalLinkpointDensity.current.microSpacing,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -507,7 +697,7 @@ fun LinkpointSnackbarHost(
                         color = style.contentColor,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     )
                     if (actionLabel != null) {
                         ThemedButton(
@@ -543,23 +733,59 @@ fun LinkpointSnackbarHost(
                 }
             }
         }
-        if (constrainToBookPane) {
-            Layout(
-                content = snackbarCard,
-                modifier = Modifier.fillMaxWidth(),
-            ) { measurables, constraints ->
-                val maxW = constraints.maxWidth
-                val paneWidth = safePane.widthPx.roundToInt().coerceIn(0, maxW)
-                val paneLeft = safePane.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
-                val placeable = measurables.first().measure(
-                    constraints.copy(minWidth = paneWidth, maxWidth = paneWidth),
-                )
-                layout(maxW, placeable.height) {
-                    placeable.place(x = paneLeft, y = 0)
+        when {
+            constrainToBookPane -> {
+                Layout(
+                    content = snackbarCard,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val paneWidth = safePane.widthPx.roundToInt().coerceIn(0, maxW)
+                    val paneLeft = safePane.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
+                    val placeable = measurables.first().measure(
+                        constraints.copy(minWidth = paneWidth, maxWidth = paneWidth),
+                    )
+                    layout(maxW, placeable.height) {
+                        placeable.place(x = paneLeft, y = 0)
+                    }
                 }
             }
-        } else {
-            snackbarCard()
+
+            isTabletopConstrained -> {
+                Layout(
+                    content = snackbarCard,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (upperPaneConsumedBottomInsetPx > 0) {
+                                Modifier.consumeWindowInsets(WindowInsets(bottom = upperPaneConsumedBottomInsetPx))
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val placeable = measurables.first().measure(
+                        constraints.copy(minWidth = maxW, maxWidth = maxW),
+                    )
+                    val placement = resolveTabletopSnackbarPlacement(
+                        lowerPane = safePane,
+                        upperPane = upperTabletopPane,
+                        hostBottomInWindowPx = effectiveHostBottomPx,
+                        windowHeightPx = effectiveWindowHeightPx,
+                        rawBottomInsetPx = rawBottomInsetPx,
+                        snackbarHeightPx = placeable.height,
+                    )
+                    val totalHeight = (placeable.height + placement.bottomPaddingPx)
+                        .coerceAtMost(constraints.maxHeight)
+                        .coerceAtLeast(placeable.height)
+                    layout(maxW, totalHeight) {
+                        placeable.place(x = 0, y = 0)
+                    }
+                }
+            }
+
+            else -> snackbarCard()
         }
     }
 }

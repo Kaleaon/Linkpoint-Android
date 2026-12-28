@@ -23,6 +23,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReadyKit
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -253,6 +254,7 @@ class CalendarScreenRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("event_reminder_exact_alarm_warning").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("event_reminder_lead_15").performClick()
+        val _ = composeRule.onNodeWithTag("event_reminder_save_button").performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("calendar_status_feedback")
@@ -355,6 +357,7 @@ class CalendarScreenRobolectricTest {
         val _ = composeRule.onNodeWithTag("calendar_remind_me_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("event_reminder_lead_15").performClick()
+        val _ = composeRule.onNodeWithTag("event_reminder_save_button").performClick()
         composeRule.waitForIdle()
 
         val saved = EventReminderStore.loadAll(app)
@@ -490,5 +493,69 @@ class CalendarScreenRobolectricTest {
         assertEquals("watchdog", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CALENDAR))
         val _ = composeRule.onNodeWithTag("calendar_tab_watchdog").assertIsSelected()
         val _ = composeRule.onNodeWithTag("land_watchdog_panel").assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarScreenSchedulesReminderWithReadyKitAndDisplaysSummaryChipsAndEditFlow() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val fakeNowMs = 1_800_000_000_000L
+        val existingWithKit = ScheduledEventReminder(
+            id = "kit_card_1",
+            title = "Midnight Jazz",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = fakeNowMs + 30L * 60_000L,
+            endTimeUtcMs = fakeNowMs + 90L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = fakeNowMs + 15L * 60_000L,
+            readyKit = EventReadyKit(
+                outfitFolderId = "outfit_jazz",
+                outfitLabel = "Velvet Suit",
+                lookPresetId = "look_preset_gala_1",
+                lookPresetName = "Gala Glow",
+                inviteFriendIds = listOf("00000000-0000-0000-0000-000000000001"),
+                sendOfflineSlurl = false,
+            ),
+        )
+        val _ = EventReminderStore.upsert(app, existingWithKit)
+
+        composeRule.setContent {
+            CalendarScreen(host = app.host, clock = { fakeNowMs })
+        }
+        composeRule.waitForIdle()
+
+        // Verify Ready Kit summary chips, Launch Ready Kit button, and Edit Kit button.
+        val _ = composeRule.onNodeWithTag("calendar_reminder_ready_kit_summary_kit_card_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("calendar_reminder_teleport_kit_card_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.event_reminder_action_launch_ready_kit))
+        val _ = composeRule.onNodeWithTag("calendar_reminder_edit_kit_kit_card_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Tapping Edit Kit opens dialog with Ready Kit accordion already expanded.
+        val _ = composeRule.onNodeWithTag("calendar_reminder_edit_kit_kit_card_1")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("event_reminder_ready_kit_body")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Toggle offline SLURL IM switch and save.
+        val _ = composeRule.onNodeWithTag("event_reminder_ready_kit_offline_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("event_reminder_save_button").performClick()
+        composeRule.waitForIdle()
+
+        val updated = EventReminderStore.loadAll(app).firstOrNull { it.id == "kit_card_1" }
+        assertNotNull(updated)
+        assertTrue(updated!!.readyKit?.sendOfflineSlurl == true)
     }
 }

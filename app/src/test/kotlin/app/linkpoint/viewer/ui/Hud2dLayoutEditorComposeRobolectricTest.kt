@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,30 +22,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -54,6 +67,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -109,6 +123,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             Hud2dClusterPosition(1f, 0.5f),
         )
 
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -122,10 +137,36 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                         onReset = { resetClicked = true },
                         onEdit2dLayout = { editClicked = true },
                         tagPrefix = "test_hud_layout",
+                        visibility = HudClusterVisibilitySettings.DEFAULT.copy(showTopEssentialsBar = false),
+                        thumbstickPlacement = ThumbstickPlacement.RIGHT,
+                        previewOrientation = Hud2dLayoutOrientation.LANDSCAPE,
+                        onTopEssentialsBarVisibleChange = {},
+                        onMovementPadVisibleChange = {},
+                        onActionClusterVisibleChange = {},
+                        onBottomChatBarVisibleChange = {},
+                        onMiniMapVisibleChange = {},
+                        onPerformanceOverlaysVisibleChange = {},
+                        onShowAllClusters = {},
                     )
                 }
             }
         }
+
+        val _ = composeRule.onNodeWithTag("test_hud_layout_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(
+                context.getString(
+                    R.string.hud_layout_preview_cd,
+                    context.getString(R.string.hud_layout_orientation_landscape),
+                    6,
+                    settingsWithCustomCluster.globalScalePercent,
+                    settingsWithCustomCluster.horizontalPaddingPercent,
+                    settingsWithCustomCluster.topPaddingPercent,
+                    settingsWithCustomCluster.bottomPaddingPercent,
+                    10,
+                ),
+            )
 
         composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
             .performScrollTo()
@@ -139,14 +180,22 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
+            .assertTextEquals(context.getString(R.string.hud_layout_reset_button))
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue("Reset button must be enabled when custom 2D positions exist", resetClicked)
+
+        val _ = composeRule.onNodeWithTag("test_hud_layout_show_all_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextEquals(context.getString(R.string.hud_visibility_show_all_button))
     }
 
     @Test
     fun hud2dLayoutEditBannerButtonsMeet48dpTouchTargetsAndFireCallbacks() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var resetTapped = false
         var doneTapped = false
 
@@ -154,6 +203,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Hud2dLayoutEditBanner(
                     hasCustomPositions = true,
+                    orientation = Hud2dLayoutOrientation.LANDSCAPE,
                     onResetLayout = { resetTapped = true },
                     onDone = { doneTapped = true },
                 )
@@ -163,6 +213,12 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("world_hud_2d_edit_reset")
             .assertIsDisplayed()
             .assertIsEnabled()
+            .assertTextEquals(
+                context.getString(
+                    R.string.hud_layout_edit_2d_reset_button,
+                    context.getString(R.string.hud_layout_orientation_landscape),
+                ),
+            )
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -1566,5 +1622,954 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
         composeRule.waitForIdle()
         assertEquals("Inner HUD control clicks must work normally after exiting 2D edit mode", 1, innerButtonClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun collisionShiftedMinimapDisplaysResolvedBadgeAndMovesOnFirstTalkBackAndDpadLeftNudge() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val topEndBounds = HudRect(
+            left = viewportWidthDp.value - 8f - 56f,
+            top = 8f,
+            right = viewportWidthDp.value - 8f,
+            bottom = 8f + 48f,
+        )
+        var settings by mutableStateOf(
+            HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+                Hud2dClusterId.MINIMAP,
+                Hud2dClusterPosition(1f, 0f), // cell (6,0)
+            ),
+        )
+        val committedPositions = mutableListOf<Hud2dClusterPosition>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = 168f,
+                            heightDp = 120f,
+                            customPosition = settings.clusterPositions[Hud2dClusterId.MINIMAP],
+                        ),
+                    ),
+                    layoutSettings = settings,
+                    protectedTopEndBounds = topEndBounds,
+                )
+                val minimapPlacement = resolved.getValue(Hud2dClusterId.MINIMAP)
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = topEndBounds,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = minimapPlacement.bounds,
+                        resolvedSnappedPositionOverride = minimapPlacement.snappedPosition,
+                        onCommitPosition = { id, pos ->
+                            committedPositions += pos
+                            settings = settings.withClusterPosition(id, pos)
+                        },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 168.dp, height = 120.dp)
+                                .testTag("shifted_minimap_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialContentBounds = composeRule.onNodeWithTag("shifted_minimap_content").getUnclippedBoundsInRoot()
+
+        // Badge and TalkBack contentDescription must show resolved cell 4,0 (not stale 6,0).
+        val _ = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_coords_${Hud2dClusterId.MINIMAP.key}", useUnmergedTree = true)
+            .assertTextEquals("4,0")
+        val handleNode = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.MINIMAP.key}")
+        val contentDesc = handleNode.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+        assertTrue("TalkBack description must announce resolved cell 4,0 (was '$contentDesc')", contentDesc.contains("4") && contentDesc.contains("0"))
+
+        // 1. First Left nudge via D-pad moves immediately from (4,0) to (3,0) and visibly shifts left.
+        val _ = handleNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+
+        assertEquals("First D-pad Left nudge must commit cell (3,0)", 3 to 0, committedPositions.last().cellIndices())
+        val afterDpadBounds = composeRule.onNodeWithTag("shifted_minimap_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "D-pad Left nudge must visibly move MINIMAP left (before=${initialContentBounds.left}, after=${afterDpadBounds.left})",
+            afterDpadBounds.left < initialContentBounds.left - 1.dp,
+        )
+        val _ = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_coords_${Hud2dClusterId.MINIMAP.key}", useUnmergedTree = true)
+            .assertTextEquals("3,0")
+
+        // 2. Reset back to (6,0) and verify TalkBack custom Left nudge also commits (3,0) on first action.
+        composeRule.runOnUiThread {
+            settings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+                Hud2dClusterId.MINIMAP,
+                Hud2dClusterPosition(1f, 0f),
+            )
+        }
+        composeRule.waitForIdle()
+        val customActions = handleNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val nudgeLeft = customActions.firstOrNull { it.label.contains("left", ignoreCase = true) }
+        assertNotNull("Drag handle must expose TalkBack nudge-left action", nudgeLeft)
+        composeRule.runOnIdle {
+            assertTrue(nudgeLeft!!.action())
+        }
+        composeRule.waitForIdle()
+        assertEquals("First TalkBack Left nudge must commit cell (3,0)", 3 to 0, committedPositions.last().cellIndices())
+        val _ = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_coords_${Hud2dClusterId.MINIMAP.key}", useUnmergedTree = true)
+            .assertTextEquals("3,0")
+    }
+
+    @Test
+    fun compactRightAlignedClusterKeepsHandleDragSurfaceAndBadgeInsideSafeAreaWithZeroExitShift() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        var editMode by mutableStateOf(true)
+        val settings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.ACTION_CLUSTER,
+            Hud2dClusterPosition(1f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                        editMode = editMode,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomEnd,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 64.dp, height = 56.dp)
+                                .testTag("compact_right_cluster_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val contentEditBounds = composeRule.onNodeWithTag("compact_right_cluster_content").getUnclippedBoundsInRoot()
+        val dragSurfaceBounds = composeRule
+            .onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.ACTION_CLUSTER.key}")
+            .getUnclippedBoundsInRoot()
+        val handleNode = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.ACTION_CLUSTER.key}")
+        val _ = handleNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val handleBounds = handleNode.getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_coords_${Hud2dClusterId.ACTION_CLUSTER.key}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("6,5")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Drag surface right (${dragSurfaceBounds.right}) must stay within resolved content right (${contentEditBounds.right})",
+            dragSurfaceBounds.right.value <= contentEditBounds.right.value + 0.5f,
+        )
+        assertTrue(
+            "Drag handle right (${handleBounds.right}) must stay strictly within safeArea.right (${safeArea.right})",
+            handleBounds.right.value <= safeArea.right + 0.5f,
+        )
+        assertTrue(
+            "Drag handle left (${handleBounds.left}) must stay within safeArea.left (${safeArea.left})",
+            handleBounds.left.value >= safeArea.left - 0.5f,
+        )
+        assertTrue(
+            "Coordinate badge right (${badgeBounds.right}) must stay strictly within safeArea.right (${safeArea.right})",
+            badgeBounds.right.value <= safeArea.right + 0.5f,
+        )
+
+        // Exiting edit mode must cause zero horizontal or vertical shift for right-aligned clusters.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        val contentPostExitBounds = composeRule.onNodeWithTag("compact_right_cluster_content").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Right-aligned cluster left edge must not shift on edit exit",
+            contentEditBounds.left.value,
+            contentPostExitBounds.left.value,
+            0.5f,
+        )
+        assertEquals(
+            "Right-aligned cluster top edge must not shift on edit exit",
+            contentEditBounds.top.value,
+            contentPostExitBounds.top.value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun rtlGridUsesPhysicalResolvedBoundsAndHandleExpandsInward() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val safe = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        var position by mutableStateOf(Hud2dClusterPosition(1f, 0.5f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Box(Modifier.size(width = viewportWidthDp, height = viewportHeightDp).testTag("rtl_grid_root")) {
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                            editMode = true,
+                            viewportWidthDp = viewportWidthDp,
+                            viewportHeightDp = viewportHeightDp,
+                            layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+                                Hud2dClusterId.ACTION_CLUSTER,
+                                position,
+                            ),
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.BottomEnd,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(Modifier.size(width = 64.dp, height = 56.dp).testTag("rtl_cluster_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertPhysicalPlacement(x: Float) {
+            val rootBounds = composeRule.onNodeWithTag("rtl_grid_root").getUnclippedBoundsInRoot()
+            val content = composeRule.onNodeWithTag("rtl_cluster_content").getUnclippedBoundsInRoot()
+            val expected = WorldHudSlotLayout.resolveClusterBounds(
+                position = Hud2dClusterPosition(x, 0.5f),
+                clusterWidthDp = 64f,
+                clusterHeightDp = 56f,
+                safeArea = safe,
+            )
+            assertEquals(expected.left, (content.left - rootBounds.left).value, 1f)
+            assertEquals(expected.right, (content.right - rootBounds.left).value, 1f)
+            val handle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            assertTrue((handle.left - rootBounds.left).value >= safe.left - 1f)
+            assertTrue((handle.right - rootBounds.left).value <= safe.right + 1f)
+        }
+        composeRule.waitForIdle()
+        assertPhysicalPlacement(1f)
+        composeRule.runOnUiThread { position = Hud2dClusterPosition(0f, 0.5f) }
+        composeRule.waitForIdle()
+        assertPhysicalPlacement(0f)
+    }
+
+    @Test
+    fun draggingWideClusterEmitsPreviewBoundsMatchingResolveClusterBounds() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        val emittedGuides = mutableListOf<Hud2dActiveDragGuide>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = { guide -> if (guide != null) emittedGuides += guide },
+                    ) {
+                        Box(modifier = Modifier.size(width = 320.dp, height = 52.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dragSurface = composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.CHAT_BAR.key}")
+        val _ = dragSurface.performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, height * 0.5f),
+                end = Offset(width * 0.5f + 80f, height * 0.5f - 180f),
+                durationMillis = 150L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Dragging CHAT_BAR must emit active drag guides", emittedGuides.isNotEmpty())
+        val lastGuide = emittedGuides.last()
+        assertNotNull("Active drag guide must carry resolved previewBounds", lastGuide.previewBounds)
+        val expectedBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = lastGuide.snappedPosition,
+            clusterWidthDp = lastGuide.clusterWidthDp,
+            clusterHeightDp = lastGuide.clusterHeightDp,
+            safeArea = safeArea,
+        )
+        val geometry = resolveHud2dSnapGuideGeometry(lastGuide, safeArea)
+        assertEquals(expectedBounds.left, geometry.crosshairXDp, 1f)
+        assertEquals(expectedBounds.top, geometry.crosshairYDp, 1f)
+        assertEquals(expectedBounds.right, geometry.highlightBoundsDp.right, 1f)
+        assertEquals(expectedBounds.bottom, geometry.highlightBoundsDp.bottom, 1f)
+    }
+
+    @Test
+    fun draggingClusterOverOccupiedSiblingPreviewsAndCommitsSolverResolvedBounds() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        val emittedGuides = mutableListOf<Hud2dActiveDragGuide>()
+        var activeGuide by mutableStateOf<Hud2dActiveDragGuide?>(null)
+        var layoutSettings by mutableStateOf(
+            HudOverlayLayoutSettings.DEFAULT
+                .withClusterPosition(Hud2dClusterId.TOP_ESSENTIALS, Hud2dClusterPosition(0f, 0f))
+                .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(0.5f, 0.5f)),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val positions = layoutSettings.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT)
+                val specs = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        widthDp = 140f,
+                        heightDp = 64f,
+                        customPosition = positions[Hud2dClusterId.TOP_ESSENTIALS],
+                    ),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        widthDp = 120f,
+                        heightDp = 120f,
+                        customPosition = positions[Hud2dClusterId.MINIMAP],
+                    ),
+                )
+                val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = specs,
+                    layoutSettings = layoutSettings,
+                )
+                val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    safeArea = safeArea,
+                    clusters = specs,
+                    resolvedSiblingBounds = solved.mapValues { (_, p) -> p.bounds },
+                    layoutSettings = layoutSettings,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = layoutSettings,
+                        activeDragGuide = activeGuide,
+                    )
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = layoutSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        resolvedBoundsOverride = solved[Hud2dClusterId.TOP_ESSENTIALS]?.bounds,
+                        resolvedSnappedPositionOverride = solved[Hud2dClusterId.TOP_ESSENTIALS]?.snappedPosition,
+                        dragPreviewContext = previewContext,
+                        onCommitPosition = { id, pos ->
+                            layoutSettings = layoutSettings.withClusterPosition(id, pos, Hud2dLayoutOrientation.PORTRAIT)
+                        },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = { guide ->
+                            activeGuide = guide
+                            if (guide != null) emittedGuides += guide
+                        },
+                    ) {
+                        Box(modifier = Modifier.size(width = 140.dp, height = 64.dp))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = layoutSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = solved[Hud2dClusterId.MINIMAP]?.bounds,
+                        resolvedSnappedPositionOverride = solved[Hud2dClusterId.MINIMAP]?.snappedPosition,
+                        dragPreviewContext = previewContext,
+                        onCommitPosition = { id, pos ->
+                            layoutSettings = layoutSettings.withClusterPosition(id, pos, Hud2dLayoutOrientation.PORTRAIT)
+                        },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = { guide ->
+                            activeGuide = guide
+                            if (guide != null) emittedGuides += guide
+                        },
+                    ) {
+                        Box(modifier = Modifier.size(width = 120.dp, height = 120.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val topEssentialsBounds = composeRule
+            .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+            .getUnclippedBoundsInRoot()
+        val topEssentialsRect = HudRect(
+            left = topEssentialsBounds.left.value,
+            top = topEssentialsBounds.top.value,
+            right = topEssentialsBounds.right.value,
+            bottom = topEssentialsBounds.bottom.value,
+        )
+
+        // Drag MINIMAP up and left directly onto TOP_ESSENTIALS at (0, 0).
+        val minimapDragSurface = composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.MINIMAP.key}")
+        val _ = minimapDragSurface.performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, height * 0.5f),
+                end = Offset(width * 0.5f - 600f, height * 0.5f - 1200f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Dragging MINIMAP must emit active drag guides", emittedGuides.isNotEmpty())
+        val finalGuide = emittedGuides.last()
+        val finalPreview = finalGuide.previewBounds
+        assertNotNull("Final drag guide must contain solver-resolved previewBounds", finalPreview)
+        assertTrue(
+            "Dragging MINIMAP onto TOP_ESSENTIALS must trigger collision deflection cue",
+            finalGuide.wasDeflected,
+        )
+        assertFalse(
+            "Solver-resolved previewBounds must not overlap occupied TOP_ESSENTIALS sibling",
+            finalPreview!!.overlaps(topEssentialsRect),
+        )
+
+        // Post-recomposition rendered bounds of MINIMAP must match final previewBounds within 0.5dp.
+        val postDropBounds = composeRule
+            .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MINIMAP.key}")
+            .getUnclippedBoundsInRoot()
+        assertEquals("Post-drop left must equal final previewBounds.left", finalPreview.left, postDropBounds.left.value, 0.5f)
+        assertEquals("Post-drop top must equal final previewBounds.top", finalPreview.top, postDropBounds.top.value, 0.5f)
+        assertEquals("Post-drop right must equal final previewBounds.right", finalPreview.right, postDropBounds.right.value, 0.5f)
+        assertEquals("Post-drop bottom must equal final previewBounds.bottom", finalPreview.bottom, postDropBounds.bottom.value, 0.5f)
+    }
+
+    @Test
+    fun enteringAndExitingEditModeWithEditBannerKeepsUpperCenterClusterBoundsIdentical() {
+        val viewportWidthDp = 412.dp
+        val viewportHeightDp = 915.dp
+        val topBannerLayout = TopBannerSlotLayout(maxWidthDp = 280.dp, endPaddingDp = 88.dp)
+        var editMode by mutableStateOf(true)
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            clusterId = Hud2dClusterId.CHAT_BAR,
+            position = Hud2dClusterPosition(0.5f, 0f),
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val activeTopBanner = if (editMode) TopCenterBannerKind.HUD_2D_LAYOUT_EDIT else null
+                val fixedObstacles = listOfNotNull(
+                    WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+                        activeTopBanner = activeTopBanner,
+                        isOneHandedActive = false,
+                        topBannerLayout = topBannerLayout,
+                        viewportWidthDp = viewportWidthDp.value,
+                        viewportHeightDp = viewportHeightDp.value,
+                        hudTopClearanceDp = 66f,
+                        measuredBannerHeightDp = 76f,
+                    ),
+                )
+                val specs = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        widthDp = 180f,
+                        heightDp = 52f,
+                        customPosition = layoutSettings.clusterPositionFor(
+                            Hud2dClusterId.CHAT_BAR,
+                            Hud2dLayoutOrientation.PORTRAIT,
+                        ),
+                    ),
+                )
+                val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = specs,
+                    layoutSettings = layoutSettings,
+                    fixedObstacles = fixedObstacles,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = editMode,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = layoutSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        resolvedBoundsOverride = solved[Hud2dClusterId.CHAT_BAR]?.bounds,
+                        resolvedSnappedPositionOverride = solved[Hud2dClusterId.CHAT_BAR]?.snappedPosition,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 180.dp, height = 52.dp)
+                                .testTag("upper_center_chat_content"),
+                        )
+                    }
+                    if (editMode) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 66.dp),
+                        ) {
+                            Hud2dLayoutEditBanner(
+                                hasCustomPositions = true,
+                                onResetLayout = {},
+                                onDone = { editMode = false },
+                                orientation = Hud2dLayoutOrientation.PORTRAIT,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val editBounds = composeRule.onNodeWithTag("upper_center_chat_content").getUnclippedBoundsInRoot()
+
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+        composeRule.waitForIdle()
+
+        val liveBounds = composeRule.onNodeWithTag("upper_center_chat_content").getUnclippedBoundsInRoot()
+        assertEquals("Upper-center left must not jump on edit exit", editBounds.left.value, liveBounds.left.value, 0.5f)
+        assertEquals("Upper-center top must not jump on edit exit", editBounds.top.value, liveBounds.top.value, 0.5f)
+        assertEquals("Upper-center right must not jump on edit exit", editBounds.right.value, liveBounds.right.value, 0.5f)
+        assertEquals("Upper-center bottom must not jump on edit exit", editBounds.bottom.value, liveBounds.bottom.value, 0.5f)
+    }
+
+    @Test
+    fun editBannerDetectsDragOverlapAndKeepsDoneAndResetReachableAfterDrop() {
+        val bannerBounds = HudRect(left = 66f, top = 66f, right = 346f, bottom = 142f)
+        val overlappingGuide = Hud2dActiveDragGuide(
+            clusterId = Hud2dClusterId.CHAT_BAR,
+            snappedPosition = Hud2dClusterPosition(0.5f, 0f),
+            clusterWidthDp = 160f,
+            clusterHeightDp = 52f,
+            previewBounds = HudRect(left = 120f, top = 80f, right = 280f, bottom = 132f),
+        )
+        val clearGuide = Hud2dActiveDragGuide(
+            clusterId = Hud2dClusterId.CHAT_BAR,
+            snappedPosition = Hud2dClusterPosition(0.5f, 1f),
+            clusterWidthDp = 160f,
+            clusterHeightDp = 52f,
+            previewBounds = HudRect(left = 120f, top = 700f, right = 280f, bottom = 752f),
+        )
+
+        assertTrue(
+            "Overlapping active drag must trigger edit banner dimming",
+            isHud2dDragOverlappingBanner(overlappingGuide, bannerBounds),
+        )
+        assertFalse(
+            "Non-overlapping active drag must not dim edit banner",
+            isHud2dDragOverlappingBanner(clearGuide, bannerBounds),
+        )
+        assertFalse(
+            "Null active drag must not dim edit banner",
+            isHud2dDragOverlappingBanner(null, bannerBounds),
+        )
+
+        var activeGuide by mutableStateOf<Hud2dActiveDragGuide?>(overlappingGuide)
+        var doneCount = 0
+        var resetCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 412.dp, height = 915.dp)) {
+                    Hud2dLayoutEditBanner(
+                        hasCustomPositions = true,
+                        onResetLayout = { resetCount += 1 },
+                        onDone = { doneCount += 1 },
+                        orientation = Hud2dLayoutOrientation.PORTRAIT,
+                        dimmedForDragOverlap = isHud2dDragOverlappingBanner(activeGuide, bannerBounds),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_bar").assertIsDisplayed()
+
+        // Release drag -> banner restores full opacity and Done/Reset remain >= 48dp and clickable.
+        activeGuide = null
+        composeRule.waitForIdle()
+
+        val resetBtn = composeRule.onNodeWithTag("world_hud_2d_edit_reset")
+        val doneBtn = composeRule.onNodeWithTag("world_hud_2d_edit_done")
+        val _ = resetBtn.assertIsDisplayed().assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = doneBtn.assertIsDisplayed().assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = resetBtn.performClick()
+        val _ = doneBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Reset button must remain reachable after drop", 1, resetCount)
+        assertEquals("Done button must remain reachable after drop", 1, doneCount)
+    }
+
+    @Test
+    fun suspendedCustomPositionsKeepsDefaultAlignmentWithoutDragHandlesInEditMode() {
+        val narrowPaneWidthDp = 360.dp
+        val narrowPaneHeightDp = 768.dp
+        val savedLandscapePos = Hud2dClusterPosition(0f, 0f)
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            clusterId = Hud2dClusterId.CHAT_BAR,
+            position = savedLandscapePos,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+        )
+        var suspendCustomPositions by mutableStateOf(true)
+        var commitCount = 0
+        var resetCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = narrowPaneWidthDp, height = narrowPaneHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = true,
+                        viewportWidthDp = narrowPaneWidthDp,
+                        viewportHeightDp = narrowPaneHeightDp,
+                        layoutSettings = layoutSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        defaultModeModifier = Modifier.padding(bottom = 12.dp),
+                        suspendCustomPositions = suspendCustomPositions,
+                        layoutOrientation = Hud2dLayoutOrientation.LANDSCAPE,
+                        onCommitPosition = { _, _ -> commitCount++ },
+                        onResetClusterPosition = { resetCount++ },
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 240.dp, height = 52.dp)
+                                .testTag("suspended_chat_bar_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+        val suspendedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Suspended CHAT_BAR must remain in default bottom alignment during editMode (bottom=${suspendedBounds.bottom})",
+            suspendedBounds.bottom.value >= narrowPaneHeightDp.value - 20f,
+        )
+        assertEquals("Suspended CHAT_BAR must not commit positions", 0, commitCount)
+        assertEquals("Suspended CHAT_BAR must not reset positions", 0, resetCount)
+
+        // Unsuspending custom positions resumes grid editing using the explicit LANDSCAPE orientation
+        // even when the local pane dimensions are narrower than tall.
+        composeRule.runOnUiThread { suspendCustomPositions = false }
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}")
+            .assertIsDisplayed()
+        val resumedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Resumed CHAT_BAR must honor explicit LANDSCAPE top-left position (top=${resumedBounds.top})",
+            resumedBounds.top.value < 120f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allFourSecondaryPlaceholdersRenderDraggableHandlesPersistPositionsAndUnmountOnExit() {
+        val secondaryClusters = listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD to Alignment.BottomEnd,
+            Hud2dClusterId.MACRO_STRIP to Alignment.BottomCenter,
+            Hud2dClusterId.VOICE_CAPTIONS to Alignment.BottomCenter,
+            Hud2dClusterId.HOP_ITINERARY to Alignment.TopCenter,
+        )
+        val viewportWidthDp = 960.dp
+        val viewportHeightDp = 640.dp
+        val orientation = Hud2dLayoutOrientation.fromViewport(viewportWidthDp.value, viewportHeightDp.value)
+        assertEquals(Hud2dLayoutOrientation.LANDSCAPE, orientation)
+
+        var editMode by mutableStateOf(true)
+        var layoutSettings by mutableStateOf(HudOverlayLayoutSettings.DEFAULT)
+        var liveCaptionHeightPx by mutableIntStateOf(0)
+        val liveContentActive = mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val activeSpecs = secondaryClusters.map { (clusterId, _) ->
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = clusterId,
+                        widthDp = 120f,
+                        heightDp = 48f,
+                        customPosition = layoutSettings.clusterPositionFor(clusterId, orientation),
+                    )
+                }
+                val resolvedPlacements = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = activeSpecs,
+                    layoutSettings = layoutSettings,
+                )
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    for ((clusterId, defaultAlignment) in secondaryClusters) {
+                        val isLive = liveContentActive.value
+                        if (isLive || editMode) {
+                            Hud2dClusterSlotBox(
+                                clusterId = clusterId,
+                                editMode = editMode,
+                                viewportWidthDp = viewportWidthDp,
+                                viewportHeightDp = viewportHeightDp,
+                                layoutSettings = layoutSettings,
+                                thumbstickPlacement = ThumbstickPlacement.LEFT,
+                                protectedTopEndBounds = null,
+                                defaultAlignment = defaultAlignment,
+                                resolvedBoundsOverride = resolvedPlacements[clusterId]?.bounds,
+                                resolvedSnappedPositionOverride = resolvedPlacements[clusterId]?.snappedPosition,
+                                onCommitPosition = { id, pos ->
+                                    layoutSettings = layoutSettings.withClusterPosition(id, pos, orientation)
+                                },
+                                onResetClusterPosition = { id ->
+                                    layoutSettings = layoutSettings.withoutClusterPosition(id, orientation)
+                                },
+                                onDragGuideChange = {},
+                            ) {
+                                if (isLive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 120.dp, height = 48.dp)
+                                            .testTag("live_secondary_${clusterId.key}")
+                                            .then(
+                                                if (clusterId == Hud2dClusterId.VOICE_CAPTIONS) {
+                                                    Modifier.onSizeChanged { liveCaptionHeightPx = it.height }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                    )
+                                } else {
+                                    Hud2dClusterPlaceholder(clusterId = clusterId)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Placeholder-only VOICE_CAPTIONS must not touch liveCaptionHeightPx.
+        assertEquals(0, liveCaptionHeightPx)
+
+        // All four secondary placeholders render with >= 48dp drag handles and TalkBack nudge actions.
+        for ((clusterId, _) in secondaryClusters) {
+            val _ = composeRule
+                .onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}")
+                .assertIsDisplayed()
+            val handleNode = composeRule
+                .onNodeWithTag("world_hud_2d_drag_handle_${clusterId.key}")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val customActions = handleNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            assertTrue(
+                "Expected TalkBack nudge actions on ${clusterId.key} drag handle",
+                customActions.size >= 4,
+            )
+
+            // Invoke a TalkBack nudge action to move and commit a custom normalized position.
+            val beforePos = layoutSettings.clusterPositionFor(clusterId, orientation)
+            val nudgeAction = customActions.first()
+            composeRule.runOnUiThread {
+                val _ = nudgeAction.action()
+            }
+            composeRule.waitForIdle()
+            val afterPos = layoutSettings.clusterPositionFor(clusterId, orientation)
+            assertNotNull("Expected saved custom position for ${clusterId.key}", afterPos)
+            assertTrue(
+                "Expected custom position for ${clusterId.key} to update after nudge (before=$beforePos, after=$afterPos)",
+                afterPos != beforePos,
+            )
+        }
+
+        // Persist through Prefs and verify all four saved positions round-trip for landscape.
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(context)
+        prefs.hudOverlayLayoutSettings = layoutSettings
+        val reloaded = Prefs(context).hudOverlayLayoutSettings
+        for ((clusterId, _) in secondaryClusters) {
+            val expected = layoutSettings.clusterPositionFor(clusterId, orientation)!!
+            val actual = reloaded.clusterPositionFor(clusterId, orientation)!!
+            assertEquals(expected.x, actual.x, 1e-3f)
+            assertEquals(expected.y, actual.y, 1e-3f)
+        }
+
+        // Exiting edit mode immediately unmounts all four placeholders.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        for ((clusterId, _) in secondaryClusters) {
+            composeRule.onNodeWithTag("world_hud_2d_placeholder_${clusterId.key}").assertDoesNotExist()
+        }
+        assertEquals(0, liveCaptionHeightPx)
+
+        // Activating live overlays mounts them at their saved grid positions.
+        composeRule.runOnUiThread { liveContentActive.value = true }
+        composeRule.waitForIdle()
+        for ((clusterId, _) in secondaryClusters) {
+            val _ = composeRule.onNodeWithTag("live_secondary_${clusterId.key}").assertIsDisplayed()
+        }
+        assertTrue("Expected live VOICE_CAPTIONS to report non-zero height", liveCaptionHeightPx > 0)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun talkBackAndDpadDirectionalNudgeClearsSiblingObstacleAndAnnouncesBlockedEdge() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val minimapPos = Hud2dClusterPosition(0f, 1f / 6f) // (0,1)
+        var perfLagPos by mutableStateOf(Hud2dClusterPosition(0f, 2f / 6f)) // (0,2)
+        val committedPositions = mutableListOf<Hud2dClusterPosition>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val settings = HudOverlayLayoutSettings.DEFAULT
+                    .withClusterPosition(Hud2dClusterId.MINIMAP, minimapPos)
+                    .withClusterPosition(Hud2dClusterId.PERF_LAG, perfLagPos)
+                val clusters = listOf(
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        widthDp = 140f,
+                        heightDp = 120f,
+                        customPosition = minimapPos,
+                    ),
+                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        widthDp = 120f,
+                        heightDp = 56f,
+                        customPosition = perfLagPos,
+                    ),
+                )
+                val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    layoutSettings = settings,
+                )
+                val solved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = clusters,
+                    layoutSettings = settings,
+                )
+                val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    safeArea = safeArea,
+                    clusters = clusters,
+                    resolvedSiblingBounds = solved.mapValues { (_, v) -> v.bounds },
+                    layoutSettings = settings,
+                )
+                val perfPlacement = solved.getValue(Hud2dClusterId.PERF_LAG)
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = settings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        resolvedBoundsOverride = perfPlacement.bounds,
+                        resolvedSnappedPositionOverride = perfPlacement.snappedPosition,
+                        dragPreviewContext = previewContext,
+                        onCommitPosition = { _, pos ->
+                            committedPositions += pos
+                            perfLagPos = pos
+                        },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 120.dp, height = 56.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val handleNode = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.PERF_LAG.key}")
+        val customActions = handleNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val nudgeUp = customActions.firstOrNull { it.label.contains("up", ignoreCase = true) }
+        assertNotNull("Expected TalkBack nudge-up custom action", nudgeUp)
+
+        // 1. TalkBack nudge UP jumps PERF_LAG from (0,2) over MINIMAP at (0,1) to (0,0) and announces coordinates.
+        composeRule.runOnIdle {
+            assertTrue(nudgeUp!!.action())
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, committedPositions.size)
+        assertEquals(0 to 0, committedPositions.last().cellIndices())
+        val perfLabel = context.getString(R.string.hud_layout_cluster_perf_lag)
+        val statusNode = composeRule.onNodeWithTag("world_hud_2d_nudge_status_${Hud2dClusterId.PERF_LAG.key}")
+        val _ = statusNode.assertContentDescriptionEquals(
+            context.getString(R.string.hud_layout_edit_2d_nudge_moved, perfLabel, 0, 0),
+        )
+
+        // 2. D-pad Left at column 0 does NOT commit and announces blocked-left feedback.
+        val _ = handleNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = handleNode.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals("Blocked nudge must not invoke onCommitPosition", 1, committedPositions.size)
+        val _ = statusNode.assertContentDescriptionEquals(
+            context.getString(R.string.hud_layout_edit_2d_nudge_blocked_left, perfLabel),
+        )
     }
 }

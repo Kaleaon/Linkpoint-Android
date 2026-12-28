@@ -1,11 +1,13 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.scene.AvatarTextureSlots
 import java.util.UUID
 
 /**
  * Parses an AISv3 / LLSD inventory `thumbnail` value into a non-nil [UUID], or `null` when absent,
- * empty, malformed, or equal to [Llsd.NIL_UUID].
+ * empty, malformed, equal to [Llsd.NIL_UUID], or a BoM sentinel (`IMG_USE_BAKED_*`, which names
+ * no thumbnail texture). Blank/invisible stay real thumbnail textures.
  *
  * Official Second Life Viewer (`indra/llinventory/llinventory.cpp`) encodes thumbnails as a map
  * `{"asset_id": <uuid>}` (or an empty map `{}` when cleared). Direct UUID/string values are also
@@ -25,5 +27,5 @@ fun parseLlsdThumbnailId(raw: Any?): UUID? {
 
         else -> null
     } ?: return null
-    return parsed.takeUnless { it == Llsd.NIL_UUID }
+    return parsed.takeUnless { it == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(it) }
 }

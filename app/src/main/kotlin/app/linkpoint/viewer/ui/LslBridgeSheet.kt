@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +30,7 @@ import app.linkpoint.core.tools.LslBridgeUnavailableReason
 import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -72,6 +71,7 @@ fun LslBridgeControlSheet(
         subtitle = statusText,
         accentColor = accent,
         onClose = onClose,
+        scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lsl_bridge_control_sheet"),
     ) {
@@ -124,13 +124,15 @@ fun LslBridgeControlsContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val ctx = LocalContext.current
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     var copiedFeedback by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -155,8 +157,8 @@ fun LslBridgeControlsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -261,37 +263,35 @@ fun LslBridgeControlsContent(
                 modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedButton(
-                    onClick = onReconnect,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lsl_bridge_reconnect_button"),
-                ) {
-                    Text(stringResource(R.string.lsl_bridge_reconnect_button))
-                }
-                ThemedButton(
-                    onClick = { showSetupGuide = !showSetupGuide },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lsl_bridge_setup_guide_toggle"),
-                ) {
-                    Text(
-                        if (showSetupGuide) {
-                            stringResource(R.string.lsl_bridge_hide_setup_guide)
-                        } else {
-                            stringResource(R.string.lsl_bridge_show_setup_guide)
-                        },
-                    )
-                }
-            }
+            AdaptiveCompactActionRow(
+                spacing = density.compactSpacing,
+                primaryAction = { buttonModifier ->
+                    ThemedButton(
+                        onClick = onReconnect,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = buttonModifier
+                            .testTag("lsl_bridge_reconnect_button"),
+                    ) {
+                        Text(stringResource(R.string.lsl_bridge_reconnect_button))
+                    }
+                },
+                secondaryAction = { buttonModifier ->
+                    ThemedButton(
+                        onClick = { showSetupGuide = !showSetupGuide },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = buttonModifier
+                            .testTag("lsl_bridge_setup_guide_toggle"),
+                    ) {
+                        Text(
+                            if (showSetupGuide) {
+                                stringResource(R.string.lsl_bridge_hide_setup_guide)
+                            } else {
+                                stringResource(R.string.lsl_bridge_show_setup_guide)
+                            },
+                        )
+                    }
+                },
+            )
 
             if (showSetupGuide) {
                 ThemedCard(
@@ -302,8 +302,8 @@ fun LslBridgeControlsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(density.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))
                         Text(
@@ -315,12 +315,12 @@ fun LslBridgeControlsContent(
                             text = LslClientBridgeController.LINKPOINT_BRIDGE_LSL_SCRIPT.lineSequence()
                                 .take(8)
                                 .joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
                             color = cs.onSurface,
                         )
                         ThemedButton(
                             onClick = {
-                                val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                                 clipboard?.setPrimaryClip(
                                     ClipData.newPlainText(
                                         "Linkpoint LSL Bridge",

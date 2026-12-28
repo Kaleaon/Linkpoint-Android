@@ -314,6 +314,34 @@ class PspXmbFrostedContrastTest {
                 )
             }
 
+            val railEnvelope = pspXmbFrostedChromeEnvelope(
+                look = look,
+                baseSurface = scheme.surfaceContainerLow,
+                extra = extra,
+            )
+            assertEquals(4, railEnvelope.size)
+            railEnvelope.forEachIndexed { idx, bg ->
+                val prefix = "${palette.key} PSP_XMB frosted railEnvelope[$idx] (surfaceContainerLow)"
+                assertMinContrast(
+                    "$prefix primaryForeground (merged rail overflow icon)",
+                    frostedColors.primaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$prefix secondaryForeground",
+                    frostedColors.secondaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$prefix accentForeground",
+                    frostedColors.accentForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
             val opaqueColors = resolvePspXmbChromeColors(
                 look = look,
                 colorScheme = scheme,
@@ -356,5 +384,55 @@ class PspXmbFrostedContrastTest {
         }
 
         assertEquals(auditRegressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun pspXmbOpaqueOverflowChevronTint_meetsWcagAaChromeAgainstSurfaceContainerLowAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val divergingPalettes = setOf("retro_os", "metro_zune", "metro_cyan")
+        var checkedDiverging = 0
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    highContrast = highContrast,
+                )
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    scheme = scheme,
+                )
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.PSP_XMB,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                )
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = scheme,
+                    look = look,
+                    surfaceTreatment = look.surfaceTreatment,
+                    fadeColor = scheme.surfaceContainerLow,
+                    glassEnabled = false,
+                )
+                val modeLabel = if (highContrast) "High Contrast" else "standard"
+                assertMinContrast(
+                    "${palette.key} ($modeLabel) PSP_XMB opaque overflow chevron vs surfaceContainerLow",
+                    chevronTint,
+                    scheme.surfaceContainerLow.copy(alpha = 1f),
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            if (palette.key in divergingPalettes) {
+                checkedDiverging++
+            }
+        }
+
+        assertEquals(divergingPalettes.size, checkedDiverging)
     }
 }

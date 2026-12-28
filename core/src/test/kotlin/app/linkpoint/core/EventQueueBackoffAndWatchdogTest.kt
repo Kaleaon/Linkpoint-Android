@@ -12,9 +12,6 @@ import app.linkpoint.core.net.EventQueueExit
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -38,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong
  * recovery, permanent 4xx seed escalation, and watchdog EventQueue liveness supervision.
  */
 class EventQueueBackoffAndWatchdogTest {
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seed: String) = LoginResult(
         agentId = sim.agent.toString(),
@@ -985,7 +982,7 @@ class EventQueueBackoffAndWatchdogTest {
                 errorRecoveryManager = recovery,
                 eventQueueBaseBackoffMs = 30L,
                 eventQueueStaleTimeoutMs = 180L,
-                maxEventQueueWatchdogRecoveries = ViewerSession.DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
+                maxEventQueueWatchdogRecoveries = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val notices = s.notices.recordIn(sc)
@@ -1545,7 +1542,16 @@ class EventQueueBackoffAndWatchdogTest {
                                 allow200.await()
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                                    // A nonempty event array is an actual delivery. Empty 200 responses
+                                    // are idle holds when minHeldPollMs is zero.
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "id" to 1,
+                                            "events" to listOf(
+                                                mapOf("message" to "TestTelemetryEvent", "body" to emptyMap<String, Any>()),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
                                 )
                             }
 

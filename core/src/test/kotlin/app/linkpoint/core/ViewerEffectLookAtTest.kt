@@ -334,6 +334,12 @@ class ViewerEffectLookAtTest {
                     )
                     assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+                    // Observe the naturally scheduled initial AgentUpdate cycle without requesting
+                    // another heartbeat. A flush can enqueue a wake after the startup loop has
+                    // already observed its generation, causing another independent idle send.
+                    val initialCycle = session._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle") { it.completed > 0L }.completed
+                    assertEquals(60_000L, session.agentUpdateDelayMs())
+
                     val eye = Vec3(100f, 100f, 30f)
                     val pitchedTarget = Vec3(101f, 100f, 31f)
                     session.setLookAtPrivacyPolicy(policy)
@@ -368,6 +374,7 @@ class ViewerEffectLookAtTest {
                         }
                     }
                     assertEquals(0f, decodeCameraCenterAndAtAxis(movedPacket).second.z, 1e-3f)
+                    assertEquals("Idle loop must not run during camera-driven measurements", initialCycle, session._agentUpdateCycleProgress.value.completed)
                     val stationaryUpdates = sim.agentUpdates.count { body ->
                         val (center, _) = decodeCameraCenterAndAtAxis(body)
                         abs(center.x - eye.x) < 0.05f

@@ -1,19 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -73,18 +80,31 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
+import app.linkpoint.viewer.voice.VoiceCaptionSegment
+import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldStats
@@ -209,7 +229,7 @@ class WorldHudOverlaysComposeRobolectricTest {
 
     @Test
     fun minimapOverlaySkipsTerrainSubscriptionWhenCollapsedToPillOrBackedByHttpMapServer() {
-        val terrainFlow = MutableStateFlow<ImageBitmap?>(null)
+        val terrainFlow = MutableStateFlow<Bitmap?>(null)
         val regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L)
         val region = RegionInfo(name = "Sandbox", access = 13, handle = regionHandle, waterHeight = 20f)
         var collapsed by mutableStateOf(true)
@@ -401,7 +421,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
-            .assertTextContains("9.7", substring = true)
+            .assertTextContains("7.4", substring = true)
             .assertTextContains("Render Loop", substring = true)
         val cpuGpuRowText = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .fetchSemanticsNode()
@@ -434,15 +454,21 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("142", substring = true)
             .assertTextContains("420", substring = true)
 
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+        val simNetRow = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
             .assertIsDisplayed()
-            .assertTextContains("7.4", substring = true)
             .assertTextContains("44.8", substring = true)
             .assertTextContains("0.99", substring = true)
             .assertTextContains("0.5", substring = true)
             .assertTextContains("42", substring = true)
             .assertTextContains("3.2", substring = true)
             .assertTextContains("85", substring = true)
+        val simNetRowText = simNetRow.fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        assertFalse(
+            "Sim/Net/J2K row must not duplicate GPU frame time: $simNetRowText",
+            simNetRowText.contains("GPU:"),
+        )
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
             .assertIsDisplayed()
@@ -495,6 +521,41 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayRendersDashForNullGpuDurationOnActiveFrames() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        p50FrameMs = 16.5f,
+                        p95FrameMs = 17.2f,
+                        p99FrameMs = 18.0f,
+                        cpuFrameMs = 5.4f,
+                        gpuFrameMs = 0f,
+                        frameSampleCount = 60,
+                        gpuDurationMeanMs = null,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 220.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("5.4", substring = true)
+            .assertTextContains("GPU: —", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -596,6 +657,13 @@ class WorldHudOverlaysComposeRobolectricTest {
                         scriptsTimeMs = 9.2f,
                         agentTimeMs = 2.4f,
                         imageTimeMs = 0.7f,
+                        simObjects = 4_250,
+                        activeObjects = 188,
+                        spareTimeMs = 12.6f,
+                        sleepTimeMs = 3.1f,
+                        scriptIps = 15_200f,
+                        inPps = 210.4f,
+                        outPps = 540.8f,
                     ),
                 )
             }
@@ -667,6 +735,19 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("9.2", substring = true)
             .assertTextContains("2.4", substring = true)
             .assertTextContains("0.7", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_objects_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("4,250", substring = true)
+            .assertTextContains("188", substring = true)
+            .assertTextContains("12.6", substring = true)
+            .assertTextContains("3.1", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_rates_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("15,200", substring = true)
+            .assertTextContains("210.4", substring = true)
+            .assertTextContains("540.8", substring = true)
     }
 
     @Test
@@ -716,6 +797,14 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_times_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_objects_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_rates_row")
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
@@ -994,6 +1083,12 @@ class WorldHudOverlaysComposeRobolectricTest {
             inputBounds.width >= 180.dp,
         )
 
+        // Preserve the two leading touch targets while reserving the input budget.
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
         // Secondary actions collapse into compact overflow menu with >= 48dp target
         val overflowToggle = composeRule.onNodeWithTag("world_chat_overflow_toggle")
         val _ = overflowToggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
@@ -1011,6 +1106,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.onNodeWithTag("world_chat_input").performTextInput("Hello world")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_send").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val typedInputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue("Compact input must retain >= 180.dp with send visible", typedInputBounds.width >= 180.dp)
     }
 
     @Test
@@ -2190,7 +2287,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_top_row")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("185,000", substring = true)
+            .assertTextContains("185,000(J)", substring = true)
+            .assertTextContains("14att/82.0k", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
             .performScrollTo()
@@ -2218,5 +2316,581 @@ class WorldHudOverlaysComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayQualifiesBothGpuFrameAndGpuTimeWithActiveBackendSource() {
+        org.junit.Assert.assertEquals(
+            "9.7 ms (wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (swap wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (GL)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            ),
+        )
+        org.junit.Assert.assertEquals("—", formatGpuFrameText(gpuFrameMs = 0f, gpuDurationSource = null))
+
+        var source by mutableStateOf(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        )
+        var gpuDurationMeanMs by mutableStateOf<Float?>(8.4f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        cpuFrameMs = 5.2f,
+                        gpuFrameMs = 9.7f,
+                        gpuDurationMeanMs = gpuDurationMeanMs,
+                        gpuDurationSource = source,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 260.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(wall)", substring = true)
+        val simNetNode = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val simNetText = simNetNode.config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertFalse("GPU readout must not be duplicated in sim/net/j2k row: $simNetText", simNetText.contains("GPU:"))
+
+        composeRule.runOnUiThread {
+            source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(GL)", substring = true)
+
+        composeRule.runOnUiThread {
+            gpuDurationMeanMs = null
+            source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(swap wall)", substring = true)
+    }
+
+    @Test
+    fun movementPadTogglesGateExplicitBordersUnderFrostedGlassAndPreserveStatesAcrossPacks() {
+        assertFalse(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = false))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var movementPadRevealed by mutableStateOf(false)
+        val movementControlStyle = MovementControlStyle.JOYSTICK
+        val horizontalMode = JoystickHorizontalMode.TURN
+        var camMode by mutableStateOf(CameraMode.ORBIT)
+        val alwaysRun = false
+        var rlvaCanAlwaysRun by mutableStateOf(true)
+        val fwdInteraction = MutableInteractionSource()
+        val leftInteraction = MutableInteractionSource()
+        val rightInteraction = MutableInteractionSource()
+        val backInteraction = MutableInteractionSource()
+        val bottomSlots = WorldHudBottomSlots(
+            movementPadAlignment = androidx.compose.ui.Alignment.BottomStart,
+            movementPadHorizontalAlignment = androidx.compose.ui.Alignment.Start,
+            camFlyAlignment = androidx.compose.ui.Alignment.BottomEnd,
+            camFlyHorizontalAlignment = androidx.compose.ui.Alignment.End,
+            autoHideWhenIdle = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
+                        WorldMovementPadOverlay(
+                            host = host,
+                            isConnected = true,
+                            bottomSlots = bottomSlots,
+                            extraHudPadH = 0.dp,
+                            trailingDrawerClearance = 0.dp,
+                            hudBottomClearance = 0.dp,
+                            hudEditLayoutMode = false,
+                            inputEnabled = true,
+                            hardwareInputEnabled = false,
+                            chatMiniFeedExpanded = false,
+                            movementPadRevealed = movementPadRevealed,
+                            onMovementPadRevealedChange = { movementPadRevealed = it },
+                            movementControlStyle = movementControlStyle,
+                            camMode = camMode,
+                            alwaysRun = alwaysRun,
+                            rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                            hapticsEnabled = false,
+                            joystickHorizontalMode = horizontalMode,
+                            isNarrowActionStack = false,
+                            isTabletViewport = true,
+                            joystickDiameter = 128.dp,
+                            dpadButtonSize = 48.dp,
+                            movementButtonSize = 48.dp,
+                            movementSpacing = 6.dp,
+                            onTouchJoystickStateChange = {},
+                            onPulseForwardStep = {},
+                            onPulseTurnStep = {},
+                            onPulseStrafeStep = {},
+                            fwdInteraction = fwdInteraction,
+                            leftInteraction = leftInteraction,
+                            rightInteraction = rightInteraction,
+                            backInteraction = backInteraction,
+                            onSizeChanged = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        val configurations = listOf(
+            LayoutPacks.LIQUID_GLASS to true,
+            LayoutPacks.LIQUID_GLASS to false,
+            LayoutPacks.FRUTIGER_AERO to true,
+            LayoutPacks.WIN95 to true,
+            LayoutPacks.M3_EXPRESSIVE to true,
+        )
+        for ((pack, glass) in configurations) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                glassEnabled = glass
+                movementPadRevealed = false
+                camMode = CameraMode.ORBIT
+                rlvaCanAlwaysRun = true
+            }
+            composeRule.waitForIdle()
+
+            // Collapsed state shows world_movement_reveal_button with >= 48dp touch target and reveals pad on click.
+            val _ = composeRule.onNodeWithTag("world_movement_reveal_button")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Reveal button must reveal pad for ${pack.key} glass=$glass", movementPadRevealed)
+
+            // Expanded state shows style, horizontal mode, and always-run toggles with >= 48dp targets.
+            for (tag in listOf(
+                "world_movement_style_toggle",
+                "world_joystick_horizontal_mode_toggle",
+                "world_always_run_toggle",
+            )) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertIsEnabled()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+
+        // Verify disabled states under frosted glass keep semantics and disabled state intact.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+            movementPadRevealed = true
+            camMode = CameraMode.MOUSELOOK
+            rlvaCanAlwaysRun = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_joystick_horizontal_mode_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_always_run_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun voiceCaptionsClearTwoRowWorldChatBarAcrossScalesAndAnchorFlushWhenChatHidden() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val focusRequester = FocusRequester()
+        var clusterScale by mutableFloatStateOf(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
+        var showChatBarContent by mutableStateOf(true)
+        var chatChromeHeightPx by mutableIntStateOf(0)
+        val captionState = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            active = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Alice",
+                    text = "Testing live captions above two-row compact chat bar.",
+                    timestampMs = 1_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val density = LocalDensity.current
+                val look = LocalLinkpointLook.current
+                val barMinHeight = computeScaledTouchTargetDp(scale = clusterScale)
+                val horizPad = look.densityTokens.textButtonHorizontalPadding
+                val captionsLayout = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = 360.dp,
+                    showChatBarContent = showChatBarContent,
+                    measuredChatChromeHeightDp = with(density) { chatChromeHeightPx.toDp() },
+                    chatBarMinHeight = barMinHeight,
+                    voiceCaptionsScale = clusterScale,
+                    inlineBottomRow = false,
+                    horizontalEdgePaddingDp = horizPad,
+                    estimateTwoRowCompactChatBar = shouldEstimateTwoRowCompactChatBar(
+                        viewportWidthDp = 360.dp,
+                        chatBarMaxWidth = 360.dp,
+                        chatBarMinHeight = barMinHeight,
+                        isCompactChatBar = true,
+                        horizontalEdgePaddingDp = horizPad,
+                        microSpacing = look.densityTokens.microSpacing,
+                    ),
+                    compactSpacing = look.densityTokens.compactSpacing,
+                )
+                Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = captionState,
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        scale = clusterScale,
+                        maxWidth = captionsLayout.maxWidthDp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = captionsLayout.startPaddingDp,
+                                end = captionsLayout.endPaddingDp,
+                                bottom = captionsLayout.bottomPaddingDp,
+                            ),
+                    )
+                    if (showChatBarContent) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = horizPad,
+                                    end = horizPad,
+                                    top = 6.dp,
+                                    bottom = WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING,
+                                ),
+                        ) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = focusRequester,
+                                onOpenFullChat = {},
+                                compactLayout = true,
+                                barMinHeight = barMinHeight,
+                                onInputBarHeightChanged = { chatChromeHeightPx = it },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Verify zero overlap at 1.0x and 1.4x (two-row compact reflow).
+        for (scale in listOf(1.0f, 1.4f)) {
+            composeRule.runOnUiThread {
+                showChatBarContent = true
+                clusterScale = scale
+            }
+            composeRule.waitForIdle()
+            val captionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chatChromeBounds = composeRule.onNodeWithTag("world_chat_persistent_chrome")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "VOICE_CAPTIONS bottom (${captionBounds.bottom}) must clear WorldChatBar top (${chatChromeBounds.top}) by ~8dp at scale=$scale",
+                captionBounds.bottom <= chatChromeBounds.top - 7.dp,
+            )
+        }
+
+        // Verify hidden chat bar drops captions flush to 6dp from bottom (no dead floating gap).
+        composeRule.runOnUiThread {
+            showChatBarContent = false
+        }
+        composeRule.waitForIdle()
+        val hiddenCaptionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Hidden chat bar must anchor captions flush at 6dp from bottom",
+            (800.dp - WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING).value,
+            hiddenCaptionBounds.bottom.value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun worldChatBarPersistentChromeHeightExcludesTransientMiniFeed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val focusRequester = FocusRequester()
+        var feedExpanded by mutableStateOf(false)
+        var reportedHeightPx by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                    WorldChatBar(
+                        host = host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = true,
+                        barMinHeight = 48.dp,
+                        feedExpanded = feedExpanded,
+                        onFeedExpandedChange = { feedExpanded = it },
+                        onInputBarHeightChanged = { reportedHeightPx = it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val baselineHeightPx = reportedHeightPx
+        assertTrue("Baseline persistent chrome height must be positive", baselineHeightPx > 0)
+
+        // Expanding transient WorldChatMiniFeed must NOT inflate persistent chrome height.
+        composeRule.runOnUiThread { feedExpanded = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Transient WorldChatMiniFeed must not change persistent chat chrome height",
+            baselineHeightPx,
+            reportedHeightPx,
+        )
+    }
+
+    @Test
+    fun voiceCaptionsShortLandscape740x360And800x360FitInlineCenterLaneAndMatchSolverBounds() {
+        val captionState = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            active = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 2L,
+                    speakerId = UUID.randomUUID(),
+                    speakerName = "Bob",
+                    text = "Short landscape inline center lane test caption text.",
+                    timestampMs = 2_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+        var viewportWidth by mutableStateOf(740.dp)
+        val viewportHeight = 360.dp
+        val leftClusterWidth = 128.dp
+        val rightClusterWidth = 174.dp
+        val edgePad = 12.dp
+        var resolvedLayout by mutableStateOf(
+            computeVoiceCaptionsBottomLayout(
+                viewportWidthDp = 740.dp,
+                showChatBarContent = true,
+                measuredChatChromeHeightDp = 52.dp,
+                chatBarMinHeight = 48.dp,
+                voiceCaptionsScale = 1.4f,
+                inlineBottomRow = true,
+                leftClusterWidthDp = leftClusterWidth,
+                rightClusterWidthDp = rightClusterWidth,
+                startEdgePaddingDp = edgePad,
+                endEdgePaddingDp = edgePad,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val layout = computeVoiceCaptionsBottomLayout(
+                    viewportWidthDp = viewportWidth,
+                    showChatBarContent = true,
+                    measuredChatChromeHeightDp = 52.dp,
+                    chatBarMinHeight = 48.dp,
+                    voiceCaptionsScale = 1.4f,
+                    inlineBottomRow = true,
+                    leftClusterWidthDp = leftClusterWidth,
+                    rightClusterWidthDp = rightClusterWidth,
+                    startEdgePaddingDp = edgePad,
+                    endEdgePaddingDp = edgePad,
+                )
+                resolvedLayout = layout
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = edgePad, bottom = HUD_HIDDEN_BOTTOM_CLEARANCE)
+                            .size(width = leftClusterWidth, height = 140.dp)
+                            .testTag("test_inline_left_cluster"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = edgePad, bottom = HUD_HIDDEN_BOTTOM_CLEARANCE)
+                            .size(width = rightClusterWidth, height = 140.dp)
+                            .testTag("test_inline_right_cluster"),
+                    )
+                    VoiceLiveCaptionOverlayContent(
+                        state = captionState,
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        scale = 1.4f,
+                        maxWidth = layout.maxWidthDp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = layout.startPaddingDp,
+                                end = layout.endPaddingDp,
+                                bottom = layout.bottomPaddingDp,
+                            ),
+                    )
+                }
+            }
+        }
+
+        for (width in listOf(740.dp, 800.dp)) {
+            composeRule.runOnUiThread { viewportWidth = width }
+            composeRule.waitForIdle()
+            val captionBounds = composeRule.onNodeWithTag("voice_live_caption_overlay")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val leftBounds = composeRule.onNodeWithTag("test_inline_left_cluster").getUnclippedBoundsInRoot()
+            val rightBounds = composeRule.onNodeWithTag("test_inline_right_cluster").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Caption left (${captionBounds.left}) must clear left cluster right (${leftBounds.right}) on ${width}x$viewportHeight",
+                captionBounds.left >= leftBounds.right + 7.dp,
+            )
+            assertTrue(
+                "Caption right (${captionBounds.right}) must clear right cluster left (${rightBounds.left}) on ${width}x$viewportHeight",
+                captionBounds.right <= rightBounds.left - 7.dp,
+            )
+            val solverRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                viewportWidthDp = width.value,
+                viewportHeightDp = viewportHeight.value,
+                clusterWidthDp = captionBounds.width.value,
+                clusterHeightDp = captionBounds.height.value,
+                hudBottomClearanceDp = HUD_HIDDEN_BOTTOM_CLEARANCE.value,
+                voiceCaptionsBottomLayout = resolvedLayout,
+            )
+            assertEquals("Solver bottom must match rendered caption bottom on ${width}x$viewportHeight", captionBounds.bottom.value, solverRect.bottom, 1.0f)
+            assertEquals("Solver left must match rendered caption left on ${width}x$viewportHeight", captionBounds.left.value, solverRect.left, 1.0f)
+            assertEquals("Solver right must match rendered caption right on ${width}x$viewportHeight", captionBounds.right.value, solverRect.right, 1.0f)
+        }
+    }
+
+    @Test
+    fun frostedPackWithGlassEffectsDisabledRendersFilledTonalIconButtonAndHudChipWithOpaqueFallback() {
+        var iconButtonClicks = 0
+        var chipClicks = 0
+        var observedHudSurfaceAlpha = -1f
+        var observedRecessedSurfaceAlpha = -1f
+        var observedDisabledHudContainerAlpha = -1f
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val glassEnabled = LocalGlassEffectsEnabled.current
+                    val stateTokens = rememberThemedControlStateTokens()
+                    val hudSurface = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
+                    val recessedColors = cs.hudRecessedOverlayColors(look, glassEnabled = glassEnabled)
+                    observedHudSurfaceAlpha = hudSurface.alpha
+                    observedRecessedSurfaceAlpha = recessedColors.surface.alpha
+                    observedDisabledHudContainerAlpha = stateTokens.hudDisabledContainerColor.alpha
+
+                    Column {
+                        ThemedFilledTonalIconButton(
+                            onClick = { iconButtonClicks++ },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                contentColor = cs.onSurface,
+                                disabledContainerColor = stateTokens.hudDisabledContainerColor,
+                                disabledContentColor = stateTokens.hudDisabledContentColor,
+                            ),
+                            modifier = Modifier.testTag("frosted_glass_off_icon_button"),
+                        ) {
+                            Text("A")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            enabled = false,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = cs.onSurface,
+                                disabledContainerColor = Color.Transparent,
+                                disabledContentColor = cs.onSurfaceVariant,
+                            ),
+                            modifier = Modifier.testTag("frosted_glass_off_transparent_icon_button"),
+                        ) {
+                            Text("T")
+                        }
+                        ThemedHudChip(
+                            label = "HUD Chip",
+                            onClick = { chipClicks++ },
+                            recessed = true,
+                            modifier = Modifier.testTag("frosted_glass_off_recessed_chip"),
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals("hudOverlaySurface must resolve opaque when glassEnabled=false", 1f, observedHudSurfaceAlpha, 1e-4f)
+        assertEquals("hudRecessedOverlayColors.surface must resolve opaque when glassEnabled=false", 1f, observedRecessedSurfaceAlpha, 1e-4f)
+        assertEquals("rememberThemedControlStateTokens.hudDisabledContainerColor must resolve opaque when glassEnabled=false", 1f, observedDisabledHudContainerAlpha, 1e-4f)
+
+        val iconBtn = composeRule.onNodeWithTag("frosted_glass_off_icon_button")
+        val _ = iconBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        val _ = iconBtn.performClick()
+
+        val transparentBtn = composeRule.onNodeWithTag("frosted_glass_off_transparent_icon_button")
+        val _ = transparentBtn.assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+
+        val chip = composeRule.onNodeWithTag("frosted_glass_off_recessed_chip")
+        val _ = chip.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        val _ = chip.performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(1, iconButtonClicks)
+        assertEquals(1, chipClicks)
     }
 }

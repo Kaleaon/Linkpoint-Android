@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -24,6 +27,8 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,11 +62,15 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
     }
 
     private fun reflectBalanceReplySequenceFlow(app: TestLinkpointApp): MutableStateFlow<Long> {
-        val field = app.host.session.javaClass.getDeclaredField("_balanceReplySequence").apply {
+        val socialField = app.host.session.javaClass.getDeclaredField("socialState").apply {
+            isAccessible = true
+        }
+        val socialState = checkNotNull(socialField.get(app.host.session))
+        val field = socialState.javaClass.getDeclaredField("_balanceReplySequence").apply {
             isAccessible = true
         }
         @Suppress("UNCHECKED_CAST")
-        return field.get(app.host.session) as MutableStateFlow<Long>
+        return field.get(socialState) as MutableStateFlow<Long>
     }
 
     @Test
@@ -178,9 +187,23 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("balance_dialog_history_button").assertIsDisplayed()
+        // The dialog body is a LazyColumn: below-fold items are not composed until
+        // scrolled to by key, so performScrollTo() on the item itself cannot find it.
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToKey("balance_open_transactions_button")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToKey("balance_external_links")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
+            .performScrollToKey("balance_open_transactions_button")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").performClick()
         composeRule.waitForIdle()
 
@@ -353,6 +376,52 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
             stateFlow.value = originalState
+        }
+    }
+
+    @Test
+    fun customAmountKeypadTriggerDispatchesButtonTapAudioCue() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val stateFlow = reflectStateFlow(app)
+        val balanceFlow = reflectBalanceFlow(app)
+        val originalState = stateFlow.value
+        val originalBalance = balanceFlow.value
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        stateFlow.value = ConnectionState.CONNECTED
+        balanceFlow.value = 1000
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                        LindenPaymentModal(
+                            host = app.host,
+                            target = PaymentTarget.Resident(
+                                id = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                                name = "Luna Resident",
+                            ),
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            capturedSounds.clear()
+
+            val _ = composeRule.onNodeWithTag("payment_custom_amount_input")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Tapping payment_custom_amount_input must emit BUTTON_TAP before keypad dialog opens",
+                UiInteractionSound.BUTTON_TAP,
+                capturedSounds.firstOrNull(),
+            )
+        } finally {
+            stateFlow.value = originalState
+            balanceFlow.value = originalBalance
         }
     }
 }

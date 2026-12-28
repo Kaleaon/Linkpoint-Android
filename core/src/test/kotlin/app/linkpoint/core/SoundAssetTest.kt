@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -56,7 +58,7 @@ class SoundAssetTest {
 
     @Test fun nullUuidSoundFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap })
         val nullId = UUID(0L, 0L)
         f.request(nullId)
@@ -69,9 +71,32 @@ class SoundAssetTest {
         sc.cancel()
     }
 
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
+        val sc = liveIoTestScope()
+        val f = SoundFetcher(http, sc, { cap })
+        val sentinels = listOf(
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_TRANSPARENT,
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_AUX3,
+        )
+        for (id in sentinels) {
+            f.request(id)
+            assertTrue("sentinel $id must not fetch a sound", f.fetch(id).isFailure)
+            assertTrue(f.fetch(id, forceRetry = true).isFailure)
+            assertFalse(f.isReady(id))
+            assertNull(f.peek(id))
+            assertNull(f.failure(id))
+        }
+        assertTrue("no sentinel may reach HTTP", http.requests.isEmpty())
+        sc.cancel()
+    }
+
     @Test fun aSoundIsDownloadedThroughTheViewerAssetCapabilityAndChecked() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         assertFalse(f.isReady(id))
@@ -87,7 +112,7 @@ class SoundAssetTest {
 
     @Test fun requestingRepeatedlyDownloadsOnce() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         repeat(50) { f.request(id) }
@@ -100,7 +125,7 @@ class SoundAssetTest {
 
     @Test fun withoutTheCapabilityNothingIsRequestedYet() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         var capability: String? = null
         val f = SoundFetcher(http, sc, { capability })
         val id = UUID.randomUUID()
@@ -119,7 +144,7 @@ class SoundAssetTest {
         var now = 0L
         var status = 404
         val http = FakeHttp { _, _ -> if (status == 200) HttpResponse(200, tone) else HttpResponse(status, ByteArray(0)) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap }, retryAfterMs = 30_000, clock = { now })
         val id = UUID.randomUUID()
         f.request(id)
@@ -141,7 +166,7 @@ class SoundAssetTest {
 
     @Test fun somethingThatIsNotOggIsAFailure() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, "<html>nope</html>".toByteArray()) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         f.request(id)
@@ -153,7 +178,7 @@ class SoundAssetTest {
 
     @Test fun anOversizedSoundIsRefused() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val f = SoundFetcher(http, sc, { cap }, maxBytesPerSound = tone.size - 1)
         val id = UUID.randomUUID()
         f.request(id)
@@ -164,7 +189,7 @@ class SoundAssetTest {
 
     @Test fun theCacheEvictsTheLeastRecentlyUsedSound() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap }, maxCacheBytes = tone.size * 2L + 10)
         val a = UUID.randomUUID()
         val b = UUID.randomUUID()
@@ -189,7 +214,7 @@ class SoundAssetTest {
 
     @Test fun clearForgetsEverything() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         f.request(id)

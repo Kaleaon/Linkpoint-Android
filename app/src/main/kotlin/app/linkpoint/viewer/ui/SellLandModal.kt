@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -44,8 +40,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -55,11 +52,12 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -134,12 +132,6 @@ fun SellLandModal(
     var selectedResident by remember(parcel.localId) { mutableStateOf<ResidentSuggestion?>(null) }
     var showUuidFallback by remember(parcel.localId) { mutableStateOf(false) }
     var uuidText by remember(parcel.localId) { mutableStateOf("") }
-
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
-        }
-    }
 
     LaunchedEffect(isConnected) {
         if (isConnected && balance == null) {
@@ -303,34 +295,33 @@ fun SellLandModal(
                     title = stringResource(R.string.settings_sell_land_authorized_buyer),
                     fillMaxWidth = true,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalSpacing = 10.dp,
-                    verticalSpacing = 8.dp,
-                ) {
-                    BuyerScopeChip(
-                        label = stringResource(R.string.settings_sell_land_sell_to_anyone),
-                        selected = !sellToSpecificResident,
-                        onClick = { sellToSpecificResident = false },
-                        modifier = Modifier.testTag("sell_land_scope_anyone"),
-                    )
-                    BuyerScopeChip(
-                        label = stringResource(R.string.settings_sell_land_specific_resident),
-                        selected = sellToSpecificResident,
-                        onClick = { sellToSpecificResident = true },
-                        modifier = Modifier.testTag("sell_land_scope_specific"),
-                    )
-                }
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = false,
+                            label = stringResource(R.string.settings_sell_land_sell_to_anyone),
+                            testTag = "sell_land_scope_anyone",
+                        ),
+                        ThemedSegmentedOption(
+                            value = true,
+                            label = stringResource(R.string.settings_sell_land_specific_resident),
+                            testTag = "sell_land_scope_specific",
+                        ),
+                    ),
+                    selectedValue = sellToSpecificResident,
+                    onSelect = { sellToSpecificResident = it },
+                    role = Role.RadioButton,
+                    fillMaxWidth = true,
+                    compact = true,
+                )
             }
 
             // Inline warning when listing for L$ 0 to Anyone
             if (showFreePublicWarning) {
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -339,7 +330,7 @@ fun SellLandModal(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -399,7 +390,7 @@ fun SellLandModal(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+                                                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
                                                 } else {
                                                     cs.surfaceContainerLow
                                                 },
@@ -412,7 +403,7 @@ fun SellLandModal(
                                                     uuidText = ""
                                                 },
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                                             .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -572,40 +563,5 @@ fun SellLandModal(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun BuyerScopeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
-    val textColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val chipShape = MaterialTheme.shapes.medium
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(chipShape)
-            .background(containerColor)
-            .themedBorder(color = borderColor, shape = chipShape)
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = textColor,
-            textAlign = TextAlign.Center,
-        )
     }
 }

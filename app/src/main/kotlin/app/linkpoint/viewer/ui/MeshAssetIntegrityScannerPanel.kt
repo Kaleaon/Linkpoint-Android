@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +47,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -59,10 +58,10 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -243,7 +242,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                     ),
                 )
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(
                     if (includePrimsAndAvatar) R.string.shell_bug_report_prims_rig_on else R.string.shell_bug_report_meshes_only,
                 ),
@@ -278,7 +277,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                 modifier = Modifier.fillMaxWidth().testTag("mesh_diag_summary_box"),
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
@@ -314,7 +313,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         MeshScanFilter.INVERTED_UVS -> summary.invertedUvsCount
                         MeshScanFilter.NEGATIVE_SCALE -> summary.negativeScalingCount
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = "${stringResource(f.labelRes)} ($count)",
                         selected = filter == f,
                         role = Role.RadioButton,
@@ -426,10 +425,10 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     enabled = !isPreparingReport,
                     onClick = {
@@ -454,8 +453,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_copy_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -484,12 +482,11 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mesh_diag_send_github_button"),
                 ) {
-                    Icon(Icons.Filled.BugReport, contentDescription = null)
+                    Icon(LinkpointIcons.System.BugReport, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.shell_bug_report_send_bug_report_2))
                 }
@@ -525,7 +522,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_mesh_diag_cd) }
                         .testTag("mesh_diag_send_endpoint_button"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(
@@ -561,7 +558,7 @@ private fun MeshAssetReportRow(
             .testTag("mesh_diag_asset_${report.assetId}"),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(

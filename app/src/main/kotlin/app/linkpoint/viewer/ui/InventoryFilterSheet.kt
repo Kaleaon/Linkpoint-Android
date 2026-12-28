@@ -18,13 +18,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -40,8 +43,10 @@ internal fun InventoryFilterSheet(
     hasPersistedLastLogoff: Boolean = true,
     sortSystemFoldersToTop: Boolean = true,
     alwaysSortFoldersByName: Boolean = true,
+    emptyFolderVisibility: EmptyFolderVisibility = filterState.emptyFolderVisibility,
     onToggleSortSystemFoldersToTop: (Boolean) -> Unit = {},
     onToggleAlwaysSortFoldersByName: (Boolean) -> Unit = {},
+    onSelectEmptyFolderVisibility: (EmptyFolderVisibility) -> Unit = {},
     onSelectAssetFilter: (InventoryAssetFilter) -> Unit,
     onToggleExtraAssetType: (AssetTypeFilterChip) -> Unit,
     onTogglePermissionFilter: (InventoryPermissionFilter) -> Unit,
@@ -51,6 +56,7 @@ internal fun InventoryFilterSheet(
     onSelectDateDirection: (InventoryDateDirection) -> Unit = {},
     onHoursAgoChange: (Int) -> Unit = {},
     onDaysAgoChange: (Int) -> Unit = {},
+    onSelectLinkFilter: (InventoryLinkFilter) -> Unit = {},
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -85,6 +91,20 @@ internal fun InventoryFilterSheet(
             InventoryPermissionFilter.MODIFIABLE to R.string.inventory_filter_modify,
         )
     }
+    val emptyFolderChipItems = remember {
+        listOf(
+            EmptyFolderVisibility.HIDE_EMPTY to R.string.inventory_filter_empty_folders_hide_empty,
+            EmptyFolderVisibility.SHOW_EMPTY_SYSTEM to R.string.inventory_filter_empty_folders_show_empty_system,
+            EmptyFolderVisibility.ALWAYS_SHOW to R.string.inventory_filter_empty_folders_always_show,
+        )
+    }
+    val linkChipItems = remember {
+        listOf(
+            InventoryLinkFilter.SHOW_LINKS to R.string.inventory_filter_links_show,
+            InventoryLinkFilter.HIDE_LINKS to R.string.inventory_filter_links_hide,
+            InventoryLinkFilter.ONLY_LINKS to R.string.inventory_filter_links_only,
+        )
+    }
 
     val filterSheetTitle = stringResource(R.string.commerce_grid_search_filters)
     ThemedBottomSheet(
@@ -92,53 +112,75 @@ internal fun InventoryFilterSheet(
         paneTitleText = filterSheetTitle,
         sheetState = sheetState,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_filter_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(
+                    LocalLinkpointLook.current.densityTokens.microSpacing,
+                ),
             ) {
                 val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+                // Heading inset budget is 16dp per side in total: the sheet column
+                // already applies screenPadding, so the focusable header's inner
+                // padding only gets what remains of that budget. Stacking the full
+                // 6dp header padding on top of screenPadding crushed the heading
+                // text constraint below the sheet inner width at 320/360dp.
+                val headingHorizontalPadding = (
+                    16.dp - LocalLinkpointDensity.current.screenPadding
+                    ).coerceIn(0.dp, AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING)
                 Text(
                     text = filterSheetTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            if (filterHeaderFocusRequester != null) {
-                                Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
-                            } else {
-                                Modifier.linkpointHeading()
-                            },
-                        ),
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (filterHeaderFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(
+                                filterHeaderFocusRequester,
+                                contentPadding = PaddingValues(
+                                    horizontal = headingHorizontalPadding,
+                                    vertical = AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                                ),
+                            )
+                        } else {
+                            Modifier.linkpointHeading()
+                        },
+                    ),
                 )
-                ThemedButton(
-                    onClick = onReset,
-                    enabled = enabled && activeFilterCount > 0,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_filter_sheet_reset"),
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.End,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_reset_filters))
-                }
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_filter_sheet_done"),
-                ) {
-                    Text(stringResource(R.string.theme_studio_color_picker_done))
+                    ThemedButton(
+                        onClick = onReset,
+                        enabled = enabled && activeFilterCount > 0,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_filter_sheet_reset"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_reset_filters))
+                    }
+                    ThemedButton(
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_filter_sheet_done"),
+                    ) {
+                        Text(stringResource(R.string.theme_studio_color_picker_done))
+                    }
                 }
             }
             ThemedHorizontalDivider()
@@ -172,6 +214,42 @@ internal fun InventoryFilterSheet(
                         modifier = Modifier.testTag("inventory_filter_always_sort_folders_by_name"),
                     )
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_empty_folders),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(R.string.inventory_filter_empty_folders_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    ) {
+                        emptyFolderChipItems.forEach { (visibility, labelRes) ->
+                            val selected = emptyFolderVisibility == visibility
+                            ThemedChip(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSelectEmptyFolderVisibility(visibility) },
+                                label = { Text(stringResource(labelRes)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_empty_folders_${visibility.prefValue}"),
+                            )
+                        }
+                    }
+                }
                 ThemedHorizontalDivider()
                 val dateFilter = filterState.dateFilter
                 val relativeDateEnabled = enabled && !dateFilter.sinceLogoff
@@ -202,9 +280,10 @@ internal fun InventoryFilterSheet(
                         enabled = enabled,
                         modifier = Modifier.testTag("inventory_filter_since_logoff"),
                     )
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     ) {
                         dateDirectionItems.forEach { (direction, labelRes) ->
                             val selected = dateFilter.direction == direction
@@ -348,6 +427,37 @@ internal fun InventoryFilterSheet(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_perm_${permFilter.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_links),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    ) {
+                        linkChipItems.forEach { (linkFilter, labelRes) ->
+                            val selected = filterState.effectiveLinkFilter == linkFilter
+                            ThemedChip(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSelectLinkFilter(linkFilter) },
+                                label = { Text(stringResource(labelRes)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_link_${linkFilter.name.lowercase()}"),
                             )
                         }
                     }

@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,17 +39,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
-import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -64,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -81,193 +79,6 @@ import kotlin.math.roundToInt
 private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = R.string.enum_eep_tab_sky), WATER("Water", labelRes = R.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = R.string.enum_eep_tab_day_cycle) }
 
 private enum class GridApplyScope { PARCEL, REGION }
-
-/**
- * Unified mutable draft state for all 26 Sky/Water sliders and Day Cycle controls in the EEP
- * editor, initialized from (and cleanly resettable to) the active [RegionEnvironment].
- */
-internal data class EepDraftState(
-    val baseSky: Sky,
-    val baseWater: Water,
-    // Sky parameters (17)
-    val sunAzimuth: Float,
-    val sunElevation: Float,
-    val sunlightR: Float,
-    val sunlightG: Float,
-    val sunlightB: Float,
-    val ambientLevel: Float,
-    val blueHorizonR: Float,
-    val blueHorizonG: Float,
-    val blueHorizonB: Float,
-    val hazeHorizon: Float,
-    val hazeDensity: Float,
-    val cloudShadow: Float,
-    val cloudScale: Float,
-    val starBrightness: Float,
-    val moonBrightness: Float,
-    val gamma: Float,
-    val probeAmbiance: Float,
-    // Water parameters (9)
-    val fogR: Float,
-    val fogG: Float,
-    val fogB: Float,
-    val waterFogDensity: Float,
-    val underwaterFogMod: Float,
-    val fresnelScale: Float,
-    val fresnelOffset: Float,
-    val blurMultiplier: Float,
-    val waveSpeed: Float,
-    // Day cycle parameters
-    val useFourPhaseCycle: Boolean = false,
-    val dayLengthHours: Float = 4f,
-    val timeOfDayFraction: Float = 0.5f,
-) {
-    fun buildSky(): Sky {
-        val base = baseSky
-        val sunQ = Env.convertAzimuthAltitudeToQuat(
-            Math.toRadians(sunAzimuth.toDouble()),
-            Math.toRadians(sunElevation.toDouble()),
-        )
-        val moonQ = Env.convertAzimuthAltitudeToQuat(
-            Math.toRadians(sunAzimuth.toDouble() + 180.0),
-            Math.toRadians(-sunElevation.toDouble()),
-        )
-        return Sky(
-            sunlightColor = doubleArrayOf(sunlightR.toDouble(), sunlightG.toDouble(), sunlightB.toDouble()),
-            ambient = doubleArrayOf(ambientLevel.toDouble(), ambientLevel.toDouble(), ambientLevel.toDouble()),
-            blueHorizon = doubleArrayOf(blueHorizonR.toDouble(), blueHorizonG.toDouble(), blueHorizonB.toDouble()),
-            blueDensity = base.blueDensity,
-            hazeHorizon = hazeHorizon.toDouble(),
-            hazeDensity = hazeDensity.toDouble(),
-            densityMultiplier = base.densityMultiplier,
-            distanceMultiplier = base.distanceMultiplier,
-            maxY = base.maxY,
-            glow = base.glow,
-            cloudShadow = cloudShadow.toDouble(),
-            gamma = gamma.toDouble(),
-            sunRotation = sunQ,
-            moonRotation = moonQ,
-            moonBrightness = moonBrightness.toDouble(),
-            starBrightness = starBrightness.toDouble(),
-            sunScale = base.sunScale,
-            moonScale = base.moonScale,
-            cloudColor = base.cloudColor,
-            cloudPosDensity1 = base.cloudPosDensity1,
-            cloudPosDensity2 = base.cloudPosDensity2,
-            cloudScale = cloudScale.toDouble(),
-            cloudScrollRate = base.cloudScrollRate,
-            cloudVariance = base.cloudVariance,
-            cloudId = base.cloudId,
-            bloomId = base.bloomId,
-            sunId = base.sunId,
-            moonId = base.moonId,
-            moistureLevel = base.moistureLevel,
-            dropletRadius = base.dropletRadius,
-            iceLevel = base.iceLevel,
-            rainbowId = base.rainbowId,
-            haloId = base.haloId,
-            reflectionProbeAmbiance = probeAmbiance.toDouble(),
-            skyVersion = base.skyVersion,
-            ambientSkySaturation = base.ambientSkySaturation,
-            sunBrightness = base.sunBrightness,
-            hdrTonemapper = base.hdrTonemapper,
-            hdrTonemapperAmount = base.hdrTonemapperAmount,
-            hdrMin = base.hdrMin,
-            hdrMax = base.hdrMax,
-            hdrOffset = base.hdrOffset,
-        )
-    }
-
-    fun buildWater(): Water {
-        val base = baseWater
-        return Water(
-            fogColor = doubleArrayOf(fogR.toDouble(), fogG.toDouble(), fogB.toDouble()),
-            fogDensity = waterFogDensity.toDouble(),
-            fogMod = underwaterFogMod.toDouble(),
-            fresnelOffset = fresnelOffset.toDouble(),
-            fresnelScale = fresnelScale.toDouble(),
-            blurMultiplier = blurMultiplier.toDouble(),
-            normalScale = base.normalScale,
-            scaleAbove = base.scaleAbove,
-            scaleBelow = base.scaleBelow,
-            wave1Direction = doubleArrayOf(waveSpeed.toDouble(), base.wave1Direction[1]),
-            wave2Direction = doubleArrayOf(waveSpeed.toDouble() * 1.05, base.wave2Direction[1]),
-            normalMap = base.normalMap,
-            transparentTexture = base.transparentTexture,
-        )
-    }
-
-    companion object {
-        fun fromEnvironment(
-            env: RegionEnvironment,
-            nowSeconds: Double = System.currentTimeMillis() / 1000.0,
-        ): EepDraftState {
-            val sample = env.sample(nowSeconds)
-            val initSun = EnvironmentSerializer.quatToAzimuthAltitudeDeg(sample.sky.sunRotation)
-            val rawDayHours = (env.dayLength / 3600.0).toFloat()
-            val dayHours = if (rawDayHours.isFinite() && rawDayHours > 0f) {
-                rawDayHours.coerceIn(1f, 24f)
-            } else {
-                4f
-            }
-            return EepDraftState(
-                baseSky = sample.sky,
-                baseWater = sample.water,
-                sunAzimuth = initSun.first,
-                sunElevation = initSun.second,
-                sunlightR = sample.sky.sunlightColor[0].toFloat().coerceIn(0f, 1.5f),
-                sunlightG = sample.sky.sunlightColor[1].toFloat().coerceIn(0f, 1.5f),
-                sunlightB = sample.sky.sunlightColor[2].toFloat().coerceIn(0f, 1.5f),
-                ambientLevel = sample.sky.ambient[0].toFloat().coerceIn(0f, 1f),
-                blueHorizonR = sample.sky.blueHorizon[0].toFloat().coerceIn(0f, 1.2f),
-                blueHorizonG = sample.sky.blueHorizon[1].toFloat().coerceIn(0f, 1.2f),
-                blueHorizonB = sample.sky.blueHorizon[2].toFloat().coerceIn(0f, 1.2f),
-                hazeHorizon = sample.sky.hazeHorizon.toFloat().coerceIn(0f, 2f),
-                hazeDensity = sample.sky.hazeDensity.toFloat().coerceIn(0f, 3f),
-                cloudShadow = sample.sky.cloudShadow.toFloat().coerceIn(0f, 1f),
-                cloudScale = sample.sky.cloudScale.toFloat().coerceIn(0.1f, 3f),
-                starBrightness = sample.sky.starBrightness.toFloat().coerceIn(0f, 500f),
-                moonBrightness = sample.sky.moonBrightness.toFloat().coerceIn(0f, 2f),
-                gamma = sample.sky.gamma.toFloat().coerceIn(0.4f, 3f),
-                probeAmbiance = sample.sky.reflectionProbeAmbiance.toFloat().coerceIn(0f, 2f),
-                fogR = sample.water.fogColor[0].toFloat().coerceIn(0f, 1f),
-                fogG = sample.water.fogColor[1].toFloat().coerceIn(0f, 1f),
-                fogB = sample.water.fogColor[2].toFloat().coerceIn(0f, 1f),
-                waterFogDensity = sample.water.fogDensity.toFloat().coerceIn(0f, 10f),
-                underwaterFogMod = sample.water.fogMod.toFloat().coerceIn(0.05f, 2f),
-                fresnelScale = sample.water.fresnelScale.toFloat().coerceIn(0f, 1f),
-                fresnelOffset = sample.water.fresnelOffset.toFloat().coerceIn(0f, 1f),
-                blurMultiplier = sample.water.blurMultiplier.toFloat().coerceIn(0f, 0.25f),
-                waveSpeed = sample.water.wave1Direction[0].toFloat().coerceIn(-3f, 3f),
-                useFourPhaseCycle = false,
-                dayLengthHours = dayHours,
-                timeOfDayFraction = 0.5f,
-            )
-        }
-
-        fun fromParsedSettings(
-            parsed: ParsedEnvironmentSettings,
-            fallbackEnv: RegionEnvironment,
-            nowSeconds: Double = System.currentTimeMillis() / 1000.0,
-        ): EepDraftState {
-            val fallbackSample = fallbackEnv.sample(nowSeconds)
-            val resolvedEnv = when (parsed) {
-                is ParsedEnvironmentSettings.SkySettings -> RegionEnvironment.fixed(parsed.sky, fallbackSample.water)
-
-                is ParsedEnvironmentSettings.WaterSettings -> RegionEnvironment.fixed(fallbackSample.sky, parsed.water)
-
-                is ParsedEnvironmentSettings.DayCycleSettings -> RegionEnvironment(
-                    cycle = parsed.dayCycle,
-                    dayLength = parsed.dayLength,
-                    dayOffset = parsed.dayOffset,
-                )
-            }
-            return fromEnvironment(resolvedEnv, nowSeconds).copy(
-                useFourPhaseCycle = parsed is ParsedEnvironmentSettings.DayCycleSettings,
-            )
-        }
-    }
-}
 
 /**
  * Non-blocking EEP Environment Studio side drawer supporting live Sky, Water, and Day Cycle tuning
@@ -315,7 +126,11 @@ fun EepEditorDialog(
     var showCameraMatcher by remember { mutableStateOf(false) }
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
-    var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+    val initialDraft = remember { EepDraftState.fromEnvironment(host.session.environment.value) }
+    var draft by remember { mutableStateOf(initialDraft) }
+    var baselineDraft by remember { mutableStateOf(initialDraft) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val isDirty = draft != baselineDraft
 
     LaunchedEffect(envLockedByRlva) {
         if (envLockedByRlva) {
@@ -337,11 +152,13 @@ fun EepEditorDialog(
         errorText = null
         statusText = null
         try {
-            val applied = host.applyInventorySettingsLocally(item)
+            val applied = host.auroraWeather.applyInventorySettingsLocally(item)
             if (applied == null) {
                 errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
             } else {
-                draft = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                val loaded = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                draft = loaded
+                baselineDraft = loaded
                 assetName = item.name.ifBlank { applied.name }.take(63)
                 saveTargetIndex = when (applied) {
                     is ParsedEnvironmentSettings.SkySettings -> 1
@@ -367,7 +184,7 @@ fun EepEditorDialog(
     LaunchedEffect(host) {
         host.pendingEepEditorSettingsItem.collect { pending ->
             if (pending != null) {
-                val item = host.consumePendingEepEditorSettingsItem() ?: return@collect
+                val item = host.auroraWeather.consumePendingEepEditorSettingsItem() ?: return@collect
                 loadSettingsItemIntoEditor(item)
             }
         }
@@ -402,7 +219,7 @@ fun EepEditorDialog(
         }
         draft = matched
         previewLocally(matched)
-        host.setPhototoolsSkyPreset(
+        host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
             azimuthDeg = matched.sunAzimuth,
             elevationDeg = matched.sunElevation,
@@ -470,6 +287,7 @@ fun EepEditorDialog(
                     dayLength = (snapshot.dayLengthHours * 3600f).toDouble(),
                     dayCycleOverride = cycle,
                 )
+                baselineDraft = snapshot
                 statusText = if (applyScope == GridApplyScope.PARCEL) {
                     eepContext.getString(R.string.world_eep_status_applied_parcel)
                 } else {
@@ -511,6 +329,7 @@ fun EepEditorDialog(
                 }
                 val xml = EnvironmentSerializer.toSettingsAssetXml(map)
                 val result = host.session.saveSettingsAsset(targetName.ifBlank { defaultAssetName }, xml)
+                baselineDraft = snapshot
                 statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -522,6 +341,21 @@ fun EepEditorDialog(
         }
     }
 
+    val canDismissNow: () -> Boolean = {
+        if (draft != baselineDraft) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onDismiss()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(R.string.world_eep_subtitle_parcel, it)
     } ?: stringResource(R.string.world_eep_subtitle_local_region)
@@ -530,10 +364,13 @@ fun EepEditorDialog(
         title = stringResource(R.string.world_eep_editor_eep_environment_studio),
         subtitle = subtitle,
         accentColor = cs.primary,
-        onClose = onDismiss,
+        onClose = requestClose,
         closeTestTag = "eep_close_button",
         showBody = !collapsed,
         headerActions = {
+            if (isDirty) {
+                StudioUnsavedEditsBadge(testTag = "eep_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -550,7 +387,7 @@ fun EepEditorDialog(
             modifier = Modifier.selectableGroup(),
         ) {
             EepTab.entries.forEach { tab ->
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
@@ -671,8 +508,10 @@ fun EepEditorDialog(
                 showSaveDialog = true
             },
             onRevert = {
-                host.useSharedEnvironment()
-                draft = EepDraftState.fromEnvironment(host.session.environment.value)
+                host.auroraWeather.useSharedEnvironment()
+                val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
+                draft = reverted
+                baselineDraft = reverted
                 statusText = eepContext.getString(R.string.world_eep_status_reverted)
                 errorText = null
             },
@@ -771,6 +610,24 @@ fun EepEditorDialog(
             )
         }
     }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_eep_editor_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                draft = baselineDraft
+                previewLocally(baselineDraft)
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "eep_discard_confirm",
+            dismissTestTag = "eep_discard_cancel",
+        )
+    }
 }
 
 @Composable
@@ -788,18 +645,18 @@ private fun EepSkyTabContent(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_photo),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromPhoto,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromCamera,
             modifier = Modifier
@@ -977,47 +834,31 @@ private fun EepEditorPinnedFooter(
             .testTag("eep_pinned_footer"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = onRequestApplyParcel,
-                enabled = !working && canApplyParcel,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_parcel"),
-            ) {
-                Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_parcel),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onRequestApplyRegion,
-                enabled = !working,
-                variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_apply_region"),
-            ) {
-                Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_eep_editor_apply_to_region),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_parcel),
+                    onClick = onRequestApplyParcel,
+                    enabled = !working && canApplyParcel,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_parcel",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_eep_editor_apply_to_region),
+                    onClick = onRequestApplyRegion,
+                    enabled = !working,
+                    variant = ThemedButtonVariant.TONAL,
+                    icon = LinkpointIcons.World.PublicGlobe,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    testTag = "eep_apply_region",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        )
         ThemedFlowActionRow(
             horizontalSpacing = 6.dp,
         ) {
@@ -1025,7 +866,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onLoadInventory,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_load_inventory_button"),
@@ -1042,7 +883,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onOpenSaveDialog,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_open_save_dialog_button"),
@@ -1059,7 +900,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onRevert,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_revert_local"),

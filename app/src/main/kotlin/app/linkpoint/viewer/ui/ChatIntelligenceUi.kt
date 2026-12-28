@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +46,7 @@ import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -147,7 +144,7 @@ internal fun ChatCatchUpDigestCard(
                             .testTag("${testTagPrefix}_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                             contentDescription = stringResource(
                                 if (expanded) R.string.chat_ai_digest_collapse_cd else R.string.chat_ai_digest_expand_cd,
                             ),
@@ -280,7 +277,7 @@ private fun DigestInteractiveBadgesSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
@@ -315,7 +312,7 @@ private fun DigestInteractiveBadgesSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
@@ -358,7 +355,7 @@ private fun DigestInteractiveBadgesSection(
                             )
                             if (onOpenSlurl != null) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    imageVector = LinkpointIcons.Action.OpenExternal,
                                     contentDescription = null,
                                     tint = cs.onTertiaryContainer,
                                     modifier = Modifier.size(16.dp),
@@ -473,7 +470,7 @@ internal fun SmartReplyChipStrip(
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("chat_smart_reply_strip"),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
@@ -688,7 +685,7 @@ private fun PausedAiThreadsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -793,7 +790,7 @@ private fun resolvePausedAiThreadLabel(
 
     threadKey.startsWith(GROUP_THREAD_PREFIX) -> {
         val rawId = threadKey.removePrefix(GROUP_THREAD_PREFIX)
-        val groupId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val groupId = storedIdentityUuid(rawId)
         val cachedName = groupId?.let { id ->
             groups.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
                 ?: knownGroupNames[id]?.takeIf { it.isNotBlank() }
@@ -806,7 +803,7 @@ private fun resolvePausedAiThreadLabel(
 
     threadKey.startsWith(IM_THREAD_PREFIX) -> {
         val rawId = threadKey.removePrefix(IM_THREAD_PREFIX)
-        val peerId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val peerId = storedIdentityUuid(rawId)
         val cachedName = peerId?.let { id ->
             friends.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
                 ?: knownNames[id]?.takeIf { it.isNotBlank() }
@@ -1012,6 +1009,7 @@ internal fun ImSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(peerId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -1019,16 +1017,18 @@ internal fun ImSmartReplyBanner(
         isPeerMuted = isPeerMuted,
         onInsertDraft = { host.chatDrafts.setDraft(draftKey, it) },
         onAutoSend = { reply ->
-            host.session.setImTyping(peerId, false)
-            if (host.canQueueOutboundChat()) {
-                if (host.enqueuePrivateIm(peerId = peerId, text = reply, peerName = peerName) == null) {
-                    onError(queueFullMsg)
-                }
-            } else {
-                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
-                    host.session.sendInstantMessage(peerId, reply, peerName = peerName)
-                }
-            }
+            val _ = dispatchPrivateImWithRlvaGuard(
+                host = host,
+                peerId = peerId,
+                peerName = peerName,
+                outgoingText = reply,
+                payload = reply,
+                draftKey = null,
+                disconnectedMsg = disconnectedMsg,
+                queueFullMsg = queueFullMsg,
+                rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+                onError = { msg -> if (msg != null) onError(msg) },
+            )
         },
     )
 }
@@ -1068,6 +1068,7 @@ internal fun GroupSmartReplyBanner(
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(groupId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -1075,15 +1076,18 @@ internal fun GroupSmartReplyBanner(
         isPeerMuted = false,
         onInsertDraft = { host.chatDrafts.setDraft(draftKey, it) },
         onAutoSend = { reply ->
-            if (host.canQueueOutboundChat()) {
-                if (host.enqueueGroupChat(groupId = groupId, text = reply, groupName = groupName) == null) {
-                    onError(queueFullMsg)
-                }
-            } else {
-                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
-                    host.session.sendGroupChat(groupId, reply)
-                }
-            }
+            val _ = dispatchGroupChatWithRlvaGuard(
+                host = host,
+                groupId = groupId,
+                groupName = groupName,
+                outgoingText = reply,
+                payload = reply,
+                draftKey = null,
+                disconnectedMsg = disconnectedMsg,
+                queueFullMsg = queueFullMsg,
+                rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+                onError = { msg -> if (msg != null) onError(msg) },
+            )
         },
     )
 }

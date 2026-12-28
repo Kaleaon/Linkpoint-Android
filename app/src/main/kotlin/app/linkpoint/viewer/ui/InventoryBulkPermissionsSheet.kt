@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -62,7 +62,7 @@ internal data class BulkPermissionsApplyRequest(
     val everyoneEditableBits: Long = InventoryPermissions.PERM_COPY,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryBulkPermissionsSheet(
     resolution: BulkPermissionsResolution,
@@ -74,6 +74,7 @@ internal fun InventoryBulkPermissionsSheet(
     onApply: (BulkPermissionsApplyRequest) -> Unit,
     onCancelApply: () -> Unit,
     onDismiss: () -> Unit,
+    mutationGate: InventoryMutationGateState = InventoryMutationGateState(),
 ) {
     var selectedCategories by remember { mutableStateOf<Set<BulkPermissionAssetCategory>>(emptySet()) }
     var nextOwnerMask by remember {
@@ -91,7 +92,8 @@ internal fun InventoryBulkPermissionsSheet(
     val hasValidNextOwner =
         (nextOwnerMask and (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER)) != 0L
     val controlsInteractive = !loadingSubtrees && !applying
-    val canApply = controlsInteractive &&
+    val canApply = mutationGate.canMutate &&
+        controlsInteractive &&
         subtreeLoadError == null &&
         !resolution.hasUnloadedSubtree &&
         matchedItems.isNotEmpty() &&
@@ -150,16 +152,19 @@ internal fun InventoryBulkPermissionsSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.inventory_bulk_permissions_title),
         canDismiss = !applying,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
         Column(modifier = Modifier.fillMaxWidth()) {
             // Sheet Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
+                    .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
@@ -181,7 +186,7 @@ internal fun InventoryBulkPermissionsSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (loadingSubtrees) {
@@ -193,10 +198,15 @@ internal fun InventoryBulkPermissionsSheet(
                     )
                 }
 
+                if (!mutationGate.isConnected || (!applying && mutationGate.isBusy)) {
+                    InventoryMutationGateNotice(gateState = mutationGate)
+                }
+
                 if (subtreeLoadError != null) {
                     ThemedSurface(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         shape = MaterialTheme.shapes.small,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_bulk_permissions_subtree_error"),
@@ -204,7 +214,7 @@ internal fun InventoryBulkPermissionsSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -217,7 +227,7 @@ internal fun InventoryBulkPermissionsSheet(
                             if (onRetrySubtreeLoad != null) {
                                 ThemedButton(
                                     onClick = onRetrySubtreeLoad,
-                                    enabled = !loadingSubtrees && !applying,
+                                    enabled = mutationGate.isConnected && !loadingSubtrees && !applying,
                                     variant = ThemedButtonVariant.TEXT,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -418,7 +428,7 @@ internal fun InventoryBulkPermissionsSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing))
             }
 
             // Pinned Footer Bar
@@ -426,7 +436,7 @@ internal fun InventoryBulkPermissionsSheet(
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
@@ -457,6 +467,7 @@ internal fun InventoryBulkPermissionsSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        if (!canApply) return@ThemedButton
                         onApply(
                             BulkPermissionsApplyRequest(
                                 itemIds = matchedItems.map { it.id },

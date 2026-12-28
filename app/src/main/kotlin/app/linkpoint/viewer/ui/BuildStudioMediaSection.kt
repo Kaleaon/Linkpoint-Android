@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +40,12 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -80,7 +77,7 @@ internal fun BuildStudioMediaSection(
     isConnected: Boolean = backend.canMutate,
     canModifyObject: Boolean,
     readOnlyMsg: String,
-    host: ViewerHost? = null,
+    materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     onTextureEntryUpdated: (TextureEntry, TextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
@@ -224,8 +221,8 @@ internal fun BuildStudioMediaSection(
                 autoScale = autoScale,
                 autoZoom = autoZoom,
                 controls = controlsStyle,
-                widthPx = sizeValidation.widthPx,
-                heightPx = sizeValidation.heightPx,
+                widthPx = sizeValidation.widthPx ?: 0,
+                heightPx = sizeValidation.heightPx ?: 0,
                 altImageEnable = inspectedEntry?.altImageEnable ?: false,
                 firstClickInteract = firstClickInteract,
                 whitelistEnable = whitelistEnable,
@@ -281,8 +278,8 @@ internal fun BuildStudioMediaSection(
             validationError = null
             sizeError = null
             val alignment = BuildStudioTextureLogic.computeMediaUvAlignment(
-                widthPx = sizeValidation.widthPx,
-                heightPx = sizeValidation.heightPx,
+                widthPx = sizeValidation.widthPx ?: 0,
+                heightPx = sizeValidation.heightPx ?: 0,
             )
             val alignedTe = BuildStudioTextureLogic.applyMediaUvAlignmentToEntry(
                 entry = textureEntry,
@@ -303,7 +300,7 @@ internal fun BuildStudioMediaSection(
     )
 
     BuildStudioMediaGeneralControls(
-        host = host,
+        worldInput = materialEnv.worldInput,
         authoringEnabled = authoringEnabled,
         homeUrl = homeUrl,
         currentUrl = inspectedEntry?.currentUrl,
@@ -361,7 +358,7 @@ internal fun BuildStudioMediaSection(
     )
 
     BuildStudioMediaWhitelistAccordion(
-        host = host,
+        worldInput = materialEnv.worldInput,
         expanded = whitelistExpanded,
         authoringEnabled = authoringEnabled,
         whitelistEnable = whitelistEnable,
@@ -450,7 +447,7 @@ private fun MediaErrorBanner(
             text = message,
             style = MaterialTheme.typography.labelMedium,
             color = cs.onErrorContainer,
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
         )
     }
 }
@@ -492,11 +489,11 @@ private fun BuildStudioMediaSummaryCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
                         .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Public,
+                        imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(20.dp),
@@ -582,7 +579,7 @@ private fun BuildStudioMediaSummaryCard(
 
 @Composable
 private fun BuildStudioMediaGeneralControls(
-    host: ViewerHost?,
+    worldInput: WorldInputController?,
     authoringEnabled: Boolean,
     homeUrl: String,
     currentUrl: String?,
@@ -619,7 +616,7 @@ private fun BuildStudioMediaGeneralControls(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
             .testTag("build_media_home_url"),
     )
 
@@ -634,7 +631,7 @@ private fun BuildStudioMediaGeneralControls(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -666,7 +663,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                 .testTag("build_media_width"),
         )
         ThemedTextField(
@@ -679,7 +676,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                 .testTag("build_media_height"),
         )
     }
@@ -717,7 +714,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoPlayChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_play"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -728,7 +725,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoLoopChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_loop"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -739,7 +736,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoScaleChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_scale"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -750,7 +747,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoZoomChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_auto_zoom"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -761,7 +758,7 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onFirstClickInteractChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_media_first_click_interact"),
             )
         }
@@ -806,7 +803,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                         collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("build_media_permissions_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -822,7 +819,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -885,7 +882,7 @@ private fun BuildStudioMediaPermissionsAccordion(
 
 @Composable
 private fun BuildStudioMediaWhitelistAccordion(
-    host: ViewerHost?,
+    worldInput: WorldInputController?,
     expanded: Boolean,
     authoringEnabled: Boolean,
     whitelistEnable: Boolean,
@@ -922,7 +919,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                         collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("build_media_whitelist_accordion"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -934,7 +931,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -973,7 +970,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier
                                 .weight(1f)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                                 .testTag("build_media_whitelist_input"),
                         )
                         ThemedButton(

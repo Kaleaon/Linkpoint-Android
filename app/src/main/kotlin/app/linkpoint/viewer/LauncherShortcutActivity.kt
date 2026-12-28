@@ -33,7 +33,7 @@ class LauncherShortcutActivity : Activity() {
     }
 
     private fun handleShortcutIntent(intent: Intent?): Boolean {
-        val shortcutAction = LauncherShortcutPlanner.parseFromIntent(intent)
+        val shortcutAction = LauncherShortcutPlanner.parseFromIntent(intent, this)
         LauncherShortcutPlanner.clearFromIntent(intent)
         if (shortcutAction == null) return false
         val resolvedHost = (application as? LinkpointApp)?.let { runCatching { it.host }.getOrNull() }

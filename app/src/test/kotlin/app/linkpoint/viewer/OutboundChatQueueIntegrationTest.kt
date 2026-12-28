@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.data.Prefs
@@ -19,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.util.UUID
 
 /**
@@ -29,20 +29,11 @@ import java.util.UUID
  */
 class OutboundChatQueueIntegrationTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun viewerHostOwnsQueueFlushesOnConnectedAndClearsOnLogoutOrTeardown() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must expose session-scoped outboundChatQueue",
@@ -62,13 +53,15 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost must drain outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
-            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        refreshActiveGrid()\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
+            Regex(
+                """is\s+AutoReconnectState\.Exhausted\s*->\s*\{\s*refreshActiveGrid\(\)\s*if\s*\(session\.state\.value\s*==\s*ConnectionState\.DISCONNECTED\)\s*\{\s*val\s+drainedIds\s*=\s*outboundChatQueue\.drainAll\(\)\.map\s*\{\s*it\.clientId\s*\}""",
+            ).containsMatchIn(hostSrc),
         )
     }
 
     @Test
     fun viewerHostScopesQueueByGridAndAccountAndClearsOnGridTransitions() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost.flushOutboundChatQueueOnConnect must pass currentGridKey and currentAccountId",
@@ -78,20 +71,58 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.cancelLogin must clear outboundChatQueue and session notifications",
-            hostSrc.contains("loginUi.value = LoginUi.Idle\n        refreshActiveGrid()\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            Regex(
+                """loginUi\.value\s*=\s*LoginUi\.Idle\s*refreshActiveGrid\(\)\s*outboundChatQueue\.clear\(\)\s*clearSessionNotifications\(\)""",
+            ).containsMatchIn(hostSrc),
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
             hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        val transitionEpoch = worldTransitionEpoch.incrementAndGet()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
+        // Scope this structural contract to the grid-switch method; unrelated
+        // transition preparations (e.g. cancelling pending Lookbook writes) may
+        // legitimately appear between the same-grid guard and the queue clear.
+        val switchBody = Regex(
+            pattern = """internal suspend fun ViewerHost\.switchActiveGridCacheLocked\(.*?(?=\ninternal fun ViewerHost\.clearInMemoryAssetCaches\()""",
+            option = RegexOption.DOT_MATCHES_ALL,
+        ).find(hostSrc)?.value
+        assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
         assertTrue(
-            "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",
-            hostSrc.contains("if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
+            gridSwitchOrderingIsValid(switchBody!!),
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",
             hostSrc.contains("sessionScopeProvider = ::activeDirectReplySessionScope"),
         )
+    }
+
+    private val gridSwitchOrderTokens = listOf(
+        "if (targetKey == caches.activeGridKey()) {\n        activeGridCacheKey.value = targetKey\n        return\n    }",
+        "\n    outboundChatQueue.clear()",
+        "\n    clearSessionNotifications()",
+        "\n    withStreamingCacheResetLocked(",
+    )
+
+    private fun gridSwitchOrderingIsValid(body: String): Boolean {
+        // Compare the earliest occurrence of each step. An existential ordered
+        // match can ignore an earlier destructive action and match a duplicate.
+        val positions = gridSwitchOrderTokens.map { token ->
+            Regex(Regex.escape(token)).find(body)?.range?.first ?: -1
+        }
+        return positions.all { it >= 0 } && positions.zipWithNext().all { (first, second) -> first < second }
+    }
+
+    @Test
+    fun gridSwitchOrderingRejectsEarlyDestructiveActionsEvenWhenLaterDuplicatesRemain() {
+        val validBody = gridSwitchOrderTokens.joinToString("\n")
+        assertTrue(gridSwitchOrderingIsValid(validBody))
+        for (prematureAction in gridSwitchOrderTokens.drop(1)) {
+            assertFalse(
+                "An early $prematureAction must fail even with a later duplicate",
+                gridSwitchOrderingIsValid("$prematureAction\n$validBody"),
+            )
+        }
     }
 
     @Test
@@ -140,11 +171,7 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun chatScreenRendersQueuedBubblesWithTapToCancelAndQueuesWhileReconnecting() {
-        val chatSrc = listOf(
-            "app/linkpoint/viewer/ui/ChatScreen.kt",
-            "app/linkpoint/viewer/ui/ChatRichContent.kt",
-            "app/linkpoint/viewer/ui/GroupsChat.kt",
-        ).joinToString("\n") { readAppSource(it) }
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "ChatScreen must collect host.outboundChatQueue.pendingMessages",
@@ -168,8 +195,8 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun directReplyReceiverAndPosterWireSessionScopeAndStaleSessionHandling() {
-        val receiverSrc = readAppSource("app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt")
-        val notifSrc = readAppSource("app/linkpoint/viewer/BackgroundNotificationManager.kt")
+        val receiverSrc = loadPackage("viewer-host", "app.linkpoint.viewer.notifications")
+        val notifSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(
             "ChatDirectReplyReceiver must check host.canQueueOutboundChat()",

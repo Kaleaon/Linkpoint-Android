@@ -692,9 +692,22 @@ class AnimFetcher(
         }
     }
 
-    fun peek(id: UUID): KeyframeAnim? = resolveBundled(id) ?: cache.peek(id)
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never name an animation (CapabilityAssetCache already
+    // fails closed on the
+    // null UUID alone): an animation slot carrying one (corrupt or
+    // hand-edited data) has no asset to fetch, so never download, cache, or
+    // record a failure for it, and never serve a poisoned entry.
+    private fun isSentinelAnimId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+        AvatarTextureSlots.isBomSentinel(id)
+
+    fun peek(id: UUID): KeyframeAnim? = if (isSentinelAnimId(id)) null else resolveBundled(id) ?: cache.peek(id)
 
     fun request(id: UUID, forceRetry: Boolean = false): Deferred<Result<KeyframeAnim>>? {
+        if (isSentinelAnimId(id)) return null
         if (BundledAnims.contains(id)) {
             val result = runCatching {
                 resolveBundled(id)
@@ -705,7 +718,7 @@ class AnimFetcher(
         return cache.request(id, forceRetry = forceRetry)
     }
 
-    fun failure(id: UUID): Throwable? = if (BundledAnims.contains(id)) null else cache.failure(id)
+    fun failure(id: UUID): Throwable? = if (isSentinelAnimId(id) || BundledAnims.contains(id)) null else cache.failure(id)
 
     /**
      * Update download concurrency and HTTP response byte limits live after runtime device-tier

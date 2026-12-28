@@ -7,6 +7,7 @@ import android.net.TestNetwork
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -37,13 +38,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -964,7 +965,7 @@ class AndroidConnectivityObserverAndHandoverTest {
 
     @Test
     fun handoverCollectLatestCancellationFollowedByOfflineStillDisconnectsAndReleasesReconnectWakeLock(): Unit = runBlocking {
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sessionScope = liveIoTestScope()
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sessionScope)
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
@@ -1089,8 +1090,8 @@ class AndroidConnectivityObserverAndHandoverTest {
 
     @Test
     fun cancellingDozeExitRecoveryCoordinatorDoesNotStrandSessionInReconnecting(): Unit = runBlocking {
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val dozeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sessionScope = liveIoTestScope()
+        val dozeScope = liveIoTestScope()
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sessionScope)
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
@@ -1159,7 +1160,7 @@ class AndroidConnectivityObserverAndHandoverTest {
     @Test
     fun secondOnlineNetworkGenerationDuringActiveProbeInterruptsStaleProbeAndRebindsWithoutDisconnect(): Unit = runBlocking {
         RebindProbeUdpPeer(ignoreFirstRebinds = 1).use { peer ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sessionScope = liveIoTestScope()
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sessionScope)
             val handoverWake = FakeWakeLockHandle()
@@ -1606,5 +1607,70 @@ class AndroidConnectivityObserverAndHandoverTest {
         advanceUntilIdle()
         assertEquals(listOf(1), attemptsSeen)
         assertEquals(AutoReconnectState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun companionOnlyNetworkHandoverEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val primaryState = ConnectionState.DISCONNECTED
+        val companionState = ConnectionState.CONNECTED
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val handoverDone = CompletableDeferred<Unit>()
+
+        val coordinator = NetworkHandoverCoordinator(
+            scope = sc,
+            networkMonitor = monitor,
+            debounceMs = 0L,
+            connectionStateProvider = {
+                app.linkpoint.viewer.resolveEffectiveKeepaliveConnectionState(
+                    primaryState = primaryState,
+                    companionState = companionState,
+                )
+            },
+            withWakeLock = { reason, block ->
+                events += "wake_lock:$reason"
+                try {
+                    block()
+                } finally {
+                    val _ = handoverDone.complete(Unit)
+                }
+            },
+            onEvictHttpConnections = { events += "evict_http" },
+            probeOrReconnect = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_probe"
+                }
+                events += "companion_probe"
+            },
+            rebindTransport = {
+                events += "companion_rebind"
+            },
+            onVoiceHandover = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_voice"
+                }
+            },
+            onParcelAudioReconnect = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_parcel_audio"
+                }
+            },
+        )
+        coordinator.start()
+
+        try {
+            monitor.notifyNetworkHandover()
+            runCurrent()
+            assertTrue("Expected companion recovery to complete", handoverDone.isCompleted)
+            assertEquals(
+                listOf("wake_lock:network_handover", "evict_http", "companion_probe"),
+                events,
+            )
+        } finally {
+            coordinator.stop()
+            sc.cancel()
+            runCurrent()
+        }
     }
 }

@@ -21,6 +21,8 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +142,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncThrowsIoExceptionAndDoesNotInsertSyntheticItemOnPollingTimeout() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
@@ -209,7 +211,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncStopsFallbackPollingAfterFirstMatchAndKeepsItemOnLaterEmptySnapshots() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val createdNotecardId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
         val fetchCount = AtomicInteger(0)
         val http = object : Http {
@@ -302,7 +304,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun fetchInventoryFolderPopulatesPermissionMasksAndFlagsFromLlsd() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val creatorId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
         val jacketId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
         val jacketAssetId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
@@ -419,7 +421,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun attachWearOutfitAndGiveInventoryRespectMasksAddBitAndRlva() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val jacketId = UUID.fromString("11111111-aaaa-4aaa-8aaa-111111111111")
         val giftId = UUID.fromString("11111111-aaaa-4aaa-8aaa-222222222222")
         val recipientId = UUID.fromString("22222222-bbbb-4bbb-8bbb-222222222222")
@@ -657,7 +659,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun copyInventoryFromNotecardAsyncResolvesDefaultFolderAndReconcilesLiveBulkUpdate() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
@@ -754,7 +756,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun copyInventoryFromNotecardAsyncFallsBackToFolderRefreshWhenNoBulkUpdateArrives() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val copiedItemId = UUID.randomUUID()
         val copiedAssetId = UUID.randomUUID()
         val http = object : Http {
@@ -840,7 +842,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncAndSaveNotecardTextUploadSerializedEmbeddedItemsAndEnforcePermissions() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val createdNotecardId = UUID.fromString("dddddddd-1111-4111-8111-111111111111")
         val uploadedAssetId1 = UUID.fromString("dddddddd-2222-4222-8222-222222222222")
         val uploadedAssetId2 = UUID.fromString("dddddddd-3333-4333-8333-333333333333")
@@ -1033,7 +1035,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun fetchNotecardResolvesLoadedLinksAndFailsCleanlyOnUnresolvedLinks() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val targetItemId = UUID.randomUUID()
         val targetAssetId = UUID.randomUUID()
         val resolvedLinkId = UUID.randomUUID()
@@ -1164,7 +1166,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun saveNotecardTextAndSaveAgentScriptEnforcePermissionsTrashLibraryAndLinkResolution() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
         val scriptsId = UUID.fromString("00000000-0000-4000-8000-00000000000a")
         val libraryRootId = UUID.fromString("00000000-0000-4000-8000-0000000000f0")
@@ -1416,7 +1418,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncHonorsInjectableUdpTimeoutAndPollOverrides() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val fetchCount = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
@@ -1500,7 +1502,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun saveNotecardTextAndCreateNotecardAsyncRejectBodiesOver65536Utf8BytesBeforeUpload() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val noteId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
         val uploadedAssetId = UUID.fromString("eeeeeeee-2222-4222-8222-222222222222")
         val uploadRequests = AtomicInteger(0)
@@ -1613,7 +1615,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun saveAgentScriptAndSaveNotecardTextIgnoreNullAssetUuidWithoutPoisoningCacheOrInventory() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val cacheDir = Files.createTempDirectory("null-asset-save-test").toFile()
         val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
         val scriptsId = UUID.fromString("00000000-0000-4000-8000-00000000000a")
@@ -1785,7 +1787,7 @@ class NotecardSafetyAndInventoryActionsTest {
             )
             assertNull(
                 "Disk cache must not store unified nil script key",
-                diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
+                diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
             )
 
             val beforeNote = session.inventory.value.findItem(notecardItemId)!!
@@ -1814,15 +1816,15 @@ class NotecardSafetyAndInventoryActionsTest {
         val assetId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
         assertEquals(
             "https://sim.test/asset?lsltext_id=$assetId",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset", "lsltext_id", assetId),
         )
         assertEquals(
             "https://sim.test/asset?session=abc&lsltext_id=$assetId",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset?session=abc", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset?session=abc", "lsltext_id", assetId),
         )
         assertEquals(
             "https://sim.test/asset?session=abc&notecard_id=$assetId",
-            ViewerSession.viewerAssetUrl(
+            viewerAssetUrl(
                 "https://sim.test/asset?notecard_id=stale&session=abc",
                 "notecard_id",
                 assetId,
@@ -1830,13 +1832,13 @@ class NotecardSafetyAndInventoryActionsTest {
         )
         assertEquals(
             "https://sim.test/asset?lsltext_id=$assetId#frag",
-            ViewerSession.viewerAssetUrl("https://sim.test/asset?lsltext_id=stale#frag", "lsltext_id", assetId),
+            viewerAssetUrl("https://sim.test/asset?lsltext_id=stale#frag", "lsltext_id", assetId),
         )
     }
 
     @Test
     fun readNotecardRejectsNullAssetUuidEvenWhenDiskCacheContainsNilEntry() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val cacheDir = Files.createTempDirectory("null-asset-read-test").toFile()
         val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
         val httpCalls = AtomicInteger(0)
@@ -1847,7 +1849,7 @@ class NotecardSafetyAndInventoryActionsTest {
             NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
         )
         diskCache.put(
-            "${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}",
+            "${LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}",
             "Poisoned cached script".toByteArray(),
         )
 
@@ -1886,7 +1888,106 @@ class NotecardSafetyAndInventoryActionsTest {
                 // expected
             }
 
-            assertEquals("No HTTP requests should be issued for NULL_UUID", 0, httpCalls.get())
+            // Blank/invisible/BoM texture sentinels name no notecard, LSL
+            // text, or landmark asset either: same fail-closed refusal,
+            // before any disk-cache serve or HTTP fetch.
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                diskCache.put(
+                    "notecard_$sentinel",
+                    NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
+                )
+                try {
+                    val _ = session.readNotecard(sentinel)
+                    fail("Expected IOException when calling readNotecard($sentinel)")
+                } catch (_: IOException) {
+                    // expected
+                }
+                for (assetType in listOf(7, 10, ViewerSession.FT_LANDMARK)) {
+                    try {
+                        val _ = session.fetchAssetText(sentinel, assetType = assetType)
+                        fail("Expected IOException when calling fetchAssetText($sentinel, assetType = $assetType)")
+                    } catch (_: IOException) {
+                        // expected
+                    }
+                }
+                assertNull(
+                    "fetchLandmarkAsset must refuse sentinel $sentinel",
+                    session.fetchLandmarkAsset(sentinel),
+                )
+            }
+
+            assertEquals("No HTTP requests should be issued for NULL_UUID or sentinels", 0, httpCalls.get())
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rawExportFetchRefusesSentinelIdsButKeepsBlankAndInvisibleTextures() = runBlocking {
+        val scope = liveIoTestScope()
+        val cacheDir = Files.createTempDirectory("raw-export-sentinel-test").toFile()
+        val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
+        val httpCalls = AtomicInteger(0)
+        val poison = "Poisoned cached bytes".toByteArray()
+        val sentinels = listOf(
+            Messages.NULL_UUID,
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_AUX3,
+        )
+        // Poison every cache key the raw-export paths could serve.
+        for (sentinel in sentinels) {
+            diskCache.put("tex_$sentinel", poison)
+            diskCache.put("sound_id_$sentinel", poison)
+            diskCache.put("notecard_id_$sentinel", poison)
+            diskCache.put("${LSL_SCRIPT_CACHE_KEY_PREFIX}$sentinel", poison)
+            diskCache.put("animatn_id_$sentinel", poison)
+            diskCache.put("material_id_$sentinel", poison)
+        }
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            // Null and BoM ids name no texture asset: refused before disk/HTTP.
+            assertNull(session.fetchRawTextureBytesForExport(Messages.NULL_UUID))
+            assertNull(session.fetchRawTextureBytesForExport(AvatarTextureSlots.BOM_HEAD))
+            assertNull(session.fetchRawTextureBytesForExport(AvatarTextureSlots.BOM_AUX3))
+            // Blank and invisible are real textures: still served for export.
+            val blankBytes = session.fetchRawTextureBytesForExport(FaceAppearance.BLANK_ID)
+            assertTrue(blankBytes != null && blankBytes.contentEquals(poison))
+            val invisibleBytes = session.fetchRawTextureBytesForExport(AvatarTextureSlots.IMG_INVISIBLE)
+            assertTrue(invisibleBytes != null && invisibleBytes.contentEquals(poison))
+            // Non-texture export refuses the full sentinel set, every type.
+            for (sentinel in sentinels) {
+                for (assetType in listOf(1, 7, 10, 20, 57)) {
+                    assertNull(
+                        "fetchRawAssetBytesForExport must refuse sentinel $sentinel type $assetType",
+                        session.fetchRawAssetBytesForExport(sentinel, assetType),
+                    )
+                }
+            }
+            // Texture-typed raw export keeps blank/invisible, refuses BoM.
+            val blankRaw = session.fetchRawAssetBytesForExport(FaceAppearance.BLANK_ID, 0)
+            assertTrue(blankRaw != null && blankRaw.contentEquals(poison))
+            assertNull(session.fetchRawAssetBytesForExport(AvatarTextureSlots.BOM_HEAD, 0))
+            assertEquals("No HTTP requests should be issued for sentinel export fetches", 0, httpCalls.get())
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()
@@ -1896,7 +1997,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncRejectsTrashAndTrashSubfoldersBeforeSendingUdpCreate() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000094")
         val http = object : Http {
