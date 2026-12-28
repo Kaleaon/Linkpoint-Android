@@ -1,22 +1,36 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -27,7 +41,9 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,6 +96,34 @@ class StarterAvatarsPickerRobolectricTest {
             categoryLabel = "People",
         ),
     )
+
+    @Test
+    fun prefetchDrainsAllBatchesWithoutRequiringFolderIdChanges() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        val loaded = mutableSetOf(ids.first())
+        val requests = mutableListOf<List<UUID>>()
+        val error = prefetchStarterFolderBatches(ids, { loaded }) { batch ->
+            requests += batch
+            loaded += batch
+            null
+        }
+        assertEquals(null, error)
+        assertEquals(ids.drop(1), requests.flatten())
+        assertTrue(requests.all { it.size <= 12 })
+        assertEquals(ids.toSet(), loaded)
+    }
+
+    @Test
+    fun prefetchStopsAfterVisibleFailureInsteadOfSpinning() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        var calls = 0
+        val error = prefetchStarterFolderBatches(ids, { emptySet() }) {
+            calls++
+            "Unavailable"
+        }
+        assertEquals("Unavailable", error)
+        assertEquals(1, calls)
+    }
 
     @Test
     fun filterStarterOutfitsFiltersByCategoryAndSearchQuery() {
@@ -599,5 +643,208 @@ class StarterAvatarsPickerRobolectricTest {
             assertTrue(closed)
             assertEquals("starters", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         }
+    }
+
+    @Test
+    fun startersSubViewStacksListModeWearButtonAt360dpLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009100")
+        val aidenId = UUID.fromString("00000000-0000-4000-8000-000000009101")
+        val kiraId = UUID.fromString("00000000-0000-4000-8000-000000009102")
+        val snapshot = OutfitsInventorySnapshot(
+            starterOutfitsRootId = rootId,
+            starterOutfitFolders = listOf(
+                StarterOutfitEntry(
+                    folder = InventoryFolder(aidenId, rootId, "Aiden - Mesh", 0, 1),
+                    category = StarterAvatarCategory.MESH,
+                    categoryLabel = "Mesh",
+                ),
+                StarterOutfitEntry(
+                    folder = InventoryFolder(kiraId, rootId, "Kira - Classic", 0, 1),
+                    category = StarterAvatarCategory.CLASSIC,
+                    categoryLabel = "Classic",
+                ),
+            ),
+            loadedStarterFolderIds = setOf(aidenId, kiraId),
+        )
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(360, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalWindowInfo provides windowInfo,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OutfitsStartersSubView(
+                            host = app.host,
+                            outfitsSnapshot = snapshot,
+                            isConnected = true,
+                            isOutfitMutationBusy = false,
+                            busyOutfitId = null,
+                            status = null,
+                            onStatus = {},
+                            onWearStarter = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Toggle to List mode and verify Wear button stacks below title at 1.5x font scale
+        val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val nameBounds = composeRule.onNodeWithTag("starter_name_$aidenId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val wearBounds = composeRule.onNodeWithTag("starter_wear_$aidenId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Wear button to stack below starter name in list mode at 360dp 1.5x font scale",
+            wearBounds.top >= nameBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    fun starterAvatarCardCapsDimensionsOnConstrainedTierAndEvictsOnMemoryTrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousTier = app.host._deviceTier.value
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000006001")
+        val textureId = UUID.fromString("00000000-0000-4000-8000-000000006002")
+        val entry = StarterOutfitEntry(
+            folder = InventoryFolder(
+                id = folderId,
+                parentId = UUID(0, 1),
+                name = "Constrained Starter",
+                typeDefault = -1,
+                version = 1,
+                thumbnailId = textureId,
+            ),
+            category = StarterAvatarCategory.MESH,
+            categoryLabel = "Mesh",
+        )
+        val requestedDims = mutableListOf<Int>()
+        val allocatedBitmaps = mutableListOf<Bitmap>()
+        val largeTexture = TextureData(
+            width = 512,
+            height = 512,
+            hasAlpha = true,
+            levels = listOf(ByteArray(512 * 512 * 4) { 0x7F.toByte() }),
+            isTopDown = true,
+        )
+        try {
+            app.host._deviceTier.value = DeviceTier.CONSTRAINED
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    StarterAvatarCard(
+                        host = app.host,
+                        entry = entry,
+                        folderItems = emptyList(),
+                        itemCount = 3,
+                        isConnected = true,
+                        isOutfitMutationBusy = false,
+                        isThisStarterBusy = false,
+                        gridMode = true,
+                        onWear = {},
+                        fetchRemoteTexture = { _, targetMaxDim ->
+                            requestedDims.add(targetMaxDim)
+                            largeTexture
+                        },
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                        onThumbnailBitmapAllocated = { allocatedBitmaps.add(it) },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                allocatedBitmaps.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(listOf(starterThumbnailMaxDimensionPx(DeviceTier.CONSTRAINED)), requestedDims)
+            val bmp = allocatedBitmaps.single()
+            assertTrue("Expected constrained width <= 128, got ${bmp.width}", bmp.width <= 128)
+            assertTrue("Expected constrained height <= 128, got ${bmp.height}", bmp.height <= 128)
+            assertFalse("Expected live bitmap before trim", bmp.isRecycled)
+            val _ = composeRule.onNodeWithTag("starter_thumb_image_$folderId").assertIsDisplayed()
+
+            app.host.trimMemory(MemoryTrimTier.NORMAL)
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                bmp.isRecycled
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Expected starter thumbnail bitmap recycled on memory trim", bmp.isRecycled)
+            val _ = composeRule.onNodeWithTag("starter_thumb_fallback_$folderId").assertIsDisplayed()
+        } finally {
+            app.host._deviceTier.value = previousTier
+        }
+    }
+
+    @Test
+    fun starterAvatarCardRecyclesThumbnailOnDisposal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000006003")
+        val textureId = UUID.fromString("00000000-0000-4000-8000-000000006004")
+        val entry = StarterOutfitEntry(
+            folder = InventoryFolder(
+                id = folderId,
+                parentId = UUID(0, 1),
+                name = "Disposable Starter",
+                typeDefault = -1,
+                version = 1,
+                thumbnailId = textureId,
+            ),
+            category = StarterAvatarCategory.CLASSIC,
+            categoryLabel = "Classic",
+        )
+        val allocatedBitmaps = mutableListOf<Bitmap>()
+        val texture = TextureData(
+            width = 256,
+            height = 256,
+            hasAlpha = true,
+            levels = listOf(ByteArray(256 * 256 * 4) { 0x40.toByte() }),
+            isTopDown = true,
+        )
+        var showCard by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showCard) {
+                    StarterAvatarCard(
+                        host = app.host,
+                        entry = entry,
+                        folderItems = emptyList(),
+                        itemCount = 1,
+                        isConnected = true,
+                        isOutfitMutationBusy = false,
+                        isThisStarterBusy = false,
+                        gridMode = false,
+                        onWear = {},
+                        fetchRemoteTexture = { _, _ -> texture },
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                        onThumbnailBitmapAllocated = { allocatedBitmaps.add(it) },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            allocatedBitmaps.isNotEmpty()
+        }
+        val bmp = allocatedBitmaps.single()
+        assertFalse(bmp.isRecycled)
+
+        showCard = false
+        composeRule.waitForIdle()
+        assertTrue("Expected starter thumbnail bitmap recycled on disposal", bmp.isRecycled)
     }
 }

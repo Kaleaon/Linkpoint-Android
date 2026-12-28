@@ -128,7 +128,7 @@ class RegionSwitchTest {
             FakeSim("Elsewhere", 2000, 2001).use { target ->
                 origin.knownRegions += Triple("Elsewhere", 2000, 2001)
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -200,7 +200,7 @@ class RegionSwitchTest {
     @Test fun teleportToUnknownRegionThrowsAndStaysPut() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -229,7 +229,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -304,7 +304,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Beach", 3000, 3001).use { beach ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -350,7 +350,7 @@ class RegionSwitchTest {
     @Test fun decliningALureSendsNothingAndDropsTheOffer() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -373,7 +373,7 @@ class RegionSwitchTest {
         FakeSim("Away", 1000, 1001).use { away ->
             FakeSim("Home", 500, 501).use { home ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -407,7 +407,7 @@ class RegionSwitchTest {
     @Test fun teleportFailureIsReportedAndTheSessionStaysInThePlace() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -437,21 +437,26 @@ class RegionSwitchTest {
         }
     }
 
-    @Test fun teleportHomeAndLureRequireAConnection() {
-        val s =
-            ViewerSession(
-                Caps().http(),
-                CoroutineScope(Dispatchers.Default),
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-        s.teleportHome()
-        val failed = s.teleportSession.value
-        assertNotNull("disconnected teleportHome must record a failed teleport session", failed)
-        assertEquals(TeleportPhase.FAILED, failed?.phase)
-        assertEquals("Not connected to Second Life", failed?.error)
-        assertThrows(
-            IllegalStateException::class.java,
-        ) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
+    @Test fun teleportHomeAndLureRequireAConnection(): Unit = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val s =
+                ViewerSession(
+                    Caps().http(),
+                    scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            s.teleportHome()
+            val failed = s.teleportSession.value
+            assertNotNull("disconnected teleportHome must record a failed teleport session", failed)
+            assertEquals(TeleportPhase.FAILED, failed?.phase)
+            assertEquals("Not connected to Second Life", failed?.error)
+            assertThrows(
+                IllegalStateException::class.java,
+            ) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun disconnectedTeleportHistoryMethodsFailCleanlyWithoutThrowing() {
@@ -498,7 +503,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -540,7 +545,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -566,7 +571,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs =
                     java.util.concurrent.atomic
                         .AtomicLong(10_000L)
@@ -613,7 +618,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 east.greetsOnUseCircuitCode = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs =
                     java.util.concurrent.atomic
                         .AtomicLong(10_000L)
@@ -658,7 +663,7 @@ class RegionSwitchTest {
     @Test fun aTeleportRightAfterArrivingWaitsOutTheGracePeriod() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val nowMs =
                 java.util.concurrent.atomic
                     .AtomicLong(10_000L)
@@ -696,7 +701,7 @@ class RegionSwitchTest {
                 // the first arrival is dropped, as OpenSim does into a region with a stale presence
                 home.ignoreFirstClients = 1
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -771,7 +776,7 @@ class RegionSwitchTest {
             FakeSim("Home", 500, 501).use { home ->
                 home.ignoreFirstClients = 2 // both arrivals are dropped
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -817,7 +822,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -885,7 +890,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -970,7 +975,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1061,7 +1066,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1105,10 +1110,12 @@ class RegionSwitchTest {
                     assertFalse(s.locomotion.value.isRunning)
                     assertFalse(s.alwaysRun.value)
 
-                    val eastFlags = east.awaitState(what = "FLY-only AgentUpdate on east") {
-                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == AgentControl.FLY }
+                    val eastFlags = east.awaitState(what = "FLY + held fire AgentUpdate on east") {
+                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf {
+                            it == (AgentControl.FLY or AgentControl.LBUTTON_DOWN)
+                        }
                     }
-                    assertEquals(AgentControl.FLY, eastFlags)
+                    assertEquals(AgentControl.FLY or AgentControl.LBUTTON_DOWN, eastFlags)
                     // Fresh destination simulator defaults to walking; do not emit redundant SetAlwaysRun(false).
                     delay(80)
                     assertEquals(emptyList<Boolean>(), alwaysRunFlags(east))
@@ -1139,7 +1146,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1192,7 +1199,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1261,7 +1268,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1288,7 +1295,7 @@ class RegionSwitchTest {
                     nowMs.set(19_900L)
                     val wakesBeforeHandoff = s.presenceInactivityMonitorWakeCount.value
 
-                    val handoffJob = launch(Dispatchers.Default) {
+                    val handoffJob = launch(liveIoTestDispatcher()) {
                         s.enterSimulator(
                             ip = "127.0.0.1",
                             port = unresponsive.socket.localPort,
@@ -1334,7 +1341,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { destination ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1397,7 +1404,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1648,7 +1655,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1729,7 +1736,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1822,7 +1829,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -1906,7 +1913,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -2102,7 +2109,7 @@ class RegionSwitchTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val recovery = app.linkpoint.core.net.ErrorRecoveryManager(
                     app.linkpoint.core.net.BasicNetworkMonitor(initialOnline = true),
                     scope,
@@ -2179,7 +2186,7 @@ class RegionSwitchTest {
                     // RegionB ignores handshake packets so the first crossing stays in-flight.
                     regionB.ignoreFirstClients = 10
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -2224,7 +2231,7 @@ class RegionSwitchTest {
                 // Drop the first arrival so the first CrossedRegion attempt times out.
                 east.ignoreFirstClients = 1
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -2500,6 +2507,198 @@ class RegionSwitchTest {
                         s.logout()
                         scope.cancel()
                     }
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorTimeoutRollbackAbortsRegionTransitionAndRestoresDetachHandling() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    val selfLocalId = 42L
+                    val attachLocalId = 201L
+                    val attachFullId = UUID.randomUUID()
+                    val attachItemId = UUID.randomUUID()
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 5,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    s.attachmentStateReconciler.onSimulatorAttached(attachItemId, attachFullId, 5) { it }
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(attachFullId, "Worn Attachment", "@fly=n")
+                    s.setRlvaEnabled(true)
+                    assertFalse(s.rlva.canFly())
+                    assertTrue(attachItemId in s.wornAttachmentIds.value)
+
+                    val failed = runCatching {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 150L,
+                        )
+                    }
+                    assertTrue("Timed-out enterSimulator must fail with IOException", failed.exceptionOrNull() is java.io.IOException)
+
+                    // Region transition must be aborted without pruning prior worn attachments.
+                    assertFalse("Active region transition must be cleared on timeout rollback", s.attachmentStateReconciler.hasActiveRegionTransition())
+                    assertFalse("regionTransitionActive flow must be false after timeout rollback", s.attachmentStateReconciler.regionTransitionActive.value)
+                    assertTrue("Prior worn attachment must be preserved across rollback", attachItemId in s.wornAttachmentIds.value)
+                    assertFalse("RLVa lock from surviving worn attachment must remain active", s.rlva.canFly())
+
+                    // Normal simulator detach on the restored circuit must prune worn state and release RLVa locks immediately.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 5,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    origin.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                    val _ = s.wornAttachmentIds.awaitState(what = "detached item cleared on restored circuit", timeoutMs = 3_000L) {
+                        attachItemId !in it
+                    }
+                    val _ = s.rlvaRestrictions.awaitState(what = "RLVa lock released on restored circuit", timeoutMs = 3_000L) {
+                        s.rlva.canFly()
+                    }
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorCancellationRollbackAbortsRegionTransitionAndRestoresDetachHandling() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    val selfLocalId = 42L
+                    val attachLocalId = 202L
+                    val attachFullId = UUID.randomUUID()
+                    val attachItemId = UUID.randomUUID()
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    s.attachmentStateReconciler.onSimulatorAttached(attachItemId, attachFullId, 6) { it }
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(attachFullId, "Worn Attachment", "@tplm=n")
+                    s.setRlvaEnabled(true)
+                    assertFalse(s.rlva.canTeleportLandmark())
+                    assertTrue(attachItemId in s.wornAttachmentIds.value)
+
+                    val epochBefore = s.attachmentStateReconciler.currentTransitionEpoch()
+                    val handoffJob = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 5_000L,
+                            restorePreviousOnCancel = true,
+                        )
+                    }
+                    assertTrue(
+                        "enterSimulator must start a new transition epoch before cancellation",
+                        s.attachmentStateReconciler.currentTransitionEpoch() > epochBefore,
+                    )
+                    assertTrue(s.attachmentStateReconciler.hasActiveRegionTransition())
+
+                    handoffJob.cancelAndJoin()
+
+                    // Cancellation rollback must abort the transition without pruning prior worn items.
+                    assertFalse("Active region transition must be cleared on cancel rollback", s.attachmentStateReconciler.hasActiveRegionTransition())
+                    assertFalse("regionTransitionActive flow must be false after cancel rollback", s.attachmentStateReconciler.regionTransitionActive.value)
+                    assertTrue("Prior worn attachment must be preserved across cancel rollback", attachItemId in s.wornAttachmentIds.value)
+                    assertFalse("RLVa lock must remain active after cancel rollback", s.rlva.canTeleportLandmark())
+
+                    // Normal simulator detach on the restored circuit must prune worn state and release RLVa locks immediately.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    origin.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                    val _ = s.wornAttachmentIds.awaitState(what = "detached item cleared after cancel rollback", timeoutMs = 3_000L) {
+                        attachItemId !in it
+                    }
+                    val _ = s.rlvaRestrictions.awaitState(what = "RLVa lock released after cancel rollback", timeoutMs = 3_000L) {
+                        s.rlva.canTeleportLandmark()
+                    }
+                } finally {
+                    s.logout()
+                    scope.cancel()
                 }
             }
         }

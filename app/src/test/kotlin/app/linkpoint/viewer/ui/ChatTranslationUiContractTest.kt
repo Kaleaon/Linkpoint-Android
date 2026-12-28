@@ -1,24 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ChatTranslationUiContractTest {
 
-    private fun readUiSource(fileName: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not find $fileName in ${candidates.map { it.absolutePath }}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun chatMessageActionSheetExposesTranslateAndShowOriginalAction() {
-        val source = readUiSource("ChatRichContent.kt")
+        val source = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(source.contains("chat_message_action_translate"))
         assertTrue(source.contains("social_chat_translate_action"))
         assertTrue(source.contains("social_chat_show_original"))
@@ -27,7 +19,7 @@ class ChatTranslationUiContractTest {
 
     @Test
     fun chatScreenWiresAutoTranslateChipsInlineFooterAndOutgoingPreview() {
-        val source = readUiSource("ChatScreen.kt") + "\n" + readUiSource("GroupsChat.kt") + "\n" + readUiSource("ChatMenusAndVoiceCall.kt") + "\n" + readUiSource("ChatTranscriptList.kt")
+        val source = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         // Declutter slice 3: local auto-translate lives in the chrome overflow
         // menu (same testTag) instead of a permanent header chip.
         assertTrue(source.contains("OverflowMenuAction"))
@@ -41,7 +33,7 @@ class ChatTranslationUiContractTest {
 
     @Test
     fun worldChatBarWiresMiniFeedInlineTranslationAndOutgoingPreview() {
-        val source = readUiSource("WorldChatBar.kt") + "\n" + readUiSource("ChatComposerAssistUi.kt")
+        val source = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(source.contains("world_chat_translate_toggle"))
         assertTrue(source.contains("world_chat_feed_translated_"))
         assertTrue(source.contains("OutgoingTranslationPreviewStrip"))
@@ -50,8 +42,8 @@ class ChatTranslationUiContractTest {
 
     @Test
     fun settingsScreenIncludesOfflineLanguagePackPanel() {
-        val settingsScreen = readUiSource("SettingsScreen.kt")
-        val settingsPanel = readUiSource("ChatTranslationSettingsSection.kt")
+        val settingsScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val settingsPanel = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(settingsScreen.contains("settings_chat_translation_panel"))
         assertTrue(settingsScreen.contains("ChatTranslationSettingsPanel"))
         assertTrue(settingsPanel.contains("OfflineLanguagePacksSheet"))

@@ -1,10 +1,21 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
+import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,15 +80,36 @@ class SystemHighContrastPropagationTest {
                 assertContrast("$id onSecondary/secondary", hc.onSecondary, hc.secondary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onTertiary/tertiary", hc.onTertiary, hc.tertiary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onError/error", hc.onError, hc.error, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
 
     @Test
     fun colorSchemeDynamicOverloadMeetsHighContrastFloorsAcrossAllLayouts() {
+        val midLuminance = Color(0xFF777777)
         val dynamicSamples = listOf(
             "dynamicDark" to (darkColorScheme() to false),
             "dynamicLight" to (lightColorScheme() to true),
+            "dynamicDarkDeadZoneContainers" to (
+                darkColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to false
+                ),
+            "dynamicLightDeadZoneContainers" to (
+                lightColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to true
+                ),
         )
         for ((sampleName, sample) in dynamicSamples) {
             val (rawScheme, isLight) = sample
@@ -102,6 +134,10 @@ class SystemHighContrastPropagationTest {
                     assertContrast("$id error/$surfName", hc.error, surf, HIGH_CONTRAST_TEXT_FLOOR)
                     assertContrast("$id outlineVariant/$surfName", hc.outlineVariant, surf, HIGH_CONTRAST_CHROME_FLOOR)
                 }
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
@@ -131,7 +167,7 @@ class SystemHighContrastPropagationTest {
                 assertEquals("$id highContrast=false must match default", defaultLook, explicitFalseLook)
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -141,6 +177,11 @@ class SystemHighContrastPropagationTest {
                     highContrast = true,
                 )
 
+                val expectedTreatment = when (defaultLook.surfaceTreatment) {
+                    SurfaceTreatment.FROSTED, SurfaceTreatment.GLOSS, SurfaceTreatment.AQUA_PORCELAIN -> SurfaceTreatment.STANDARD
+                    else -> defaultLook.surfaceTreatment
+                }
+                assertEquals("$id rendered treatment must match high-contrast tokens", expectedTreatment, hcLook.surfaceTreatment)
                 assertEquals("$id cardSurface must be opaque", 1.0f, hcLook.cardSurface.alpha, 0.0001f)
                 assertEquals("$id panelSurface must be opaque", 1.0f, hcLook.panelSurface.alpha, 0.0001f)
                 assertEquals("$id viewportOverlaySurface must be opaque", 1.0f, hcLook.viewportOverlaySurface.alpha, 0.0001f)
@@ -155,6 +196,12 @@ class SystemHighContrastPropagationTest {
                     hcLook.controlBorderWidth >= 2.dp,
                 )
 
+                assertContrast(
+                    "$id tonalButtonContent/tonalButtonContainer",
+                    hcLook.tonalButtonContent,
+                    hcLook.tonalButtonContainer,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
                 assertContrast(
                     "$id controlBorder/cardContrastSurface",
                     hcLook.controlBorder,
@@ -210,7 +257,7 @@ class SystemHighContrastPropagationTest {
                 assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, defaultTokens.disabledAlpha, 0.0001f)
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -316,6 +363,921 @@ class SystemHighContrastPropagationTest {
                     HIGH_CONTRAST_CHROME_FLOOR,
                 )
             }
+        }
+    }
+
+    @Test
+    fun radialAndHairlineDefaultTokensHonourHighContrast() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                val hcTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    trackFill = hcExtra.trackFill,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "$id radial highContrast default tokens must match explicit HC tokens",
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        stateTokens = hcTokens,
+                    ),
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        highContrast = true,
+                    ),
+                )
+                assertEquals(
+                    "$id hairline highContrast default tokens must match explicit HC tokens",
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        stateTokens = ThemedControlStateTokens.resolve(
+                            look = hcLook,
+                            colorScheme = hcScheme,
+                            highContrast = true,
+                        ),
+                    ),
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        highContrast = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun floaterChromeStatesMeetHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val defaultChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    isActive = true,
+                    isShaded = false,
+                )
+                val explicitFalseChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    isActive = true,
+                    isShaded = false,
+                    highContrast = false,
+                )
+                assertEquals("$id highContrast=false must match default resolveFloaterChrome", defaultChrome, explicitFalseChrome)
+                if (layout == LayoutPacks.COMPACT) {
+                    assertEquals("$id COMPACT standard-contrast floater borderWidth must be 1.dp", 1.dp, defaultChrome.borderWidth)
+                    assertEquals("$id COMPACT standard-contrast floater border.width must be 1.dp", 1.dp, defaultChrome.border?.width)
+                }
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val states = listOf(
+                    "activeExpanded" to hcLook.resolveFloaterChrome(isActive = true, isShaded = false),
+                    "activeShaded" to hcLook.resolveFloaterChrome(isActive = true, isShaded = true),
+                    "inactiveExpanded" to hcLook.resolveFloaterChrome(isActive = false, isShaded = false),
+                    "inactiveShaded" to hcLook.resolveFloaterChrome(isActive = false, isShaded = true),
+                )
+                for ((stateName, chrome) in states) {
+                    val ctx = "$id[$stateName]"
+                    if (layout == LayoutPacks.COMPACT) {
+                        assertEquals("$ctx COMPACT high-contrast floater borderWidth must be 2.dp", 2.dp, chrome.borderWidth)
+                        assertEquals("$ctx COMPACT high-contrast floater border.width must be 2.dp", 2.dp, chrome.border?.width)
+                    }
+                    val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+
+                    val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                    if (borderColor != null) {
+                        assertContrast("$ctx border/windowSurface", borderColor, chrome.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                    }
+                    assertContrast(
+                        "$ctx headerAccentRuleColor/titleBarBg",
+                        chrome.headerAccentRuleColor,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_CHROME_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx headerSecondaryRuleColor/titleBarBg",
+                        chrome.headerSecondaryRuleColor,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_CHROME_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx titleBarForeground/titleBarBg",
+                        chrome.titleBarForeground,
+                        opaqueTitleBarBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    assertContrast(
+                        "$ctx elbowBadgeForeground/elbowBadgeBackground",
+                        chrome.elbowBadge.foreground,
+                        chrome.elbowBadge.background,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    val actionBg = ColorContrast.compositeOver(chrome.actionButtonBackground, opaqueTitleBarBg)
+                    assertContrast(
+                        "$ctx actionButtonForeground/actionBg",
+                        chrome.actionButtonForeground,
+                        actionBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                    val compositedActionFg = ColorContrast.compositeOver(
+                        chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                        actionBg,
+                    )
+                    assertContrast(
+                        "$ctx compositedActionButton/actionBg",
+                        compositedActionFg,
+                        actionBg,
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedDividerStyleMeetsHighContrastFloorAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.PRESS
+
+        for (palette in Palettes.ALL) {
+            val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+            val baseExtra = buildLinkpointExtraColors(palette, layout, baseScheme)
+            val baseLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = baseScheme,
+                extra = baseExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+
+            val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+
+            for (style in ThemedDividerStyle.entries) {
+                val ctx = "${palette.key}[${style.name}]"
+                val defaultStyle = resolveThemedDividerStyle(baseLook, style = style)
+                val explicitFalseStyle = resolveThemedDividerStyle(baseLook, style = style, highContrast = false)
+                assertEquals("$ctx highContrast=false must match default", defaultStyle, explicitFalseStyle)
+                assertContrast("$ctx standard color/cardContrastSurface", defaultStyle.color, baseLook.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+                assertContrast(
+                    "$ctx standard secondaryColor/cardContrastSurface",
+                    defaultStyle.secondaryColor,
+                    baseLook.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val hcStyle = resolveThemedDividerStyle(hcLook, style = style, highContrast = true)
+                assertContrast("$ctx hc color/cardContrastSurface", hcStyle.color, hcLook.cardContrastSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast(
+                    "$ctx hc secondaryColor/cardContrastSurface",
+                    hcStyle.secondaryColor,
+                    hcLook.cardContrastSurface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    private fun assertExtraColorsMeetHighContrastFloors(
+        id: String,
+        hcScheme: ColorScheme,
+        hcExtra: LinkpointColors,
+    ) {
+        val textSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainer" to hcScheme.surfaceContainer,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to hcScheme.surfaceContainerHighest,
+            "surfaceBright" to hcScheme.surfaceBright,
+            "surfaceDim" to hcScheme.surfaceDim,
+        )
+        for ((surfName, surf) in textSurfaces) {
+            assertContrast("$id ok/$surfName", hcExtra.ok, surf, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id warn/$surfName", hcExtra.warn, surf, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id info/$surfName", hcExtra.info, surf, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+
+        val panelSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+        )
+        for ((surfName, surf) in panelSurfaces) {
+            assertContrast("$id badge/$surfName", hcExtra.badge, surf, HIGH_CONTRAST_CHROME_FLOOR)
+        }
+
+        assertContrast("$id onBadge/badge", hcExtra.onBadge, hcExtra.badge, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onOk/ok", hcExtra.onOk, hcExtra.ok, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onWarn/warn", hcExtra.onWarn, hcExtra.warn, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onInfo/info", hcExtra.onInfo, hcExtra.info, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onOverlayScrim/overlayScrim", hcExtra.onOverlayScrim, hcExtra.overlayScrim, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id reticleHalo/primary", hcExtra.reticleHalo, hcScheme.primary, HIGH_CONTRAST_TEXT_FLOOR)
+
+        val trackSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "trackFill" to hcExtra.trackFill,
+            "hudScrim" to hcExtra.hudScrim,
+        )
+        for ((surfName, surf) in trackSurfaces) {
+            assertContrast("$id trackOutline/$surfName", hcExtra.trackOutline, surf, HIGH_CONTRAST_CHROME_FLOOR)
+        }
+
+        assertContrast(
+            "$id mutedTabOnBackground/background",
+            hcExtra.mutedTabOnBackground,
+            hcScheme.background,
+            HIGH_CONTRAST_TEXT_FLOOR,
+        )
+
+        val mutedSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerLowest" to hcScheme.surfaceContainerLowest,
+            "surfaceContainerLow" to hcScheme.surfaceContainerLow,
+            "surfaceContainer" to hcScheme.surfaceContainer,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to hcScheme.surfaceContainerHighest,
+            "surfaceBright" to hcScheme.surfaceBright,
+            "surfaceDim" to hcScheme.surfaceDim,
+        )
+        for ((surfName, surf) in mutedSurfaces) {
+            assertContrast("$id mutedOnSurface/$surfName", hcExtra.mutedOnSurface, surf, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+        for (tone in ContainerTone.entries) {
+            val tint = hcScheme.subtleContainerTint(tone, highContrast = true)
+            val onSurf = ColorContrast.compositeOver(tint, hcScheme.surface)
+            val onHigh = ColorContrast.compositeOver(tint, hcScheme.surfaceContainerHigh)
+            val onSurfFloor = minOf(
+                HIGH_CONTRAST_TEXT_FLOOR,
+                maxOf(ColorContrast.contrastRatio(Color.White, onSurf), ColorContrast.contrastRatio(Color.Black, onSurf)),
+            )
+            val onHighFloor = minOf(
+                HIGH_CONTRAST_TEXT_FLOOR,
+                maxOf(ColorContrast.contrastRatio(Color.White, onHigh), ColorContrast.contrastRatio(Color.Black, onHigh)),
+            )
+            assertContrast("$id mutedOnSurface/subtle(${tone.name},surface)", hcExtra.mutedOnSurface, onSurf, onSurfFloor)
+            assertContrast("$id mutedOnSurface/subtle(${tone.name},surfaceContainerHigh)", hcExtra.mutedOnSurface, onHigh, onHighFloor)
+        }
+    }
+
+    private fun assertLinkpointColorsEquals(
+        label: String,
+        expected: LinkpointColors,
+        actual: LinkpointColors,
+    ) {
+        assertEquals("$label ok", expected.ok, actual.ok)
+        assertEquals("$label warn", expected.warn, actual.warn)
+        assertEquals("$label info", expected.info, actual.info)
+        assertEquals("$label sky1", expected.sky1, actual.sky1)
+        assertEquals("$label sky2", expected.sky2, actual.sky2)
+        assertEquals("$label ground", expected.ground, actual.ground)
+        assertEquals("$label ground2", expected.ground2, actual.ground2)
+        assertEquals("$label badge", expected.badge, actual.badge)
+        assertEquals("$label onBadge", expected.onBadge, actual.onBadge)
+        assertEquals("$label onOk", expected.onOk, actual.onOk)
+        assertEquals("$label onWarn", expected.onWarn, actual.onWarn)
+        assertEquals("$label onInfo", expected.onInfo, actual.onInfo)
+        assertEquals("$label isLight", expected.isLight, actual.isLight)
+        assertEquals("$label overlayScrim", expected.overlayScrim, actual.overlayScrim)
+        assertEquals("$label onOverlayScrim", expected.onOverlayScrim, actual.onOverlayScrim)
+        assertEquals("$label specularHighlight", expected.specularHighlight, actual.specularHighlight)
+        assertEquals("$label trackFill", expected.trackFill, actual.trackFill)
+        assertEquals("$label trackOutline", expected.trackOutline, actual.trackOutline)
+        assertEquals("$label hudScrim", expected.hudScrim, actual.hudScrim)
+        assertEquals("$label reticleHalo", expected.reticleHalo, actual.reticleHalo)
+        assertEquals("$label mutedTabOnBackground", expected.mutedTabOnBackground, actual.mutedTabOnBackground)
+        assertEquals("$label mutedOnSurface", expected.mutedOnSurface, actual.mutedOnSurface)
+        assertEquals("$label metallic", expected.metallic, actual.metallic)
+    }
+
+    @Test
+    fun extraColorsPaletteOverloadMeetsHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val defaultExtra = buildLinkpointExtraColors(palette, layout)
+                val explicitFalseExtra = buildLinkpointExtraColors(palette, layout, highContrast = false)
+                assertLinkpointColorsEquals("$id highContrast=false must match default", defaultExtra, explicitFalseExtra)
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcExtraDefaultScheme = buildLinkpointExtraColors(palette, layout, highContrast = true)
+                assertLinkpointColorsEquals("$id omitted scheme with highContrast=true must match explicit hcScheme", hcExtra, hcExtraDefaultScheme)
+
+                assertExtraColorsMeetHighContrastFloors(id, hcScheme, hcExtra)
+            }
+        }
+    }
+
+    @Test
+    fun extraColorsDynamicOverloadMeetsHighContrastFloorsAcrossAllLayouts() {
+        val dynamicSamples = listOf(
+            "dynamicDark" to (darkColorScheme() to false),
+            "dynamicLight" to (lightColorScheme() to true),
+        )
+        for ((sampleName, sample) in dynamicSamples) {
+            val (rawScheme, isLight) = sample
+            for (layout in LayoutPacks.ALL) {
+                val id = "$sampleName\u00d7${layout.key}"
+                val defaultExtra = buildLinkpointExtraColors(rawScheme, isLight = isLight, layout = layout)
+                val explicitFalseExtra = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    highContrast = false,
+                )
+                assertLinkpointColorsEquals("$id highContrast=false must match default", defaultExtra, explicitFalseExtra)
+
+                val hcScheme = buildLinkpointColorScheme(rawScheme, isLight = isLight, layout = layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    scheme = hcScheme,
+                    highContrast = true,
+                )
+                val hcExtraDefaultScheme = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    highContrast = true,
+                )
+                assertLinkpointColorsEquals("$id omitted scheme with highContrast=true must match explicit hcScheme", hcExtra, hcExtraDefaultScheme)
+
+                assertExtraColorsMeetHighContrastFloors(id, hcScheme, hcExtra)
+            }
+        }
+    }
+
+    @Test
+    fun borderStrokeEnforcesHighContrastTwoDpFloorAcrossMatrixWhilePreservingTransparentAndOptOut() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}×${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val zeroWidthStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 0.dp)
+                assertTrue(
+                    "$id hc borderStroke(width = 0.dp) width ${zeroWidthStroke.width} must be >= 2.dp",
+                    zeroWidthStroke.width >= 2.dp,
+                )
+                assertEquals(
+                    "$id hc borderStroke(width = 0.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    zeroWidthStroke.width,
+                )
+
+                val oneDpStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 1.dp)
+                assertEquals(
+                    "$id hc borderStroke(width = 1.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    oneDpStroke.width,
+                )
+
+                val transparentStroke = hcLook.borderStroke(color = Color.Transparent, width = 0.5.dp)
+                assertEquals(
+                    "$id hc borderStroke(Color.Transparent, width = 0.5.dp) must preserve requested width",
+                    0.5.dp,
+                    transparentStroke.width,
+                )
+
+                val optOutStroke = hcLook.borderStroke(
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                )
+                assertEquals(
+                    "$id hc borderStroke(enforceMinWidth = false, width = 0.75.dp) must preserve requested width",
+                    0.75.dp,
+                    optOutStroke.width,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun liquidGlassAndSegmentedTokensMeetHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val chromeSurface = hcScheme.surfaceContainerHigh.copy(alpha = 1f)
+                assertContrast("$id liquidGlassForeground/surfaceContainerHigh", hcLook.liquidGlassForeground, chromeSurface, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast(
+                    "$id liquidGlassSecondaryForeground/surfaceContainerHigh",
+                    hcLook.liquidGlassSecondaryForeground,
+                    chromeSurface,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
+                assertContrast(
+                    "$id liquidGlassAccentForeground/surfaceContainerHigh",
+                    hcLook.liquidGlassAccentForeground,
+                    chromeSurface,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
+                assertContrast("$id liquidGlassRimBorder/surfaceContainerHigh", hcLook.liquidGlassRimBorder, chromeSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast(
+                    "$id liquidGlassActivePillBorder/primaryContainer",
+                    hcLook.liquidGlassActivePillBorder,
+                    hcScheme.primaryContainer.copy(alpha = 1f),
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+
+                val segActiveRefBg = if (hcLook.segActiveContainer == Color.Transparent) hcScheme.surface else hcLook.segActiveContainer
+                val segInactiveRefBg = if (hcLook.segInactiveContainer == Color.Transparent) hcScheme.surface else hcLook.segInactiveContainer
+                assertContrast("$id segActiveContent/segActiveRefBg", hcLook.segActiveContent, segActiveRefBg, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id segInactiveContent/segInactiveRefBg", hcLook.segInactiveContent, segInactiveRefBg, HIGH_CONTRAST_TEXT_FLOOR)
+            }
+        }
+    }
+
+    @Test
+    fun themedTabRowStyleMeetsHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val tabStyle = resolveThemedTabRowStyle(
+                    look = hcLook,
+                    inFrostedHost = false,
+                    glassEnabled = false,
+                    colorScheme = hcScheme,
+                )
+                val tabBg = if (tabStyle.containerColor == Color.Transparent) hcScheme.surface else tabStyle.containerColor
+                assertContrast("$id tabRow contentColor", tabStyle.contentColor, tabBg, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id tabRow unselectedContentColor", tabStyle.unselectedContentColor, tabBg, HIGH_CONTRAST_TEXT_FLOOR)
+                if (tabStyle.showDivider && tabStyle.dividerColor != Color.Transparent) {
+                    val dividerRefBg = if (hcLook.look.seg == SegStyle.TEXT) hcLook.cardContrastSurface else tabBg
+                    assertContrast("$id tabRow dividerColor", tabStyle.dividerColor, dividerRefBg, HIGH_CONTRAST_CHROME_FLOOR)
+                }
+
+                // Also verify frosted (standalone + nested) and gloss branches directly when high-contrast floors are active.
+                if (hcLook.look.seg == SegStyle.FILL) {
+                    val frostedHcLook = hcLook.copy(surfaceTreatment = SurfaceTreatment.FROSTED)
+                    val standaloneFrosted = resolveThemedTabRowStyle(
+                        look = frostedHcLook,
+                        inFrostedHost = false,
+                        glassEnabled = true,
+                        colorScheme = hcScheme,
+                    )
+                    val standaloneEnvelope = ColorContrast.frostedControlCompositeEnvelopeForContrast(
+                        baseSurface = hcLook.sectionSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
+                        highlight = hcLook.specularHighlight,
+                        isLight = hcLook.isLight,
+                        highContrast = true,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
+                        overlayColor = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayBlendMode else null,
+                    )
+                    for (bg in standaloneEnvelope) {
+                        assertContrast("$id frostedTabRow contentColor", standaloneFrosted.contentColor, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                        assertContrast("$id frostedTabRow unselectedContentColor", standaloneFrosted.unselectedContentColor, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                        assertContrast("$id frostedTabRow dividerColor", standaloneFrosted.dividerColor, bg, HIGH_CONTRAST_CHROME_FLOOR)
+                    }
+
+                    val nestedFrosted = resolveThemedTabRowStyle(
+                        look = frostedHcLook,
+                        inFrostedHost = true,
+                        glassEnabled = true,
+                        colorScheme = hcScheme,
+                    )
+                    val hostEnvelope = ColorContrast.frostedControlCompositeEnvelopeForContrast(
+                        baseSurface = hcScheme.surfaceContainerHigh,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = hcLook.specularHighlight,
+                        isLight = hcLook.isLight,
+                        highContrast = true,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = if (hcLook.paletteOverlayEnabled) hcLook.paletteOverlayBlendMode else null,
+                    )
+                    val nestedEnvelope = hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(nestedFrosted.containerColor, it) }
+                    for (bg in nestedEnvelope) {
+                        assertContrast("$id nestedFrostedTabRow contentColor", nestedFrosted.contentColor, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                        assertContrast("$id nestedFrostedTabRow unselectedContentColor", nestedFrosted.unselectedContentColor, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                        assertContrast("$id nestedFrostedTabRow dividerColor", nestedFrosted.dividerColor, bg, HIGH_CONTRAST_CHROME_FLOOR)
+                    }
+
+                    val glossHcLook = hcLook.copy(surfaceTreatment = SurfaceTreatment.GLOSS)
+                    val glossStyle = resolveThemedTabRowStyle(
+                        look = glossHcLook,
+                        inFrostedHost = false,
+                        glassEnabled = true,
+                        colorScheme = hcScheme,
+                    )
+                    val glossedBg = ColorContrast.aeroGlossCompositedSurface(hcLook.sectionSurface, hcLook.specularHighlight)
+                    val glossMaxFloor = minOf(
+                        HIGH_CONTRAST_TEXT_FLOOR,
+                        maxOf(
+                            ColorContrast.contrastRatio(ColorContrast.WHITE, glossedBg),
+                            ColorContrast.contrastRatio(ColorContrast.BLACK, glossedBg),
+                        ),
+                    )
+                    assertContrast("$id glossTabRow contentColor/base", glossStyle.contentColor, hcLook.sectionSurface, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id glossTabRow contentColor/gloss", glossStyle.contentColor, glossedBg, glossMaxFloor)
+                    assertContrast("$id glossTabRow unselected/base", glossStyle.unselectedContentColor, hcLook.sectionSurface, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id glossTabRow unselected/gloss", glossStyle.unselectedContentColor, glossedBg, glossMaxFloor)
+                    assertContrast("$id glossTabRow divider/base", glossStyle.dividerColor, hcLook.sectionSurface, HIGH_CONTRAST_CHROME_FLOOR)
+                    assertContrast("$id glossTabRow divider/gloss", glossStyle.dividerColor, glossedBg, HIGH_CONTRAST_CHROME_FLOOR)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frostedCanvasSurfaceAndAccentInkHelpersMeetHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val opaqueCanvasTokens = resolveLiquidGlassCanvasTokens(
+                    baseTint = hcScheme.surfaceContainerHigh,
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    extraColors = hcExtra,
+                    glassEnabled = false,
+                )
+                for (bg in opaqueCanvasTokens.compositeEnvelope) {
+                    assertContrast("$id opaqueCanvas rimBorderColor", opaqueCanvasTokens.rimBorderColor, bg, HIGH_CONTRAST_CHROME_FLOOR)
+                }
+
+                val frostedCanvasTokens = resolveLiquidGlassCanvasTokens(
+                    baseTint = hcScheme.surfaceContainerHigh,
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    extraColors = hcExtra,
+                    glassEnabled = true,
+                )
+                val anchorInk = if (frostedCanvasTokens.isLight) ColorContrast.BLACK else ColorContrast.WHITE
+                for (bg in frostedCanvasTokens.compositeEnvelope) {
+                    assertContrast("$id frostedCanvas anchorInk", anchorInk, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedCanvas rimBorderColor", frostedCanvasTokens.rimBorderColor, bg, HIGH_CONTRAST_CHROME_FLOOR)
+                }
+
+                val frostedSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = hcScheme.surfaceContainerHigh,
+                    isLight = hcExtra.isLight,
+                    colorScheme = hcScheme,
+                    frostedRimBorderColor = hcScheme.outlineVariant,
+                    rawContentColor = hcScheme.onSurface,
+                    minTextContrast = hcLook.textFloor,
+                    minChromeContrast = hcLook.chromeFloor,
+                )
+                for (bg in frostedSpec.compositeEnvelope) {
+                    assertContrast("$id frostedSpec rimBorderColor", frostedSpec.rimBorderColor, bg, HIGH_CONTRAST_CHROME_FLOOR)
+                    assertContrast("$id frostedSpec contentColor", frostedSpec.contentColor, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec onSurface", frostedSpec.onSurface, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec onSurfaceVariant", frostedSpec.onSurfaceVariant, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec primary", frostedSpec.primary, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec secondary", frostedSpec.secondary, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec tertiary", frostedSpec.tertiary, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                    assertContrast("$id frostedSpec error", frostedSpec.error, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                }
+
+                val customAccent = resolveFrostedAccentInk(
+                    isFrosted = true,
+                    look = hcLook,
+                    fallback = hcScheme.secondary,
+                    preferred = hcScheme.secondary,
+                    colorScheme = hcScheme,
+                    isLight = hcExtra.isLight,
+                )
+                val accentEnvelope = ColorContrast.frostedControlCompositeEnvelopeForContrast(
+                    baseSurface = hcScheme.surfaceContainerHigh.copy(alpha = 1f),
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = ColorContrast.defaultLiquidGlassHighlight(hcScheme.onSurface, hcExtra.isLight),
+                    isLight = hcExtra.isLight,
+                    highContrast = true,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                for (bg in accentEnvelope) {
+                    assertContrast("$id resolveFrostedAccentInk custom", customAccent, bg, HIGH_CONTRAST_TEXT_FLOOR)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun liquidGlassDrawCacheInvalidatesWhenContrastFloorChanges() {
+        val cache = LiquidGlassDrawCache()
+        val baseTint = Color(0xFF2E3440)
+        val highlight = Color.White
+        val outline = Color(0xFF5A6270)
+
+        var tintComputeCount = 0
+        val aaTint1 = cache.resolvedLiquidGlassTint(
+            baseTint = baseTint,
+            paletteOverlayEnabled = false,
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+            alpha = 0.72f,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            minTextContrast = ColorContrast.WCAG_AA_TEXT,
+            computeTint = {
+                tintComputeCount++
+                ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseTint,
+                    alpha = 0.72f,
+                    highlight = highlight,
+                    isLight = false,
+                    refractionStrength = 1.0f,
+                    minTextContrast = ColorContrast.WCAG_AA_TEXT,
+                )
+            },
+        )
+        val aaTint2 = cache.resolvedLiquidGlassTint(
+            baseTint = baseTint,
+            paletteOverlayEnabled = false,
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+            alpha = 0.72f,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            minTextContrast = ColorContrast.WCAG_AA_TEXT,
+            computeTint = {
+                tintComputeCount++
+                Color.Red
+            },
+        )
+        assertEquals("Same AA floor must hit tint cache", 1, tintComputeCount)
+        assertEquals(aaTint1, aaTint2)
+
+        val hcTint = cache.resolvedLiquidGlassTint(
+            baseTint = baseTint,
+            paletteOverlayEnabled = false,
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+            alpha = 0.72f,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            minTextContrast = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            computeTint = {
+                tintComputeCount++
+                ColorContrast.resolveLiquidGlassTintForContrast(
+                    baseTint = baseTint,
+                    alpha = 0.72f,
+                    highlight = highlight,
+                    isLight = false,
+                    highContrast = true,
+                    refractionStrength = 1.0f,
+                )
+            },
+        )
+        assertEquals("Switching to 7.0:1 floor must invalidate tint cache", 2, tintComputeCount)
+        for (bg in ColorContrast.liquidGlassCompositeEnvelope(hcTint, highlight, isLight = false, refractionStrength = 1.0f)) {
+            assertContrast("hcTint envelope", ColorContrast.WHITE, bg, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+
+        val aaBorder = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = baseTint,
+            tint = hcTint,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            minChromeContrast = ColorContrast.WCAG_AA_CHROME,
+        )
+        val hcBorder = cache.resolvedLiquidGlassBorderColor(
+            explicitBorderColor = null,
+            outlineVariant = outline,
+            opaqueSurfaceColor = baseTint,
+            tint = hcTint,
+            highlight = highlight,
+            isLight = false,
+            refractionStrength = 1.0f,
+            minChromeContrast = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        val borderEnvelope = listOf(baseTint, hcTint.copy(alpha = 1f)) +
+            ColorContrast.liquidGlassCompositeEnvelope(hcTint, highlight, isLight = false, refractionStrength = 1.0f)
+        for (bg in borderEnvelope) {
+            assertContrast("hcBorder/envelope", hcBorder, bg, HIGH_CONTRAST_CHROME_FLOOR)
+        }
+        assertTrue(
+            "HC border luminance should be >= AA border luminance on dark surface",
+            ColorContrast.relativeLuminance(hcBorder) >= ColorContrast.relativeLuminance(aaBorder),
+        )
+    }
+
+    @Test
+    fun subtleContainerTintMeetsHighContrastFloorAcrossAllPalettesLayoutsAndDynamicSchemes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        fun verifyScheme(id: String, scheme: ColorScheme) {
+            for (tone in ContainerTone.entries) {
+                val defaultTint = scheme.subtleContainerTint(tone)
+                val explicitFalseTint = scheme.subtleContainerTint(tone, highContrast = false)
+                assertEquals("$id/$tone highContrast=false must match default", defaultTint, explicitFalseTint)
+
+                val hcTint = scheme.subtleContainerTint(tone, highContrast = true)
+                assertTrue(
+                    "$id/$tone hcTint alpha ${hcTint.alpha} must not exceed $MAX_SUBTLE_CONTAINER_TINT_ALPHA",
+                    hcTint.alpha <= MAX_SUBTLE_CONTAINER_TINT_ALPHA + 0.0001f,
+                )
+
+                val foregrounds = when (tone) {
+                    ContainerTone.PRIMARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary)
+                    ContainerTone.SECONDARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "secondary" to scheme.secondary)
+                    ContainerTone.TERTIARY -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "tertiary" to scheme.tertiary)
+                    ContainerTone.ERROR -> listOf("onSurface" to scheme.onSurface, "onSurfaceVariant" to scheme.onSurfaceVariant, "primary" to scheme.primary, "error" to scheme.error)
+                }
+                val backdrops = listOf("surface" to scheme.surface, "surfaceContainerHigh" to scheme.surfaceContainerHigh)
+                for ((bgName, bg) in backdrops) {
+                    val composited = ColorContrast.compositeOver(hcTint, bg)
+                    for ((fgName, fg) in foregrounds) {
+                        assertContrast(
+                            "$id/$tone $fgName on subtleContainerTint($bgName)",
+                            fg,
+                            composited,
+                            HIGH_CONTRAST_TEXT_FLOOR,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                verifyScheme("${palette.key}×${layout.key}", hcScheme)
+            }
+        }
+
+        val dynamicSamples = listOf(
+            "dynamicDark" to (darkColorScheme() to false),
+            "dynamicLight" to (lightColorScheme() to true),
+        )
+        for ((sampleName, sample) in dynamicSamples) {
+            val (rawScheme, isLight) = sample
+            for (layout in LayoutPacks.ALL) {
+                val hcScheme = buildLinkpointColorScheme(rawScheme, isLight = isLight, layout = layout, highContrast = true)
+                verifyScheme("$sampleName×${layout.key}", hcScheme)
+            }
+        }
+
+        // Explicit regression check for paper PRIMARY tone in high-contrast mode.
+        val paperHc = buildLinkpointColorScheme(Palettes.byKey("paper"), LayoutPacks.M3_EXPRESSIVE, highContrast = true)
+        val paperPrimaryTint = paperHc.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
+        for (bg in listOf(paperHc.surface, paperHc.surfaceContainerHigh)) {
+            val composited = ColorContrast.compositeOver(paperPrimaryTint, bg)
+            assertContrast("paper/PRIMARY onSurface", paperHc.onSurface, composited, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("paper/PRIMARY onSurfaceVariant", paperHc.onSurfaceVariant, composited, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("paper/PRIMARY primary", paperHc.primary, composited, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+    }
+
+    @Test
+    fun lcarsChromeResolverMeetsHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val id = "${palette.key}×lcars"
+            val baseScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = false)
+            assertEquals(
+                "$id highContrast=false must match default",
+                resolveLcarsChromeColors(baseScheme),
+                resolveLcarsChromeColors(baseScheme, highContrast = false),
+            )
+
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val lcars = resolveLcarsChromeColors(hcScheme, highContrast = true)
+
+            assertContrast("$id activePrimary fg", lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activePrimary code", lcars.activePrimaryBlock.codeColor, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+
+            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                assertContrast("$id inactivePrimary[$idx] bg/background", block.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] bg/surface", block.background, hcScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] fg", block.foreground, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] code", block.codeColor, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+            }
+
+            assertContrast("$id activeSub bg/background", lcars.activeSubViewBlock.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activeSub bg/inactiveSub", lcars.activeSubViewBlock.background, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activeSub fg", lcars.activeSubViewBlock.foreground, lcars.activeSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activeSub code", lcars.activeSubViewBlock.codeColor, lcars.activeSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activeSub badgeFg", lcars.activeSubViewBlock.badgeForeground, lcars.activeSubViewBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
+
+            assertContrast("$id inactiveSub border/background", lcars.inactiveSubViewBlock.borderColor, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id inactiveSub fg", lcars.inactiveSubViewBlock.foreground, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id inactiveSub code", lcars.inactiveSubViewBlock.codeColor, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id inactiveSub badgeBg/bg", lcars.inactiveSubViewBlock.badgeBackground, lcars.inactiveSubViewBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id inactiveSub badgeFg", lcars.inactiveSubViewBlock.badgeForeground, lcars.inactiveSubViewBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
+
+            assertContrast("$id lowerSpine bg/background", lcars.lowerSpineBackground, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id lowerSpine fg", lcars.lowerSpineForeground, lcars.lowerSpineBackground, HIGH_CONTRAST_TEXT_FLOOR)
         }
     }
 }

@@ -10,9 +10,6 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -307,7 +304,7 @@ class ParcelObjectsAndScopedUpdateTest {
 
     @Test
     fun viewerSessionRejectsUnauthorizedAutoReturnAndSelectiveObjectReturn() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(UrlConnectionHttp(), scope)
             assertFalse(session.setParcelAutoReturn(15))

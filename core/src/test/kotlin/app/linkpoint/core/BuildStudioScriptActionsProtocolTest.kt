@@ -310,7 +310,7 @@ class BuildStudioScriptActionsProtocolTest {
             scriptB to (false to true),
         )
         ScriptTaskFakeSim(taskId, raw, replies).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = createTestViewerSession(http, sc)
             try {
@@ -437,7 +437,7 @@ class BuildStudioScriptActionsProtocolTest {
         val replies = scripts.associate { (id, _, _) -> id to (true to true) }
 
         ScriptTaskFakeSim(taskId, raw, replies).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = createTestViewerSession(http, sc).apply {
                 maxAutoScriptRunningQueries = 5
@@ -480,7 +480,7 @@ class BuildStudioScriptActionsProtocolTest {
             ),
         )
         ScriptTaskFakeSim(taskId, raw).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = createTestViewerSession(http, sc)
             try {
@@ -573,7 +573,7 @@ class BuildStudioScriptActionsProtocolTest {
         )
         val httpCalls = AtomicInteger(0)
         ScriptTaskFakeSim(taskId, raw).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ ->
                 httpCalls.incrementAndGet()
                 HttpResponse(200, ByteArray(0))
@@ -660,7 +660,7 @@ class BuildStudioScriptActionsProtocolTest {
             appendLine("}")
         }
         ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { ownedSim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ ->
                 httpCalls.incrementAndGet()
                 HttpResponse(200, ByteArray(0))
@@ -726,7 +726,7 @@ class BuildStudioScriptActionsProtocolTest {
         // Simulator authoritatively reports running = false even after client asks for running = true.
         val replies = mapOf(scriptId to (false to true))
         ScriptTaskFakeSim(taskId, raw, replies).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = createTestViewerSession(http, sc)
             try {

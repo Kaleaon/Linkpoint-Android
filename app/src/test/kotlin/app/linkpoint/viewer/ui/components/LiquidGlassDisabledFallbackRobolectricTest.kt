@@ -857,7 +857,7 @@ class LiquidGlassDisabledFallbackRobolectricTest {
                         ParcelAudioBarContent(
                             audioState = ParcelAudioState(
                                 activeMusicUrl = "https://radio.example.com/live",
-                                music = StreamStatus.STOPPED,
+                                music = StreamStatus.IDLE,
                             ),
                             audioSettings = AudioSettings(musicOn = true, musicVolume = 0.5f),
                             compact = true,
