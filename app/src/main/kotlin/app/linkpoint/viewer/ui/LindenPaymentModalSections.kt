@@ -66,7 +66,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import kotlinx.coroutines.CancellationException
 
@@ -606,24 +605,24 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
             }
         }
         if (paymentGateDecision is GateDecision.RequirePrompt) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     R.string.commerce_linden_payment_biometric_required_notice,
                     confirmedAmount,
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("payment_biometric_required_notice"),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
         }
         if (confirmIssue != null) {
-            Text(
-                text = confirmIssue,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointAssertiveAlert()
-                    .testTag("payment_confirm_error"),
+            ThemedInlineStatusBanner(
+                message = confirmIssue,
+                modifier = Modifier.testTag("payment_confirm_error"),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
         }
         val offerConfirmBuyLinden =
