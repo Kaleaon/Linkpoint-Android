@@ -50,6 +50,9 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_beacons").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         // Legend and Physics Range slider are hidden while Physics Shapes is off.
         composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
         composeRule.onNodeWithTag("quick_prefs_physics_range_slider").assertDoesNotExist()

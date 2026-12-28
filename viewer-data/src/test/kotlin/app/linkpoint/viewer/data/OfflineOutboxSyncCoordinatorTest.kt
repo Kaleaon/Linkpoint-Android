@@ -529,4 +529,45 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA, retained.lastErrorCode)
         assertNull(retained.lastError)
     }
+
+    @Test
+    fun studioBuildLinksetWarningsRemainsFailedWithTypedCode() = runTest {
+        val rootDir = File(tempFolder.root, "sync_build_linkset_warnings")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_builder"
+        val stagedFile = File(rootDir, "bridge.pfs").apply {
+            parentFile?.mkdirs()
+            writeText("bridge-pfs")
+        }
+        val buildItem = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-warn-1",
+                projectName = "Bridge Build",
+                pfsFilePath = stagedFile.absolutePath,
+                targetRegionName = "Ahern",
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult = StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
+        }
+
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(buildItem.id))
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS), report.failureCodes)
+
+        val retained = store.loadItems(scope).single()
+        assertEquals(buildItem.id, retained.id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, retained.status)
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS, retained.lastErrorCode)
+    }
 }
