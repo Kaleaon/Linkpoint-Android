@@ -496,6 +496,27 @@ class OfflineBuildStudioRenderer(
         fovYDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
     )
 
+    override fun selectInMarqueePixels(
+        rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
+        candidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)?,
+    ): List<Long> = session.selectInMarqueePixels(
+        rect = rect,
+        viewportWidth = width,
+        viewportHeight = height,
+        cameraState = cameraState,
+        fovYDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+        candidateFilter = candidateFilter,
+    )
+
+    override fun pickGroundPlaneAtPixels(xPx: Float, yPx: Float): app.linkpoint.core.scene.Vec3? = session.pickGroundPlaneAtPixels(
+        xPx = xPx,
+        yPx = yPx,
+        viewportWidth = width,
+        viewportHeight = height,
+        cameraState = cameraState,
+        fovYDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+    )
+
     override fun trimMemory(tier: MemoryTrimTier) {
         trimDispatcher.requestTrim(tier)
     }

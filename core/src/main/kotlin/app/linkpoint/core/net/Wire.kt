@@ -164,6 +164,9 @@ object Msg {
     val SetAlwaysRun = low(88)
     val ObjectDelete = low(89)
     val ObjectDuplicate = low(90)
+
+    /** ObjectDuplicateOnRay: Low 91, NotTrusted, Zerocoded (message_template.msg). Duplicates selected objects onto a raycast target surface or point. */
+    val ObjectDuplicateOnRay = low(91)
     val ObjectFlagUpdate = low(94)
 
     /** ObjectClickAction: Low 95, NotTrusted, Unencoded (message_template.msg). Updates the default left-click action on selected objects. */
@@ -220,6 +223,9 @@ object Msg {
 
     /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
     val MeanCollisionAlert = low(136)
+
+    /** HealthMessage: Low 138, Trusted, Unencoded (message_template.msg). Reports current avatar health (0..100). */
+    val HealthMessage = low(138)
     val ChatFromSimulator = low(139)
 
     /** SimStats: Low 140, Trusted, Unencoded (message_template.msg). Periodic simulator FPS, time dilation, and workload metrics. */

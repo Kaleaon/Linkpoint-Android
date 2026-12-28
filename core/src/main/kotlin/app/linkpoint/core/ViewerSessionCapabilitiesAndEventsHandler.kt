@@ -909,6 +909,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                         _parcelOverlayVersion.value = nextOverlayVersion
                     }
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                    recomputeParcelAllowsDamageInternal()
                     val parcelAllowsScripts = (info.parcelFlags and ParcelFlags.ALLOW_OTHER_SCRIPTS) != 0L ||
                         (selfId != null && info.ownerId == selfId)
                     lslBridge.onParcelScriptsChanged(parcelAllowsScripts)

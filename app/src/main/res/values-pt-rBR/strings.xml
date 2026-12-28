@@ -2100,6 +2100,16 @@
     <string name="outfits_favorites_action_wear_cd">Vestir %1$s</string>
     <string name="outfits_favorites_filter_label">Filtrar itens favoritos</string>
     <string name="outfits_favorites_status_dismiss_cd">Dispensar mensagem de status</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>

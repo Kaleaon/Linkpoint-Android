@@ -991,6 +991,7 @@
     <string name="teleport_transfer_failed">Impossible de terminer le transfert</string>
     <string name="teleport_within_region">Téléportation dans %1$s</string>
     <string name="texture_console_action_copied">Copié</string>
+    <string name="texture_console_action_copied_cd">UUID de texture %1$s copié</string>
     <string name="texture_console_action_copy">Copier</string>
     <string name="texture_console_action_copy_cd">Copier l\'UUID de texture %1$s</string>
     <string name="texture_console_action_evict">Évincer</string>
@@ -1319,6 +1320,7 @@
     <string name="world_animation_explorer_title">Explorateur d\'animations</string>
     <string name="world_animation_explorer_unknown_source">Source inconnue</string>
     <string name="world_ao_add_animation_chip">Ajouter une animation</string>
+    <string name="world_ao_body_attachment_fallback">AO d\'accessoire corporel</string>
     <string name="world_ao_client_enabled_summary">Remplace debout, marche, course, vol, stationnaire et assis sans HUD scripté</string>
     <string name="world_ao_client_enabled_title">AO côté client activé</string>
     <string name="world_ao_confirm_delete_set_message">Supprime définitivement le jeu \"%1$s\" Animation Overrider et ses tâches de fente.</string>
@@ -1387,6 +1389,7 @@
     <string name="world_ao_rename_set_title">Renommer l\'ensemble AO</string>
     <string name="world_ao_section_animation_slots">Emplacements d\'animation</string>
     <string name="world_ao_section_sets">Ensembles AO</string>
+    <string name="world_ao_server_override_fallback">AO côté serveur</string>
     <string name="world_ao_shuffle_chip">Aléatoire</string>
     <string name="world_ao_sit_mode_always">Toujours</string>
     <string name="world_ao_sit_mode_always_summary">Joue toujours la pose assise de l\'AO, même sur les meubles scriptés et poseballs</string>
@@ -1395,6 +1398,7 @@
     <string name="world_ao_sit_mode_smart">Intelligent</string>
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
     <string name="world_ao_stop_preview_anim_cd">Arrêter l\'aperçu local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflit d\'AO corporel (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflit HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pause en vue subjective</string>
     <string name="world_ao_subtitle_no_override">Actif · %1$s (aucun remplacement assigné)</string>
@@ -1404,6 +1408,7 @@
         <item quantity="other">Arrêt · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pause sur un meuble</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflit d\'AO serveur (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cédé à %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cédé au meuble scripté</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cédé à %1$s</string>
@@ -1411,8 +1416,8 @@
     <string name="world_ao_tab_slots">Emplacements AO</string>
     <string name="world_ao_transport_idle_format">Actif : %1$s</string>
     <string name="world_ao_transport_off">AO client désactivé</string>
-    <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD scripté porté anime votre avatar</string>
-    <string name="world_ao_yield_hud_title">Céder à l\'AO du HUD porté</string>
+    <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD porté, un AO corporel ou un remplacement serveur anime votre avatar</string>
+    <string name="world_ao_yield_hud_title">Céder à l\'AO externe</string>
     <string name="world_area_search_action_clear_beacon">Effacer la balise</string>
     <string name="world_area_search_action_derez">Supprimer</string>
     <string name="world_area_search_action_deselect">Désélectionner</string>
@@ -2042,6 +2047,7 @@
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
     <string name="world_build_studio_blank">En blanc</string>
     <string name="world_build_studio_blank_texture_name">Texture vierge</string>
+    <string name="world_build_studio_box_select">Sélection par cadre</string>
     <string name="world_build_studio_browse">Parcourir</string>
     <string name="world_build_studio_bulk_content_perms_all">Tout</string>
     <string name="world_build_studio_bulk_content_perms_apply">Appliquer aux éléments correspondants</string>
@@ -2126,9 +2132,14 @@
     <string name="world_build_studio_close">Fermer</string>
     <string name="world_build_studio_copy_all_to_inventory">Copier tout dans l\'inventaire</string>
     <string name="world_build_studio_copy_and_wear">Copier et porter</string>
+    <string name="world_build_studio_copy_center">Centrer la copie</string>
     <string name="world_build_studio_copy_face">Copier la face</string>
+    <string name="world_build_studio_copy_keep_tool">Garder l’outil actif</string>
+    <string name="world_build_studio_copy_pill_hint">Touchez une surface pour copier la sélection</string>
     <string name="world_build_studio_copy_position_cd">Copier la position</string>
+    <string name="world_build_studio_copy_rotate">Pivoter la copie</string>
     <string name="world_build_studio_copy_rotation_cd">Copier la rotation</string>
+    <string name="world_build_studio_copy_selection">Copier la sélection</string>
     <string name="world_build_studio_copy_shape">Copier la forme</string>
     <string name="world_build_studio_copy_size_cd">Copier la taille</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossible de copier %1$s dans l\'inventaire.</string>
@@ -2343,6 +2354,9 @@
     <string name="world_build_studio_mapping">Mappage</string>
     <string name="world_build_studio_mapping_default">Par défaut</string>
     <string name="world_build_studio_mapping_planar">Planaire</string>
+    <string name="world_build_studio_marquee_none_found">Aucun objet éligible dans le cadre</string>
+    <string name="world_build_studio_marquee_pill_drag">Glisser pour encadrer</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Glisser pour encadrer · %1$d sélectionnés</string>
     <string name="world_build_studio_max_select_distance_label">Distance max. de sélection (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Saisissez une valeur entre 1 et 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Plage : 1 à 256 m depuis l\'avatar</string>
@@ -2736,12 +2750,17 @@
     <string name="world_build_studio_status_added_item">%1$s ajouté</string>
     <string name="world_build_studio_status_applied_base_material">Matériau de base appliqué à %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformation et rotation appliquées</string>
+    <string name="world_build_studio_status_box_select_off">Sélection par cadre désactivée</string>
+    <string name="world_build_studio_status_box_select_on">Sélection par cadre active — glissez sur la vue pour sélectionner</string>
     <string name="world_build_studio_status_changed_shape">Forme changée en %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Sélection multiple effacée</string>
     <string name="world_build_studio_status_cleared_pbr_override">Remplacement PBR effacé sur %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Échec de l\'enregistrement pour %1$s. Valeurs précédentes restaurées.</string>
     <string name="world_build_studio_status_committed_pbr_override">Remplacement PBR appliqué à %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Sélection copiée sur la surface</string>
     <string name="world_build_studio_status_copied_to_inventory">%1$s copié dans l\'inventaire</string>
+    <string name="world_build_studio_status_copy_selection_off">Copie de sélection désactivée</string>
+    <string name="world_build_studio_status_copy_selection_on">Copie de sélection active — touchez une surface pour placer</string>
     <string name="world_build_studio_status_created_new_script">Nouveau script créé dans le prim</string>
     <string name="world_build_studio_status_delink_requested">Dissociation demandée</string>
     <string name="world_build_studio_status_duplicated_object">Objet dupliqué</string>
@@ -4510,7 +4529,7 @@
     <string name="world_phototools_aurora_dynamic_weather">Météo dynamique Aurora</string>
     <string name="world_phototools_bloom_lens_flare">Reflet d\'objectif du bloom</string>
     <string name="world_phototools_bloom_lens_flare_summary">Ajoute des reflets anamorphiques cinématographiques aux hautes lumières.</string>
-    <string name="world_phototools_bloom_strength">Résistance à la floraison</string>
+    <string name="world_phototools_bloom_strength">Intensité du bloom</string>
     <string name="world_phototools_camera_preset_name">Nom du préréglage de caméra</string>
     <string name="world_phototools_camera_roll">Roule-photo</string>
     <string name="world_phototools_cinematic_look_studio">Look &amp; Studio de cinéma</string>

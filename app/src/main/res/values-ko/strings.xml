@@ -1952,6 +1952,14 @@
     <string name="outfits_favorites_action_wear_cd">%1$s 착용</string>
     <string name="outfits_favorites_filter_label">즐겨찾는 착용 아이템 필터링</string>
     <string name="outfits_favorites_status_dismiss_cd">상태 메시지 닫기</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">의상 %1$d개</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">전체</string>
+    <string name="outfits_folder_tree_back_cd">%1$s(으)로 돌아가기</string>
+    <string name="outfits_folder_tree_empty_folder">이 폴더에 아직 의상이 없습니다.</string>
+    <string name="outfits_folder_tree_folders_section">폴더 (%1$d)</string>
+    <string name="outfits_folder_tree_root">내 의상</string>
     <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
     <string name="outfits_hygiene_button">정리</string>
     <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>

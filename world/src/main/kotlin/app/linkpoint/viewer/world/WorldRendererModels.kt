@@ -39,6 +39,8 @@ internal class Drawn(
     val isGpuSkinned: Boolean = false,
     val boneCount: Int = 0,
     var skinningBuffer: SkinningBuffer? = null,
+    var skinningBufferOffset: Int = 0,
+    var skinningSlice: AvatarSkinningAtlas.SliceHandle<SkinningBuffer>? = null,
     val morphTargetBuffer: MorphTargetBuffer? = null,
     val activeJointIndices: IntArray? = null,
     var appliedCastShadows: Boolean = true,
@@ -62,6 +64,7 @@ internal class Drawn(
     var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
     var posedCullRadius: Float = 0f
     var appliedPoseRevision: Long = -1L
+    var lastBoundsPoseRevision: Long = -1L
     var appliedVertexMorphRevision: Long = 0L
     var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
     var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE

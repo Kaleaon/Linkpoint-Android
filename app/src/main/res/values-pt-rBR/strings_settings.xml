@@ -579,7 +579,7 @@
     <string name="region_debug_console_unavailable_disconnected">Conecte-se a um simulador para usar o console de depuração da região.</string>
     <string name="region_debug_console_unavailable_permissions">São necessárias permissões de gerente da propriedade ou proprietário da região para executar comandos do console do simulador.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">Materiais PBR baseados fisicamente, céu IBL, sombras de sol em cascata, e florescer</string>
+    <string name="render_engine_filament_subtitle">Materiais PBR baseados em física, céu IBL, sombras solares em cascata e bloom</string>
     <string name="render_engine_gles_subtitle">Um motor leve GLES 3.0 (com retrocesso do ES 2.0) com sombreador e lista de desenho modelado em Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>
     <string name="settings_abandon_land_message">Abandonar permanentemente \"%1$s\" (%2$s m²)? A propriedade voltará imediatamente para Governor Linden ou para o proprietário da fazenda. Esta ação não pode ser desfeita.</string>
@@ -865,7 +865,7 @@
     <string name="settings_cache_settings_clear_current_grid">Limpar o cache da grade</string>
     <string name="settings_cache_settings_clear_current_grid_body">Isso exclui sons em cache, segmentos de streaming, texturas, malhas, recursos glTF PBR, animações, downloads e miniaturas de capturas para %1$s (%2$s). Os registros do Diário de Viagem, os marcadores de fotos no Mapa-Múndi e outros grids permanecem preservados.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Um cache limpo para %1$s?</string>
-    <string name="settings_cache_settings_clear_grid_confirm">Grelha limpa.</string>
+    <string name="settings_cache_settings_clear_grid_confirm">Limpar grid</string>
     <string name="settings_cache_settings_clear_saved_passwords">Limpar senhas salvas?</string>
     <string name="settings_cache_settings_free_space">Espaço livre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite total máximo: %1$s</string>
@@ -1277,7 +1277,7 @@
     <string name="settings_controls_settings_reset_sl_defaults">Reiniciar os Padrões SL</string>
     <string name="settings_controls_settings_stick_deadzone">Stic Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Toque em qualquer chave ou chip de botão de controle para religar</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas se movem, Shift+A/D strafe, E/C salto/crouch, F mosca, M olhar para o mouse</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas movem, Shift+A/D deslocamento lateral, E/C pular/agachar, F voar, M visão em primeira pessoa</string>
     <string name="settings_controls_stick_deadzone">Zona morta do analógico</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
@@ -2343,7 +2343,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Salvar e vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Salvar o equipamento atual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Salve a roupa.</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria uma nova forma modificável, wearable em partes do corpo, usa-o, e pede um assar de aparência do lado do servidor.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria um novo item vestível de Forma modificável em Partes do Corpo, veste-o e solicita um bake de aparência no servidor.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Salve como nova forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nome da Forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Decolar</string>
@@ -2428,7 +2428,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">Salvar %1$s como cópia</string>
     <string name="settings_outfits_appearance_saved">Salvo.</string>
     <string name="settings_outfits_appearance_saving_wearable">Salvando o wearable…</string>
-    <string name="settings_outfits_appearance_shape_baking">Solicitando grelha de bolo…</string>
+    <string name="settings_outfits_appearance_shape_baking">Solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Braços</string>
     <string name="settings_outfits_appearance_shape_category_body">Corpo</string>
     <string name="settings_outfits_appearance_shape_category_chin">Queixo</string>
@@ -2451,13 +2451,13 @@
         <item quantity="many">Pesquisar %1$d controles de forma…</item>
         <item quantity="other">Pesquisar %1$d controles de forma…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">Enviando forma wearable e pedindo grelha de cozimento…</string>
+    <string name="settings_outfits_appearance_shape_uploading">Enviando forma vestível e solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_showing_current_edits">Mostrando edições de forma atuais</string>
     <string name="settings_outfits_appearance_showing_female_sliders">Mostrando sliders femininos</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Mostrando sliders masculinos</string>
     <string name="settings_outfits_appearance_slider_numeric_input_cd">Valor numérico de %1$s</string>
     <string name="settings_outfits_appearance_starters">Iniciais</string>
-    <string name="settings_outfits_appearance_sync_to_grid">Sincronize com Grelha</string>
+    <string name="settings_outfits_appearance_sync_to_grid">Sincronizar com o grid</string>
     <string name="settings_outfits_appearance_syncing_outfit_folders">Sincronizando pastas de roupas…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">Textura UUID</string>
     <string name="settings_outfits_appearance_textures_section">Texturas de %1$s</string>
@@ -2479,7 +2479,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Cópia)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar o item vestido da grade. O salvamento está desativado para proteger seu recurso.</string>
-    <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
+    <string name="settings_outfits_appearance_wearable_name_label">Novo nome do item vestível</string>
     <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_appearance_xml_export">Exportar XML</string>
     <string name="settings_outfits_appearance_xml_export_failed">Não foi possível exportar o XML de forma: %1$s</string>

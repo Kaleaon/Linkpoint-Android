@@ -579,7 +579,7 @@
     <string name="region_debug_console_unavailable_disconnected">Connectez-vous à un simulateur pour utiliser la console de débogage de région.</string>
     <string name="region_debug_console_unavailable_permissions">Des autorisations de gestionnaire de domaine ou de propriétaire de région sont requises pour exécuter des commandes de console du simulateur.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">Matériaux à base physique PBR, ciel IBL, ombres solaires en cascade et floraison</string>
+    <string name="render_engine_filament_subtitle">Matériaux PBR basés sur la physique, ciel IBL, ombres solaires en cascade et bloom</string>
     <string name="render_engine_gles_subtitle">Léger GLES 3.0 (avec le moteur ES 2.0 de recul) shader &amp; draw-list modelé sur Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonner le terrain</string>
     <string name="settings_abandon_land_message">Abandonner définitivement \"%1$s\" (%2$s m²) ? La propriété reviendra immédiatement à Governor Linden ou au propriétaire du domaine. Cette action est irréversible.</string>
@@ -1277,7 +1277,7 @@
     <string name="settings_controls_settings_reset_sl_defaults">Réinitialiser les valeurs par défaut de SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zone morte du bâton: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Appuyez sur n\'importe quelle clé ou bouton de contrôleur puce pour rebind</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flèches se déplaçant, Maj + A/D strafe, E/C saut/crouch, F mouche, M souris look</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flèches déplacer, Maj+A/D pas latéral, E/C sauter/s\'accroupir, F voler, M vue subjective</string>
     <string name="settings_controls_stick_deadzone">Zone morte du joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
@@ -2343,7 +2343,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Enregistrer &amp; porter</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Enregistrer l\'outfit actuel</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Sauvegarder l\'outfit</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crée une nouvelle forme modifiable, portée dans les pièces du corps, la porte et demande une cuisson à l\'apparence côté serveur.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crée une nouvelle forme modifiable dans Parties du corps, la porte et demande un calcul d\'apparence côté serveur.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Enregistrer sous une nouvelle forme</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nom de la forme</string>
     <string name="settings_outfit_bom_dialogs_take_off">Décollage</string>
@@ -2428,7 +2428,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">Enregistrer %1$s sous forme de copie</string>
     <string name="settings_outfits_appearance_saved">Enregistrer</string>
     <string name="settings_outfits_appearance_saving_wearable">Sauver les vêtements…</string>
-    <string name="settings_outfits_appearance_shape_baking">Demander une grille de cuisson…</string>
+    <string name="settings_outfits_appearance_shape_baking">Demande de calcul sur la grille…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Bras</string>
     <string name="settings_outfits_appearance_shape_category_body">Corps</string>
     <string name="settings_outfits_appearance_shape_category_chin">Menton</string>
@@ -2451,7 +2451,7 @@
         <item quantity="many">Rechercher les curseurs de forme %1$d…</item>
         <item quantity="other">Rechercher les curseurs de forme %1$d…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">Télécharger Forme portable et demande de grille de cuisson…</string>
+    <string name="settings_outfits_appearance_shape_uploading">Envoi de la forme et demande de calcul sur la grille…</string>
     <string name="settings_outfits_appearance_showing_current_edits">Affichage des modifications de forme actuelles</string>
     <string name="settings_outfits_appearance_showing_female_sliders">Affichage des sliders féminins</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Affichage de curseurs masculins</string>
