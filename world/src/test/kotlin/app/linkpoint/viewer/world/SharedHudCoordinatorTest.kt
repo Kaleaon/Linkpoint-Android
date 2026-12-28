@@ -5006,4 +5006,188 @@ class SharedHudCoordinatorTest {
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {
         multiHudState.focusForEdit(id)
     }
+
+    @Test
+    fun `fingerprint updates when angularVelocity starts changes or stops`() {
+        val scene = SceneStore()
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+        )
+        val staticRoot = SimObject(
+            localId = 9001L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+        )
+        val spinningRoot = staticRoot.copy(angularVelocity = Vec3(1f, 0f, 0f))
+        val fasterRoot = staticRoot.copy(angularVelocity = Vec3(2f, 0f, 0f))
+
+        val fpStatic = coordinator.fingerprint(staticRoot, listOf(staticRoot))
+        val fpSpinning = coordinator.fingerprint(spinningRoot, listOf(spinningRoot))
+        val fpFaster = coordinator.fingerprint(fasterRoot, listOf(fasterRoot))
+        val fpStopped = coordinator.fingerprint(staticRoot, listOf(staticRoot))
+
+        assertNotEquals(fpStatic, fpSpinning)
+        assertNotEquals(fpSpinning, fpFaster)
+        assertEquals(fpStatic, fpStopped)
+    }
+
+    @Test
+    fun `snapshotFor and pickHud evaluate live interpolatedRelativeTransform while keeping static extents`() {
+        var nowNs = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNs })
+        val hudRoot = SimObject(
+            localId = 9010L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.1f, 0.1f),
+            angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f), // 90 deg/s around screen-depth X
+            motionTimestampNanos = nowNs,
+        )
+        // Child button at +Y = 0.30 (left of center in SL HUD coords where +Y is left, +Z is up).
+        val childButton = SimObject(
+            localId = 9011L,
+            fullId = UUID.randomUUID(),
+            parentId = 9010L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0.30f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.12f, 0.12f),
+        )
+        scene.putForTest(hudRoot)
+        scene.putForTest(childButton)
+
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { _, _, _, _, _, _, _ -> },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 1f },
+            geometrySignature = { 1 },
+        )
+
+        // Publish rest snapshot (mimicking HudRenderer / GlesHudPass)
+        val restPlacements = listOf(hudRoot, childButton).mapNotNull { o ->
+            scene.relativeTransform(o, hudRoot)?.let { (p, r) -> HudPrimPlacement(o, p, r) }
+        }
+        val restExtents = HudLayout.extents(restPlacements)!!
+        coordinator.publishSnapshots(listOf(9010L)) { restPlacements to restExtents }
+
+        val snap0 = coordinator.snapshotFor(9010L)!!
+        assertEquals(restExtents, snap0.extents)
+        val childAt0 = snap0.placements.first { it.obj.localId == 9011L }
+        assertEquals(0.30f, childAt0.position.y, 1e-4f)
+        assertEquals(0f, childAt0.position.z, 1e-4f)
+
+        // Advance 1.0s (past 0.5s dead-reckoning cap): +90 deg around +X rotates (0, 0.30, 0) -> (0, 0, 0.30).
+        nowNs += 1_000_000_000L
+        val snap1 = coordinator.snapshotFor(9010L)!!
+        assertEquals("Rest extents must not jitter when HUD prims spin", restExtents, snap1.extents)
+        val childAt1 = snap1.placements.first { it.obj.localId == 9011L }
+        assertEquals(0f, childAt1.position.y, 1e-3f)
+        assertEquals(0.30f, childAt1.position.z, 1e-3f)
+
+        // Picking at the live rotated position (+Z = +0.30, Y = 0) must hit childButton (9011L).
+        // In a 1000x1000 viewport, HUD_CENTER maps Y=0 to x=500 and Z=+0.30 to y=500 - 300 = 200.
+        val hitAtLivePos = coordinator.pickHud(
+            hudRootId = 9010L,
+            transform = HudLayoutTransform(),
+            x = 500f,
+            y = 200f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertNotNull("Expected pick at live rotated child position to hit", hitAtLivePos)
+        assertEquals(9011L, hitAtLivePos!!.pick.localId)
+
+        // The old rest position (Y=+0.30 -> x=200, Z=0 -> y=500) must no longer hit childButton.
+        val hitAtOldPos = coordinator.pickHud(
+            hudRootId = 9010L,
+            transform = HudLayoutTransform(),
+            x = 200f,
+            y = 500f,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertNull("Expected old rest position to miss after 90-degree spin", hitAtOldPos)
+    }
+
+    @Test
+    fun `hudAngularKinematicsStepper steps spinning member matrices per frame without rebuilding geometry`() {
+        val baseNs = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { baseNs })
+        val root = SimObject(
+            localId = 9020L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.1f, 0.2f, 0.2f),
+            angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f),
+            motionTimestampNanos = baseNs,
+        )
+        scene.putForTest(root)
+
+        val appliedMatrices = ArrayList<FloatArray>()
+        val transformScratch = FloatArray(7)
+        val matrixScratch = FloatArray(16)
+        val members = mapOf(9020L to "entity-9020")
+
+        val updated0 = HudAngularKinematicsStepper.step(
+            spinningMemberIds = listOf(9020L),
+            members = members,
+            rootObj = root,
+            scene = scene,
+            nowNanos = baseNs,
+            transformScratch = transformScratch,
+            matrixScratch = matrixScratch,
+            applyTransform = { _, m ->
+                appliedMatrices += m.copyOf()
+                true
+            },
+        )
+        val updated1 = HudAngularKinematicsStepper.step(
+            spinningMemberIds = listOf(9020L),
+            members = members,
+            rootObj = root,
+            scene = scene,
+            nowNanos = baseNs + 1_000_000_000L,
+            transformScratch = transformScratch,
+            matrixScratch = matrixScratch,
+            applyTransform = { _, m ->
+                appliedMatrices += m.copyOf()
+                true
+            },
+        )
+
+        assertEquals(1, updated0)
+        assertEquals(1, updated1)
+        assertEquals(2, appliedMatrices.size)
+        // Column 1 (Y axis scaled by 0.2): at t0 -> (0, 0.2, 0), at t1 (+90 deg around X) -> (0, 0, 0.2)
+        assertEquals(0.2f, appliedMatrices[0][5], 1e-4f)
+        assertEquals(0f, appliedMatrices[0][6], 1e-4f)
+        assertEquals(0f, appliedMatrices[1][5], 1e-3f)
+        assertEquals(0.2f, appliedMatrices[1][6], 1e-3f)
+    }
 }

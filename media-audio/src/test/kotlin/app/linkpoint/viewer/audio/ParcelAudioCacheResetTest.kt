@@ -10,8 +10,13 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.customMusicUrl
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.CastMediaSource
+import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
+import app.linkpoint.viewer.media.PlayServicesAvailabilityChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -110,6 +115,8 @@ class ParcelAudioCacheResetTest {
         val settings: MutableStateFlow<AudioSettings>,
         val mainScheduler: TestCoroutineScheduler,
         val scope: CoroutineScope,
+        val session: ViewerSession,
+        val castCoordinator: CastSessionCoordinator? = null,
     ) {
         fun drainMain() {
             mainScheduler.runCurrent()
@@ -117,6 +124,7 @@ class ParcelAudioCacheResetTest {
 
         fun close() {
             player.release()
+            castCoordinator?.release()
             scope.cancel()
         }
     }
@@ -125,6 +133,7 @@ class ParcelAudioCacheResetTest {
         musicVolume: Float = 0.8f,
         mediaVolume: Float = 0.6f,
         customMusicUrl: String = "https://radio.example/live.mp3",
+        withCastCoordinator: Boolean = false,
     ): ParcelHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = Prefs(context)
@@ -136,6 +145,17 @@ class ParcelAudioCacheResetTest {
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val bridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(bridge)
+        val castCoordinator = if (withCastCoordinator) {
+            CastSessionCoordinator(
+                context = context,
+                audioFocusCoordinator = coordinator,
+                playServicesChecker = PlayServicesAvailabilityChecker { false },
+                ioDispatcher = ioDispatcher,
+                mainDispatcher = mainDispatcher,
+            )
+        } else {
+            null
+        }
         val settings = MutableStateFlow(
             AudioSettings(
                 masterMuted = false,
@@ -156,6 +176,7 @@ class ParcelAudioCacheResetTest {
             mediaPlayerFactory = testMediaPlayerFactory(),
             ioDispatcher = ioDispatcher,
             mainDispatcher = mainDispatcher,
+            castCoordinator = castCoordinator,
         )
         return ParcelHarness(
             player = player,
@@ -164,6 +185,8 @@ class ParcelAudioCacheResetTest {
             settings = settings,
             mainScheduler = mainScheduler,
             scope = scope,
+            session = session,
+            castCoordinator = castCoordinator,
         )
     }
 
@@ -568,6 +591,209 @@ class ParcelAudioCacheResetTest {
         } finally {
             player.release()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun streamPlayerSuspendForRemoteCastClearsCanReconnectAndBlocksReconnectUntilResumed() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ioDispatcher = StandardTestDispatcher(TestCoroutineScheduler())
+        val mainDispatcher = StandardTestDispatcher(TestCoroutineScheduler())
+        val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val statuses = mutableListOf<StreamStatus>()
+        try {
+            val stream = StreamPlayer(
+                context = context,
+                scope = scope,
+                mediaPlayerFactory = testMediaPlayerFactory(),
+                ioDispatcher = ioDispatcher,
+                mainDispatcher = mainDispatcher,
+            ) { status, _, _ ->
+                val _ = statuses.add(status)
+            }
+
+            stream.update(
+                url = "https://radio.example/stream.mp3",
+                play = true,
+                loop = true,
+                volume = 0.75f,
+            )
+            assertTrue(stream.canReconnect)
+            assertEquals(listOf(StreamStatus.IDLE, StreamStatus.PREPARING), statuses)
+
+            stream.suspendForRemoteCast()
+            assertFalse("suspendForRemoteCast must clear canReconnect", stream.canReconnect)
+
+            // Reconnect must be a no-op while suspended for remote Cast.
+            val statusCountAfterSuspend = statuses.size
+            stream.reconnect()
+            assertEquals(statusCountAfterSuspend, statuses.size)
+            assertFalse(stream.canReconnect)
+
+            // Calling update(play = true) with the same URL (as apply() does when Cast disconnects)
+            // restores wantPlaying and resumes local resolution without re-clearing requestedUrl.
+            stream.update(
+                url = "https://radio.example/stream.mp3",
+                play = true,
+                loop = true,
+                volume = 0.75f,
+            )
+            assertTrue(stream.canReconnect)
+            assertEquals(
+                listOf(StreamStatus.IDLE, StreamStatus.PREPARING, StreamStatus.PREPARING),
+                statuses,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun parcelAudioReconnectsDoNotRestartLocalStreamsOrAcquireFocusDuringActiveCast() {
+        val harness = createParcelHarness(musicVolume = 0.8f, mediaVolume = 0.6f, withCastCoordinator = true)
+        try {
+            val castCoordinator = requireNotNull(harness.castCoordinator)
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            val parcelMediaField = ViewerSession::class.java.getDeclaredField("_parcelMedia").apply { isAccessible = true }
+            val mediaPlaybackField = ViewerSession::class.java.getDeclaredField("_mediaPlayback").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+
+            @Suppress("UNCHECKED_CAST")
+            val parcelMedia = parcelMediaField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ParcelMedia?>
+
+            @Suppress("UNCHECKED_CAST")
+            val mediaPlayback = mediaPlaybackField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.MediaPlayback>
+
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+            parcelMedia.value = app.linkpoint.core.model.ParcelMedia(
+                url = "https://media.example/audio.mp3",
+                mediaId = null,
+                autoScale = false,
+                type = "audio/mpeg",
+                description = "Parcel Audio",
+                width = 0,
+                height = 0,
+                loop = true,
+            )
+            mediaPlayback.value = app.linkpoint.core.model.MediaPlayback(
+                state = app.linkpoint.core.model.MediaState.PLAYING,
+                loop = true,
+            )
+
+            harness.drainMain()
+            assertEquals(StreamStatus.PREPARING, harness.player.state.value.music)
+            assertEquals(StreamStatus.PREPARING, harness.player.state.value.mediaStatus)
+            assertTrue(harness.player.music.canReconnect)
+            assertTrue(harness.player.media.canReconnect)
+            assertEquals(1, harness.bridge.mediaRequestCount)
+            assertEquals(1, harness.bridge.activeMediaTokens.size)
+
+            // Connect Google Cast: local streams suspend and local OS media focus is abandoned.
+            castCoordinator.setRouteStateForTesting(
+                CastRouteState(
+                    isPlayServicesAvailable = true,
+                    isCastAvailable = true,
+                    isConnected = true,
+                    deviceName = "Living Room TV",
+                    activeSource = CastMediaSource.PARCEL_VIDEO,
+                ),
+            )
+            harness.drainMain()
+            assertFalse(harness.player.music.canReconnect)
+            assertFalse(harness.player.media.canReconnect)
+            assertEquals(1, harness.bridge.mediaAbandonCount)
+            assertTrue(harness.bridge.activeMediaTokens.isEmpty())
+
+            // Reset local streams to IDLE so any unintended restart is immediately observable.
+            harness.player.releaseActivePlayersForCacheReset()
+            harness.drainMain()
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.mediaStatus)
+
+            val requestsBeforeReconnects = harness.bridge.mediaRequestCount
+            var reconnectHookCount = 0
+            harness.player.onCacheResetReconnectForTesting = { reconnectHookCount++ }
+
+            // Background reconnects (Doze exit, network handover, cache reset) must not restart local playback.
+            harness.player.reconnectActiveStreams()
+            harness.drainMain()
+            assertEquals(1, reconnectHookCount)
+            assertEquals(requestsBeforeReconnects, harness.bridge.mediaRequestCount)
+            assertTrue(harness.bridge.activeMediaTokens.isEmpty())
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.mediaStatus)
+            assertFalse(harness.player.music.canReconnect)
+            assertFalse(harness.player.media.canReconnect)
+
+            // Manual retries must also stay silent locally while Cast is connected.
+            harness.player.reconnectMusic()
+            harness.player.reloadMedia()
+            harness.drainMain()
+            assertEquals(requestsBeforeReconnects, harness.bridge.mediaRequestCount)
+            assertTrue(harness.bridge.activeMediaTokens.isEmpty())
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.mediaStatus)
+            assertFalse(harness.player.music.canReconnect)
+            assertFalse(harness.player.media.canReconnect)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun parcelAudioResumesLocalPlaybackWhenCastDisconnectsAfterCacheReset() {
+        val harness = createParcelHarness(musicVolume = 0.8f, withCastCoordinator = true)
+        try {
+            val castCoordinator = requireNotNull(harness.castCoordinator)
+            harness.drainMain()
+            assertEquals(StreamStatus.PREPARING, harness.player.state.value.music)
+            assertTrue(harness.player.music.canReconnect)
+            assertEquals(1, harness.bridge.mediaRequestCount)
+            assertEquals(1, harness.bridge.activeMediaTokens.size)
+
+            // Connect Cast -> suspends local music and abandons local OS focus.
+            castCoordinator.setRouteStateForTesting(
+                CastRouteState(
+                    isPlayServicesAvailable = true,
+                    isCastAvailable = true,
+                    isConnected = true,
+                    deviceName = "Living Room TV",
+                    activeSource = CastMediaSource.PARCEL_VIDEO,
+                ),
+            )
+            harness.drainMain()
+            assertFalse(harness.player.music.canReconnect)
+            assertTrue(harness.bridge.activeMediaTokens.isEmpty())
+
+            // Cache reset completes during Cast: clears suspendedForCacheReset without starting local playback.
+            harness.player.releaseActivePlayersForCacheReset()
+            harness.drainMain()
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+
+            val requestsBeforeReconnect = harness.bridge.mediaRequestCount
+            harness.player.reconnectActiveStreams()
+            harness.drainMain()
+            assertEquals(requestsBeforeReconnect, harness.bridge.mediaRequestCount)
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertTrue(harness.bridge.activeMediaTokens.isEmpty())
+
+            // Disconnect Cast -> apply() is not blocked by suspendedForCacheReset and resumes local playback.
+            castCoordinator.setRouteStateForTesting(
+                CastRouteState(
+                    isPlayServicesAvailable = true,
+                    isCastAvailable = true,
+                    isConnected = false,
+                ),
+            )
+            harness.drainMain()
+            assertEquals(StreamStatus.PREPARING, harness.player.state.value.music)
+            assertTrue(harness.player.music.canReconnect)
+            assertEquals(requestsBeforeReconnect + 1, harness.bridge.mediaRequestCount)
+            assertEquals(1, harness.bridge.activeMediaTokens.size)
+        } finally {
+            harness.close()
         }
     }
 }

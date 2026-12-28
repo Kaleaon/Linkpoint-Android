@@ -22,11 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -742,7 +741,7 @@ internal fun ChangeThumbnailSheet(
         sheetState = sheetState,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
@@ -831,7 +830,7 @@ internal fun ChangeThumbnailSheet(
             // Action Rows
             val canSync = aisSupported || onUpdateThumbnail != null
             ChangeThumbnailActionRow(
-                icon = Icons.Filled.PhotoLibrary,
+                icon = LinkpointIcons.Media.PhotoLibrary,
                 title = stringResource(R.string.thumbnail_sheet_pick_inventory_title),
                 subtitle = stringResource(R.string.thumbnail_sheet_pick_inventory_subtitle),
                 enabled = !busy && !quotingUpload && canSync,
@@ -1118,7 +1117,8 @@ private fun ChangeThumbnailPreviewHeader(
             containerColor = cs.surfaceContainer,
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
-                .width(176.dp)
+                .widthIn(max = 176.dp)
+                .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .testTag("change_thumbnail_preview"),
         ) {
@@ -1237,7 +1237,8 @@ private fun ChangeThumbnailFeeConfirmDialog(
                     contentDescription = targetName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(160.dp)
+                        .widthIn(max = 160.dp)
+                        .fillMaxWidth()
                         .aspectRatio(4f / 3f)
                         .clip(MaterialTheme.shapes.medium),
                 )

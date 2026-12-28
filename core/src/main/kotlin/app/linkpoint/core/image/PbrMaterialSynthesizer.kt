@@ -75,11 +75,16 @@ object PbrMaterialSynthesizer {
 
     /**
      * Synthesize seamless Base Color, tangent-space Normal, and packed ORM maps from [rgbaBottomUp].
+     *
+     * When [reuseInputBuffer] is true, the caller transfers ownership of [rgbaBottomUp] so
+     * [makeSeamless] overwrites it in place during Pass 2 instead of allocating a third full-size
+     * RGBA8 buffer.
      */
     fun synthesize(
         size: Int,
         rgbaBottomUp: ByteArray,
         params: PbrSynthesisParams = PbrSynthesisParams(),
+        reuseInputBuffer: Boolean = false,
     ): SynthesizedPbrMaps {
         require(size in 1..LocalTextureRegistry.MAX_DIMENSION && LocalTextureRegistry.isPowerOfTwo(size)) {
             "PBR synthesis size must be a power of two in 1..${LocalTextureRegistry.MAX_DIMENSION} (got $size)"
@@ -89,7 +94,12 @@ object PbrMaterialSynthesizer {
             "Expected $expectedBytes RGBA8 bytes for ${size}x$size, got ${rgbaBottomUp.size}"
         }
         val safeParams = params.clamped()
-        val seamlessBase = makeSeamless(size, rgbaBottomUp, safeParams.seamBlendWidth)
+        val seamlessBase = makeSeamless(
+            size = size,
+            rgbaBottomUp = rgbaBottomUp,
+            seamBlendWidth = safeParams.seamBlendWidth,
+            reuseInputBuffer = reuseInputBuffer,
+        )
         val luminance = computeLuminance(size, seamlessBase)
         val normalMap = synthesizeNormalMap(
             size = size,
@@ -119,15 +129,20 @@ object PbrMaterialSynthesizer {
      * across the center X seam using the unshifted pixels. Pass 2 applies the identical 1D wrap
      * vertically on the horizontally-seamless intermediate buffer, guaranteeing continuity across
      * both horizontal and vertical tile boundaries without corner artifacts.
+     *
+     * When [reuseInputBuffer] is true, Pass 2 writes directly into [rgbaBottomUp] (which is no
+     * longer read after Pass 1 completes), and `horizontal` becomes eligible for GC as soon as
+     * this method returns—before luminance, normal, and ORM buffers are allocated.
      */
     internal fun makeSeamless(
         size: Int,
         rgbaBottomUp: ByteArray,
         seamBlendWidth: Float,
+        reuseInputBuffer: Boolean = false,
     ): ByteArray {
         val clampedBlend = seamBlendWidth.coerceIn(0f, PbrSynthesisParams.MAX_SEAM_BLEND_WIDTH)
         if (clampedBlend <= 0f || size <= 1) {
-            return rgbaBottomUp.copyOf()
+            return if (reuseInputBuffer) rgbaBottomUp else rgbaBottomUp.copyOf()
         }
         val half = size / 2
         val band = (clampedBlend * 2f).coerceIn(0.02f, 1f)
@@ -152,7 +167,7 @@ object PbrMaterialSynthesizer {
             }
         }
 
-        val output = ByteArray(rgbaBottomUp.size)
+        val output = if (reuseInputBuffer) rgbaBottomUp else ByteArray(rgbaBottomUp.size)
         for (y in 0 until size) {
             val w = weights[y]
             val invW = 1f - w

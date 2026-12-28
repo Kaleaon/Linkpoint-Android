@@ -7,9 +7,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -18,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 
@@ -26,8 +31,10 @@ import java.util.TimeZone
  * [CatalogFormFactorMatrixComposeRobolectricTest]'s known-config guardrail.
  */
 object OverlayFormFactorMatrixSpec {
+    const val CONFIG_PHONE_320DP = "overlay_matrix_phone_320dp"
     const val CONFIG_FLIP_PHONE_320DP = "overlay_matrix_flip_phone_sc3218_320dp"
     const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
+    const val CONFIG_PHONE_360DP_IME_OPEN = "overlay_matrix_phone_360dp_ime_open"
     const val CONFIG_LANDSCAPE_640X360DP = "overlay_matrix_landscape_640x360dp"
     const val CONFIG_TABLET_768DP = "overlay_matrix_tablet_768dp"
     const val CONFIG_TABLET_PORTRAIT_840DP = "overlay_matrix_tablet_portrait_840dp"
@@ -43,8 +50,10 @@ object OverlayFormFactorMatrixSpec {
     const val CONFIG_FOLDABLE_TABLETOP_600DP = "overlay_matrix_foldable_tabletop_600dp"
 
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
+        CONFIG_PHONE_320DP,
         CONFIG_FLIP_PHONE_320DP,
         CONFIG_PHONE_360DP,
+        CONFIG_PHONE_360DP_IME_OPEN,
         CONFIG_LANDSCAPE_640X360DP,
         CONFIG_TABLET_768DP,
         CONFIG_TABLET_PORTRAIT_840DP,
@@ -151,6 +160,22 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     activeEntry = entry
                 }
                 advanceDeterministicFrames()
+                if (config.imeBottomDp > 0f) {
+                    val imeBottomPx = (config.imeBottomDp * composeRule.density.density).toInt()
+                    val imeInsets = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                        .build()
+                    composeRule.runOnUiThread {
+                        for (dialog in ShadowDialog.getShownDialogs()) {
+                            if (dialog.isShowing) {
+                                dialog.window?.decorView?.let { decor ->
+                                    val _ = ViewCompat.dispatchApplyWindowInsets(decor, imeInsets)
+                                }
+                            }
+                        }
+                    }
+                    advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
+                }
                 OverlayRegistry.assertOverlayShellContract(
                     composeRule = composeRule,
                     entry = entry,
@@ -164,6 +189,11 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     viewportWidthDp = config.viewportWidthDp,
                     viewportHeightDp = config.viewportHeightDp,
                     useDialogRootIfPresent = true,
+                    fontScale = config.fontScale,
+                    postureKind = config.postureKind,
+                    layoutDirection = config.layoutDirection,
+                    checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
+                    imeBottomDp = config.imeBottomDp,
                 )
             } catch (t: Throwable) {
                 throw AssertionError(
@@ -181,6 +211,18 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
         assertTrue(
             evaluation.formatFailureReport(),
             evaluation.isClean,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+            ),
         )
     }
 
@@ -207,6 +249,47 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportHeightDp = 800f,
             ),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_IME_OPEN,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun overlayMatrixHostProvidesCompactHeightWindowLayoutClassInLandscape() {
+        var observed: WindowLayoutClass? = null
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "window_layout_class_probe",
+                config = OverlayMatrixConfig(
+                    name = OverlayFormFactorMatrixSpec.CONFIG_LANDSCAPE_640X360DP,
+                    viewportWidthDp = 640f,
+                    viewportHeightDp = 360f,
+                ),
+            ) {
+                observed = LocalWindowLayoutClass.current
+            }
+        }
+        composeRule.waitForIdle()
+        val layoutClass = requireNotNull(observed) {
+            "Expected OverlayMatrixHost to provide LocalWindowLayoutClass"
+        }
+        assertTrue(
+            "Expected LocalWindowLayoutClass.current.isCompactHeight to be true for 640x360dp landscape, got $layoutClass",
+            layoutClass.isCompactHeight,
+        )
+        assertEquals(640f, layoutClass.widthDp, 0.01f)
+        assertEquals(360f, layoutClass.heightDp, 0.01f)
     }
 
     @Test

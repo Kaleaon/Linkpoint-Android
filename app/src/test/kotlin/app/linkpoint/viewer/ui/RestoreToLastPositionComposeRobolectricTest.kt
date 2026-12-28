@@ -26,6 +26,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -193,6 +194,7 @@ class RestoreToLastPositionComposeRobolectricTest {
                         val packet = PacketCodec.decode(bytes, bytes.size)
                         if (packet.messageId == Msg.RezObject) results += packet.body
                     }
+
                     "FlushBarrier" -> {
                         val ack = item.javaClass.getDeclaredField("ack").apply { isAccessible = true }.get(item) as CompletableDeferred<Unit>
                         val _ = ack.complete(Unit)

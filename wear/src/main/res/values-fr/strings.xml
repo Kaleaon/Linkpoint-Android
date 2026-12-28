@@ -14,6 +14,11 @@
     <string name="wear_action_sync">Synchroniser</string>
     <string name="wear_action_teleport_home">Téléporter à la maison</string>
     <string name="wear_action_unmute">Réactiver le micro</string>
+    <string name="wear_audio_phone_muted">Coupé sur le téléphone</string>
+    <string name="wear_audio_sounds_muted">Sons de la montre coupés</string>
+    <string name="wear_audio_sounds_on">Sons de la montre activés</string>
+    <string name="wear_audio_tap_to_mute">Appuyer pour couper</string>
+    <string name="wear_audio_tap_to_unmute">Appuyer pour réactiver</string>
     <string name="wear_camera_capturing">Capture…</string>
     <string name="wear_camera_countdown">Capture dans %1$d…</string>
     <string name="wear_camera_error_viewport">Ouvrez d\'abord la vue 3D sur le téléphone</string>

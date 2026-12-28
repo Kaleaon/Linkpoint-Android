@@ -239,7 +239,7 @@ internal fun OfflineStudioOutboxQueueDialog(
     }
 }
 
-private fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
+internal fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
     StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> R.string.offline_build_outbox_conflict_pause
     StudioBuildConflictResolution.SKIP_CONFLICTS -> R.string.offline_build_outbox_conflict_skip
     StudioBuildConflictResolution.OVERWRITE_REMOTE -> R.string.offline_build_outbox_conflict_overwrite
