@@ -285,6 +285,7 @@ internal fun LiveDesignPreviewCard(
                 .artDecoSteppedFrame(
                     metallic = activePalette.effects?.metallic,
                     fallbackAccent = cs.primary,
+                    surfaceBackground = cardColor.takeIf { it.alpha > 0f } ?: cs.background,
                 )
 
         PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {

@@ -53,23 +53,23 @@ internal fun GlesWorldRenderer.buildDrawnObject(
         val isSelfAv = o.localId == selfLocalId
         val isJellyAv = !isSelfAv && avatarTracker.isJellyDolled(o.localId)
         if (isJellyAv) {
-            val existingJelly = jellyDollSilhouetteBufs
-            val silhouetteBufs = if (existingJelly != null && (!retainWireframe || existingJelly.all { it.wireframeTriangleIndices != null })) {
-                existingJelly
-            } else {
-                existingJelly?.forEach { it.destroy() }
-                GlesGeometryBuilder.uploadStaticFaces(
-                    face = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
-                    dynamicUsage = false,
-                    isEs3 = isEs3,
-                    supportsUintIndices = supportsUintIndices,
-                    retainWireframeIndices = retainWireframe,
-                ).also { uploaded ->
-                    if (uploaded.isNotEmpty()) {
-                        jellyDollSilhouetteBufs = uploaded
-                    }
-                }
-            }
+            val silhouetteBufs = DeferredSharedBufferRetirement.resolveOrUpload(
+                current = jellyDollSilhouetteBufs,
+                pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+                canReuse = { existing ->
+                    !retainWireframe || existing.all { it.wireframeTriangleIndices != null }
+                },
+                setCurrent = { jellyDollSilhouetteBufs = it },
+                upload = {
+                    GlesGeometryBuilder.uploadStaticFaces(
+                        face = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+                        dynamicUsage = false,
+                        isEs3 = isEs3,
+                        supportsUintIndices = supportsUintIndices,
+                        retainWireframeIndices = retainWireframe,
+                    )
+                },
+            )
             if (silhouetteBufs.isEmpty()) return null
             val pos = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE.positions
             var hx = 0.25f
