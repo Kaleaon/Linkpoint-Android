@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -221,7 +218,7 @@ internal fun GroupsRolesSubView(
                             roleTitles.forEach { roleTitle ->
                                 ThemedChip(
                                     label = roleTitle.title.ifBlank { "—" },
-                                    icon = Icons.Filled.Badge,
+                                    icon = LinkpointIcons.Avatar.Badge,
                                     selected = roleTitle.selected,
                                     onClick = {
                                         runGroupInlineSessionAction(titleUpdateFailedMsg) {

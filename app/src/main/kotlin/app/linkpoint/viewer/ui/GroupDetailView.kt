@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -445,7 +444,7 @@ internal fun GroupDetailView(
                                     modifier = actionModifier.testTag("group_activate_tag"),
                                 ) {
                                     Icon(
-                                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else Icons.Filled.Badge,
+                                        if (isActive) Icons.AutoMirrored.Filled.LabelOff else LinkpointIcons.Avatar.Badge,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

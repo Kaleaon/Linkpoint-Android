@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -419,7 +418,7 @@ fun BomLayerManagerTab(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("bom_open_sketchpad_button"),
                 ) {
-                    Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
                     Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -534,7 +533,7 @@ fun BomLayerManagerTab(
                             ThemedChip(
                                 label = layerCountLabel,
                                 icon = when {
-                                    diag.hasLocalPreview -> Icons.Filled.Brush
+                                    diag.hasLocalPreview -> LinkpointIcons.Action.Brush
                                     diag.isHiddenClassic -> LinkpointIcons.Action.VisibilityOff
                                     else -> null
                                 },
