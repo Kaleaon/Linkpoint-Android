@@ -2069,6 +2069,7 @@ class InventoryActionLogicTest {
         val infoSrc = listOf(
             "InventoryScreen.kt",
             "InventoryModalsHost.kt",
+            "InventoryBulkActionDialogsSections.kt",
             "InventoryHeaderAndBreadcrumbs.kt",
             "InventoryContentListSection.kt",
             "InventoryFolderAndItemRows.kt",
@@ -2742,6 +2743,8 @@ class InventoryActionLogicTest {
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkActionDialogsSections.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkActionDialogsSections.kt"),
         )
         val modalCandidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
@@ -3077,9 +3080,11 @@ class InventoryActionLogicTest {
         val modalCandidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt"),
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkActionDialogsSections.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkActionDialogsSections.kt"),
         )
-        val modalSrc = modalCandidates.firstOrNull { it.exists() }?.readText()
-            ?: error("Could not locate InventoryModalsHost.kt")
+        val modalSrc = modalCandidates.filter { it.exists() }.joinToString("\n") { it.readText() }
+            .ifEmpty { error("Could not locate InventoryModalsHost.kt") }
         val infoSrc = (
             infoCandidates.firstOrNull { it.exists() }?.readText()
                 ?: error("Could not locate InfoScreens.kt")
@@ -3101,7 +3106,7 @@ class InventoryActionLogicTest {
         )
         assertTrue(
             "ResidentPickerDialog must gate recipient selection while verifying or blocked",
-            dialogsSrc.contains("val canConfirmRecipient = !isVerifyingShare && shareBlockedMessage == null") &&
+            dialogsSrc.contains("val canConfirmRecipient = mutationGate.canMutate && !isVerifyingShare && shareBlockedMessage == null") &&
                 dialogsSrc.contains("if (!canConfirmRecipient) return"),
         )
     }
