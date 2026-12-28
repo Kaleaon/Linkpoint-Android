@@ -229,7 +229,7 @@ class SessionFlightStateTest {
                 val afterClear = sim.awaitState(what = "AgentUpdate after clear") { f -> f.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
                 assertEquals(0L, afterClear and AgentControl.LBUTTON_UP)
 
-                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and emits ML_LBUTTON_UP.
+                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and MOUSELOOK and emits ML_LBUTTON_UP.
                 s.setFlying(true)
                 s.setMovement(forward = 1, strafe = 0, fly = true, mouselook = true, primaryFire = true)
                 val _ = sim.awaitState(what = "ML_LBUTTON_DOWN and FLY AgentUpdate") { f ->
@@ -244,7 +244,7 @@ class SessionFlightStateTest {
                         (flags and AgentControl.ML_LBUTTON_UP) != 0L
                     }
                 }
-                assertEquals(AgentControl.FLY or AgentControl.ML_LBUTTON_UP, mouselookUp)
+                assertEquals(AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.ML_LBUTTON_UP, mouselookUp)
                 assertTrue(s.isFlying.value)
 
                 // 3. Disconnected haltMovement clears pendingFireUpFlags and transientRunActive so nothing leaks on reconnect.

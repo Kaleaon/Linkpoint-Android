@@ -396,6 +396,7 @@ internal fun resolveRadialPieSlices(
     isMuted: Boolean,
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
+    takeBlockedByRlva: Boolean = false,
     isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
@@ -409,6 +410,7 @@ internal fun resolveRadialPieSlices(
     rlvaBlockedState: String = "Blocked by RLVa",
     touchRlvaBlockedState: String = rlvaBlockedState,
     sitRlvaBlockedState: String = rlvaBlockedState,
+    takeRlvaBlockedState: String = rlvaBlockedState,
 ): List<RadialPieSliceState> {
     val touchEnabled = !isAvatar && !touchBlockedByRlva
     val touchState = when {
@@ -422,8 +424,12 @@ internal fun resolveRadialPieSlices(
     val profileState = if (profileEnabled) null else unavailableState
     val muteEnabled = hasTargetId && (!isAvatar || !isSelfAvatar)
     val muteState = if (muteEnabled) null else unavailableState
-    val takeEnabled = !isAvatar && canPerformWorldInventoryActions
-    val takeState = if (takeEnabled) null else unavailableState
+    val takeEnabled = !isAvatar && canPerformWorldInventoryActions && !takeBlockedByRlva
+    val takeState = when {
+        isAvatar || !canPerformWorldInventoryActions -> unavailableState
+        takeBlockedByRlva -> takeRlvaBlockedState
+        else -> null
+    }
     val sitEnabled = !isAvatar && !isAttachment && hasTargetId && !sitBlockedByRlva
     val sitState = when {
         isAvatar || isAttachment || !hasTargetId -> unavailableState
@@ -508,6 +514,7 @@ fun WorldRadialPieMenu(
         )
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
+    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
     val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
@@ -601,6 +608,7 @@ fun WorldRadialPieMenu(
         isMuted = isMuted,
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
+        takeBlockedByRlva = !rlvaAllowsEdit,
         isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
@@ -630,6 +638,7 @@ fun WorldRadialPieMenu(
 
             else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
+        takeRlvaBlockedState = stringResource(R.string.core_notice_rlva_edit_restricted),
     )
 
     val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
@@ -784,9 +793,9 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.TAKE -> {
-                    if (!hit.isAvatar && canPerformWorldInventoryActions) {
+                    if (!hit.isAvatar && canPerformWorldInventoryActions && rlvaAllowsEdit) {
                         val _ = runConnectedSessionAction(session) {
-                            session.takeObject(worldActionRoot.localId)
+                            val _ = session.takeObject(worldActionRoot.localId)
                         }
                     }
                     onDismiss()
