@@ -127,8 +127,10 @@ class SceneStore(
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
     private val _revision = MutableStateFlow(0L)
+
     /** Flow mirror of [version]: bumps on any object change, incl. motion [structuralRevision] excludes. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
     @Volatile var version: Long = 0
         internal set(value) {
             field = value
