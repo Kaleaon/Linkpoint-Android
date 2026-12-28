@@ -34,7 +34,7 @@ from check_kotlin_source_invariants import (  # noqa: E402
 )
 
 LINKPOINT_ICONS_REL_PATH = Path(
-    "app/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt"
+    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt"
 )
 LINKPOINT_ICONS_IMPORT = "import app.linkpoint.viewer.theme.LinkpointIcons"
 

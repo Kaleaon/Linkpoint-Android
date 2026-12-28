@@ -3,6 +3,8 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
@@ -292,7 +294,7 @@ class InventoryBulkOperationsTest {
     fun bulkMoveAndTrashPruneDescendantsAndKeepNestedHierarchyIntact(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
@@ -343,7 +345,7 @@ class InventoryBulkOperationsTest {
     fun bulkRestoreAndPermanentDeletePruneDescendantsAndUpdateLocalState(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
@@ -511,7 +513,7 @@ class InventoryBulkOperationsTest {
     fun shareItemAndFolderRejectSelfOrTrashAndRemoveNoCopyItemsLocally(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
@@ -692,7 +694,7 @@ class InventoryBulkOperationsTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -742,7 +744,7 @@ class InventoryBulkOperationsTest {
     fun shareInventoryFolderRejectsUnloadedSubtreeWithoutSendingOffer(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
@@ -826,7 +828,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -937,7 +939,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1018,7 +1020,7 @@ class InventoryBulkOperationsTest {
     fun shareInventoryFolderAndAsyncThrowIllegalStateOnDisconnectNullCircuitOrLogin(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
@@ -1263,7 +1265,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1353,7 +1355,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1429,7 +1431,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1520,7 +1522,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1590,7 +1592,7 @@ class InventoryBulkOperationsTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = http,
                 scope = scope,
@@ -1602,7 +1604,7 @@ class InventoryBulkOperationsTest {
                 session.fetchInventoryFolder(parentFolderId)
 
                 val cancelledObserved = AtomicBoolean(false)
-                val job = launch(Dispatchers.Default) {
+                val job = launch(liveIoTestDispatcher()) {
                     try {
                         val _ = session.moveInventoryTargetsBulkAsync(
                             folderIds = emptyList(),

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.awaitFirst
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -27,6 +28,8 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -392,7 +395,7 @@ class ViewerHostServerDmIncrementalMergeTest {
             host.networkMonitor.setOnlineStatus(true)
 
             val expectedTotalHistorical = 1 + 1 + (peerCount * msgsPerPeer) // 1 local + 1 local-only IM + 60 server DMs
-            val onlineGuard = launch(Dispatchers.Default) {
+            val onlineGuard = launch(liveIoTestDispatcher()) {
                 host.networkMonitor.isOnline.collect { online ->
                     if (!online) host.networkMonitor.setOnlineStatus(true)
                 }

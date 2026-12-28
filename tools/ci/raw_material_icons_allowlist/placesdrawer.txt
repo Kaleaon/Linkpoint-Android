@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 13
+app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 3

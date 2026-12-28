@@ -218,6 +218,32 @@ object SkinContractsVerifier {
                 errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
                 return null
             }
+            val ancestorProcess =
+                try {
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "merge-base",
+                        "--is-ancestor",
+                        sourceCommit,
+                        "HEAD",
+                    ).redirectErrorStream(true)
+                        .start()
+                } catch (e: Exception) {
+                    errors += "failed to verify git ancestry in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
+                    return null
+                }
+            val ancestorOutput = ancestorProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val ancestorExit = ancestorProcess.waitFor()
+            if (ancestorExit != 0) {
+                errors +=
+                    "upstream linkpoint-design commit '$sourceCommit' is not reachable from HEAD in " +
+                    "'${upstreamDesignRepoDir.path}' (git merge-base --is-ancestor exit $ancestorExit" +
+                    "${if (ancestorOutput.isNotBlank()) ": ${ancestorOutput.trim()}" else ""}). " +
+                    "Ensure sourceCommit is merged into linkpoint-design main before syncing Android."
+                return null
+            }
             val process =
                 try {
                     ProcessBuilder(
@@ -562,6 +588,10 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val iconRegistryFile: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val screenCatalogFile: RegularFileProperty
+
     @get:OutputFile
     abstract val resultFile: RegularFileProperty
 
@@ -571,6 +601,7 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
         val canonicalSnapshot = snapshotFile.get().asFile
         val liveSkinContracts = skinContractsFile.get().asFile
         val liveIconRegistry = iconRegistryFile.get().asFile
+        val liveScreenCatalog = screenCatalogFile.get().asFile
         val marker = resultFile.get().asFile
         marker.delete()
         val tempRoot = Files.createTempDirectory("skin-contracts-verifier-test-").toFile()
@@ -782,6 +813,82 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
             expectFailure("icon registry upstream provenance mismatch", "upstream provenance mismatch") {
                 IconRegistryCodegen.verifyProvenance(
                     iconRegistryFile = driftedIconsAndroidFile,
+                    upstreamDesignRepoDir = mockUpstreamRepo,
+                )
+            }
+
+            // 9. Screen catalog live snapshot passes offline provenance verification.
+            ScreenCatalogVerifier.verify(liveScreenCatalog)
+
+            // 10. Hand-editing screen-catalog.json fails offline on contentHash mismatch.
+            val tamperedCatalogMap =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val overlayList = (tamperedCatalogMap["androidOverlays"] as List<MutableMap<String, Any?>>).toMutableList()
+            overlayList[0] = overlayList[0].toMutableMap().apply { put("label", "Tampered Local Overlay") }
+            tamperedCatalogMap["androidOverlays"] = overlayList
+            val tamperedCatalogFile = File(tempRoot, "tampered-screen-catalog.json")
+            writeJson(tamperedCatalogFile, tamperedCatalogMap)
+            expectFailure("tampered screen catalog contentHash", "contentHash mismatch") {
+                ScreenCatalogVerifier.verify(tamperedCatalogFile)
+            }
+
+            // 11. Recomputing contentHash without matching sourceContentHash fails provenance check.
+            tamperedCatalogMap["contentHash"] = SkinContractsVerifier.computeContentHash(tamperedCatalogMap)
+            val mismatchedCatalogSourceFile = File(tempRoot, "mismatched-catalog-source-hash.json")
+            writeJson(mismatchedCatalogSourceFile, tamperedCatalogMap)
+            expectFailure("mismatched screen catalog sourceContentHash", "sourceContentHash mismatch") {
+                ScreenCatalogVerifier.verify(mismatchedCatalogSourceFile)
+            }
+
+            // 12. Cross-repo git verification for screen-catalog.json passes for matching commit and fails for drifted commit.
+            val liveCatalogClone =
+                JsonSlurper().parseText(liveScreenCatalog.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val upstreamCatalogPayload =
+                liveCatalogClone.toMutableMap().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                }
+            val upstreamCatalogFile = File(mockUpstreamRepo, "docs/screen-catalog.json")
+            writeJson(upstreamCatalogFile, upstreamCatalogPayload)
+            runGit(mockUpstreamRepo, "add", "docs/screen-catalog.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "matching upstream screen catalog")
+            val matchingCatalogCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val syncedCatalogAndroid =
+                liveCatalogClone.toMutableMap().apply {
+                    put("sourceCommit", matchingCatalogCommit)
+                }
+            val syncedCatalogAndroidFile = File(tempRoot, "synced-screen-catalog.json")
+            writeJson(syncedCatalogAndroidFile, syncedCatalogAndroid)
+            ScreenCatalogVerifier.verify(
+                screenCatalogFile = syncedCatalogAndroidFile,
+                upstreamDesignRepoDir = mockUpstreamRepo,
+            )
+
+            val driftedUpstreamCatalog =
+                liveCatalogClone.toMutableMap().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                    val driftedOverlays = (get("androidOverlays") as List<MutableMap<String, Any?>>).toMutableList()
+                    driftedOverlays[0] = driftedOverlays[0].toMutableMap().apply { put("label", "Upstream Changed Overlay") }
+                    put("androidOverlays", driftedOverlays)
+                }
+            writeJson(upstreamCatalogFile, driftedUpstreamCatalog)
+            runGit(mockUpstreamRepo, "add", "docs/screen-catalog.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "drifted upstream screen catalog")
+            val driftedCatalogCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val driftedCatalogAndroid =
+                liveCatalogClone.toMutableMap().apply {
+                    put("sourceCommit", driftedCatalogCommit)
+                }
+            val driftedCatalogAndroidFile = File(tempRoot, "drifted-screen-catalog.json")
+            writeJson(driftedCatalogAndroidFile, driftedCatalogAndroid)
+            expectFailure("screen catalog upstream provenance mismatch", "upstream provenance mismatch") {
+                ScreenCatalogVerifier.verify(
+                    screenCatalogFile = driftedCatalogAndroidFile,
                     upstreamDesignRepoDir = mockUpstreamRepo,
                 )
             }

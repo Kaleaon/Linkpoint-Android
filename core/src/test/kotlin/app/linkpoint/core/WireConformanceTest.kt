@@ -18,6 +18,35 @@ import org.junit.Test
 import java.io.File
 
 class WireConformanceTest {
+    @Test
+    fun everyImplementedMessageMatchesPinnedViewerWireId() {
+        val stream = requireNotNull(javaClass.getResourceAsStream("/sl-message-ids.txt"))
+        val expected = stream.bufferedReader().useLines { lines ->
+            lines.filterNot { it.startsWith("#") }.associate { line ->
+                line.substringBefore(' ') to line.substringAfter(' ')
+            }
+        }
+        assertEquals(484, expected.size)
+        val header = byteArrayOf(0, 1, 2, 3, 4, 0)
+        val body = byteArrayOf(0, 0, 42)
+        for ((name, hex) in expected) {
+            val id = hex.toLong(16).toInt()
+            val packet = header + hexToBytes(hex) + body
+            assertArrayEquals(name, packet, PacketCodec.encode(0x01020304, 0, id, body))
+            val decoded = PacketCodec.decode(packet)
+            assertEquals(name, id, decoded.messageId)
+            assertArrayEquals(name, body, decoded.body)
+        }
+
+        val fields = Msg::class.java.declaredFields.filter { it.type == Int::class.javaPrimitiveType }
+        assertTrue("Expected at least 295 implemented UDP messages", fields.size >= 295)
+        for (field in fields) {
+            val name = if (field.name == "SimulatorViewerTime") "SimulatorViewerTimeMessage" else field.name
+            field.isAccessible = true
+            assertEquals("Wire ID for Msg.${field.name}", expected.getValue(name).toLong(16).toInt(), field.getInt(Msg))
+        }
+    }
+
     private fun loadProtocolVectors(): JsonObject {
         val candidates = listOf(
             File("../../test-vectors/protocol/master_message_template_vectors.json"),

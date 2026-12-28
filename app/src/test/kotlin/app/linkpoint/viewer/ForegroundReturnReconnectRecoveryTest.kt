@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.IdentityHashMap
@@ -217,10 +218,11 @@ class ForegroundReturnReconnectRecoveryTest {
             ),
         )
         runCurrent()
-        assertEquals(
-            AutoReconnectState.Scheduled(attempt = 1, maxAttempts = 5, delayMs = 30_000L),
-            controller.state.value,
-        )
+        val scheduled = controller.state.value as? AutoReconnectState.Scheduled
+        assertNotNull("Expected AutoReconnectState.Scheduled, got ${controller.state.value}", scheduled)
+        assertEquals(1, scheduled!!.attempt)
+        assertEquals(5, scheduled.maxAttempts)
+        assertEquals(30_000L, scheduled.delayMs)
         assertTrue(attempts.isEmpty())
 
         // Returning to foreground refreshes live connectivity and wakes the 30s scheduled backoff immediately.

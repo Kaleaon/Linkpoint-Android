@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FrameRateCap
@@ -62,6 +63,9 @@ class ParcelOverlayControlsComposeTest {
             }
         }
 
+        composeRule.onNodeWithTag("quick_prefs_accordion_parcel").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("quick_prefs_property_lines").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(host.showPropertyLines.value)
@@ -104,6 +108,11 @@ class ParcelOverlayControlsComposeTest {
                 )
             }
         }
+
+        composeRule.onNodeWithTag("quick_prefs_accordion_camera_motion").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_prefs_accordion_graphics_advanced").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_prefs_accordion_parcel").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val constraintsNode = composeRule.onNodeWithTag("quick_prefs_disable_camera_constraints")
             .performScrollTo()

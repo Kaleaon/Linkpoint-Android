@@ -150,5 +150,187 @@ class SceneStoreEntityTexturesTest {
         )
         store.putForTest(emptyObj)
         assertTrue(store.collectEntityTextureIds(emptyObj).isEmpty())
+        assertTrue(store.collectEntityRefreshResources(emptyObj).isEmpty)
+    }
+
+    @Test
+    fun collectEntityRefreshResourcesCollectsPbrOverridesGltfMaterialsAndLegacyMaterials() {
+        val store = SceneStore()
+        val pbrMatId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+        val overrideBaseTex = UUID.randomUUID()
+        val overrideNormalTex = UUID.randomUUID()
+        val overrideSpecTex = UUID.randomUUID()
+        val gltfBaseTex = UUID.randomUUID()
+        val gltfMrTex = UUID.randomUUID()
+        val gltfSpecTex = UUID.randomUUID()
+        val gltfSpecColorTex = UUID.randomUUID()
+        val legacyNormTex = UUID.randomUUID()
+        val legacySpecTex = UUID.randomUUID()
+
+        val localRegistry = LocalTextureRegistry()
+        val localTexId = localRegistry.register(
+            displayName = "local-pbr.png",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+            hasAlpha = false,
+        ).first.id
+        val localMatId = localRegistry.register(
+            displayName = "local-mat-sentinel",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+            hasAlpha = false,
+        ).first.id
+
+        val pbrObject = SimObject(
+            localId = 300L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(
+                default = face(FaceAppearance.NULL_ID).copy(materialId = legacyMatId),
+                faces = mapOf(
+                    1 to face(FaceAppearance.BLANK_ID).copy(materialId = localMatId),
+                    2 to face(FaceAppearance.NULL_ID).copy(materialId = FaceAppearance.NULL_ID),
+                ),
+            ),
+            materialIds = listOf(
+                pbrMatId,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.BLANK_ID,
+                localMatId,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                AvatarTextureSlots.BOM_UUID_TO_SLOT.keys.first(),
+            ),
+        )
+        store.putForTest(pbrObject)
+        store.setLocalFaceOverride(
+            localId = 300L,
+            faceIndex = 0,
+            override = MaterialOverride(
+                textures = listOf(
+                    overrideBaseTex,
+                    overrideNormalTex,
+                    null,
+                    localTexId,
+                    overrideSpecTex,
+                ),
+            ),
+        )
+
+        val gltfAssets = mapOf(
+            pbrMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to gltfBaseTex,
+                    TextureSlot.METALLIC_ROUGHNESS to gltfMrTex,
+                    TextureSlot.EMISSIVE to localTexId,
+                ),
+                specularTextureId = gltfSpecTex,
+                specularColorTextureId = gltfSpecColorTex,
+            ),
+            localMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to UUID.randomUUID()),
+            ),
+        )
+        val legacyAssets = mapOf(
+            legacyMatId to LegacyMaterial(
+                normMap = legacyNormTex,
+                specMap = legacySpecTex,
+            ),
+        )
+
+        val resources = store.collectEntityRefreshResources(
+            target = pbrObject,
+            peekGltfMaterial = gltfAssets::get,
+            peekLegacyMaterial = legacyAssets::get,
+        )
+
+        assertEquals(
+            setOf(
+                overrideBaseTex,
+                overrideNormalTex,
+                overrideSpecTex,
+                gltfBaseTex,
+                gltfMrTex,
+                gltfSpecTex,
+                gltfSpecColorTex,
+                legacyNormTex,
+                legacySpecTex,
+            ),
+            resources.textureIds,
+        )
+        assertEquals(setOf(pbrMatId), resources.gltfMaterialIds)
+        assertEquals(setOf(legacyMatId), resources.legacyMaterialIds)
+    }
+
+    @Test
+    fun collectEntityRefreshResourcesResolvesPbrOnlyBakesOnMeshSentinels() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val bakedHeadTex = UUID.randomUUID()
+        val bakedUpperTex = UUID.randomUUID()
+        val gltfMatId = UUID.randomUUID()
+
+        val bomHeadSentinel = AvatarTextureSlots.BOM_UUID_TO_SLOT.entries
+            .first { it.value == AvatarTextureSlots.HEAD_BAKED }
+            .key
+        val bomUpperSentinel = AvatarTextureSlots.BOM_UUID_TO_SLOT.entries
+            .first { it.value == AvatarTextureSlots.UPPER_BAKED }
+            .key
+        val bomLowerSentinel = AvatarTextureSlots.BOM_UUID_TO_SLOT.entries
+            .first { it.value == AvatarTextureSlots.LOWER_BAKED }
+            .key
+
+        val avatar = SimObject(
+            localId = 10L,
+            fullId = avatarId,
+            pcode = PCode.AVATAR,
+            textures = TextureEntry(
+                default = face(FaceAppearance.NULL_ID),
+                faces = mapOf(
+                    AvatarTextureSlots.HEAD_BAKED to face(bakedHeadTex),
+                    AvatarTextureSlots.UPPER_BAKED to face(bakedUpperTex),
+                ),
+            ),
+        )
+        val pbrAttachment = SimObject(
+            localId = 11L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 2,
+            textures = TextureEntry(default = face(FaceAppearance.NULL_ID), faces = emptyMap()),
+            materialIds = listOf(gltfMatId),
+        )
+        store.putForTest(avatar)
+        store.putForTest(pbrAttachment)
+        // PBR override carries BoM head sentinel + invisible sentinel + unresolved lower bake sentinel.
+        store.setLocalFaceOverride(
+            localId = 11L,
+            faceIndex = 0,
+            override = MaterialOverride(
+                textures = listOf(bomHeadSentinel, AvatarTextureSlots.IMG_INVISIBLE, bomLowerSentinel),
+            ),
+        )
+
+        val gltfAssets = mapOf(
+            gltfMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to bomUpperSentinel),
+            ),
+        )
+
+        val forAttachment = store.collectEntityRefreshResources(
+            target = pbrAttachment,
+            peekGltfMaterial = gltfAssets::get,
+        )
+        assertEquals(setOf(bakedHeadTex, bakedUpperTex), forAttachment.textureIds)
+        assertEquals(setOf(gltfMatId), forAttachment.gltfMaterialIds)
+
+        val forAvatar = store.collectEntityRefreshResources(
+            target = avatar,
+            peekGltfMaterial = gltfAssets::get,
+        )
+        assertEquals(setOf(bakedHeadTex, bakedUpperTex), forAvatar.textureIds)
+        assertEquals(setOf(gltfMatId), forAvatar.gltfMaterialIds)
     }
 }

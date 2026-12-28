@@ -75,6 +75,26 @@ internal class StickyStaticInstancePool<T, F, M, H>(
 
     fun hasMember(localId: Long): Boolean = localId in memberToBatch
 
+    fun needsSpatialCellRelocation(
+        localId: Long,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        cellSizeMeters: Float = StaticInstancingPolicy.DEFAULT_SPATIAL_CELL_METERS,
+    ): Boolean {
+        val batch = memberToBatch[localId] ?: return false
+        val slot = memberToIndex[localId] ?: return false
+        val expectedKey = StaticInstancingPolicy.withSpatialCell(
+            key = batch.key,
+            posX = posX,
+            posY = posY,
+            posZ = posZ,
+            boundRadius = batch.memberBoundRadii[slot],
+            cellSizeMeters = cellSizeMeters,
+        )
+        return expectedKey != batch.key
+    }
+
     fun slotOf(localId: Long): Pair<StickyStaticInstanceBatch<F, M, H>, Int>? {
         val batch = memberToBatch[localId] ?: return null
         val slot = memberToIndex[localId] ?: return null

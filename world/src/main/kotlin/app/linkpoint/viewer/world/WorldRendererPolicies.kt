@@ -5,12 +5,17 @@ import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What the 3D view reports about itself, for the overlay and diagnostics. */
@@ -35,6 +40,8 @@ data class WorldStats(
     val lights: Int = 0,
     /** Objects frustum-culled during the latest sync. */
     val culled: Int = 0,
+    /** Objects hidden by CPU software Hi-Z occlusion culling during the latest sync. */
+    val occluded: Int = 0,
     /** Avatars currently simplified to JellyDoll silhouettes. */
     val jellyDolls: Int = 0,
     /** Current GPU texture memory in MB. */
@@ -187,6 +194,11 @@ internal object CameraInsideAlphaPolicy {
         WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
     )
 
     fun shouldHide(
@@ -211,8 +223,10 @@ internal object CameraInsideAlphaPolicy {
 
 /**
  * Grouping key for Filament hardware-instanced static world objects.
- * Objects sharing geometry, resolved material instances, shadow casting, and render priority
- * can be rendered in a single `RenderableManager.Builder.instances(count, instanceBuffer)` draw call.
+ * Objects sharing geometry, resolved material instances, shadow casting, render priority, and
+ * quantized 3D spatial cell can be rendered in a single
+ * `RenderableManager.Builder.instances(count, instanceBuffer)` draw call while keeping union
+ * culling bounds tight.
  */
 data class StaticInstanceBatchKey(
     val geometryKey: SharedGeometryKey,
@@ -221,6 +235,9 @@ data class StaticInstanceBatchKey(
     val renderPriority: Int = FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
     val nonCasterLayer: Boolean = false,
     val hasMixedBlendCompanion: Boolean = false,
+    val spatialCellX: Int = 0,
+    val spatialCellY: Int = 0,
+    val spatialCellZ: Int = 0,
 )
 
 /**
@@ -230,9 +247,69 @@ object StaticInstancingPolicy {
     const val MIN_INSTANCES_PER_BATCH = 2
     const val MAX_INSTANCES_PER_BATCH = 64
     const val VACANT_SLOT_MEMBER_ID = -1L
-    const val COMPACTION_OCCUPANCY_DENOMINATOR = 4
-    const val DEFAULT_COMPACTION_HYSTERESIS_PASSES = 4
-    private val CAPACITY_TIERS = intArrayOf(4, 8, 16, 32, MAX_INSTANCES_PER_BATCH)
+    const val DEFAULT_SPATIAL_CELL_METERS = 32f
+    const val COARSE_SPATIAL_CELL_COORD = Int.MIN_VALUE
+    const val COMPACTION_OCCUPANCY_DENOMINATOR = 2
+    const val DEFAULT_COMPACTION_HYSTERESIS_PASSES = 2
+    private val CAPACITY_TIERS = intArrayOf(4, 8, 12, 16, 24, 32, 48, MAX_INSTANCES_PER_BATCH)
+
+    fun isOversizedForSpatialCell(
+        boundRadius: Float,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): Boolean = !boundRadius.isFinite() || boundRadius > cellSizeMeters
+
+    fun quantizeSpatialCellCoord(
+        worldCoord: Float,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): Int {
+        if (!worldCoord.isFinite() || !cellSizeMeters.isFinite() || cellSizeMeters <= 0f) return 0
+        return floor(worldCoord / cellSizeMeters).toInt()
+    }
+
+    fun withSpatialCell(
+        key: StaticInstanceBatchKey,
+        posX: Float,
+        posY: Float,
+        posZ: Float,
+        boundRadius: Float = 0f,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): StaticInstanceBatchKey {
+        val cx: Int
+        val cy: Int
+        val cz: Int
+        if (isOversizedForSpatialCell(boundRadius, cellSizeMeters)) {
+            cx = COARSE_SPATIAL_CELL_COORD
+            cy = COARSE_SPATIAL_CELL_COORD
+            cz = COARSE_SPATIAL_CELL_COORD
+        } else {
+            cx = quantizeSpatialCellCoord(posX, cellSizeMeters)
+            cy = quantizeSpatialCellCoord(posY, cellSizeMeters)
+            cz = quantizeSpatialCellCoord(posZ, cellSizeMeters)
+        }
+        if (key.spatialCellX == cx && key.spatialCellY == cy && key.spatialCellZ == cz) {
+            return key
+        }
+        return key.copy(
+            spatialCellX = cx,
+            spatialCellY = cy,
+            spatialCellZ = cz,
+        )
+    }
+
+    fun withSpatialCell(
+        key: StaticInstanceBatchKey,
+        pos: Vec3,
+        scale: Vec3,
+        localHalfExtents: Vec3,
+        cellSizeMeters: Float = DEFAULT_SPATIAL_CELL_METERS,
+    ): StaticInstanceBatchKey = withSpatialCell(
+        key = key,
+        posX = pos.x,
+        posY = pos.y,
+        posZ = pos.z,
+        boundRadius = computeBoundRadius(abs(scale.x), abs(scale.y), abs(scale.z), localHalfExtents),
+        cellSizeMeters = cellSizeMeters,
+    )
 
     fun selectCapacityTier(
         requiredCount: Int,
@@ -271,9 +348,14 @@ object StaticInstancingPolicy {
         isWaterHidden: Boolean,
         isAnimesh: Boolean = o.isAnimesh,
         staticInstancingSupported: Boolean = true,
+        isJellyDolledAvatar: Boolean = false,
+        isSelfAvatar: Boolean = false,
     ): Boolean {
         if (!staticInstancingSupported) return false
-        if (o.isAvatar || (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode))) return false
+        if (o.isAvatar) {
+            return isJellyDolledAvatar && !isSelfAvatar && !isWaterHidden
+        }
+        if (o.pcode != PCode.PRIM && !PCode.isFoliage(o.pcode)) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || isAnimesh) return false
         if (o.hasNonZeroKinematics()) return false
@@ -287,17 +369,57 @@ object StaticInstancingPolicy {
     }
 
     /**
-     * Returns true when at least one resolved face shader path is non-blended (opaque, alpha-masked,
-     * or hidden). Empty arrays and all-alpha-blend arrays return false so pure-transparent objects
-     * stay on the per-object renderable path for accurate back-to-front sorting and Issue #51
-     * camera-interior hiding, while mixed-blend objects use the companion `blendEntity` batch path.
+     * Resolves the uniform height scale factor for a JellyDoll silhouette mesh from [avatarScaleZ],
+     * matching [AvatarRig.computePoseInto]'s height clamping against [AvatarRig.REST_HEIGHT].
+     */
+    fun resolveJellyDollSilhouetteHeightScale(avatarScaleZ: Float): Float {
+        val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) {
+            avatarScaleZ.coerceIn(0.6f, 4.0f)
+        } else {
+            AvatarRig.REST_HEIGHT
+        }
+        return baseH / AvatarRig.REST_HEIGHT
+    }
+
+    /**
+     * Extracts a pure Z-axis yaw quaternion from [rot] so standing JellyDoll silhouettes remain
+     * upright while matching avatar heading.
+     */
+    fun resolveJellyDollSilhouetteYaw(rot: Quat): Quat {
+        val sinyCosp = 2f * (rot.w * rot.z + rot.x * rot.y)
+        val cosyCosp = 1f - 2f * (rot.y * rot.y + rot.z * rot.z)
+        val yaw = atan2(sinyCosp, cosyCosp)
+        if (!yaw.isFinite()) return Quat.IDENTITY
+        val halfYaw = yaw * 0.5f
+        return Quat(0f, 0f, sin(halfYaw), cos(halfYaw))
+    }
+
+    /**
+     * Returns `true` only when a renderable should allocate a `SkinningBuffer` and bind avatar
+     * `MorphTargetBuffer` targets. JellyDolled avatars always return `false`.
+     */
+    fun shouldAllocateAvatarSkinningAndMorphs(
+        isAvatar: Boolean,
+        isGpuSkinned: Boolean,
+        boneCount: Int,
+        isJellyDolled: Boolean,
+    ): Boolean {
+        if (isAvatar && isJellyDolled) return false
+        return isGpuSkinned && boneCount > 0
+    }
+
+    /**
+     * Static instancing shares a single renderable distance/bounds and a stable member slot order.
+     * Any blended face (even on an otherwise opaque object) therefore needs the per-object
+     * split-renderable path for back-to-front ordering against other transparent objects.
+     * Opaque, alpha-masked, and hidden faces remain batchable, including per-instance tint.
      */
     fun areShaderPathsEligibleForStaticInstancing(shaderPaths: Array<String>): Boolean {
         if (shaderPaths.isEmpty()) return false
         for (path in shaderPaths) {
-            if (!WorldRenderOptimization.isBlendShaderPath(path)) return true
+            if (WorldRenderOptimization.isBlendShaderPath(path)) return false
         }
-        return false
+        return true
     }
 
     /**
@@ -309,6 +431,12 @@ object StaticInstancingPolicy {
         shaderPath == "prim_lit_mask" ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
         shaderPath == "prim" ||
         shaderPath == "prim_mask" ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND ||
@@ -335,7 +463,10 @@ object StaticInstancingPolicy {
                     compareBy<Map.Entry<StaticInstanceBatchKey, ArrayList<T>>> { localIdOf(it.value[0]) }
                         .thenBy { it.key.materialSignature }
                         .thenBy { it.key.renderPriority }
-                        .thenBy { it.key.castShadows },
+                        .thenBy { it.key.castShadows }
+                        .thenBy { it.key.spatialCellX }
+                        .thenBy { it.key.spatialCellY }
+                        .thenBy { it.key.spatialCellZ },
                 )
             } else {
                 grouped.entries
@@ -1192,236 +1323,6 @@ internal object PostFrameGovernorReconciliation {
     }
 }
 
-/**
- * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
- *
- * Pairs pre-`renderer.endFrame()` submission timestamps (recorded on the render thread
- * immediately before `renderer.endFrame()`) with `SwapChain.setFrameCompletedCallback` completion
- * timestamps (recorded directly on Filament's backend thread via an inline
- * [java.util.concurrent.Executor]). Pending submissions are capped at [maxSlots] (default 4) so
- * dropped or uncompleted callbacks cannot leak or desynchronize timing, and stale samples older
- * than [maxSampleAgeNanos] are evicted so frame pacing never reuses outdated GPU durations.
- */
-internal class FilamentGpuCompletionTracker(
-    maxSlots: Int = DEFAULT_MAX_SLOTS,
-    private val maxSampleAgeNanos: Long = DEFAULT_MAX_SAMPLE_AGE_NANOS,
-) {
-    private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
-    private val lock = Any()
-    private val pendingSubmittedNanos = LongArray(slotCount)
-    private var head: Int = 0
-    private var pendingCount: Int = 0
-    private val completedDurationsNanos = LongArray(slotCount)
-    private val completedAtTimestampsNanos = LongArray(slotCount)
-    private var completedHead: Int = 0
-    private var completedCount: Int = 0
-    private var lastCompletedAtNanos: Long = 0L
-
-    var lastCompletedGpuDurationNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        private set
-
-    val activeSubmissionCount: Int
-        get() = synchronized(lock) { pendingCount }
-
-    /**
-     * Records a frame submission timestamp at [submittedAtNanos] immediately before
-     * `renderer.endFrame()` so inline backend completion callbacks cannot fire before the
-     * matching FIFO slot exists. When all [slotCount] slots are occupied, evicts the oldest
-     * pending submission first. Performs zero heap allocations.
-     */
-    fun recordSubmission(submittedAtNanos: Long): Boolean {
-        if (submittedAtNanos <= 0L) return false
-        synchronized(lock) {
-            if (pendingCount >= slotCount) {
-                pendingSubmittedNanos[head] = 0L
-                head = (head + 1) % slotCount
-                pendingCount--
-            }
-            val tail = (head + pendingCount) % slotCount
-            pendingSubmittedNanos[tail] = submittedAtNanos
-            pendingCount++
-        }
-        return true
-    }
-
-    /**
-     * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
-     * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
-     * shifting subsequent frame pairings. Performs zero heap allocations.
-     */
-    fun discardLatestSubmission(): Boolean = synchronized(lock) {
-        if (pendingCount <= 0) return false
-        pendingCount--
-        val tail = (head + pendingCount) % slotCount
-        pendingSubmittedNanos[tail] = 0L
-        true
-    }
-
-    /**
-     * Records a backend frame completion timestamp at [completedAtNanos] from
-     * `SwapChain.setFrameCompletedCallback`. Matches the oldest pending submission in FIFO order
-     * and returns the measured GPU duration in nanoseconds, or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no matching submission
-     * existed or the elapsed duration was invalid/stale. Performs zero heap allocations.
-     */
-    fun onFrameCompleted(completedAtNanos: Long): Long {
-        if (completedAtNanos <= 0L) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        synchronized(lock) {
-            if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            val submittedNs = pendingSubmittedNanos[head]
-            pendingSubmittedNanos[head] = 0L
-            head = (head + 1) % slotCount
-            pendingCount--
-            if (submittedNs <= 0L || completedAtNanos < submittedNs) {
-                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            }
-            val durationNs = completedAtNanos - submittedNs
-            if (maxSampleAgeNanos > 0L && durationNs > maxSampleAgeNanos) {
-                return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            }
-            lastCompletedGpuDurationNanos = durationNs
-            lastCompletedAtNanos = completedAtNanos
-            if (completedCount >= slotCount) {
-                completedDurationsNanos[completedHead] = 0L
-                completedAtTimestampsNanos[completedHead] = 0L
-                completedHead = (completedHead + 1) % slotCount
-                completedCount--
-            }
-            val completedTail = (completedHead + completedCount) % slotCount
-            completedDurationsNanos[completedTail] = durationNs
-            completedAtTimestampsNanos[completedTail] = completedAtNanos
-            completedCount++
-            return durationNs
-        }
-    }
-
-    /**
-     * Drains all unconsumed fresh callback-measured GPU execution durations into
-     * [outDurationsNanos] in FIFO completion order without heap allocations, returning the number
-     * of valid samples written (up to `outDurationsNanos.size`).
-     *
-     * Stale completions older than [maxSampleAgeNanos] are discarded; if every drained completion
-     * was stale, [lastCompletedGpuDurationNanos] is also cleared.
-     */
-    fun drainCompletedGpuExecutionsNanos(
-        nowNanos: Long,
-        outDurationsNanos: LongArray,
-    ): Int = synchronized(lock) {
-        if (completedCount <= 0) return 0
-        val maxOut = outDurationsNanos.size
-        var written = 0
-        var sawStale = false
-        while (completedCount > 0) {
-            val durationNs = completedDurationsNanos[completedHead]
-            val completedAt = completedAtTimestampsNanos[completedHead]
-            completedDurationsNanos[completedHead] = 0L
-            completedAtTimestampsNanos[completedHead] = 0L
-            completedHead = (completedHead + 1) % slotCount
-            completedCount--
-            if (durationNs <= 0L || completedAt <= 0L) {
-                continue
-            }
-            if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
-                sawStale = true
-                continue
-            }
-            if (written < maxOut) {
-                outDurationsNanos[written] = durationNs
-                written++
-            }
-        }
-        completedHead = 0
-        if (written == 0 && sawStale) {
-            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            lastCompletedAtNanos = 0L
-        }
-        written
-    }
-
-    /**
-     * Consumes and returns the latest fresh callback-measured GPU execution duration in
-     * nanoseconds at most once, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]
-     * when no unconsumed completion is available or the sample is older than [maxSampleAgeNanos].
-     * Performs zero heap allocations.
-     */
-    fun consumeLatestGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
-        if (completedCount <= 0) {
-            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
-        var newestFresh = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        var sawStale = false
-        while (completedCount > 0) {
-            val durationNs = completedDurationsNanos[completedHead]
-            val completedAt = completedAtTimestampsNanos[completedHead]
-            completedDurationsNanos[completedHead] = 0L
-            completedAtTimestampsNanos[completedHead] = 0L
-            completedHead = (completedHead + 1) % slotCount
-            completedCount--
-            if (durationNs <= 0L || completedAt <= 0L) {
-                continue
-            }
-            if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
-                sawStale = true
-                continue
-            }
-            newestFresh = durationNs
-        }
-        completedHead = 0
-        if (newestFresh <= 0L && sawStale) {
-            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            lastCompletedAtNanos = 0L
-        }
-        newestFresh
-    }
-
-    /**
-     * Returns the latest fresh callback-measured GPU execution duration in nanoseconds, or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when no completion has been
-     * observed yet or the last completion is older than [maxSampleAgeNanos].
-     */
-    fun latestGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
-        val measured = lastCompletedGpuDurationNanos
-        if (measured <= 0L || lastCompletedAtNanos <= 0L) {
-            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
-        if (maxSampleAgeNanos > 0L && nowNanos > lastCompletedAtNanos && (nowNanos - lastCompletedAtNanos) > maxSampleAgeNanos) {
-            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            lastCompletedAtNanos = 0L
-            for (i in 0 until slotCount) {
-                completedDurationsNanos[i] = 0L
-                completedAtTimestampsNanos[i] = 0L
-            }
-            completedHead = 0
-            completedCount = 0
-            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
-        measured
-    }
-
-    /** Clears all pending submissions and cached GPU duration on swapchain detach, pause, or teardown. */
-    fun reset() {
-        synchronized(lock) {
-            for (i in 0 until slotCount) {
-                pendingSubmittedNanos[i] = 0L
-                completedDurationsNanos[i] = 0L
-                completedAtTimestampsNanos[i] = 0L
-            }
-            head = 0
-            pendingCount = 0
-            completedHead = 0
-            completedCount = 0
-            lastCompletedAtNanos = 0L
-            lastCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
-    }
-
-    companion object {
-        const val DEFAULT_MAX_SLOTS: Int = 4
-        const val DEFAULT_MAX_SAMPLE_AGE_NANOS: Long = 500_000_000L
-        private const val MAX_SLOTS: Int = 8
-    }
-}
-
 internal data class ExtendedPbrPlan(
     val clearcoatId: UUID? = null,
     val clearcoatKhr: TextureTransform? = null,
@@ -1463,6 +1364,21 @@ internal data class ResolvedExtendedPbrTextures(
 }
 
 /**
+ * Resolves the [GpuTimingMode] for Filament render loops: hardware GPUs with native completion
+ * callbacks enabled use [GpuTimingMode.COMPENSATED_SWAP_COMPLETION] so V-Sync-compensated GPU
+ * completion durations feed ADPF and [AdaptiveFrameGovernor], while software OpenGL ES renderers
+ * or disabled native callbacks keep [GpuTimingMode.SWAP_COMPLETION_WALL_TIME].
+ */
+internal fun resolveFilamentGpuTimingMode(
+    useNativeCompletionCallback: Boolean,
+    isSoftwareGlRenderer: Boolean,
+): GpuTimingMode = if (useNativeCompletionCallback && !isSoftwareGlRenderer) {
+    GpuTimingMode.COMPENSATED_SWAP_COMPLETION
+} else {
+    GpuTimingMode.SWAP_COMPLETION_WALL_TIME
+}
+
+/**
  * Resolves the [FramePerformanceTelemetry.gpuDurationSource] label for Filament: hardware GPU and
  * Vulkan paths use [FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME]
  * from `SwapChain.setFrameCompletedCallback`, while software OpenGL ES renderers (where
@@ -1481,26 +1397,36 @@ internal fun resolveFilamentGpuDurationSource(
  * Resolves the measured GPU duration sample for a completed Filament frame without allocating.
  *
  * When [useNativeCompletionCallback] is `true`, returns the latest drained swapchain completion
- * wall-clock sample (or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no
- * callback completed yet). When `false` (software OpenGL ES), falls back to [swapPhaseNanos]
- * (when positive) so GPU telemetry remains populated with a labeled swap-phase wall fallback
- * instead of permanently reporting unmeasured GPU time.
+ * wall-clock sample plus any [secondarySwapPhaseNanos] from a secondary external-display mirror
+ * pass (falling back to [secondarySwapPhaseNanos] alone if positive, or
+ * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no callback completed yet).
+ * When `false` (software OpenGL ES), falls back to [swapPhaseNanos] (which already includes
+ * [secondarySwapPhaseNanos] when a mirror pass ran) so GPU telemetry remains populated with a
+ * labeled swap-phase wall fallback instead of permanently reporting unmeasured GPU time.
  */
 internal fun resolveFilamentMeasuredGpuDurationNanos(
     useNativeCompletionCallback: Boolean,
     drainedGpuCount: Int,
     drainedGpuDurationsScratch: LongArray,
     swapPhaseNanos: Long,
-): Long = if (useNativeCompletionCallback) {
-    if (drainedGpuCount > 0) {
-        drainedGpuDurationsScratch[drainedGpuCount - 1]
+    secondarySwapPhaseNanos: Long = 0L,
+): Long {
+    val secondaryNs = secondarySwapPhaseNanos.coerceAtLeast(0L)
+    return if (useNativeCompletionCallback) {
+        if (drainedGpuCount > 0) {
+            drainedGpuDurationsScratch[drainedGpuCount - 1] + secondaryNs
+        } else if (secondaryNs > 0L) {
+            secondaryNs
+        } else {
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+    } else if (swapPhaseNanos > 0L) {
+        swapPhaseNanos
+    } else if (secondaryNs > 0L) {
+        secondaryNs
     } else {
         SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
-} else if (swapPhaseNanos > 0L) {
-    swapPhaseNanos
-} else {
-    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
 }
 
 /**
