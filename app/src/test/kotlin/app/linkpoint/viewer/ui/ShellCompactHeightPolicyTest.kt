@@ -233,13 +233,13 @@ class ShellCompactHeightPolicyTest {
     }
 
     @Test
-    fun shouldCollectShellTelemetry_enablesCompactHeightBookPostureCyberpunkRailBelow840dp() {
+    fun shouldCollectShellTelemetry_suppressesCompactHeightBookPostureCyberpunkRailBelow840dp() {
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
-            hingeBoundsPx = HingeBoundsPx(left = 390, top = 0, right = 410, bottom = 500),
+            hingeBoundsPx = HingeBoundsPx(left = 332, top = 0, right = 341, bottom = 500),
             isSeparating = true,
         )
-        for (widthDp in listOf(560, 720, 839)) {
+        for (widthDp in listOf(560, 673, 720, 839)) {
             val isWide = shouldUseWideNavChrome(availWidthDp = widthDp.toFloat(), posture = bookPosture)
             assertFalse("Expected book posture below 840dp to keep isWide=false at ${widthDp}dp", isWide)
 
@@ -247,17 +247,84 @@ class ShellCompactHeightPolicyTest {
                 isWide = isWide,
                 isCompactHeight = true,
                 windowWidthDp = widthDp.dp,
+                posture = bookPosture,
             )
-            assertTrue("Expected compact book posture start rail at ${widthDp}dp", policy.useStartRail)
-            assertTrue(
-                "Expected Cyberpunk telemetry enabled in compact book posture at ${widthDp}dp",
-                shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
+            assertEquals(
+                "Expected compact narrow book posture at ${widthDp}dp to suppress start rail and keep bottom bar",
+                ShellCompactHeightPolicy(
+                    isCompactHeight = true,
+                    useStartRail = false,
+                    hideBottomBar = false,
+                    collapseHeaderToSingleLine = true,
+                    mergeHeaderIntoRail = false,
+                ),
+                policy,
             )
             assertFalse(
-                "Expected unrelated shell telemetry disabled in compact book posture at ${widthDp}dp",
+                "Expected Cyberpunk telemetry disabled in compact narrow book posture at ${widthDp}dp",
+                shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
+            )
+            assertTrue(
+                "Expected Winamp telemetry still enabled in compact narrow book posture at ${widthDp}dp",
+                shouldCollectShellTelemetry(NavChrome.WINAMP_CLASSIC, policy),
+            )
+            assertFalse(
+                "Expected unrelated shell telemetry disabled in compact narrow book posture at ${widthDp}dp",
                 shouldCollectShellTelemetry(NavChrome.BOTTOM_DOCK, policy),
             )
+
+            // Defensive: even if a caller passes isWide = true below 840dp in BOOK posture, start rail stays suppressed.
+            val defensivePolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = true,
+                windowWidthDp = widthDp.dp,
+                posture = bookPosture,
+            )
+            assertFalse(
+                "Expected narrow BOOK posture to suppress start rail even when isWide=true at ${widthDp}dp",
+                defensivePolicy.useStartRail,
+            )
+            assertFalse(defensivePolicy.hideBottomBar)
+            assertFalse(defensivePolicy.mergeHeaderIntoRail)
+            assertTrue(defensivePolicy.collapseHeaderToSingleLine)
         }
+
+        // At 840dp (BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) and wider, BOOK posture allows start rails and Cyberpunk telemetry.
+        val wideBookIsWide = shouldUseWideNavChrome(
+            availWidthDp = BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP,
+            posture = bookPosture,
+        )
+        assertTrue("Expected book posture at 840dp to enable isWide=true", wideBookIsWide)
+        val wideCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = wideBookIsWide,
+            isCompactHeight = true,
+            windowWidthDp = BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp,
+            posture = bookPosture,
+        )
+        assertEquals(
+            ShellCompactHeightPolicy(
+                isCompactHeight = true,
+                useStartRail = true,
+                hideBottomBar = true,
+                collapseHeaderToSingleLine = false,
+                mergeHeaderIntoRail = true,
+            ),
+            wideCompactBookPolicy,
+        )
+        assertTrue(
+            "Expected Cyberpunk telemetry enabled on 840dp compact BOOK posture",
+            shouldCollectShellTelemetry(NavChrome.CYBERPUNK, wideCompactBookPolicy),
+        )
+
+        // Non-separating BOOK posture (isBook == false) retains flat compact-landscape start rail at >= 560dp.
+        val nonSeparatingBook = bookPosture.copy(isSeparating = false)
+        val nonSeparatingPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+            posture = nonSeparatingBook,
+        )
+        assertTrue("Expected non-separating BOOK at 640dp compact height to allow start rail", nonSeparatingPolicy.useStartRail)
     }
 
     @Test
@@ -620,6 +687,97 @@ class ShellCompactHeightPolicyTest {
                 windowWidthDp = 840.dp,
                 posture = bookPosture,
             ).useStartRail,
+        )
+    }
+
+    @Test
+    fun shouldCollapseShellHeader_respectsFontScaleBreakpointCompactHeightAndUltraCompactWidth() {
+        val portraitPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 360.dp,
+        )
+        val compactLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+        )
+        val mergedLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+        )
+
+        // Below 1.5x breakpoint on standard portrait phone: keep full two-line header.
+        for (fontScale in listOf(1.0f, 1.3f, 1.49f)) {
+            assertFalse(
+                "Expected full header at fontScale=$fontScale on portrait phone",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale when compactPolicy requests collapse",
+                shouldCollapseShellHeader(
+                    compactPolicy = compactLandscapePolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale when ultra-compact width is active",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = true,
+                ),
+            )
+        }
+
+        // At and above 1.5x breakpoint: collapse header regardless of compact height or width.
+        for (fontScale in listOf(COMPACT_FONT_SCALE_BREAKPOINT, 1.5f, 2.0f)) {
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on portrait phone",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on compact landscape",
+                shouldCollapseShellHeader(
+                    compactPolicy = compactLandscapePolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = false,
+                ),
+            )
+            assertTrue(
+                "Expected collapsed header at fontScale=$fontScale on ultra-compact width",
+                shouldCollapseShellHeader(
+                    compactPolicy = portraitPolicy,
+                    fontScale = fontScale,
+                    isUltraCompactWidth = true,
+                ),
+            )
+        }
+
+        // Wide merged-header landscape has collapseHeaderToSingleLine = false; font scale still triggers collapse.
+        assertFalse(
+            shouldCollapseShellHeader(
+                compactPolicy = mergedLandscapePolicy,
+                fontScale = 1.0f,
+                isUltraCompactWidth = false,
+            ),
+        )
+        assertTrue(
+            shouldCollapseShellHeader(
+                compactPolicy = mergedLandscapePolicy,
+                fontScale = 1.5f,
+                isUltraCompactWidth = false,
+            ),
         )
     }
 }

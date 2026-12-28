@@ -1,6 +1,12 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.net.Circuit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -9,6 +15,29 @@ import java.time.Instant
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.round
+
+/**
+ * Measure the region's observed arrival from the start of simulator connection, not a poll
+ * performed after connection has already completed. An invalid zero duration remains a failure,
+ * never a fabricated positive latency sample.
+ */
+suspend fun <T> measureConnectionArrivalNanos(
+    state: StateFlow<T>,
+    arrived: (T) -> Boolean,
+    nanoTime: () -> Long = System::nanoTime,
+    connect: suspend () -> Unit,
+): Long = coroutineScope {
+    check(!arrived(state.value)) { "Region arrival must be measured before connection" }
+    val connectStart = nanoTime()
+    val arrival = async(start = CoroutineStart.UNDISPATCHED) {
+        val _ = withTimeout(30_000L) { state.first { arrived(it) } }
+        nanoTime()
+    }
+    connect()
+    val elapsed = arrival.await() - connectStart
+    check(elapsed > 0L) { "Non-positive measured region arrival duration" }
+    elapsed
+}
 
 @Serializable
 data class OperationMetric(
@@ -358,8 +387,7 @@ class LiveLatencyRecorder(
         note: String? = null,
     ) {
         val opName = canonicalCapabilityOperationName(capability)
-        val elapsedMs = nanosToElapsedMs(elapsedNanos)
-        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(round(elapsedMs).toLong().coerceAtLeast(0L))
+        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(nanosToSampleMs(elapsedNanos))
         recordOperationNanos(
             name = opName,
             elapsedNanos = elapsedNanos,
@@ -624,6 +652,11 @@ class LiveLatencyRecorder(
             if (elapsedNanos <= 0L) return 0.0
             val roundedMicrosMs = round(elapsedNanos / 1_000.0) / 1_000.0
             return if (roundedMicrosMs > 0.0) roundedMicrosMs else 0.001
+        }
+
+        fun nanosToSampleMs(elapsedNanos: Long): Long {
+            if (elapsedNanos <= 0L) return 0L
+            return ceil(elapsedNanos / 1_000_000.0).toLong().coerceAtLeast(1L)
         }
 
         private fun formatDurationMs(elapsedMs: Double): String = if (elapsedMs == elapsedMs.toLong().toDouble()) {

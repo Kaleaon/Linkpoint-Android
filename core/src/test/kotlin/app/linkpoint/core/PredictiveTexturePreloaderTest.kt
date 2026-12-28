@@ -21,9 +21,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -157,7 +155,7 @@ class PredictiveTexturePreloaderTest {
             }
 
         val diskCache = DiskByteCache(File(tempRoot, "tex_cache"), initialMaxBytes = 4L * 1024L * 1024L)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher =
                 TextureFetcher(
@@ -234,7 +232,7 @@ class PredictiveTexturePreloaderTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" }, maxDimension = 512)
             val texId = UUID.randomUUID()
@@ -564,7 +562,7 @@ class PredictiveTexturePreloaderTest {
             (0 until 4).map { idx ->
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue("Timed out waiting for startLatch", startLatch.await(10, java.util.concurrent.TimeUnit.SECONDS))
                         for (iter in 0 until 80) {
                             val yaw = (iter + idx) * 0.05f
                             val pose =

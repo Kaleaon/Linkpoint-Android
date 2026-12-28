@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +59,7 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
         onWorldPick: ((PickHit) -> Unit)? = null,
         onSecondaryPick: ((PickHit) -> Unit)? = null,
         onDoubleTap: ((Vec3) -> Unit)? = null,
+        isReadOnlyMeasureMode: () -> Boolean = { false },
     ): Pair<SharedViewportPickCoordinator, SharedRenderResourcePool> {
         val pose = CameraPose(
             eye = Vec3(70f, 65f, 27f),
@@ -91,6 +93,7 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
             onWorldDoubleTapProvider = { onDoubleTap },
             buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
             isBuildModeSelectionActive = isBuildModeSelectionActive,
+            isReadOnlyMeasureMode = isReadOnlyMeasureMode,
         )
         return coordinator to pool
     }
@@ -249,6 +252,50 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
             activeFilter = null
             assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
             assertEquals(REAR_VENDOR_LOCAL_ID, tapHits.last().obj.localId)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun measurePicksFilteredPrimWithoutDispatchingContextOrLandActions() {
+        val scene = sceneWithFrontAndRear(ClickAction.IGNORE)
+        var measuring = true
+        val tapHits = ArrayList<PickHit>()
+        val secondaryHits = ArrayList<PickHit>()
+        val stylusHits = ArrayList<PickHit>()
+        val doubleTapPoints = ArrayList<Vec3>()
+        val (coordinator, pool) = buildCoordinator(
+            scene = scene,
+            isBuildModeSelectionActive = { true },
+            buildPickCandidateFilterProvider = { { obj, _ -> obj.localId != IGNORE_FRONT_LOCAL_ID } },
+            onWorldPick = { tapHits += it },
+            onSecondaryPick = { secondaryHits += it },
+            onDoubleTap = { doubleTapPoints += it },
+            isReadOnlyMeasureMode = { measuring },
+        )
+        try {
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(IGNORE_FRONT_LOCAL_ID, tapHits.single().obj.localId)
+            assertFalse(coordinator.dispatchSecondaryPick(500f, 500f, 1000, 1000) { it() })
+            assertFalse(coordinator.dispatchStylusContextPick(500f, 500f, 1000, 1000, { it() }) { stylusHits += it })
+            assertFalse(coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertTrue(secondaryHits.isEmpty())
+            assertTrue(stylusHits.isEmpty())
+            assertTrue(doubleTapPoints.isEmpty())
+
+            // A delayed measurement pick must not fall through to normal actions after exit.
+            val posted = mutableListOf<() -> Unit>()
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { posted += it })
+            measuring = false
+            posted.single().invoke()
+            assertEquals(1, tapHits.size)
+
+            // Explicit exit restores the selection filter and standard interaction routes.
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(REAR_VENDOR_LOCAL_ID, tapHits.last().obj.localId)
+            assertTrue(coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(1, doubleTapPoints.size)
         } finally {
             pool.shutdown()
         }
