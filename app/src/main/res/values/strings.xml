@@ -185,6 +185,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Swap</string>
     <string name="contact_sheet_swap_pick_prompt">Tap another tile to swap with %1$s</string>
+    <string name="contact_sheet_swap_source_state">Selected to swap</string>
     <string name="contact_sheet_switch_angle_labels">Angle Labels</string>
     <string name="contact_sheet_switch_postcard_footer">Postcard Footer</string>
     <string name="contact_sheet_switch_transparent_cutout">Transparent Cutout</string>

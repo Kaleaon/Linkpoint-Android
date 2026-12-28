@@ -3,23 +3,39 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -27,6 +43,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -224,5 +241,256 @@ class PhototoolsTurnaroundComposeTest {
         } finally {
             ContactSheetComposer.recycleTiles(tiles)
         }
+    }
+
+    @Test
+    fun contactSheetStudioExposesHeadingTileRolesSwapStateAndNonNestedActionsInLookbookAndOrbit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rig = CameraRig()
+        val swapStateText = app.getString(R.string.contact_sheet_swap_source_state)
+        val sheetTitle = app.getString(R.string.contact_sheet_title)
+
+        fun buildTiles(preset: TurnaroundPreset): List<ContactSheetTile> {
+            val plan = TurnaroundCapture.buildPlan(preset, rig.captureRailAnchorPose())
+            return plan.angles.map { angle ->
+                val bmp = createBitmap(120, 150, Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(Color.rgb(200, 210, 220))
+                ContactSheetTile(index = angle.index, label = angle.label, pose = angle, bitmap = bmp)
+            }
+        }
+
+        var preset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
+        var tiles by mutableStateOf(buildTiles(TurnaroundPreset.LOOKBOOK_4))
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContactSheetStudioSheet(
+                        host = host,
+                        tiles = tiles,
+                        preset = preset,
+                        studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                        snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                        selectedFormat = SnapshotFormat.PNG,
+                        retakingTileIndex = null,
+                        onSelectGridPreset = { next ->
+                            val previous = tiles
+                            preset = next
+                            tiles = buildTiles(next)
+                            ContactSheetComposer.recycleTiles(previous)
+                        },
+                        onSwapTiles = { a, b -> tiles = ContactSheetComposer.swapTiles(tiles, a, b) },
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            // Sheet heading is focusable and exposes heading semantics
+            val _ = composeRule.onNode(isHeading() and hasText(sheetTitle))
+                .assertIsDisplayed()
+                .assert(isFocusable())
+
+            // Tiles expose Role.Button and selected state; default selected tile is index 2
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_2")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_0")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertIsNotSelected()
+
+            // Retake and Swap are sibling buttons (not nested inside tile_2) with >= 48dp touch targets
+            val _ = composeRule.onNodeWithTag("contact_sheet_retake_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assert(!hasAnyAncestor(hasTestTag("contact_sheet_tile_2")))
+            val _ = composeRule.onNodeWithTag("contact_sheet_swap_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assert(!hasAnyAncestor(hasTestTag("contact_sheet_tile_2")))
+                .performClick()
+            composeRule.waitForIdle()
+
+            // Active swap state exposes stateDescription, non-color swap badge, and polite prompt
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_2")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapStateText))
+            val _ = composeRule.onNodeWithTag("contact_sheet_tile_swap_badge_2", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contact_sheet_swap_tile_2")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapStateText))
+            val _ = composeRule.onNodeWithTag("contact_sheet_swap_prompt")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+            // Switch to 4-column ORBIT_360_8 and verify non-nested 48dp Retake & Swap controls
+            val _ = composeRule.onNodeWithTag("contact_sheet_grid_orbit_360_8")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("contact_sheet_retake_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(!hasAnyAncestor(hasTestTag("contact_sheet_tile_2")))
+            val _ = composeRule.onNodeWithTag("contact_sheet_swap_tile_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(!hasAnyAncestor(hasTestTag("contact_sheet_tile_2")))
+
+            // Trigger upload-unavailable inline error and verify assertive alert live region
+            val _ = composeRule.onNodeWithTag("contact_sheet_upload_sl").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("contact_sheet_inline_status")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        } finally {
+            ContactSheetComposer.recycleTiles(tiles)
+        }
+    }
+
+    @Test
+    fun contactSheetInlineStatusUsesAssertiveForErrorsAndPoliteForSuccess() {
+        var isError by mutableStateOf(true)
+        var statusText by mutableStateOf("Could not save contact sheet.")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ContactSheetControlsPanel(
+                        preset = TurnaroundPreset.LOOKBOOK_4,
+                        tiles = emptyList(),
+                        showAngleLabels = true,
+                        transparentCutout = false,
+                        chromaKeyAvailable = false,
+                        includePostcardFooter = true,
+                        swapSourceIndex = null,
+                        inlineStatus = statusText,
+                        inlineStatusIsError = isError,
+                        controlsEnabled = true,
+                        onSelectPreset = {},
+                        onShowAngleLabelsChange = {},
+                        onTransparentCutoutChange = {},
+                        onIncludePostcardFooterChange = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contact_sheet_inline_status")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        isError = false
+        statusText = "Saved contact sheet: studio.png"
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("contact_sheet_inline_status")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun contactSheetSelectedTileActionBarHandlesEdgeCasesAndRetakingDisabledState() {
+        val rig = CameraRig()
+        val plan = TurnaroundCapture.buildPlan(TurnaroundPreset.LOOKBOOK_4, rig.captureRailAnchorPose())
+        val singleTile = listOf(
+            ContactSheetTile(
+                index = plan.angles.first().index,
+                label = plan.angles.first().label,
+                pose = plan.angles.first(),
+                bitmap = createBitmap(120, 150, Bitmap.Config.ARGB_8888),
+            ),
+        )
+        var tiles by mutableStateOf<List<ContactSheetTile>>(emptyList())
+        var retakingIndex by mutableStateOf<Int?>(null)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ContactSheetSelectedTileActionBar(
+                            tiles = tiles,
+                            selectedTileIndex = 0,
+                            swapSourceIndex = null,
+                            retakingTileIndex = retakingIndex,
+                            controlsEnabled = retakingIndex == null,
+                            onRetakeTile = {},
+                            onToggleSwapTile = {},
+                        )
+                    }
+                }
+            }
+
+            // Empty tiles hides the action bar
+            composeRule.onNodeWithTag("contact_sheet_selected_tile_actions").assertDoesNotExist()
+
+            // Single tile shows Retake but hides Swap
+            tiles = singleTile
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("contact_sheet_retake_tile_0")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("contact_sheet_swap_tile_0").assertDoesNotExist()
+
+            // Active retake disables the Retake control
+            retakingIndex = 0
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("contact_sheet_retake_tile_0")
+                .assertIsNotEnabled()
+        } finally {
+            ContactSheetComposer.recycleTiles(singleTile)
+        }
+    }
+
+    @Test
+    fun contactSheetPresetChipsExposeRadioRoleAndReflowAt200PercentFontScale() {
+        var selectedPreset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        ContactSheetGridSelectorRow(
+                            selectedPreset = selectedPreset,
+                            enabled = true,
+                            onSelectPreset = { selectedPreset = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_lookbook_4")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected()
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_vendor_6")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_orbit_360_8")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(TurnaroundPreset.ORBIT_360_8, selectedPreset)
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_orbit_360_8").assertIsSelected()
     }
 }

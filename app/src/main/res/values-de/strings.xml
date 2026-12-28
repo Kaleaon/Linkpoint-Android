@@ -163,6 +163,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Tauschen</string>
     <string name="contact_sheet_swap_pick_prompt">Tippe auf eine andere Kachel zum Tauschen mit %1$s</string>
+    <string name="contact_sheet_swap_source_state">Zum Tauschen ausgewählt</string>
     <string name="contact_sheet_switch_angle_labels">Winkelbeschriftungen</string>
     <string name="contact_sheet_switch_postcard_footer">Postkarten-Fußzeile</string>
     <string name="contact_sheet_switch_transparent_cutout">Transparenter Ausschnitt</string>

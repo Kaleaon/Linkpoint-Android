@@ -171,6 +171,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Поменять</string>
     <string name="contact_sheet_swap_pick_prompt">Нажмите на другой кадр, чтобы поменять местами с %1$s</string>
+    <string name="contact_sheet_swap_source_state">Выбрано для замены</string>
     <string name="contact_sheet_switch_angle_labels">Подписи ракурсов</string>
     <string name="contact_sheet_switch_postcard_footer">Подпись открытки</string>
     <string name="contact_sheet_switch_transparent_cutout">Прозрачный вырез</string>
