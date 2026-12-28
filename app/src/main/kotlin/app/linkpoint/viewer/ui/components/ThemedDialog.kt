@@ -148,8 +148,9 @@ internal fun resolveThemedDialogFooterChrome(
 }
 
 /**
- * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
- * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
+ * Resolves WCAG-verified modal chrome tokens (`>= resolved.textFloor` text, `>= resolved.chromeFloor`
+ * border, drag-handle, and close-icon contrast) from [panelChromeStyle] and [ResolvedLook] for any
+ * palette × layout pair.
  */
 internal fun modalChromeTokens(
     pack: LayoutPack,
@@ -1300,6 +1301,7 @@ internal fun ThemedDialog(
                         glassEnabled = glassEnabled,
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
+                        frameSurfaceBackground = tokens.surfaceColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->

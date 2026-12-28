@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-internal fun ViewerSession.onCircuitMessage(rx: Received, sourceCircuit: Circuit) = onMessage(rx, sourceCircuit = sourceCircuit)
-
 internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean = true, sourceCircuit: Circuit? = null) {
     _raw.tryEmit(rx)
     if (rx.id in ObjectDecoder.MESSAGE_IDS) {

@@ -150,11 +150,11 @@ internal suspend fun ViewerSession.updateAccountMaturityImpl(target: MaturityRat
     }
 }
 
-/** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
-fun ViewerSession.sendOneShotAnimation(animationId: UUID) = sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
-
 /** Start or stop one or more avatar animations via `AgentAnimation` (used by client-side AO & presence). */
-internal fun ViewerSession.sendAnimationsImpl(updates: List<Pair<UUID, Boolean>>, autoStopOneShots: Boolean = false) {
+internal fun ViewerSession.sendAnimationsImpl(
+    updates: List<Pair<UUID, Boolean>>,
+    autoStopOneShots: Boolean = false,
+) {
     if (updates.isEmpty() || tearingDown || _state.value != ConnectionState.CONNECTED) return
     val identity = snapshotSessionIdentity() ?: return
     val root = circuit ?: return

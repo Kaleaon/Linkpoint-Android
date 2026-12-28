@@ -154,7 +154,7 @@ internal suspend fun ViewerSession.enterSimulator(
                             reconcileAttachmentLifecycle()
                             flushDeferredCofRemovals()
                         }
-                        if (rx.id == Msg.SimStats) dispatchRootCircuitMessage(fresh, rx) else onCircuitMessage(rx, fresh)
+                        dispatchRootCircuitMessage(fresh, rx)
                     }
                 },
             )
@@ -467,7 +467,7 @@ private fun ViewerSession.restorePreviousCircuit(
                         reconcileAttachmentLifecycle()
                         flushDeferredCofRemovals()
                     }
-                    if (rx.id == Msg.SimStats) dispatchRootCircuitMessage(previous, rx) else onCircuitMessage(rx, previous)
+                    dispatchRootCircuitMessage(previous, rx)
                 }
             },
             scope.launch(start = CoroutineStart.UNDISPATCHED) {

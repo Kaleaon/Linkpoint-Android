@@ -667,8 +667,8 @@ internal fun ViewerSession.advanceSimulatorAnimationEpoch() {
     // AgentMovementComplete path that doesn't explicitly reset the coordinator.
     localOneShotAnimationCoordinator.reset {
         _simulatorAnimationEpoch.update { it + 1L }
+        scene.advanceAnimationEpoch()
     }
-    scene.advanceAnimationEpoch()
 }
 
 /**
