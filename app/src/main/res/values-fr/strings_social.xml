@@ -1843,6 +1843,7 @@
     <string name="social_rlva_desc_sendgesture">Bloquer les gestes</string>
     <string name="social_rlva_desc_sendim">Bloquer les IM sortants</string>
     <string name="social_rlva_desc_setenv">Verrouiller l\'environnement</string>
+    <string name="social_rlva_desc_setgroup">Verrouiller le groupe actif</string>
     <string name="social_rlva_desc_setsphere">Sphère de vision active</string>
     <string name="social_rlva_desc_share">Bloquer le partage</string>
     <string name="social_rlva_desc_showhud">Masquer les HUD</string>
@@ -1878,6 +1879,7 @@
     <string name="social_rlva_flag_location_hidden">Emplacement masqué</string>
     <string name="social_rlva_flag_minimap_hidden">Mini-carte masquée</string>
     <string name="social_rlva_flag_names_hidden">Noms masqués</string>
+    <string name="social_rlva_flag_setgroup_locked">Groupe verrouillé</string>
     <string name="social_rlva_flag_sit_locked">Assise verrouillée</string>
     <string name="social_rlva_flag_sprint_locked">Sprint verrouillé</string>
     <string name="social_rlva_flag_tp_lures_blocked">Leurres TP bloqués</string>
@@ -1886,12 +1888,14 @@
     <string name="social_rlva_flag_viewscript_locked">Scripts verrouillés</string>
     <string name="social_rlva_flag_vision_sphere">Sphère de vision</string>
     <string name="social_rlva_flag_world_map_locked">Carte du monde verrouillée</string>
+    <string name="social_rlva_group_locked_notice">Le groupe actif et le titre sont verrouillés par RLVa</string>
     <string name="social_rlva_guard_cam_max">Caméra ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Caméra ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">S\'asseoir ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
     <string name="social_rlva_hub_title">Centre de sécurité RLVa</string>
     <string name="social_rlva_last_blocked_preview">Dernier bloqué : %1$s de %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Quitter votre groupe actif est verrouillé par RLVa</string>
     <string name="social_rlva_log_clear">Effacer le journal</string>
     <string name="social_rlva_log_empty">Aucune commande RLVa enregistrée dans cette session.</string>
     <string name="social_rlva_log_owner_trusted">Propriétaire approuvé</string>
@@ -2133,4 +2137,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DE %1$d</string>
     <string name="system_dialog_script_owner">Propriétaire: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Bloqué par la restriction active RLVa @tprequest.</string>
 </resources>

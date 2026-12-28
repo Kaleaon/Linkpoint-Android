@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -212,6 +213,13 @@ data class SurfaceCornerRadii(
             topEnd = top,
             bottomEnd = bottom,
             bottomStart = bottom,
+        )
+
+        fun cyberpunkChamfer(cutSize: Dp = 8.dp): SurfaceCornerRadii = SurfaceCornerRadii(
+            topStart = 0.dp,
+            topEnd = cutSize,
+            bottomEnd = 0.dp,
+            bottomStart = cutSize,
         )
     }
 }
@@ -1066,9 +1074,16 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean = false,
 ): Modifier = drawWithCache {
-    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
-    val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
+    val effectiveGlassEnabled = glassEnabled && !highContrast
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, effectiveGlassEnabled)
+    val outerRimColor = resolveFrutigerAeroOuterRimColor(
+        base = effectiveBase,
+        accent = accent,
+        minRatio = minRimRatio,
+    )
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
     val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
     val topRightRadiusPx = (cornerRadii?.topRight(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
@@ -1093,7 +1108,7 @@ fun Modifier.frutigerAeroGloss(
     } else {
         null
     }
-    val innerPath = if (hasAsymmetricCorners) {
+    val innerPath = if (hasAsymmetricCorners && !highContrast) {
         asymmetricRoundRectPath(
             size = size,
             topLeftRadiusPx = topLeftRadiusPx,
@@ -1105,16 +1120,20 @@ fun Modifier.frutigerAeroGloss(
     } else {
         null
     }
-    val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val agslShader: RuntimeShader? = if (effectiveGlassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL) }.getOrNull()
     } else {
         null
     }
-    val upperGloss = frutigerAeroUpperGlossBrush(
-        baseLuminance = ColorContrast.relativeLuminance(base),
-        accent = accent,
-        highlight = highlight,
-    )
+    val upperGloss = if (highContrast) {
+        null
+    } else {
+        frutigerAeroUpperGlossBrush(
+            baseLuminance = ColorContrast.relativeLuminance(base),
+            accent = accent,
+            highlight = highlight,
+        )
+    }
     onDrawBehind {
         drawFrutigerAeroGloss(
             agslShader = agslShader,
@@ -1129,6 +1148,7 @@ fun Modifier.frutigerAeroGloss(
             innerPath = innerPath,
             upperGloss = upperGloss,
             drawRim = drawRim,
+            highContrast = highContrast,
         )
     }
 }
@@ -1162,12 +1182,13 @@ internal fun DrawScope.drawFrutigerAeroGloss(
     insetPx: Float,
     outerPath: Path?,
     innerPath: Path?,
-    upperGloss: Brush,
+    upperGloss: Brush?,
     drawRim: Boolean = true,
     isChamfered: Boolean = false,
+    highContrast: Boolean = false,
 ) {
     val rimStroke = Stroke(width = insetPx)
-    if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    if (!highContrast && agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         drawContext.canvas.nativeCanvas.isHardwareAccelerated
     ) {
         agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
@@ -1182,36 +1203,44 @@ internal fun DrawScope.drawFrutigerAeroGloss(
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
-        drawPath(path = outerPath, brush = upperGloss)
+        if (!highContrast && upperGloss != null) {
+            drawPath(path = outerPath, brush = upperGloss)
+        }
     } else {
         drawGlassRoundRect(color = base, cornerRadius = topCorner, isChamfered = isChamfered)
-        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner, isChamfered = isChamfered)
+        if (!highContrast && upperGloss != null) {
+            drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner, isChamfered = isChamfered)
+        }
     }
     if (drawRim) {
-        // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
-        if (outerPath != null && innerPath != null) {
-            drawPath(
-                path = innerPath,
-                color = highlight.copy(alpha = 0.42f),
-                style = rimStroke,
-            )
+        // Signature Aero inner glass highlight (suppressed in high contrast) + contrast-verified single 1dp outer rim
+        if (outerPath != null) {
+            if (!highContrast && innerPath != null) {
+                drawPath(
+                    path = innerPath,
+                    color = highlight.copy(alpha = 0.42f),
+                    style = rimStroke,
+                )
+            }
             drawPath(
                 path = outerPath,
                 color = outerRimColor,
                 style = rimStroke,
             )
         } else {
-            drawGlassRoundRect(
-                color = highlight.copy(alpha = 0.42f),
-                topLeft = Offset(insetPx, insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
-                ),
-                cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
-                style = rimStroke,
-                isChamfered = isChamfered,
-            )
+            if (!highContrast) {
+                drawGlassRoundRect(
+                    color = highlight.copy(alpha = 0.42f),
+                    topLeft = Offset(insetPx, insetPx),
+                    size = Size(
+                        (size.width - 2f * insetPx).coerceAtLeast(0f),
+                        (size.height - 2f * insetPx).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
+                    style = rimStroke,
+                    isChamfered = isChamfered,
+                )
+            }
             drawGlassRoundRect(
                 color = outerRimColor,
                 cornerRadius = topCorner,
@@ -1244,8 +1273,24 @@ fun resolveFrutigerAeroGlossWeights(
     base: Color,
     accent: Color,
     glassEnabled: Boolean,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean = false,
 ): FrutigerAeroGlossWeights {
-    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled && !highContrast)
+    val outerRimColor = resolveFrutigerAeroOuterRimColor(
+        base = effectiveBase,
+        accent = accent,
+        minRatio = minRimRatio,
+    )
+    if (highContrast) {
+        return FrutigerAeroGlossWeights(
+            effectiveBase = effectiveBase,
+            upperPeak = 0f,
+            upperFloor = 0f,
+            bottomPeak = 0f,
+            outerRimColor = outerRimColor,
+        )
+    }
     val baseLum = ColorContrast.relativeLuminance(effectiveBase)
     val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLum)
     return FrutigerAeroGlossWeights(
@@ -1253,7 +1298,7 @@ fun resolveFrutigerAeroGlossWeights(
         upperPeak = upperPeak,
         upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
         bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLum),
-        outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent),
+        outerRimColor = outerRimColor,
     )
 }
 
@@ -1276,6 +1321,8 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
     drawRim: Boolean = true,
     alphaScale: Float = 1f,
     isChamfered: Boolean = false,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
     if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
@@ -1284,6 +1331,8 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         base = base,
         accent = accent,
         glassEnabled = glassEnabled,
+        minRimRatio = minRimRatio,
+        highContrast = highContrast,
     )
     val effectiveBase = if (clampedScale < 1f) {
         weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
@@ -1297,17 +1346,6 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
 
-    val glossBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
-            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
-            0.49f to Color.Transparent,
-            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
-        ),
-        startY = topLeft.y,
-        endY = topLeft.y + size.height,
-    )
-
     drawGlassRoundRect(
         color = effectiveBase,
         topLeft = topLeft,
@@ -1315,27 +1353,41 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         cornerRadius = corner,
         isChamfered = isChamfered,
     )
-    drawGlassRoundRect(
-        brush = glossBrush,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
-        isChamfered = isChamfered,
-    )
+    if (!highContrast) {
+        val glossBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+                0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+                0.49f to Color.Transparent,
+                1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+            ),
+            startY = topLeft.y,
+            endY = topLeft.y + size.height,
+        )
+        drawGlassRoundRect(
+            brush = glossBrush,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+            isChamfered = isChamfered,
+        )
+    }
     if (drawRim) {
-        val insetPx = 1.dp.toPx()
-        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            drawGlassRoundRect(
-                color = highlight.copy(alpha = 0.42f * clampedScale),
-                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
-                ),
-                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
-                style = Stroke(width = insetPx),
-                isChamfered = isChamfered,
-            )
+        if (!highContrast) {
+            val insetPx = 1.dp.toPx()
+            if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+                drawGlassRoundRect(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                    size = Size(
+                        (size.width - 2f * insetPx).coerceAtLeast(0f),
+                        (size.height - 2f * insetPx).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                    style = Stroke(width = insetPx),
+                    isChamfered = isChamfered,
+                )
+            }
         }
         drawGlassRoundRect(
             color = outerRimColor,
@@ -1638,6 +1690,8 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
     drawRim: Boolean = true,
     drawOuterRim: Boolean = true,
     alphaScale: Float = 1f,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
     if (radius <= 0f || clampedScale <= 0f) return
@@ -1646,6 +1700,8 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
         base = base,
         accent = accent,
         glassEnabled = glassEnabled,
+        minRimRatio = minRimRatio,
+        highContrast = highContrast,
     )
     val effectiveBase = if (clampedScale < 1f) {
         weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
@@ -1655,16 +1711,20 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
     val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
         if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
     }
-    val glossBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
-            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
-            0.49f to Color.Transparent,
-            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
-        ),
-        startY = center.y - radius,
-        endY = center.y + radius,
-    )
+    val glossBrush = if (highContrast) {
+        null
+    } else {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+                0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+                0.49f to Color.Transparent,
+                1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+            ),
+            startY = center.y - radius,
+            endY = center.y + radius,
+        )
+    }
     val insetPx = 1.dp.toPx()
     val clampedInner = innerRadius.coerceIn(0f, radius)
 
@@ -1680,14 +1740,16 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
                 style = ringStroke,
             )
         }
-        drawCircle(
-            brush = glossBrush,
-            radius = midRadius,
-            center = center,
-            style = ringStroke,
-        )
+        if (glossBrush != null) {
+            drawCircle(
+                brush = glossBrush,
+                radius = midRadius,
+                center = center,
+                style = ringStroke,
+            )
+        }
         if (drawRim) {
-            if (ringWidth > 2f * insetPx) {
+            if (!highContrast && ringWidth > 2f * insetPx) {
                 drawCircle(
                     color = highlight.copy(alpha = 0.42f * clampedScale),
                     radius = (radius - insetPx).coerceAtLeast(clampedInner),
@@ -1719,13 +1781,15 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
                 center = center,
             )
         }
-        drawCircle(
-            brush = glossBrush,
-            radius = radius,
-            center = center,
-        )
+        if (glossBrush != null) {
+            drawCircle(
+                brush = glossBrush,
+                radius = radius,
+                center = center,
+            )
+        }
         if (drawRim) {
-            if (radius > insetPx) {
+            if (!highContrast && radius > insetPx) {
                 drawCircle(
                     color = highlight.copy(alpha = 0.42f * clampedScale),
                     radius = (radius - insetPx).coerceAtLeast(0f),
@@ -1850,7 +1914,10 @@ private class ThemedFrutigerAeroGlossNode(
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
+        val look = currentValueOf(LocalLinkpointLook)
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val highContrast = look.highContrast
+        val effectiveGlassEnabled = glassEnabled && !highContrast
         val (accent, highlight) = resolveFrutigerAeroGlossColors(cs)
         val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
         val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
@@ -1903,7 +1970,7 @@ private class ThemedFrutigerAeroGlossNode(
             null to null
         }
 
-        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val agslShader = if (effectiveGlassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
                 cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL) }.getOrNull()
                 shaderInitialized = true
@@ -1913,7 +1980,9 @@ private class ThemedFrutigerAeroGlossNode(
             null
         }
 
-        val upperGloss = if (cachedUpperGloss == null ||
+        val upperGloss = if (highContrast) {
+            null
+        } else if (cachedUpperGloss == null ||
             cachedTint != tint ||
             cachedAccent != accent ||
             cachedHighlight != highlight
@@ -1929,11 +1998,15 @@ private class ThemedFrutigerAeroGlossNode(
                 cachedHighlight = highlight
             }
         } else {
-            cachedUpperGloss!!
+            cachedUpperGloss
         }
 
-        val effectiveBase = resolveFrutigerAeroGlossBase(tint, glassEnabled)
-        val outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent)
+        val effectiveBase = resolveFrutigerAeroGlossBase(tint, effectiveGlassEnabled)
+        val outerRimColor = resolveFrutigerAeroOuterRimColor(
+            base = effectiveBase,
+            accent = accent,
+            minRatio = look.chromeFloor,
+        )
         drawFrutigerAeroGloss(
             agslShader = agslShader,
             base = effectiveBase,
@@ -1947,6 +2020,7 @@ private class ThemedFrutigerAeroGlossNode(
             innerPath = innerPath,
             upperGloss = upperGloss,
             drawRim = drawRim,
+            highContrast = highContrast,
         )
         drawContent()
     }
