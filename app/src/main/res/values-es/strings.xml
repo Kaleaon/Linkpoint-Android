@@ -456,8 +456,8 @@
     <string name="bom_layer_cat_body_parts">Partes del cuerpo</string>
     <string name="bom_layer_cat_bom">Capas BoM</string>
     <string name="bom_layer_cat_clothing">Ropa</string>
-    <string name="bom_layer_channel_baked_texture">Textura horneada: %1$s…</string>
-    <string name="bom_layer_channel_baked_texture_pending">Textura horneada: Pendiente / Respaldo clásico</string>
+    <string name="bom_layer_channel_baked_texture">Textura generada: %1$s…</string>
+    <string name="bom_layer_channel_baked_texture_pending">Textura generada: Pendiente / Respaldo clásico</string>
     <string name="bom_layer_channel_clear_local_preview">Borrar vista previa</string>
     <string name="bom_layer_channel_composite_none">Pila compuesta: Ninguna</string>
     <string name="bom_layer_channel_composite_stack">Compuesto (Piel → Arriba): %1$s</string>
@@ -1305,7 +1305,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Contenido de la nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Título de la nota</string>
     <string name="commerce_inventory_shopping_too_retry">Reintentar</string>
-    <string name="commerce_inventory_shopping_too_saving">Salvando…</string>
+    <string name="commerce_inventory_shopping_too_saving">Guardando…</string>
     <string name="commerce_ledger_amount">Importe</string>
     <string name="commerce_ledger_projected_balance">Saldo proyectado</string>
     <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>
@@ -1618,14 +1618,14 @@
         <item quantity="other">%1$d vértices</item>
     </plurals>
     <string name="contacts_open_link_failed">No hay ninguna aplicación disponible para abrir este enlace.</string>
-    <string name="core_appearance_bake_in_progress">Horneando apariencia…</string>
-    <string name="core_appearance_bake_requesting">Solicitando horneado de apariencia en el grid…</string>
+    <string name="core_appearance_bake_in_progress">Procesando bake de apariencia…</string>
+    <string name="core_appearance_bake_requesting">Solicitando bake de apariencia en el grid…</string>
     <string name="core_appearance_bake_syncing_shape">Sincronizando forma corporal con el grid…</string>
-    <string name="core_appearance_failed_grid_bake_http">Error en el horneado del grid (HTTP %1$d)</string>
-    <string name="core_appearance_failed_grid_bake_request">Error en la solicitud de horneado del grid</string>
-    <string name="core_appearance_failed_grid_bake_request_detail">Error en la solicitud de horneado del grid: %1$s</string>
-    <string name="core_appearance_failed_legacy_bake">Error en el horneado de apariencia heredado</string>
-    <string name="core_appearance_failed_legacy_bake_detail">Error en el horneado de apariencia heredado: %1$s</string>
+    <string name="core_appearance_failed_grid_bake_http">Error en el bake del grid (HTTP %1$d)</string>
+    <string name="core_appearance_failed_grid_bake_request">Error en la solicitud de bake del grid</string>
+    <string name="core_appearance_failed_grid_bake_request_detail">Error en la solicitud de bake del grid: %1$s</string>
+    <string name="core_appearance_failed_legacy_bake">Error en el bake de apariencia heredado</string>
+    <string name="core_appearance_failed_legacy_bake_detail">Error en el bake de apariencia heredado: %1$s</string>
     <string name="core_appearance_failed_not_connected">No conectado al grid</string>
     <string name="core_appearance_failed_rlva_shape_restricted">La edición de forma está restringida por RLVa.</string>
     <string name="core_appearance_failed_save_new_shape">No se pudo guardar la nueva forma</string>
@@ -1644,14 +1644,14 @@
     <string name="core_appearance_failed_worn_shape_no_modify">La forma puesta no se puede modificar — usa Guardar como nuevo</string>
     <string name="core_appearance_save_new_shape">Guardando nueva forma en el inventario…</string>
     <string name="core_appearance_save_new_wearable">Guardando nuevo %1$s…</string>
-    <string name="core_appearance_success_baked_on_grid">Apariencia horneada en el grid</string>
+    <string name="core_appearance_success_baked_on_grid">Bake de apariencia completado en el grid</string>
     <string name="core_appearance_success_saved_and_equipped_new_shape">Nueva forma \'%1$s\' guardada y equipada</string>
     <string name="core_appearance_success_saved_and_synced_shape">Forma guardada y sincronizada con el grid</string>
     <string name="core_appearance_success_saved_body_shape">Forma corporal \'%1$s\' guardada y sincronizada con el grid</string>
-    <string name="core_appearance_success_saved_new_shape_baked">Nueva forma \'%1$s\' guardada y horneada en el grid</string>
+    <string name="core_appearance_success_saved_new_shape_baked">Nueva forma \'%1$s\' guardada y procesada en el grid</string>
     <string name="core_appearance_success_saved_new_shape_synced">Nueva forma \'%1$s\' guardada y sincronizada con el grid</string>
     <string name="core_appearance_success_saved_wearable">%1$s \'%2$s\' guardado</string>
-    <string name="core_appearance_success_saved_wearable_copy_baked">Copia \'%1$s\' guardada y horneada en el grid</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">Copia \'%1$s\' guardada y procesada en el grid</string>
     <string name="core_appearance_success_synced_body_shape">Forma corporal sincronizada con el grid</string>
     <string name="core_appearance_success_synced_to_grid">Apariencia sincronizada con el grid</string>
     <string name="core_appearance_upload_shape">Subiendo forma al grid…</string>
@@ -5588,6 +5588,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de apariencia</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d atuendo</item>
+        <item quantity="many">%1$d atuendos</item>
+        <item quantity="other">%1$d atuendos</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Volver a %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Aún no hay atuendos en esta carpeta.</string>
+    <string name="outfits_folder_tree_folders_section">Carpetas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Mis atuendos</string>
     <string name="outfits_hygiene_broken_links_row">Enlaces rotos (%1$d)</string>
     <string name="outfits_hygiene_button">Mantenimiento</string>
     <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>
@@ -5909,7 +5919,7 @@
     <string name="phototools_action_hide_hud">Ocultar HUD</string>
     <string name="phototools_action_locked_rlva">Cerrado (RLVa)</string>
     <string name="phototools_action_my_environments">Mis entornos</string>
-    <string name="phototools_action_saving">Salvando…</string>
+    <string name="phototools_action_saving">Guardando…</string>
     <string name="phototools_action_stage_avatars">Colocar avatares</string>
     <string name="phototools_action_stage_avatars_count">Colocar avatares (%1$d)</string>
     <string name="phototools_action_stitching">Estúpido…</string>
@@ -6473,7 +6483,7 @@
     <string name="render_auto_reason_sdk_too_old">El modo automático eligió OpenGL ES porque Vulkan automático requiere Android API %1$d+ (el dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">El modo automático eligió OpenGL ES porque el soporte de hardware Vulkan 1.1+ no está disponible en este dispositivo.</string>
     <string name="render_auto_reason_vulkan_unsupported">El modo automático eligió OpenGL ES porque este dispositivo informa Vulkan %1$d.%2$d (se requiere Vulkan 1.1+).</string>
-    <string name="render_engine_filament_subtitle">Materiales PBR de base física, cielo IBL, sombras de sol cascadas, y florecer</string>
+    <string name="render_engine_filament_subtitle">Materiales PBR basados en física, cielo IBL, sombras solares en cascada y bloom</string>
     <string name="render_engine_gles_subtitle">Motor ligero de shaders y listas de dibujo GLES 3.0 (con respaldo ES 2.0) inspirado en Lumiya</string>
     <string name="render_engine_status_gpu">GPU detectada: %1$s · Activo: %2$s</string>
     <string name="render_engine_status_requested_active">Solicitado: %1$s · Activo: %2$s</string>
@@ -7421,14 +7431,14 @@
     <string name="settings_controls_settings_invert_look_y_pitch">Invertir Mira Y (Pitch)</string>
     <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ya está asignado a “%2$s”. ¿Reasignarlo?</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">Teclado / Stick Turn Speed: %1$s</string>
-    <string name="settings_controls_settings_left_stick_moves_right_stick">Movimientos del palo izquierdo, el bastón derecho gira la cámara, un salto, la cuerda B, la mosca Y, zoom LT/RT</string>
+    <string name="settings_controls_settings_left_stick_moves_right_stick">Stick izquierdo mueve, stick derecho gira la cámara, A saltar, B agacharse, Y volar, LT/RT zoom</string>
     <string name="settings_controls_settings_listening_for_hardware_input">Escuchando la entrada de hardware…</string>
     <string name="settings_controls_settings_overwrite">Sobreescritura</string>
     <string name="settings_controls_settings_rebind">Rebinado %1$s</string>
     <string name="settings_controls_settings_reset_sl_defaults">Restablecer valores SL</string>
     <string name="settings_controls_settings_stick_deadzone">Zona muerta del stick: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Pulse cualquier tecla o botón del controlador para rebinar</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Los flechas se mueven, Estrato Shift+A/D, salto/crouch E/C, mosca F, M mouselook</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Flechas mueven, Shift+A/D desplazamiento lateral, E/C saltar/agacharse, F volar, M vista de ratón</string>
     <string name="settings_controls_stick_deadzone">Zona muerta del joystick</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Mando %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Háptica táctil activa · Controles SL %1$s</string>
@@ -8501,7 +8511,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Guardar y vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Guardar el ajuste actual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Ahorro</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crea una nueva forma modificable que se puede usar en piezas corporales, la usa y solicita un pastel de Apariencia de Servidor-Side.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Crea una nueva forma modificable en Partes del cuerpo, la viste y solicita un bake de apariencia en el servidor.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Guardar como nueva forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nombre de la forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Quítate.</string>
@@ -8585,7 +8595,7 @@
     <string name="settings_outfits_appearance_save_as_new_shape">Guardar como nueva forma</string>
     <string name="settings_outfits_appearance_save_copy_dialog_title">Guardar %1$s como copia</string>
     <string name="settings_outfits_appearance_saved">Guardado</string>
-    <string name="settings_outfits_appearance_saving_wearable">Salvar el desgaste…</string>
+    <string name="settings_outfits_appearance_saving_wearable">Guardando prenda…</string>
     <string name="settings_outfits_appearance_shape_baking">Solicitando panadería…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Brazos</string>
     <string name="settings_outfits_appearance_shape_category_body">Cuerpo</string>
@@ -10090,7 +10100,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_enter">Entrar a Mi Mundo</string>
     <string name="shell_login_world_offline_planet_desc">Tu propio planeta sin conexión, generado a partir de la semilla %1$d. Recórrelo por completo, pasando por ambos polos. No requiere cuenta.</string>
     <string name="shell_login_world_seed">Mundo · semilla %1$d</string>
-    <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Acceso a la parrilla</string>
+    <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Acceso al grid</string>
     <string name="shell_logo_content_description">Logotipo de Linkpoint</string>
     <string name="shell_logo_full_content_description">Linkpoint, comunicador de SecondLife</string>
     <string name="shell_logs_cleared">Registros guardados borrados.</string>
@@ -11138,7 +11148,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes caja, copias de contenido en una carpeta, luego limpia</string>
     <string name="social_info_save">Guardar</string>
     <string name="social_info_save_attachment">Guardar el acceso</string>
-    <string name="social_info_saved_to_inventory">Salvado al Inventario</string>
+    <string name="social_info_saved_to_inventory">Guardado en el inventario</string>
     <string name="social_info_search_loaded_folders_items">Buscar carpetas y elementos cargados…</string>
     <string name="social_info_search_results">Resultados de búsqueda</string>
     <string name="social_info_set_tag">Activar título</string>
@@ -13490,6 +13500,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_animation_explorer_title">Explorador de animaciones</string>
     <string name="world_animation_explorer_unknown_source">Origen desconocido</string>
     <string name="world_ao_add_animation_chip">Añadir animación</string>
+    <string name="world_ao_body_attachment_fallback">AO de accesorio corporal</string>
     <string name="world_ao_client_enabled_summary">Anula estar de pie, caminar, correr, volar, flotar y sentarse sin HUDs con script</string>
     <string name="world_ao_client_enabled_title">AO del cliente activado</string>
     <string name="world_ao_confirm_delete_set_message">Elimina permanentemente el juego \"%1$s\" Animation Overrider y sus asignaciones de ranura.</string>
@@ -13560,6 +13571,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_rename_set_title">Renombrar conjunto AO</string>
     <string name="world_ao_section_animation_slots">Ranuras de animación</string>
     <string name="world_ao_section_sets">Conjuntos AO</string>
+    <string name="world_ao_server_override_fallback">AO del servidor</string>
     <string name="world_ao_shuffle_chip">Aleatorio</string>
     <string name="world_ao_sit_mode_always">Siempre</string>
     <string name="world_ao_sit_mode_always_summary">Reproduce siempre el asiento del AO, incluso en muebles con script y poseballs</string>
@@ -13568,6 +13580,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
     <string name="world_ao_stop_preview_anim_cd">Detener vista previa local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflicto de AO corporal (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
@@ -13577,6 +13590,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Apagado · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflicto de AO del servidor (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cedido a %1$s</string>
@@ -13584,8 +13598,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_tab_slots">Ranuras AO</string>
     <string name="world_ao_transport_idle_format">Activo: %1$s</string>
     <string name="world_ao_transport_off">AO del cliente desactivado</string>
-    <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD con script anima tu avatar</string>
-    <string name="world_ao_yield_hud_title">Ceder al AO del HUD equipado</string>
+    <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD equipado, un AO corporal o una anulación del servidor anima tu avatar</string>
+    <string name="world_ao_yield_hud_title">Ceder al AO externo</string>
     <string name="world_area_search_action_clear_beacon">Quitar baliza</string>
     <string name="world_area_search_action_derez">Retirar</string>
     <string name="world_area_search_action_deselect">Deseleccionar</string>
@@ -14215,6 +14229,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_base_material_load_failed">Error al cargar el recurso de material base.</string>
     <string name="world_build_studio_blank">En blanco</string>
     <string name="world_build_studio_blank_texture_name">Textura en blanco</string>
+    <string name="world_build_studio_box_select">Selección por caja</string>
     <string name="world_build_studio_browse">Navega</string>
     <string name="world_build_studio_bulk_content_perms_all">Todos</string>
     <string name="world_build_studio_bulk_content_perms_apply">Aplicar a elementos coincidentes</string>
@@ -14299,11 +14314,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_close">Cerrar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiar todo al inventario</string>
     <string name="world_build_studio_copy_and_wear">Copiar y vestir</string>
+    <string name="world_build_studio_copy_center">Centrar copia</string>
     <string name="world_build_studio_copy_face">Copiar cara</string>
     <string name="world_build_studio_copy_folder_create_failed">No se pudo crear una carpeta en el inventario para \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Se copiaron los contenidos en \"%1$s\", pero no se pudo actualizar la carpeta para vestir los artículos.</string>
+    <string name="world_build_studio_copy_keep_tool">Mantener herramienta</string>
+    <string name="world_build_studio_copy_pill_hint">Toca una superficie para copiar la selección</string>
     <string name="world_build_studio_copy_position_cd">Copiar posición</string>
+    <string name="world_build_studio_copy_rotate">Rotar copia</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
+    <string name="world_build_studio_copy_selection">Copiar selección</string>
     <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_copy_to_inventory_failed">No se pudo copiar %1$s al inventario.</string>
@@ -14520,6 +14540,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping">Mapeo</string>
     <string name="world_build_studio_mapping_default">Predeterminado</string>
     <string name="world_build_studio_mapping_planar">Plano</string>
+    <string name="world_build_studio_marquee_none_found">No hay objetos válidos en el recuadro</string>
+    <string name="world_build_studio_marquee_pill_drag">Arrastra para seleccionar</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Arrastra para seleccionar · %1$d seleccionados</string>
     <string name="world_build_studio_max_select_distance_label">Distancia máx. de selección (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Introduce un valor entre 1 y 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Rango: 1 a 256 m desde el avatar</string>
@@ -14899,7 +14922,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_size_ratio_locked_hint">Escalado proporcional bloqueado</string>
     <string name="world_build_studio_size_ratio_locked_status">Relación de aspecto del tamaño bloqueada</string>
     <string name="world_build_studio_size_ratio_unlocked_status">Relación de aspecto del tamaño desbloqueada</string>
-    <string name="world_build_studio_size_section">Tamaño m)</string>
+    <string name="world_build_studio_size_section">Tamaño (m)</string>
     <string name="world_build_studio_size_stretch_both_sides">Ambos lados</string>
     <string name="world_build_studio_size_stretch_textures">Estirar texturas</string>
     <string name="world_build_studio_size_unlock_ratio_cd">Desbloquear relación de aspecto del tamaño</string>
@@ -14913,12 +14936,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_added_item">Añadido %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Material base aplicado a %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformación y rotación aplicadas</string>
+    <string name="world_build_studio_status_box_select_off">Selección por caja desactivada</string>
+    <string name="world_build_studio_status_box_select_on">Selección por caja activa — arrastra en la vista para seleccionar</string>
     <string name="world_build_studio_status_changed_shape">Forma cambiada a %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Selección múltiple borrada</string>
     <string name="world_build_studio_status_cleared_pbr_override">Anulación PBR eliminada de %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Error al guardar en %1$s. Se restauraron los últimos valores guardados.</string>
     <string name="world_build_studio_status_committed_pbr_override">Anulación PBR aplicada a %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Selección copiada sobre la superficie</string>
     <string name="world_build_studio_status_copied_to_inventory">Copiado %1$s al inventario</string>
+    <string name="world_build_studio_status_copy_selection_off">Copiar selección desactivado</string>
+    <string name="world_build_studio_status_copy_selection_on">Copiar selección activo — toca una superficie para crear copias</string>
     <string name="world_build_studio_status_created_new_script">Nuevo script creado en el prim</string>
     <string name="world_build_studio_status_delink_requested">Desvinculación solicitada</string>
     <string name="world_build_studio_status_duplicated_object">Objeto duplicado</string>
@@ -16099,7 +16127,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_retry">Reintentar</string>
     <string name="world_lsl_script_editor_running">Corriendo</string>
     <string name="world_lsl_script_editor_save_compile">Guardar y compilar</string>
-    <string name="world_lsl_script_editor_saving">Salvando…</string>
+    <string name="world_lsl_script_editor_saving">Guardando…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Firma de parámetros: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
@@ -16116,7 +16144,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_status_inventory">Guion de inventario · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Reiniciamiento de script enviado</string>
     <string name="world_lsl_script_editor_status_running">Corrección · %1$s</string>
-    <string name="world_lsl_script_editor_status_save_failed">Salvar falló.</string>
+    <string name="world_lsl_script_editor_status_save_failed">Error al guardar</string>
     <string name="world_lsl_script_editor_status_stopped">Detenido · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Detenido.</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insertar %1$s</string>

@@ -492,8 +492,8 @@
     <string name="bom_layer_cat_body_parts">أجزاء الجسم</string>
     <string name="bom_layer_cat_bom">طبقات BoM</string>
     <string name="bom_layer_cat_clothing">الملابس</string>
-    <string name="bom_layer_channel_baked_texture">الخامة المخبوزة: %1$s…</string>
-    <string name="bom_layer_channel_baked_texture_pending">الخامة المخبوزة: قيد الانتظار / بديل كلاسيكي</string>
+    <string name="bom_layer_channel_baked_texture">الخامة المعالجة: %1$s…</string>
+    <string name="bom_layer_channel_baked_texture_pending">الخامة المعالجة: قيد الانتظار / بديل كلاسيكي</string>
     <string name="bom_layer_channel_clear_local_preview">مسح المعاينة</string>
     <string name="bom_layer_channel_composite_none">التكديس المركّب: لا يوجد</string>
     <string name="bom_layer_channel_composite_stack">المركّب (الجلد ← الأعلى): %1$s</string>
@@ -528,7 +528,7 @@
     <string name="bom_layer_error_clear_slot">تعذر مسح %1$s</string>
     <string name="bom_layer_error_detach">تعذر فصل %1$s</string>
     <string name="bom_layer_error_equip">تعذر ارتداء %1$s</string>
-    <string name="bom_layer_error_rebake_unavailable">إعادة الخبز غير متاحة</string>
+    <string name="bom_layer_error_rebake_unavailable">إعادة المعالجة غير متاحة</string>
     <string name="bom_layer_error_refresh_cof">تعذر تحديث مجلد الزي الحالي.</string>
     <string name="bom_layer_error_remove">لا يمكن إزالة %1$s</string>
     <string name="bom_layer_error_reorder">تعذر إعادة ترتيب الطبقة</string>
@@ -542,7 +542,7 @@
     <string name="bom_layer_order_base">#1 أساس</string>
     <string name="bom_layer_order_single">مفردة</string>
     <string name="bom_layer_order_top">%1$s أعلى</string>
-    <string name="bom_layer_rebake_bom">إعادة خبز BoM</string>
+    <string name="bom_layer_rebake_bom">إعادة معالجة BoM</string>
     <string name="bom_layer_refresh_cd">تحديث الطبقات وحالة BoM</string>
     <string name="bom_layer_sketch_bom">رسم BoM</string>
     <string name="bom_layer_sketch_channel_action">ارسم على %1$s</string>
@@ -1166,7 +1166,7 @@
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">جارٍ تحويل هندسة Collada XML والمتجهات العمودية وإحداثيات UV والمواد إلى ملف glTF 2.0 ثنائي (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
-    <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
+    <string name="commerce_asset_upload_preview_c_save_glb">حفظ .glb</string>
     <string name="commerce_balance_dialog_open_transactions">فتح المعاملات</string>
     <string name="commerce_balance_dialog_subtitle">رصيد المنطقة المباشر وتحويلات الجلسة</string>
     <string name="commerce_balance_dialog_title">رصيد ⁦L$⁩ والمدفوعات</string>
@@ -1404,7 +1404,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
     <string name="commerce_inventory_shopping_too_notecard_title">عنوان المذكرة</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
-    <string name="commerce_inventory_shopping_too_saving">إنقاذ…</string>
+    <string name="commerce_inventory_shopping_too_saving">جارٍ الحفظ…</string>
     <string name="commerce_ledger_amount">المبلغ</string>
     <string name="commerce_ledger_projected_balance">الرصيد المتوقع</string>
     <string name="commerce_ledger_projected_balance_on_sale">الرصيد المتوقع عند البيع</string>
@@ -1506,7 +1506,7 @@
         <item quantity="other">المحتويات (%1$d عنصر)</item>
     </plurals>
     <string name="commerce_object_buy_contents_loading">المحتويات (التحميل…)</string>
-    <string name="commerce_object_buy_contents_unavailable">المحتويات )غير متاحة(</string>
+    <string name="commerce_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
     <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
@@ -1539,7 +1539,7 @@
     <string name="commerce_texture_rgb_opaque">RGB معتم</string>
     <string name="commerce_texture_rgba_alpha">RGBA (شفافية)</string>
     <string name="commerce_texture_uuid_clip_label">UUID الملمس</string>
-    <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>
+    <string name="commerce_upload_animation_priority_range">أولوية الحركة (0–6)</string>
     <string name="commerce_upload_audio_bit_depth_value">%1$d بت</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>
@@ -1747,14 +1747,14 @@
         <item quantity="other">%1$d رأس</item>
     </plurals>
     <string name="contacts_open_link_failed">لا يتوفر تطبيق لفتح هذا الرابط.</string>
-    <string name="core_appearance_bake_in_progress">جارٍ خَبز المظهر…</string>
-    <string name="core_appearance_bake_requesting">جارٍ طلب خَبز مظهر الشبكة…</string>
+    <string name="core_appearance_bake_in_progress">جارٍ معالجة المظهر…</string>
+    <string name="core_appearance_bake_requesting">جارٍ طلب معالجة مظهر الشبكة…</string>
     <string name="core_appearance_bake_syncing_shape">جارٍ مزامنة شكل الجسم مع الشبكة…</string>
-    <string name="core_appearance_failed_grid_bake_http">فشل خَبز الشبكة (⁦HTTP %1$d⁩)</string>
-    <string name="core_appearance_failed_grid_bake_request">فشل طلب خَبز الشبكة</string>
-    <string name="core_appearance_failed_grid_bake_request_detail">فشل طلب خَبز الشبكة: %1$s</string>
-    <string name="core_appearance_failed_legacy_bake">فشل خَبز المظهر التقليدي</string>
-    <string name="core_appearance_failed_legacy_bake_detail">فشل خَبز المظهر التقليدي: %1$s</string>
+    <string name="core_appearance_failed_grid_bake_http">فشلت معالجة الشبكة (⁦HTTP %1$d⁩)</string>
+    <string name="core_appearance_failed_grid_bake_request">فشل طلب معالجة الشبكة</string>
+    <string name="core_appearance_failed_grid_bake_request_detail">فشل طلب معالجة الشبكة: %1$s</string>
+    <string name="core_appearance_failed_legacy_bake">فشلت معالجة المظهر التقليدي</string>
+    <string name="core_appearance_failed_legacy_bake_detail">فشلت معالجة المظهر التقليدي: %1$s</string>
     <string name="core_appearance_failed_not_connected">غير متصل بالشبكة</string>
     <string name="core_appearance_failed_rlva_shape_restricted">تعديل الشكل مقيد بواسطة RLVa.</string>
     <string name="core_appearance_failed_save_new_shape">فشل حفظ الشكل الجديد</string>
@@ -1767,20 +1767,20 @@
     <string name="core_appearance_failed_save_wearable_detail">فشل حفظ القطعة المرتداة: %1$s</string>
     <string name="core_appearance_failed_shape_sync">فشلت مزامنة الشكل</string>
     <string name="core_appearance_failed_shape_sync_detail">فشلت مزامنة الشكل: %1$s</string>
-    <string name="core_appearance_failed_shape_uploaded_bake_failed">تم رفع الشكل، لكن فشل إعادة الخَبز على الشبكة</string>
-    <string name="core_appearance_failed_wearable_uploaded_bake_failed">تم رفع القطعة المرتداة، لكن فشل إعادة الخَبز على الشبكة</string>
+    <string name="core_appearance_failed_shape_uploaded_bake_failed">تم رفع الشكل، لكن فشلت إعادة المعالجة على الشبكة</string>
+    <string name="core_appearance_failed_wearable_uploaded_bake_failed">تم رفع القطعة المرتداة، لكن فشلت إعادة المعالجة على الشبكة</string>
     <string name="core_appearance_failed_worn_shape_metadata_unavailable">تعذر تحميل بيانات الشكل المرتدى — استخدم الحفظ كجديد بدلاً من ذلك</string>
     <string name="core_appearance_failed_worn_shape_no_modify">الشكل المرتدى غير قابل للتعديل — استخدم الحفظ كجديد بدلاً من ذلك</string>
     <string name="core_appearance_save_new_shape">جارٍ حفظ الشكل الجديد في المخزون…</string>
     <string name="core_appearance_save_new_wearable">جارٍ حفظ %1$s جديد…</string>
-    <string name="core_appearance_success_baked_on_grid">تم خَبز المظهر على الشبكة</string>
+    <string name="core_appearance_success_baked_on_grid">تمت معالجة المظهر على الشبكة</string>
     <string name="core_appearance_success_saved_and_equipped_new_shape">تم حفظ الشكل الجديد «%1$s» وارتداؤه</string>
     <string name="core_appearance_success_saved_and_synced_shape">تم حفظ الشكل ومزامنته مع الشبكة</string>
     <string name="core_appearance_success_saved_body_shape">تم حفظ شكل الجسم «%1$s» ومزامنته مع الشبكة</string>
-    <string name="core_appearance_success_saved_new_shape_baked">تم حفظ الشكل الجديد «%1$s» وخَبزه على الشبكة</string>
+    <string name="core_appearance_success_saved_new_shape_baked">تم حفظ الشكل الجديد «%1$s» ومعالجته على الشبكة</string>
     <string name="core_appearance_success_saved_new_shape_synced">تم حفظ الشكل الجديد «%1$s» ومزامنته مع الشبكة</string>
     <string name="core_appearance_success_saved_wearable">تم حفظ %1$s «%2$s»</string>
-    <string name="core_appearance_success_saved_wearable_copy_baked">تم حفظ النسخة «%1$s» وخَبزها على الشبكة</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">تم حفظ النسخة «%1$s» ومعالجتها على الشبكة</string>
     <string name="core_appearance_success_synced_body_shape">تمت مزامنة شكل الجسم مع الشبكة</string>
     <string name="core_appearance_success_synced_to_grid">تمت مزامنة المظهر مع الشبكة</string>
     <string name="core_appearance_upload_shape">جارٍ رفع الشكل إلى الشبكة…</string>
@@ -4521,8 +4521,8 @@
     <string name="inventory_properties_sale_none">ليس للبيع</string>
     <string name="inventory_properties_sale_original">الأصلي</string>
     <string name="inventory_properties_sale_price">السعر (⁦L$⁩)</string>
-    <string name="inventory_properties_save">انقذ التغييرات</string>
-    <string name="inventory_properties_save_failed">لا يمكن أن ينقذ ممتلكات المواد.</string>
+    <string name="inventory_properties_save">حفظ التغييرات</string>
+    <string name="inventory_properties_save_failed">تعذّر حفظ خصائص العنصر.</string>
     <string name="inventory_properties_saved">تم حفظ خصائص \"%1$s\".</string>
     <string name="inventory_properties_title">البند الممتلكات</string>
     <string name="inventory_protect_folder">حماية المجلد</string>
@@ -5166,7 +5166,7 @@
     <string name="more_destinations_label">الوجهات</string>
     <string name="more_destinations_subtitle">دليل الوجهات المختارة للشبكة</string>
     <string name="more_developer_settings_label">البيئات المطورة</string>
-    <string name="more_diagnostics_label">تقارير التشخيص عن الحشرات</string>
+    <string name="more_diagnostics_label">التشخيص وتقارير الأخطاء</string>
     <string name="more_diagnostics_subtitle">حالة الاتصال والسجلات والتقارير</string>
     <string name="more_experiences_label">التجارب</string>
     <string name="more_experiences_subtitle">إدارة التجارب المسموح بها والمحظورة</string>
@@ -6079,10 +6079,23 @@
     <string name="outfits_detach_all_include_huds_label">فصل شاشات HUD المرتداة أيضًا</string>
     <string name="outfits_diagnostics_collapse_cd">طي تشخيصات المظهر</string>
     <string name="outfits_diagnostics_expand_cd">توسيع تشخيصات المظهر</string>
-    <string name="outfits_diagnostics_section_subtitle">إعادة خبز نسيج BoM وأدوات سلامة الأفاتار</string>
+    <string name="outfits_diagnostics_section_subtitle">إعادة معالجة خامات BoM وأدوات سلامة الأفاتار</string>
     <string name="outfits_diagnostics_section_title">تشخيصات المظهر</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="zero">%1$d زي</item>
+        <item quantity="one">%1$d زي</item>
+        <item quantity="two">زيّان (%1$d)</item>
+        <item quantity="few">%1$d أزياء</item>
+        <item quantity="many">%1$d زياً</item>
+        <item quantity="other">%1$d زي</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">الكل</string>
+    <string name="outfits_folder_tree_back_cd">العودة إلى %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">لا توجد أزياء في هذا المجلد بعد.</string>
+    <string name="outfits_folder_tree_folders_section">المجلدات (%1$d)</string>
+    <string name="outfits_folder_tree_root">أزيائي</string>
     <string name="outfits_hygiene_broken_links_row">الروابط المعطلة (%1$d)</string>
     <string name="outfits_hygiene_button">تنظيم</string>
     <string name="outfits_hygiene_button_cd">فتح تدقيق خزانة الملابس</string>
@@ -6440,7 +6453,7 @@
     <string name="phototools_action_hide_hud">إخفاء واجهة العرض</string>
     <string name="phototools_action_locked_rlva">مقفلة (RLVa)</string>
     <string name="phototools_action_my_environments">بيئاتي</string>
-    <string name="phototools_action_saving">إنقاذ…</string>
+    <string name="phototools_action_saving">جارٍ الحفظ…</string>
     <string name="phototools_action_stage_avatars">تنظيم الأفاتارات</string>
     <string name="phototools_action_stage_avatars_count">تنظيم الأفاتارات (%1$d)</string>
     <string name="phototools_action_stitching">خياطة…</string>
@@ -7037,7 +7050,7 @@
     <string name="render_auto_reason_sdk_too_old">اختار الوضع التلقائي OpenGL ES لأن Vulkan التلقائي يتطلب Android API %1$d+ (الجهاز يعمل بإصدار API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">اختار الوضع التلقائي OpenGL ES لأن دعم عتاد Vulkan 1.1+ غير متوفر على هذا الجهاز.</string>
     <string name="render_auto_reason_vulkan_unsupported">اختار الوضع التلقائي OpenGL ES لأن هذا الجهاز يبلّغ عن Vulkan %1$d.%2$d (يتطلب Vulkan 1.1+).</string>
-    <string name="render_engine_filament_subtitle">مواد مثبتة جسدياً من طراز PBR، السماء IBL، ظلال شمس مكبّتة، وزهرة</string>
+    <string name="render_engine_filament_subtitle">مواد PBR القائمة على الفيزياء وإضاءة السماء IBL وظلال الشمس المتدرجة والتوهج</string>
     <string name="render_engine_gles_subtitle">محرك السحب من القائمة مصمم على طراز Lumiya</string>
     <string name="render_engine_status_gpu">وحدة الرسوميات المكتشفة: %1$s · النشط: %2$s</string>
     <string name="render_engine_status_requested_active">المطلوب: %1$s · النشط: %2$s</string>
@@ -7420,9 +7433,9 @@
     <string name="settings_background_exact_alarm_restricted">مقيّد — قد يؤخر Android تنبيهات إبقاء الاتصال في الخلفية كل 25 ثانية أثناء وضع السكون ويفصل الجلسات الخاملة. انقر للسماح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
     <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
+    <string name="settings_background_keep_wifi_on_summary_off">متوقف — يتيح لنظام Android إيقاف Wi-Fi مؤقتاً عند الخمول لتوفير البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
-    <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
+    <string name="settings_background_keep_wifi_on_title">إبقاء Wi-Fi نشطًا أثناء الاتصال</string>
     <string name="settings_backup_auto_backup_summary">تضمين تفضيلات العارض غير السرية في النسخ الاحتياطي التلقائي المشفر لنظام Android ونقل الأجهزة. قم بإيقافه لإبقاء الإعدادات محلية مع الاحتفاظ بالتصدير اليدوي.</string>
     <string name="settings_backup_auto_backup_title">النسخ الاحتياطي التلقائي لإعدادات Android</string>
     <string name="settings_backup_cancel">إلغاء</string>
@@ -7636,7 +7649,7 @@
     <string name="settings_cache_settings_clear_current_grid_body">يحذف هذا الأصوات المخزنة مؤقتًا وأجزاء البث والأنسجة والمجسمات وأصول glTF PBR والرسوم المتحركة والتنزيلات وصور اللقطات المصغرة لشبكة %1$s (%2$s). ستبقى إدخالات سجل السفر ودبابيس صور خريطة العالم والشبكات الأخرى محفوظة.</string>
     <string name="settings_cache_settings_clear_current_grid_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_settings_clear_grid_confirm">مسح الشبكة</string>
-    <string name="settings_cache_settings_clear_saved_passwords">كلمات السر المُنقذة؟</string>
+    <string name="settings_cache_settings_clear_saved_passwords">مسح كلمات المرور المحفوظة؟</string>
     <string name="settings_cache_settings_free_space">المساحة الحرة: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">الحد الإجمالي الأقصى: %1$s</string>
     <string name="settings_cache_settings_minimum_free_disk_space_headroom">الحد الأدنى للمساحة الحرة على القرص: %1$s</string>
@@ -8661,7 +8674,7 @@
     <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">إعادة تعيين جودة الرسومات إلى الإعداد الموصى به %1$s</string>
     <string name="settings_graphics_settings_save">حفظ</string>
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">وفر صور الرسوم البيانية العرفية (مثل النوادي، والبيع، والتصوير) للتبديل في صنبور واحد.</string>
-    <string name="settings_graphics_settings_save_graphics_preset">انقذوا مسرحية الرسم البياني</string>
+    <string name="settings_graphics_settings_save_graphics_preset">حفظ إعدادات الرسومات المسبقة</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">احفظ إعداداتك الحالية لمسافة الرؤية ومستوى التفاصيل والظلال والتوهج والسماء وذاكرة الفيديو وARC كإعداد مسبق قابل لإعادة الاستخدام.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">التبديل بين محرك Filament PBR ومحرك OpenGL ES 3.0 المستوحى من Lumiya في Linkpoint (مع الرجوع التلقائي إلى ES 2.0).</string>
     <string name="settings_graphics_shadow_option_none">لا شيء</string>
@@ -8683,12 +8696,12 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف المؤثرات اللاحقة الاختيارية</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_ssao_summary">يضاف اتصال ناعم في الزوايا والعقيدات (نصف ريال على مستوى منخفض/ميد، وكاملة على مستوى عال)</string>
-    <string name="settings_graphics_ssao_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
-    <string name="settings_graphics_ssao_summary_gles">ويتطلب الاختناق المحيطي للفضاء (Filament PBR)</string>
+    <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي لمساحة الشاشة محرك Filament PBR</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssao_title">الإطباق المحيطي (SSAO)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssr_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssr_summary_gles">إنعكاسات الفضاء الافتراضية تتطلب محرك Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
@@ -8885,7 +8898,7 @@
     <string name="settings_lovense_pulse_error">خطأ نبضة الاختبار: %1$s</string>
     <string name="settings_lovense_resume_action">استئناف الإخراج اللمسي</string>
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
-    <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="settings_lovense_save_endpoint">حفظ نقطة النهاية</string>
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
     <string name="settings_lovense_sheet_disabled_body">تكامل Lovense Standard API معطّل افتراضيًا. فعّله في الإعدادات ← لمسيات Lovense لتمرير الأوامر البرمجية إلى Lovense Remote أو Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
@@ -9235,9 +9248,9 @@
     <string name="settings_outfit_bom_dialogs_rename_outfit">إعادة تسمية الزي</string>
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">حفظ وارتداء</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">توفير المخارج الحالية</string>
-    <string name="settings_outfit_bom_dialogs_save_outfit">أنقذوا الطيف</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">يُنشئ شباكاً جديداً قابلاً للتعديل في أجزاء الجسم، ويرتديه، ويطلب مخبزاً لـ\"سيرفر-سايد\"</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_title">انقذوا من جديد</string>
+    <string name="settings_outfit_bom_dialogs_save_outfit">حفظ الزي</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">يُنشئ قطعة شكل جديدة قابلة للتعديل في أجزاء الجسم، ويرتديها، ويطلب معالجة المظهر من جهة الخادم.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_title">حفظ كشكل جديد</string>
     <string name="settings_outfit_bom_dialogs_shape_name">الاسم الشاحب</string>
     <string name="settings_outfit_bom_dialogs_take_off">ارحلوا</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">المزمار المزروعة على ميش</string>
@@ -9285,7 +9298,7 @@
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
     <string name="settings_outfits_appearance_no_inventory_textures_title">لم يتم تحميل أي خامات</string>
-    <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
+    <string name="settings_outfits_appearance_no_modify_hint">عنصر غير قابل للتعديل — استخدم حفظ كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
     <string name="settings_outfits_appearance_physics_cat_breast_bounce">ارتداد الصدر</string>
@@ -9328,12 +9341,12 @@
     <string name="settings_outfits_appearance_revert">يُعاد</string>
     <string name="settings_outfits_appearance_reverted_shape">أعيدت إلى شكل ما قبل التحرير</string>
     <string name="settings_outfits_appearance_save">حفظ</string>
-    <string name="settings_outfits_appearance_save_as_copy">انقذوا كل شيء</string>
-    <string name="settings_outfits_appearance_save_as_new_shape">انقذوا من جديد</string>
+    <string name="settings_outfits_appearance_save_as_copy">حفظ كنسخة</string>
+    <string name="settings_outfits_appearance_save_as_new_shape">حفظ كشكل جديد</string>
     <string name="settings_outfits_appearance_save_copy_dialog_title">حفظ %1$s كنسخة</string>
-    <string name="settings_outfits_appearance_saved">منقذة</string>
-    <string name="settings_outfits_appearance_saving_wearable">إنقاذ قابل للزراعة…</string>
-    <string name="settings_outfits_appearance_shape_baking">طلب خبز الشبكة…</string>
+    <string name="settings_outfits_appearance_saved">تم الحفظ</string>
+    <string name="settings_outfits_appearance_saving_wearable">جارٍ حفظ القطعة القابلة للارتداء…</string>
+    <string name="settings_outfits_appearance_shape_baking">جارٍ طلب معالجة الشبكة…</string>
     <string name="settings_outfits_appearance_shape_category_arms">الذراعان</string>
     <string name="settings_outfits_appearance_shape_category_body">الجسم</string>
     <string name="settings_outfits_appearance_shape_category_chin">الذقن</string>
@@ -9345,7 +9358,7 @@
     <string name="settings_outfits_appearance_shape_category_mouth">الفم</string>
     <string name="settings_outfits_appearance_shape_category_nose">الأنف</string>
     <string name="settings_outfits_appearance_shape_category_torso">الجذع</string>
-    <string name="settings_outfits_appearance_shape_disconnected">تم فصله من الشبكة، عاود الاتصال لإنقاذ وتزامن شكلك.</string>
+    <string name="settings_outfits_appearance_shape_disconnected">تم قطع الاتصال بالشبكة. أعد الاتصال لحفظ شكلك ومزامنته.</string>
     <string name="settings_outfits_appearance_shape_matches_heading">النتائج المطابقة (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">تعذر حفظ شكل الجسم.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
@@ -9359,7 +9372,7 @@
         <item quantity="many">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="other">البحث في %1$d شريط تمرير للشكل…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">تحميل (شاب) القابل للارتداء وطلب خبز الشبكة</string>
+    <string name="settings_outfits_appearance_shape_uploading">جارٍ رفع قطعة الشكل القابلة للارتداء وطلب معالجة الشبكة…</string>
     <string name="settings_outfits_appearance_showing_current_edits">عرض تعديلات الشكل الحالية</string>
     <string name="settings_outfits_appearance_showing_female_sliders">تظهر الشرائح النسائية</string>
     <string name="settings_outfits_appearance_showing_male_sliders">تظهر الشرائح الذكورية</string>
@@ -9386,7 +9399,7 @@
     <string name="settings_outfits_appearance_undo_unavailable_state">لا توجد تعديلات للتراجع عنها</string>
     <string name="settings_outfits_appearance_unsaved_changes">التغييرات غير المنسَّقة</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (نسخة)</string>
-    <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">تعذّر تحميل القطعة المرتداة من الشبكة. تم تعطيل الحفظ لحماية أصولك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_appearance_worn">المُرتدى</string>
     <string name="settings_outfits_appearance_xml_export">تصدير XML</string>
@@ -9880,7 +9893,7 @@
     <string name="settings_sell_land_update_sale">تحديث البيع</string>
     <string name="settings_sell_land_uuid_invalid">أدخل معرّف UUID صالحاً للمقيم.</string>
     <string name="settings_settings_theme_style_graphics_badge">الرسوميات: %1$s</string>
-    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint هو عارض مفتوح المصدر من طرف ثالث. وهو غير مُطوَّر من قِبل Linden Lab أو تابع لها أو معتمد منها. Second Life علامة تجارية مسجّلة لشركة Linden Lab.</string>
     <plurals name="settings_settings_theme_style_preset_count_badge">
         <item quantity="zero">%1$d إعداد مسبق</item>
         <item quantity="one">إعداد مسبق واحد (%1$d)</item>
@@ -10185,7 +10198,7 @@
     <string name="shell_bug_report_compiled_ok_state">تم التجميع بنجاح</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">خالي من الخوخ</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">يحذف جميع ملفات ذاكرة التخزين المؤقت للمظللات المجمّعة (.filamat). ستُعاد ترجمتها عند تحميل العرض ثلاثي الأبعاد التالي.</string>
-    <string name="shell_bug_report_confirm_clear_shader_cache_title">(شادر كاشا)؟</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_title">مسح ذاكرة التخزين المؤقت للمظللات؟</string>
     <string name="shell_bug_report_copied_fingerprint">تم نسخ التقرير %1$s إلى الحافظة.</string>
     <string name="shell_bug_report_copy_markdown">نسخة</string>
     <string name="shell_bug_report_copy_report">تقرير</string>
@@ -10244,7 +10257,7 @@
         <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
         <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
     </plurals>
-    <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
+    <string name="shell_bug_report_long_stack_trace_will_be">سيتم اختصار تتبع المكدس الطويل ليتناسب مع حدود رابط GitHub؛ كما سيُنسخ التقرير المنقّح بالكامل إلى الحافظة تلقائيًا.</string>
     <string name="shell_bug_report_manual_general">عام</string>
     <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
     <plurals name="shell_bug_report_manual_scene_title">
@@ -10333,17 +10346,17 @@
     <string name="shell_bug_report_previous_crash_pane_title">تم اكتشاف تعطل سابق</string>
     <string name="shell_bug_report_previous_crash_title">تم اكتشاف تعطل سابق</string>
     <string name="shell_bug_report_prims_rig_on">الأشكال + الهيكل: تشغيل</string>
-    <string name="shell_bug_report_recent_breadcrumbs">-أصابع (بريكرامب) الأخيرة</string>
+    <string name="shell_bug_report_recent_breadcrumbs">مسار الأحداث الأخيرة:</string>
     <string name="shell_bug_report_region_handle">المنطقة: %1$s (handle %2$s)</string>
     <string name="shell_bug_report_replace_snapshot">استبدال اللقطة</string>
     <string name="shell_bug_report_reporting">الإبلاغ: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">إعادة فحص موارد 3D</string>
     <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_save">حفظ</string>
-    <string name="shell_bug_report_save_all">انقذوا جميعكم</string>
+    <string name="shell_bug_report_save_all">حفظ الكل</string>
     <string name="shell_bug_report_save_all_downloads_cd">حفظ جميع تقارير الأخطاء الملتقطة في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_crash_downloads_cd">حفظ تقرير العطل في مجلد التنزيلات</string>
-    <string name="shell_bug_report_save_endpoint">إنقاذ نقطة النهاية</string>
+    <string name="shell_bug_report_save_endpoint">حفظ نقطة النهاية</string>
     <string name="shell_bug_report_save_failed">فشل الحفظ: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">حفظ تقرير الخطأ اليدوي في مجلد التنزيلات</string>
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
@@ -10363,8 +10376,8 @@
     <string name="shell_bug_report_save_result_stream_unavailable">تعذر فتح تدفق إخراج Downloads لـ %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">خطأ غير معروف أثناء الحفظ في Downloads</string>
     <string name="shell_bug_report_save_result_unknown_error_snapshot">خطأ غير معروف أثناء حفظ اللقطة في Downloads</string>
-    <string name="shell_bug_report_save_snapshot">انقذ (سنابشوت)</string>
-    <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
+    <string name="shell_bug_report_save_snapshot">حفظ اللقطة</string>
+    <string name="shell_bug_report_save_to_downloads">حفظ في التنزيلات</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
         <item quantity="zero">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
         <item quantity="one">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصر مشهد واحد: %1$d%2$s).</item>
@@ -10387,7 +10400,7 @@
         <item quantity="many">لقطة المشهد (%1$d عنصرًا)</item>
         <item quantity="other">لقطة المشهد (%1$d من العناصر)</item>
     </plurals>
-    <string name="shell_bug_report_send_bug_report">تقرير حشرات</string>
+    <string name="shell_bug_report_send_bug_report">إرسال تقرير خطأ</string>
     <string name="shell_bug_report_send_bug_report_2">إرسال تقرير بوغ</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">إرسال تقرير العطل إلى نقطة نهاية التقارير</string>
     <string name="shell_bug_report_send_endpoint_cd">إرسال تقرير الخطأ إلى نقطة نهاية التقارير</string>
@@ -10750,7 +10763,7 @@
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
-    <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_in_browser">فتح في المتصفح</string>
     <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
@@ -10763,9 +10776,9 @@
     <string name="shell_grid_splash_status_opensim_reachable">معلومات شبكة OpenSim قابلة للوصول</string>
     <string name="shell_grid_splash_status_received">تم استلام الحالة</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
-    <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
+    <string name="shell_grid_splash_tap_any_destination_or_slurl">انقر على أي وجهة أو رابط SLurl أدناه لتعيين منطقة تسجيل الدخول.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">اضغط على \"زيارة هذا الموقع\" أو أي رابط secondlife:// أو hop:// للبدء هناك عند تسجيل الدخول.</string>
-    <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_this_grid_does_not_publish">لا تنشر هذه الشبكة صفحة بداية على الويب. تحقّق من علامة تبويب معلومات الشبكة لعرض نقاط النهاية المباشرة.</string>
     <string name="shell_grid_splash_unavailable">غير متاح</string>
     <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
     <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
@@ -10792,7 +10805,7 @@
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
     <string name="shell_login_add_custom_grid_2">إضافة شبكة مخصصة</string>
     <string name="shell_login_add_custom_tile">+ مخصّص</string>
-    <string name="shell_login_add_grid">(أضف (غريد</string>
+    <string name="shell_login_add_grid">إضافة شبكة</string>
     <string name="shell_login_add_grid_failed_error">تعذّرت إضافة الشبكة المخصصة</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
     <string name="shell_login_agree_tos_checkbox">أوافق على شروط الخدمة الخاصة بالشبكة التي أسجّل الدخول إليها</string>
@@ -10829,7 +10842,7 @@
     <string name="shell_login_brutalist_grid_access">الوصول للشبكة // LINKPOINT</string>
     <string name="shell_login_cancel">إلغاء</string>
     <string name="shell_login_checking_grid_info">التحقق من معلومات الشبكة</string>
-    <string name="shell_login_clear_saved">تم إنقاذه</string>
+    <string name="shell_login_clear_saved">مسح المحفوظات</string>
     <string name="shell_login_confirm_delete_grid_action">حذف الشبكة</string>
     <string name="shell_login_confirm_delete_grid_message_no_accounts">يزيل \"%1$s\" ويمحو بياناتها المحلية على هذا الجهاز، بما في ذلك بيانات الاعتماد المحفوظة وسجلات الدردشة ومسودات البطاقات وإدخالات كتاب الإطلالات وذاكرة التخزين المؤقت والتذكيرات.</string>
     <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
@@ -10846,7 +10859,7 @@
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
     <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
-    <string name="shell_login_custom_region_or_slurl">المنطقة العرفية أو (سلورل)…</string>
+    <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
@@ -10868,7 +10881,7 @@
     <string name="shell_login_last_location">آخر موقع</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — تسجيل الدخول إلى الشبكة</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — تسجيل الدخول</string>
-    <string name="shell_login_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="shell_login_linkpoint_is_an_open_source">Linkpoint هو عارض مفتوح المصدر من طرف ثالث. وهو غير مُطوَّر من قِبل Linden Lab أو تابع لها أو معتمد منها. Second Life علامة تجارية مسجّلة لشركة Linden Lab.</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // تسجيل الدخول ]</string>
     <string name="shell_login_liquid_glass_grid_access">زجاج سائل · الوصول للشبكة</string>
     <string name="shell_login_local_sim_failed">فشل المحاكي المحلي: %1$s</string>
@@ -10991,7 +11004,7 @@
     <string name="shell_more_a_compact_single_region_opensim">بيئة اختبار مدمجة بمنطقة واحدة متوافقة مع OpenSim تتضمن تضاريس وكائنات ودردشة محلية ومخزوناً ابتدائياً. تُحفظ أسماء المقيمين وهويات المخزون على هذا الجهاز. بعد تشغيلها، اختر المنطقة المحلية على الجهاز من شاشة تسجيل الدخول. لا تتوفر الاستضافة عبر الإنترنت العام ولا السكربتات ولا الفيزياء في هذا الإصدار الأولي.</string>
     <string name="shell_more_access">الوصول</string>
     <string name="shell_more_add_link">الرابط</string>
-    <string name="shell_more_add_this_login_url_as">أضف هذا الشعار (URL) كشبكة عرفية على محطة (Linkpoint) الزائرة، ثم استخدم رمز الدعوة ككلمة سر، أي شخص يحمل الرمز المشترك يمكنه اختيار اسم مقيم، واستخدم (واي فاي) الموثوق به فقط، ولا يتم تشفير حركة المرور.</string>
+    <string name="shell_more_add_this_login_url_as">أضف رابط تسجيل الدخول هذا كشبكة مخصصة على جهاز Linkpoint الزائر، ثم استخدم رمز الدعوة ككلمة مرور. يمكن لأي شخص لديه الرمز المشترك اختيار اسم مقيم. استخدم شبكة Wi-Fi موثوقة فقط؛ حركة البيانات غير مشفّرة.</string>
     <string name="shell_more_add_to_block_list">مضافا إليها قائمة المباني</string>
     <string name="shell_more_back_cd">رجوع</string>
     <string name="shell_more_block">حظر</string>
@@ -11028,7 +11041,7 @@
     <string name="shell_more_mute_flag_sounds">الأصوات</string>
     <string name="shell_more_mute_flag_text">النص</string>
     <string name="shell_more_mute_flag_voice">الصوت</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">ملفي الحيوي، المختارات، الملاحظات السرية</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">ملفي الشخصي · السيرة الذاتية والمفضلات والإعلانات والملاحظات</string>
     <string name="shell_more_note">ملاحظة</string>
     <string name="shell_more_remove">إزالة الألغام</string>
     <string name="shell_more_return_to_tab">العودة إلى %1$s</string>
@@ -11086,7 +11099,7 @@
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_teleport_now">الانتقال الآن</string>
-    <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_center_this_link_will_open_in">سيُفتح هذا الرابط في متصفح جهازك خارج Linkpoint. تحقّق من المضيف قبل المتابعة.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
     <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
     <string name="shell_notification_hub_empty_system">لا توجد تنبيهات نظام</string>
@@ -11356,8 +11369,8 @@
     <string name="shell_update_notification_body">تم تنزيل Linkpoint %1$s. انقر للتثبيت.</string>
     <string name="shell_update_now">آخر المستجدات</string>
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
-    <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
-    <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
+    <string name="shell_update_permission_body">تم تنزيل التحديث، لكن يحتاج Android إلى موافقتك قبل أن يتمكن Linkpoint من تثبيته. افتح الإعدادات، وفعّل \"السماح من هذا المصدر\" لتطبيق Linkpoint، ثم عُد إلى هنا وانقر على تثبيت.</string>
+    <string name="shell_update_permission_title">السماح لتطبيق Linkpoint بتثبيت التحديثات</string>
     <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
     <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>
@@ -11439,7 +11452,7 @@
     <string name="snapshot_preview_dest_profile_feed_name">موجز ملف Second Life الشخصي</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (عالم SL)  ·  %3$d × %4$d · %5$s</string>
-    <string name="snapshot_preview_encoding_quote">(تدبير (جي بي جي 2000 طلب الاقتباس من الرسوم</string>
+    <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب تسعيرة الرسوم…</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
     <string name="snapshot_preview_fee_paid">تم الدفع: ⁦L$%1$d⁩</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
@@ -11522,7 +11535,7 @@
     <string name="snapshot_preview_profile_unavailable_grid">النشر في موجز الملف الشخصي غير متاح على هذه الشبكة.</string>
     <string name="snapshot_preview_quoting">جارٍ طلب السعر…</string>
     <string name="snapshot_preview_retake">إعادة الالتقاط</string>
-    <string name="snapshot_preview_save_device">أنقذْ الشيطانَ</string>
+    <string name="snapshot_preview_save_device">حفظ على الجهاز</string>
     <string name="snapshot_preview_share">مشاركة</string>
     <string name="snapshot_preview_share_chooser_title">مشاركة اللقطة</string>
     <string name="snapshot_preview_share_failed">تعذّر تجهيز اللقطة للمشاركة.</string>
@@ -11729,7 +11742,7 @@
         <item quantity="other">%1$d أفاتار</item>
     </plurals>
     <string name="social_chat_landmark_save">حفظ</string>
-    <string name="social_chat_landmark_saved">منقذة</string>
+    <string name="social_chat_landmark_saved">تم الحفظ</string>
     <string name="social_chat_landmark_view_map">عرض على الخريطة</string>
     <string name="social_chat_leave">ارحل</string>
     <string name="social_chat_live">الحياة</string>
@@ -11811,7 +11824,7 @@
     <string name="social_conference_teleport_count">نقل فوري (%1$d)</string>
     <string name="social_confirm_remove_account_action">حساب الإزالة</string>
     <string name="social_confirm_remove_account_message">يزيل \"%1$s\" (%2$s) وأي كلمة مرور مشفّرة في Keystore مخزّنة على هذا الجهاز.</string>
-    <string name="social_confirm_remove_account_title">إلغاء حساب إنقاذ؟</string>
+    <string name="social_confirm_remove_account_title">إزالة الحساب المحفوظ؟</string>
     <string name="social_contact_set_color_swatch_cd">عينة اللون %1$d</string>
     <string name="social_contact_sets_alerts_muted">تم كتم التنبيهات</string>
     <string name="social_contact_sets_alias_label">الاسم المستعار (مرئي لك فقط)</string>
@@ -11937,7 +11950,7 @@
     <string name="social_info_active_group_title_tag">وسم لقب المجموعة النشط</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
-    <string name="social_info_add_stack">مضاف )عدد(</string>
+    <string name="social_info_add_stack">إضافة (تكديس)</string>
     <string name="social_info_add_stack_desc">ملحق دون الاستعاضة عن البنود الموجودة في نفس النقطة</string>
     <string name="social_info_add_to_client_side_ao">أضف إلى العملاء الجانبي</string>
     <string name="social_info_add_to_outfit">مضافا إليها</string>
@@ -11955,9 +11968,9 @@
     <string name="social_info_clear_active_group_tag">مسح وسم المجموعة النشطة</string>
     <string name="social_info_close">إغلاق</string>
     <string name="social_info_copy_named">نسخة \"%1$s\"</string>
-    <string name="social_info_copy_to_folder">(عُلم إلى (فولدر</string>
+    <string name="social_info_copy_to_folder">نسخ إلى مجلد…</string>
     <string name="social_info_create">الإبداع</string>
-    <string name="social_info_create_link">(كريت لينك)…</string>
+    <string name="social_info_create_link">إنشاء رابط…</string>
     <string name="social_info_create_link_for">إنشاء رابط لـ \"%1$s\"</string>
     <string name="social_info_current_folder_path_cd">مسار المجلد الحالي: %1$s</string>
     <string name="social_info_currently_worn_on_layer">في الوقت الراهن مُرتدية في طبقة %1$s</string>
@@ -11982,9 +11995,9 @@
     <string name="social_info_empty_lost_and_found">إفراغ المفقودات والموجودات؟</string>
     <string name="social_info_empty_lost_and_found_2">إفراغ المفقودات والموجودات</string>
     <string name="social_info_empty_lost_and_found_3">إفراغ المفقودات والموجودات…</string>
-    <string name="social_info_empty_trash">(أفرغت تراش)؟</string>
+    <string name="social_info_empty_trash">إفراغ سلة المهملات؟</string>
     <string name="social_info_empty_trash_2">إفراغ سلة المهملات</string>
-    <string name="social_info_empty_trash_3">(إيفرغي تراش)…</string>
+    <string name="social_info_empty_trash_3">إفراغ سلة المهملات…</string>
     <string name="social_info_export_ics">الصادرات</string>
     <string name="social_info_filter_all">كل شيء</string>
     <string name="social_info_filter_destination_folders">ملفات المقصد المصور</string>
@@ -12100,15 +12113,15 @@
     <string name="social_info_restore_from_trash">استعادة من سلة المهملات</string>
     <string name="social_info_rezzes_box_copies_contents_into">صندوق الرز، ونسخ محتويات في ملف، ثم تنظيف</string>
     <string name="social_info_save">حفظ</string>
-    <string name="social_info_save_attachment">انقذوا الملاحق</string>
-    <string name="social_info_saved_to_inventory">منقذة للمخزون</string>
+    <string name="social_info_save_attachment">حفظ المرفق</string>
+    <string name="social_info_saved_to_inventory">تم الحفظ في المخزون</string>
     <string name="social_info_search_loaded_folders_items">البحث عن الملفات المحملة</string>
     <string name="social_info_search_results">نتائج البحث</string>
     <string name="social_info_set_tag">تعيين اللقب</string>
     <string name="social_info_take_box">أخذ الصندوق</string>
     <string name="social_info_take_off">ارحلوا</string>
     <string name="social_info_teleport">انتقال فوري</string>
-    <string name="social_info_teleport_to_landmark_2">(تيليببورت) إلى (لاندمارك)…</string>
+    <string name="social_info_teleport_to_landmark_2">الانتقال الفوري إلى المعلم…</string>
     <string name="social_info_unpack_box_rez_copy_contents">صندوق علب (محتويات ريز)</string>
     <string name="social_info_updates_wearable_layer_outfit">يحدّث طبقة الارتداء %1$s والزي الحالي</string>
     <string name="social_info_wear">ارتداء</string>
@@ -12298,8 +12311,8 @@
     <string name="social_people_request">الطلب</string>
     <string name="social_people_request_teleport">الطلب رقم الهاتف</string>
     <string name="social_people_resident_fallback">مقيم</string>
-    <string name="social_people_save_contact">أنقذوا الإتصال</string>
-    <string name="social_people_saved_contact">منقذة</string>
+    <string name="social_people_save_contact">حفظ جهة الاتصال</string>
+    <string name="social_people_saved_contact">تم الحفظ</string>
     <string name="social_people_see_online">رؤية حالة الاتصال</string>
     <string name="social_people_status_unknown">الحالة غير معروفة</string>
     <string name="social_people_stop">توقف</string>
@@ -12435,7 +12448,7 @@
     <string name="social_profile_error_send_friend_request">تعذر إرسال طلب الصداقة.</string>
     <string name="social_profile_error_send_tp_offer">تعذر إرسال دعوة الانتقال.</string>
     <string name="social_profile_error_update_block_status">تعذر تحديث حالة الحظر.</string>
-    <string name="social_profile_extras_about_bio_second_life_511">بشأن البيولوجي (Second Life) %1$s/511)</string>
+    <string name="social_profile_extras_about_bio_second_life_511">نبذة السيرة الذاتية (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">أضف صديق</string>
     <string name="social_profile_extras_auto_renew_weekly">التجديد التلقائي أسبوعياً</string>
     <string name="social_profile_extras_born">تاريخ الميلاد: %1$s</string>
@@ -12463,7 +12476,7 @@
     <string name="social_profile_extras_picture_cd">صورة ملف %1$s الشخصي</string>
     <string name="social_profile_extras_private_grid_notes_1023">ملاحظات الشبكة الخاصة (%1$s/1023)</string>
     <string name="social_profile_extras_save_notes">صندوق الحواشي</string>
-    <string name="social_profile_extras_save_profile">انقذوا الملامح</string>
+    <string name="social_profile_extras_save_profile">حفظ الملف الشخصي</string>
     <string name="social_profile_extras_second_life_portrait_uuid_optional">UUID لصورة Second Life الشخصية (اختياري)</string>
     <string name="social_profile_extras_set_current_location">تعيين إلى الموقع الحالي في العالم</string>
     <string name="social_profile_extras_show_in_search">إظهار الملف الشخصي في بحث الشبكة</string>
@@ -12855,7 +12868,7 @@
     <string name="social_social_and_rlva_grant">غرانت</string>
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
-    <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa نشط. لا توجد أي كائنات تفرض قيودًا على العارض حاليًا.</string>
     <string name="social_teleport_default_offer_message">انضم إليّ</string>
     <string name="social_teleport_default_request_message">هل يمكنك إرسال انتقال فوري إليّ؟</string>
     <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
@@ -12968,7 +12981,7 @@
     <string name="social_voice_moderation_unmute_all">غير لطيف</string>
     <string name="social_voice_moderation_unmute_speaker_cd">إلغاء كتم المشرف لـ %1$s</string>
     <string name="social_voice_moderator_muted_self">قام أحد المشرفين بكتم الميكروفون الخاص بك. اضغط على ميزة «اضغط للتحدث» للتحدث مجددًا بعد إلغاء الكتم.</string>
-    <string name="social_voice_moderator_unmuted_self">مُدير رفع مُطفأتك، إضغط على (بوش-تالك) عندما تكون مستعداً للحديث.</string>
+    <string name="social_voice_moderator_unmuted_self">رفع المشرف كتم الصوت عنك. اضغط على ميزة «اضغط للتحدث» عندما تكون مستعدًا للتحدث.</string>
     <string name="social_voice_no_speakers_connected">لا يوجد متحدثين قريبين بعد</string>
     <string name="social_voice_no_speakers_idle">انضموا إلى صوتكم ليشاهدوا متحدثين حيين وزلاجات فردية في الحجم</string>
     <string name="social_voice_noise_suppression">قمع الضوضاء</string>
@@ -14398,7 +14411,7 @@
     <string name="uri_parcel_inspector_loading">تفاصيل التعبئة…</string>
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
-    <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="uri_parcel_inspector_unavailable">تعذّر تحميل تفاصيل قطعة الأرض.</string>
     <string name="uri_routine_confirm_body">أكّد قبل تشغيل هذا الروتين المُطلق من %1$s:</string>
     <string name="uri_routine_confirm_run">تشغيل الروتين</string>
     <string name="uri_routine_confirm_steps_header">الخطوات (%1$d)</string>
@@ -14651,6 +14664,7 @@
     <string name="world_animation_explorer_title">مستكشف الحركات</string>
     <string name="world_animation_explorer_unknown_source">مصدر غير معروف</string>
     <string name="world_ao_add_animation_chip">إضافة رسم متحرك</string>
+    <string name="world_ao_body_attachment_fallback">متجاوز حركة ملحق الجسد</string>
     <string name="world_ao_client_enabled_summary">يتجاوز الوقوف والمشي والجري والطيران والتحويم والجلوس دون HUDs برمجية</string>
     <string name="world_ao_client_enabled_title">تفعيل AO من جانب العميل</string>
     <string name="world_ao_confirm_delete_set_message">يحذف نهائياً مجموعة متجاوز الحركة \"%1$s\" وتعيينات خاناتها.</string>
@@ -14727,6 +14741,7 @@
     <string name="world_ao_rename_set_title">إعادة تسمية مجموعة AO</string>
     <string name="world_ao_section_animation_slots">خانات الرسوم المتحركة</string>
     <string name="world_ao_section_sets">مجموعات AO</string>
+    <string name="world_ao_server_override_fallback">متجاوز حركة الخادم</string>
     <string name="world_ao_shuffle_chip">عشوائي</string>
     <string name="world_ao_sit_mode_always">دائماً</string>
     <string name="world_ao_sit_mode_always_summary">يشغّل جلوس AO دائماً حتى على الأثاث البرمجي وكرات الوضعيات</string>
@@ -14735,6 +14750,7 @@
     <string name="world_ao_sit_mode_smart">ذكي</string>
     <string name="world_ao_sit_mode_smart_summary">يستخدم جلوس AO على المقاعد غير البرمجية؛ يترك التحكم للأثاث البرمجي</string>
     <string name="world_ao_stop_preview_anim_cd">إيقاف المعاينة المحلية لـ %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · تعارض ملحق الجسد (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · تعارض HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">متوقف مؤقتاً في الرؤية بالماوس</string>
     <string name="world_ao_subtitle_no_override">نشط · %1$s (لم يُعيَّن تجاوز)</string>
@@ -14747,6 +14763,7 @@
         <item quantity="other">متوقف · %1$s (%2$d حركة)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">متوقف مؤقتاً عند الجلوس على الأثاث</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · تعارض خادم (%3$s)</string>
     <string name="world_ao_subtitle_yielded">تم التنازل لصالح %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">تم ترك التحكم للأثاث البرمجي</string>
     <string name="world_ao_subtitle_yielded_furniture_named">تم ترك التحكم لـ %1$s</string>
@@ -14754,8 +14771,8 @@
     <string name="world_ao_tab_slots">خانات AO</string>
     <string name="world_ao_transport_idle_format">نشط: %1$s</string>
     <string name="world_ao_transport_off">AO العميل متوقف</string>
-    <string name="world_ao_yield_hud_summary">يوقف AO العميل مؤقتاً عندما يحرّك HUD برمجي مرتدى أفاتارك</string>
-    <string name="world_ao_yield_hud_title">إعطاء الأولوية لـ HUD AO المرتدى</string>
+    <string name="world_ao_yield_hud_summary">يُوقف متجاوز الحركة المحلي عندما يحرك HUD أو ملحق جسد أو تجاوز الخادم شخصيتك</string>
+    <string name="world_ao_yield_hud_title">التنازل لمتجاوز الحركة الخارجي</string>
     <string name="world_area_search_action_clear_beacon">مسح المنارة</string>
     <string name="world_area_search_action_derez">حذف</string>
     <string name="world_area_search_action_deselect">إلغاء التحديد</string>
@@ -15586,6 +15603,7 @@
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
+    <string name="world_build_studio_box_select">تحديد بالإطار</string>
     <string name="world_build_studio_browse">استعراض</string>
     <string name="world_build_studio_bulk_content_perms_all">الكل</string>
     <string name="world_build_studio_bulk_content_perms_apply">تطبيق على العناصر المطابقة</string>
@@ -15676,11 +15694,16 @@
     <string name="world_build_studio_close">إغلاق</string>
     <string name="world_build_studio_copy_all_to_inventory">نسخ كلّ إلى المخزون</string>
     <string name="world_build_studio_copy_and_wear">نسخة من الموقع</string>
+    <string name="world_build_studio_copy_center">توسيط النسخة</string>
     <string name="world_build_studio_copy_face">نسخ الوجه</string>
     <string name="world_build_studio_copy_folder_create_failed">تعذر إنشاء مجلد في المخزون لـ \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر تحديث المجلد لارتداء العناصر.</string>
+    <string name="world_build_studio_copy_keep_tool">إبقاء الأداة محددة</string>
+    <string name="world_build_studio_copy_pill_hint">انقر على سطح لنسخ التحديد</string>
     <string name="world_build_studio_copy_position_cd">نسخ الموضع</string>
+    <string name="world_build_studio_copy_rotate">تدوير النسخة</string>
     <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
+    <string name="world_build_studio_copy_selection">نسخ التحديد</string>
     <string name="world_build_studio_copy_shape">نسخ الشكل</string>
     <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_copy_to_inventory_failed">تعذر نسخ %1$s إلى المخزون.</string>
@@ -15906,6 +15929,9 @@
     <string name="world_build_studio_mapping">الإسقاط</string>
     <string name="world_build_studio_mapping_default">افتراضي</string>
     <string name="world_build_studio_mapping_planar">مستوٍ</string>
+    <string name="world_build_studio_marquee_none_found">لا توجد كائنات مؤهلة داخل إطار التحديد</string>
+    <string name="world_build_studio_marquee_pill_drag">اسحب للتحديد بالإطار</string>
+    <string name="world_build_studio_marquee_pill_drag_count">اسحب للتحديد بالإطار · %1$d محدد</string>
     <string name="world_build_studio_max_select_distance_label">أقصى مسافة للتحديد (م)</string>
     <string name="world_build_studio_max_select_distance_range_error">أدخل قيمة بين 1 و256</string>
     <string name="world_build_studio_max_select_distance_range_hint">النطاق: من 1 إلى 256 م من الأفاتار</string>
@@ -16341,12 +16367,17 @@
     <string name="world_build_studio_status_added_item">تمت إضافة %1$s</string>
     <string name="world_build_studio_status_applied_base_material">تم تطبيق المادة الأساسية على %1$s</string>
     <string name="world_build_studio_status_applied_transform">تم تطبيق التحويل والتدوير</string>
+    <string name="world_build_studio_status_box_select_off">تم إيقاف التحديد بالإطار</string>
+    <string name="world_build_studio_status_box_select_on">تحديد بالإطار نشط — اسحب عبر المشهد للتحديد</string>
     <string name="world_build_studio_status_changed_shape">تم تغيير الشكل إلى %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">تم مسح التحديد المتعدد</string>
     <string name="world_build_studio_status_cleared_pbr_override">تم مسح تجاوز PBR على %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">فشل الاعتماد لـ %1$s. تمت الاستعادة إلى آخر القيم المحفوظة.</string>
     <string name="world_build_studio_status_committed_pbr_override">تم اعتماد تجاوز PBR على %1$s</string>
+    <string name="world_build_studio_status_copied_selection">تم نسخ التحديد على السطح</string>
     <string name="world_build_studio_status_copied_to_inventory">تم نسخ %1$s إلى المخزون</string>
+    <string name="world_build_studio_status_copy_selection_off">تم إيقاف نسخ التحديد</string>
+    <string name="world_build_studio_status_copy_selection_on">نسخ التحديد نشط — انقر على سطح لإنشاء نسخ</string>
     <string name="world_build_studio_status_created_new_script">تم إنشاء نص برمجي جديد في المجسم</string>
     <string name="world_build_studio_status_delink_requested">تم طلب فك الربط</string>
     <string name="world_build_studio_status_duplicated_object">تم تكرار الكائن</string>
@@ -16614,7 +16645,7 @@
     <string name="world_eep_editor_confirm_apply">التطبيق</string>
     <string name="world_eep_editor_confirm_cancel">إلغاء</string>
     <string name="world_eep_editor_confirm_parcel_body">هل تريد استبدال بيئة EEP للقطعة \"%1$s\"؟ سيرى المقيمون الآخرون في هذه القطعة هذا التغيير فوراً.</string>
-    <string name="world_eep_editor_confirm_parcel_title">هل تقدم طلبًا إلى (بارسيل)؟</string>
+    <string name="world_eep_editor_confirm_parcel_title">تطبيق على قطعة الأرض؟</string>
     <string name="world_eep_editor_confirm_region_body">أشرف على بيئة EEP لمنطقة \"%1$s\"؟ جميع المقيمين في هذه المنطقة سيرون هذا التغيير على الفور.</string>
     <string name="world_eep_editor_confirm_region_title">تطبيق على المنطقة؟</string>
     <string name="world_eep_editor_default_asset_name">بيئة Linkpoint</string>
@@ -16625,7 +16656,7 @@
     <string name="world_eep_editor_peek_collapse">طي محرر EEP لمعاينة المشهد ثلاثي الأبعاد</string>
     <string name="world_eep_editor_peek_expand">توسيع محرر EEP</string>
     <string name="world_eep_editor_revert">يُعاد</string>
-    <string name="world_eep_editor_save_to_inventory_settings_folder">أنقذوا المُخدّرات المُحدّدة</string>
+    <string name="world_eep_editor_save_to_inventory_settings_folder">حفظ في مجلد إعدادات المخزون</string>
     <string name="world_eep_editor_settings_asset_name">اسم أصل الإعدادات</string>
     <string name="world_eep_editor_syncing_loading">جارٍ مزامنة بيئة EEP مع الشبكة…</string>
     <string name="world_eep_error_load_settings">تعذر تحميل أصل الإعدادات.</string>
@@ -17148,7 +17179,7 @@
     <string name="world_hud_pan_down_cd">\"تحركوا\"</string>
     <string name="world_hud_pan_left_cd">حرّكْ HUD اليسار</string>
     <string name="world_hud_pan_right_cd">حرّكْ HUD إلى اليمين</string>
-    <string name="world_hud_pan_toggle_cd">تهزّم بنوكة (هود)</string>
+    <string name="world_hud_pan_toggle_cd">تبديل عناصر تحريك شاشة HUD</string>
     <string name="world_hud_pan_up_cd">تحرك</string>
     <string name="world_hud_panel_close_cd">إغلاق شاشات HUD المرفقة</string>
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
@@ -17165,7 +17196,7 @@
     <string name="world_hud_scale_increase_cd">تكبير مقياس HUD</string>
     <string name="world_hud_scale_reset_cd">إعادة ضبط مقياس وموضع HUD</string>
     <string name="world_hud_show_all">اظهروا</string>
-    <string name="world_hud_shown_badge">(شوين)</string>
+    <string name="world_hud_shown_badge">ظاهر</string>
     <string name="world_hud_stats_attachments_suffix"> · %1$d مرفق</string>
     <string name="world_hud_stats_jelly_dolls_suffix">(%1$d مبسّط)</string>
     <plurals name="world_hud_stats_particles">
@@ -17641,7 +17672,7 @@
     <string name="world_lsl_script_editor_retry">إعادة المحاولة</string>
     <string name="world_lsl_script_editor_running">تشغيل</string>
     <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
-    <string name="world_lsl_script_editor_saving">إنقاذ…</string>
+    <string name="world_lsl_script_editor_saving">جارٍ الحفظ…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">توقيع المعاملات: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
@@ -17661,7 +17692,7 @@
     <string name="world_lsl_script_editor_status_inventory">مخزن: %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">تم إرسال إعادة ضبط السكربت</string>
     <string name="world_lsl_script_editor_status_running">يعمل · %1$s</string>
-    <string name="world_lsl_script_editor_status_save_failed">إنقاذ فاشل</string>
+    <string name="world_lsl_script_editor_status_save_failed">فشل الحفظ</string>
     <string name="world_lsl_script_editor_status_stopped">متوقف · %1$s</string>
     <string name="world_lsl_script_editor_stopped">توقف</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">إدراج %1$s</string>
@@ -17679,7 +17710,7 @@
     <string name="world_map_action_pan_west">المنطقة الغربية</string>
     <string name="world_map_action_recenter">خريطة حديثة</string>
     <string name="world_map_action_zoom_in">زوم</string>
-    <string name="world_map_action_zoom_out">(زوم)</string>
+    <string name="world_map_action_zoom_out">تصغير</string>
     <string name="world_map_back">العودة</string>
     <string name="world_map_beacon_cleared">تم مسح المنارة</string>
     <string name="world_map_beacon_set_at">تم تعيين المنارة عند %1$s (%2$d، %3$d)</string>
@@ -18415,8 +18446,8 @@
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
     <string name="world_phototools_save_look">حفظ المظهر</string>
-    <string name="world_phototools_save_preset">انقذوا المرحلة السابقة</string>
-    <string name="world_phototools_saved_camera_presets">المصورات المنقذة</string>
+    <string name="world_phototools_save_preset">حفظ الإعداد المسبق</string>
+    <string name="world_phototools_saved_camera_presets">إعدادات الكاميرا المحفوظة</string>
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>
@@ -19430,8 +19461,8 @@
     <string name="world_touch_joystick_state_active">التحرك</string>
     <string name="world_touch_joystick_state_neutral">المحايدة</string>
     <string name="world_touch_joystick_state_running">تشغيل</string>
-    <string name="world_touch_joystick_strafe_cd">حشرة فرح الحركة الافتراضية: سحب أو استخدام مفاتيح السهام للمشي، والركض، والإجهاد</string>
-    <string name="world_touch_joystick_turn_cd">حشرة في الحركة الافتراضية: سحب أو استخدام مفاتيح السهام للمشي، والركض، والتحول</string>
+    <string name="world_touch_joystick_strafe_cd">عصا التحكم الافتراضية للحركة: اسحب أو استخدم مفاتيح الأسهم للمشي والركض والحركة الجانبية</string>
+    <string name="world_touch_joystick_turn_cd">عصا التحكم الافتراضية للحركة: اسحب أو استخدم مفاتيح الأسهم للمشي والركض والدوران</string>
     <string name="world_tp_history_clear_recent_cd">مسح سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_clear_search_cd">مسح بحث الانتقال</string>
     <string name="world_tp_history_close_recent_cd">إغلاق سجل الانتقالات الأخيرة</string>

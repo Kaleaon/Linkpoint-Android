@@ -2189,7 +2189,7 @@
     <string name="dest_offline_grid_cache_key">Chave de cache de grade ativa: %1$s</string>
     <string name="dest_offline_grid_cache_location">Armazenamento de cache: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Local de armazenamento e configurações de cache</string>
-    <string name="dest_offline_grid_cache_title">Cache da Grelha Local</string>
+    <string name="dest_offline_grid_cache_title">Cache local do grid</string>
     <string name="dest_offline_grid_iar_body">Explore pastas .iar offline e importe as selecionadas para o servidor local. Nenhum envio remoto é feito.</string>
     <string name="dest_offline_grid_iar_subtitle">Inspecione kits OpenSim e importe pastas para o sandbox local</string>
     <string name="dest_offline_grid_iar_title">Arquivo de inventário (.iar)</string>
@@ -5588,6 +5588,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
@@ -6473,7 +6483,7 @@
     <string name="render_auto_reason_sdk_too_old">O modo automático escolheu OpenGL ES porque o Vulkan automático exige Android API %1$d+ (o dispositivo usa API %2$d).</string>
     <string name="render_auto_reason_vulkan_unavailable">O modo automático escolheu OpenGL ES porque o suporte de hardware Vulkan 1.1+ não está disponível neste dispositivo.</string>
     <string name="render_auto_reason_vulkan_unsupported">O modo automático escolheu OpenGL ES porque este dispositivo informa Vulkan %1$d.%2$d (Vulkan 1.1+ necessário).</string>
-    <string name="render_engine_filament_subtitle">Materiais PBR baseados fisicamente, céu IBL, sombras de sol em cascata, e florescer</string>
+    <string name="render_engine_filament_subtitle">Materiais PBR baseados em física, céu IBL, sombras solares em cascata e bloom</string>
     <string name="render_engine_gles_subtitle">Um motor leve GLES 3.0 (com retrocesso do ES 2.0) com sombreador e lista de desenho modelado em Lumiya</string>
     <string name="render_engine_status_gpu">GPU Detectado: %1$s · Activo: %2$s</string>
     <string name="render_engine_status_requested_active">Solicitado: %1$s · Ativo: %2$s</string>
@@ -7014,7 +7024,7 @@
     <string name="settings_cache_settings_clear_current_grid">Limpar o cache da grade</string>
     <string name="settings_cache_settings_clear_current_grid_body">Isso exclui sons em cache, segmentos de streaming, texturas, malhas, recursos glTF PBR, animações, downloads e miniaturas de capturas para %1$s (%2$s). Os registros do Diário de Viagem, os marcadores de fotos no Mapa-Múndi e outros grids permanecem preservados.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Um cache limpo para %1$s?</string>
-    <string name="settings_cache_settings_clear_grid_confirm">Grelha limpa.</string>
+    <string name="settings_cache_settings_clear_grid_confirm">Limpar grid</string>
     <string name="settings_cache_settings_clear_saved_passwords">Limpar senhas salvas?</string>
     <string name="settings_cache_settings_free_space">Espaço livre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite total máximo: %1$s</string>
@@ -7428,7 +7438,7 @@
     <string name="settings_controls_settings_reset_sl_defaults">Reiniciar os Padrões SL</string>
     <string name="settings_controls_settings_stick_deadzone">Stic Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Toque em qualquer chave ou chip de botão de controle para religar</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas se movem, Shift+A/D strafe, E/C salto/crouch, F mosca, M olhar para o mouse</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas movem, Shift+A/D deslocamento lateral, E/C pular/agachar, F voar, M visão em primeira pessoa</string>
     <string name="settings_controls_stick_deadzone">Zona morta do analógico</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
@@ -8501,7 +8511,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Salvar e vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Salvar o equipamento atual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Salve a roupa.</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria uma nova forma modificável, wearable em partes do corpo, usa-o, e pede um assar de aparência do lado do servidor.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria um novo item vestível de Forma modificável em Partes do Corpo, veste-o e solicita um bake de aparência no servidor.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Salve como nova forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nome da Forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Decolar</string>
@@ -8586,7 +8596,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">Salvar %1$s como cópia</string>
     <string name="settings_outfits_appearance_saved">Salvo.</string>
     <string name="settings_outfits_appearance_saving_wearable">Salvando o wearable…</string>
-    <string name="settings_outfits_appearance_shape_baking">Solicitando grelha de bolo…</string>
+    <string name="settings_outfits_appearance_shape_baking">Solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Braços</string>
     <string name="settings_outfits_appearance_shape_category_body">Corpo</string>
     <string name="settings_outfits_appearance_shape_category_chin">Queixo</string>
@@ -8609,13 +8619,13 @@
         <item quantity="many">Pesquisar %1$d controles de forma…</item>
         <item quantity="other">Pesquisar %1$d controles de forma…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">Enviando forma wearable e pedindo grelha de cozimento…</string>
+    <string name="settings_outfits_appearance_shape_uploading">Enviando forma vestível e solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_showing_current_edits">Mostrando edições de forma atuais</string>
     <string name="settings_outfits_appearance_showing_female_sliders">Mostrando sliders femininos</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Mostrando sliders masculinos</string>
     <string name="settings_outfits_appearance_slider_numeric_input_cd">Valor numérico de %1$s</string>
     <string name="settings_outfits_appearance_starters">Iniciais</string>
-    <string name="settings_outfits_appearance_sync_to_grid">Sincronize com Grelha</string>
+    <string name="settings_outfits_appearance_sync_to_grid">Sincronizar com o grid</string>
     <string name="settings_outfits_appearance_syncing_outfit_folders">Sincronizando pastas de roupas…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">Textura UUID</string>
     <string name="settings_outfits_appearance_textures_section">Texturas de %1$s</string>
@@ -8637,7 +8647,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Cópia)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar o item vestido da grade. O salvamento está desativado para proteger seu recurso.</string>
-    <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
+    <string name="settings_outfits_appearance_wearable_name_label">Novo nome do item vestível</string>
     <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_appearance_xml_export">Exportar XML</string>
     <string name="settings_outfits_appearance_xml_export_failed">Não foi possível exportar o XML de forma: %1$s</string>
@@ -10002,7 +10012,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_enter_a_valid_region_name">Digite um nome de região válido, Region/x/y/z, ou SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Digite um login do OpenSim URI. Verificações do Linkpoint /get_grid_info automaticamente e retorna para o URI de login se não estiver disponível.</string>
     <string name="shell_login_expressive_viewer">Expressivo espectador</string>
-    <string name="shell_login_grid">Grelha</string>
+    <string name="shell_login_grid">Rede</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICAÇÃO GRID</string>
     <string name="shell_login_grid_label_optional">Rótulo da grade (opcional)</string>
     <string name="shell_login_handoff_banner_local">Transferência pronta — ao entrar, será solicitado primeiro que o outro dispositivo nesta rede Wi-Fi saia com segurança.</string>
@@ -10014,7 +10024,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última localização.</string>
-    <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 - Grelha de entrada</string>
+    <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Entrada no grid</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua - Iniciar sessão</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto. Ele não é feito, afiliado nem endossado pela Linden Lab. Second Life é uma marca registrada da Linden Lab.</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
@@ -10073,7 +10083,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_settings">Configurações</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_show_password_cd">Mostrar senha</string>
-    <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grelha de entrada</string>
+    <string name="shell_login_skeuomorph_grid_access">Linkpoint · Entrada no grid</string>
     <string name="shell_login_sound">Som</string>
     <string name="shell_login_start_at">Começar em.</string>
     <string name="shell_login_start_custom_placeholder">Região personalizada ou SLurl</string>
@@ -13040,7 +13050,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_folder_default">Padrão (%1$s)</string>
     <string name="upload_grid_no_cap">O carregamento de ativos não está disponível nesta região.</string>
     <string name="upload_grid_offline">Não conectado a uma grade - você ainda pode converter .dae → glTF 2.0 e salvar .glb localmente.</string>
-    <string name="upload_grid_ready">Grelha pronta · Carregar ativo · Alvo: %1$s</string>
+    <string name="upload_grid_ready">Grid pronto · Upload ativo · Alvo: %1$s</string>
     <string name="upload_kind_animation_folder">Animações</string>
     <string name="upload_kind_animation_hint">Importe captura de movimento BVH ou arquivos binários .anim</string>
     <string name="upload_kind_animation_short">Animação</string>
@@ -13490,6 +13500,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_animation_explorer_title">Explorador de Animações</string>
     <string name="world_animation_explorer_unknown_source">Origem desconhecida</string>
     <string name="world_ao_add_animation_chip">Adicionar animação</string>
+    <string name="world_ao_body_attachment_fallback">AO de acessório corporal</string>
     <string name="world_ao_client_enabled_summary">Substitui ficar em pé, andar, correr, voar, pairar e sentar sem HUDs com script</string>
     <string name="world_ao_client_enabled_title">AO do cliente ativado</string>
     <string name="world_ao_confirm_delete_set_message">Exclui permanentemente o conjunto de Animação Overrider \"%1$s\" e suas tarefas de slot.</string>
@@ -13560,6 +13571,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_rename_set_title">Renomear conjunto AO</string>
     <string name="world_ao_section_animation_slots">Espaços de animação</string>
     <string name="world_ao_section_sets">Conjuntos AO</string>
+    <string name="world_ao_server_override_fallback">AO do servidor</string>
     <string name="world_ao_shuffle_chip">Aleatório</string>
     <string name="world_ao_sit_mode_always">Sempre</string>
     <string name="world_ao_sit_mode_always_summary">Sempre reproduz o sentar do AO, mesmo em móveis com script e poseballs</string>
@@ -13568,6 +13580,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_stop_preview_anim_cd">Parar pré-visualização local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflito de AO corporal (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflito de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Pausado em Mouselook</string>
     <string name="world_ao_subtitle_no_override">Ativo · %1$s (nenhuma substituição atribuída)</string>
@@ -13577,6 +13590,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Desligado · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Pausado ao sentar em móvel</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflito de AO do servidor (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cedido para %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido para móvel com script</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cedido para %1$s</string>
@@ -13584,8 +13598,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_ao_tab_slots">Espaços AO</string>
     <string name="world_ao_transport_idle_format">Ativo: %1$s</string>
     <string name="world_ao_transport_off">AO do cliente desativado</string>
-    <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD com script vestido anima seu avatar</string>
-    <string name="world_ao_yield_hud_title">Ceder para o AO do HUD vestido</string>
+    <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD vestido, um AO corporal ou uma substituição do servidor anima seu avatar</string>
+    <string name="world_ao_yield_hud_title">Ceder para o AO externo</string>
     <string name="world_area_search_action_clear_beacon">Limpar sinalizador</string>
     <string name="world_area_search_action_derez">Remover</string>
     <string name="world_area_search_action_deselect">Desmarcar</string>
@@ -14215,6 +14229,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_base_material_load_failed">Falha ao carregar o recurso de material base.</string>
     <string name="world_build_studio_blank">Em branco.</string>
     <string name="world_build_studio_blank_texture_name">Textura em branco</string>
+    <string name="world_build_studio_box_select">Seleção em caixa</string>
     <string name="world_build_studio_browse">Navegar</string>
     <string name="world_build_studio_bulk_content_perms_all">Todos</string>
     <string name="world_build_studio_bulk_content_perms_apply">Aplicar aos itens correspondentes</string>
@@ -14299,11 +14314,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_close">Fechar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiando tudo para o inventário.</string>
     <string name="world_build_studio_copy_and_wear">Copiar e usar</string>
+    <string name="world_build_studio_copy_center">Centralizar cópia</string>
     <string name="world_build_studio_copy_face">Copiar face</string>
     <string name="world_build_studio_copy_folder_create_failed">Não foi possível criar uma pasta no inventário para \"%1$s\".</string>
     <string name="world_build_studio_copy_folder_refresh_failed">Conteúdos copiados para \"%1$s\", mas não foi possível atualizar a pasta para vestir os itens.</string>
+    <string name="world_build_studio_copy_keep_tool">Manter ferramenta</string>
+    <string name="world_build_studio_copy_pill_hint">Toque em uma superfície para copiar a seleção</string>
     <string name="world_build_studio_copy_position_cd">Copiar posição</string>
+    <string name="world_build_studio_copy_rotate">Girar cópia</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
+    <string name="world_build_studio_copy_selection">Copiar seleção</string>
     <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_copy_to_inventory_failed">Não foi possível copiar %1$s para o inventário.</string>
@@ -14520,6 +14540,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping">Mapeamento</string>
     <string name="world_build_studio_mapping_default">Padrão</string>
     <string name="world_build_studio_mapping_planar">Plano</string>
+    <string name="world_build_studio_marquee_none_found">Nenhum objeto elegível na caixa de seleção</string>
+    <string name="world_build_studio_marquee_pill_drag">Arraste para selecionar</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Arraste para selecionar · %1$d selecionados</string>
     <string name="world_build_studio_max_select_distance_label">Distância máx. de seleção (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Digite um valor entre 1 e 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Faixa: 1 a 256 m do avatar</string>
@@ -14913,12 +14936,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_added_item">%1$s adicionado</string>
     <string name="world_build_studio_status_applied_base_material">Material base aplicado a %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformação e rotação aplicadas</string>
+    <string name="world_build_studio_status_box_select_off">Seleção em caixa desativada</string>
+    <string name="world_build_studio_status_box_select_on">Seleção em caixa ativa — arraste na tela para selecionar</string>
     <string name="world_build_studio_status_changed_shape">Forma alterada para %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Seleção múltipla limpa</string>
     <string name="world_build_studio_status_cleared_pbr_override">Substituição PBR removida de %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Falha ao salvar em %1$s. Revertido para os últimos valores salvos.</string>
     <string name="world_build_studio_status_committed_pbr_override">Substituição PBR aplicada a %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Seleção copiada na superfície</string>
     <string name="world_build_studio_status_copied_to_inventory">%1$s copiado para o inventário</string>
+    <string name="world_build_studio_status_copy_selection_off">Copiar seleção desativado</string>
+    <string name="world_build_studio_status_copy_selection_on">Copiar seleção ativo — toque em uma superfície para criar cópias</string>
     <string name="world_build_studio_status_created_new_script">Novo script criado no prim</string>
     <string name="world_build_studio_status_delink_requested">Desvinculação solicitada</string>
     <string name="world_build_studio_status_duplicated_object">Objeto duplicado</string>

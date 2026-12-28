@@ -3760,7 +3760,7 @@
     <string name="inventory_empty_library">此网格未提供库。</string>
     <string name="inventory_empty_marketplace">未找到 Marketplace 商品列表。</string>
     <string name="inventory_empty_recent">最近的项目还没有索引 。</string>
-    <string name="inventory_empty_worn">未找到已磨损的可穿戴物或附件 。</string>
+    <string name="inventory_empty_worn">未找到已穿戴的可穿戴物或附件。</string>
     <string name="inventory_filter_always_sort_folders_by_name">始终按名称排序文件夹</string>
     <string name="inventory_filter_always_sort_folders_by_name_summary">即使按最新排序也保持文件夹按字母顺序排列</string>
     <string name="inventory_filter_animations">动画</string>
@@ -5258,6 +5258,14 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">%1$d 套服装</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">全部</string>
+    <string name="outfits_folder_tree_back_cd">返回%1$s</string>
+    <string name="outfits_folder_tree_empty_folder">此文件夹中还没有套装。</string>
+    <string name="outfits_folder_tree_folders_section">文件夹 (%1$d)</string>
+    <string name="outfits_folder_tree_root">我的套装</string>
     <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
@@ -8002,7 +8010,7 @@
     <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
         <item quantity="other">%1$d 个经典插槽已启用 BoM</item>
     </plurals>
-    <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将目前已磨损的肢体部件、可穿戴物、BoM层和附件链接到 My Outfit 中的新文件夹中。</string>
+    <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将当前已穿戴的身体部件、可穿戴物、BoM 图层和附件链接到「我的装扮」中的新文件夹。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
     <string name="settings_outfit_bom_dialogs_rebaking">重生时…</string>
@@ -8011,11 +8019,11 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴( W)</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">保存当前外观</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">保存外配对</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">创建一个新的可修改的形状,在身体部件中可以穿戴,佩戴,并请求一个服务器-Side外观烤制.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">在身体部件中创建一个新的可修改体型可穿戴物，穿戴它，并请求服务器端外观烘焙。</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">另存为新形状</string>
     <string name="settings_outfit_bom_dialogs_shape_name">形状名称</string>
     <string name="settings_outfit_bom_dialogs_take_off">脱去</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">网格上的可穿戴和烤箱</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">可穿戴物与 Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
     <plurals name="settings_outfit_bom_dialogs_wearables_count">
         <item quantity="other">%1$d 个可穿戴项</item>
@@ -8088,7 +8096,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">另存 %1$s 为副本</string>
     <string name="settings_outfits_appearance_saved">已保存</string>
     <string name="settings_outfits_appearance_saving_wearable">保存可穿戴的…</string>
-    <string name="settings_outfits_appearance_shape_baking">正在请求网格烘烤…</string>
+    <string name="settings_outfits_appearance_shape_baking">正在请求网格烘焙…</string>
     <string name="settings_outfits_appearance_shape_category_arms">手臂</string>
     <string name="settings_outfits_appearance_shape_category_body">身体</string>
     <string name="settings_outfits_appearance_shape_category_chin">下巴</string>
@@ -8136,7 +8144,7 @@
     <string name="settings_outfits_appearance_undo_unavailable_state">没有可撤销的编辑</string>
     <string name="settings_outfits_appearance_unsaved_changes">未保存的更改</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (副本)</string>
-    <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">无法从网格加载已穿戴的可穿戴物。已禁用保存以保护您的资产。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
     <string name="settings_outfits_appearance_worn">已穿戴</string>
     <string name="settings_outfits_appearance_xml_export">导出 XML</string>
@@ -9593,7 +9601,7 @@
     <string name="shell_more_mute_flag_sounds">声音</string>
     <string name="shell_more_mute_flag_text">文本</string>
     <string name="shell_more_mute_flag_voice">语音</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">我的相册 ^ 生物,选取,分类和笔记</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">我的个人资料 · 简介、精选、分类广告与笔记</string>
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>
@@ -9952,7 +9960,7 @@
     <string name="snapshot_preview_encoding_quote">编码 JPEG2000 请求费用报价( A)…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
-    <string name="snapshot_preview_fee_pending">收费: 上传时引用</string>
+    <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API 密钥</string>
     <string name="snapshot_preview_flickr_api_keys_action">API 密钥</string>
@@ -10780,7 +10788,7 @@
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
     <string name="social_profile_error_send_tp_offer">无法发送传送邀请。</string>
     <string name="social_profile_error_update_block_status">无法更新屏蔽状态。</string>
-    <string name="social_profile_extras_about_bio_second_life_511">关于生物(Second Life → %1$s/511)</string>
+    <string name="social_profile_extras_about_bio_second_life_511">关于简介（Second Life · %1$s/511）</string>
     <string name="social_profile_extras_add_friend">添加朋友</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
@@ -10790,7 +10798,7 @@
     <string name="social_profile_extras_delete_pick_cd">删除精选</string>
     <string name="social_profile_extras_description">说明</string>
     <string name="social_profile_extras_edit_own_profile">编辑自有配置</string>
-    <string name="social_profile_extras_first_life_bio_254">第一生命生物(%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">现实生活简介（%1$s/254）</string>
     <string name="social_profile_extras_first_life_photo_cd">现实生活照片</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">第一生命相片 UUID(可选)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 快照</string>
@@ -12716,6 +12724,7 @@
     <string name="world_animation_explorer_title">动画浏览器</string>
     <string name="world_animation_explorer_unknown_source">未知来源</string>
     <string name="world_ao_add_animation_chip">添加动画</string>
+    <string name="world_ao_body_attachment_fallback">身体附件 AO</string>
     <string name="world_ao_client_enabled_summary">无需脚本 HUD 即可覆盖站立、行走、奔跑、飞行、悬停和坐姿</string>
     <string name="world_ao_client_enabled_title">已启用客户端 AO</string>
     <string name="world_ao_confirm_delete_set_message">永久删除\"%1$s\"动画\"超越器集及其槽分配.</string>
@@ -12782,6 +12791,7 @@
     <string name="world_ao_rename_set_title">重命名 AO 套装</string>
     <string name="world_ao_section_animation_slots">动画槽位</string>
     <string name="world_ao_section_sets">AO 套装</string>
+    <string name="world_ao_server_override_fallback">服务器端 AO</string>
     <string name="world_ao_shuffle_chip">随机</string>
     <string name="world_ao_sit_mode_always">始终</string>
     <string name="world_ao_sit_mode_always_summary">始终播放 AO 坐姿，即使在脚本家具和姿势球上也如此</string>
@@ -12790,6 +12800,7 @@
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
     <string name="world_ao_stop_preview_anim_cd">停止本地预览 %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · 身体 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
@@ -12797,6 +12808,7 @@
         <item quantity="other">已关闭 · %1$s（%2$d 个动画）</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · 服务器 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
     <string name="world_ao_subtitle_yielded_furniture_named">已让位于 %1$s</string>
@@ -12804,8 +12816,8 @@
     <string name="world_ao_tab_slots">AO 槽位</string>
     <string name="world_ao_transport_idle_format">已启用：%1$s</string>
     <string name="world_ao_transport_off">客户端 AO 已关闭</string>
-    <string name="world_ao_yield_hud_summary">当穿戴的脚本 HUD 驱动化身动画时暂停客户端 AO</string>
-    <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
+    <string name="world_ao_yield_hud_summary">当穿戴的 HUD、身体附件 AO 或服务器端覆盖驱动化身动画时暂停客户端 AO</string>
+    <string name="world_ao_yield_hud_title">让位于外部 AO</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
     <string name="world_area_search_action_derez">移除</string>
     <string name="world_area_search_action_deselect">取消选择</string>
@@ -13301,6 +13313,7 @@
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
+    <string name="world_build_studio_box_select">框选</string>
     <string name="world_build_studio_browse">浏览</string>
     <string name="world_build_studio_bulk_content_perms_all">全选</string>
     <string name="world_build_studio_bulk_content_perms_apply">应用到匹配项</string>
@@ -13381,11 +13394,16 @@
     <string name="world_build_studio_close">关闭</string>
     <string name="world_build_studio_copy_all_to_inventory">全部复制到库存</string>
     <string name="world_build_studio_copy_and_wear">复制并穿戴</string>
+    <string name="world_build_studio_copy_center">居中复制</string>
     <string name="world_build_studio_copy_face">复制面</string>
     <string name="world_build_studio_copy_folder_create_failed">无法在物品栏中为 \"%1$s\" 创建文件夹。</string>
     <string name="world_build_studio_copy_folder_refresh_failed">已将内容复制到 \"%1$s\"，但无法刷新文件夹以穿戴物品。</string>
+    <string name="world_build_studio_copy_keep_tool">保持工具选中</string>
+    <string name="world_build_studio_copy_pill_hint">点击表面以复制所选对象</string>
     <string name="world_build_studio_copy_position_cd">复制位置</string>
+    <string name="world_build_studio_copy_rotate">旋转复制</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_selection">复制所选</string>
     <string name="world_build_studio_copy_shape">复制形状</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
@@ -13596,6 +13614,9 @@
     <string name="world_build_studio_mapping">贴图映射</string>
     <string name="world_build_studio_mapping_default">默认</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_marquee_none_found">选框内没有符合条件的对象</string>
+    <string name="world_build_studio_marquee_pill_drag">拖动以框选</string>
+    <string name="world_build_studio_marquee_pill_drag_count">拖动以框选 · 已选 %1$d 项</string>
     <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
     <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
@@ -13961,12 +13982,17 @@
     <string name="world_build_studio_status_added_item">已添加 %1$s</string>
     <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
     <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
+    <string name="world_build_studio_status_box_select_off">框选已关闭</string>
+    <string name="world_build_studio_status_box_select_on">框选已开启 — 在视口中拖动以选择对象</string>
     <string name="world_build_studio_status_changed_shape">已将形状更改为 %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">已清除多选</string>
     <string name="world_build_studio_status_cleared_pbr_override">已清除 %1$s 上的 PBR 覆盖</string>
     <string name="world_build_studio_status_commit_pbr_failed">%1$s 提交失败。已恢复为上次保存的值。</string>
     <string name="world_build_studio_status_committed_pbr_override">已提交 %1$s 的 PBR 覆盖</string>
+    <string name="world_build_studio_status_copied_selection">已将所选内容复制到表面</string>
     <string name="world_build_studio_status_copied_to_inventory">已将 %1$s 复制到库存</string>
+    <string name="world_build_studio_status_copy_selection_off">复制所选已关闭</string>
+    <string name="world_build_studio_status_copy_selection_on">复制所选已开启 — 点击表面以放置副本</string>
     <string name="world_build_studio_status_created_new_script">已在图元中创建新脚本</string>
     <string name="world_build_studio_status_delink_requested">已请求取消链接</string>
     <string name="world_build_studio_status_duplicated_object">已复制物体</string>
