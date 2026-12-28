@@ -1176,6 +1176,11 @@ class CompanionSessionManager(
             publishSnapshot()
             detached
         }
+        finishDisconnect(entry)
+    }
+
+    /** Finish tearing down an entry that has already been removed and reported detached. */
+    private suspend fun finishDisconnect(entry: ManagedCompanion) {
         entry.connectJob?.cancel()
         logoutAndCancelSession(entry)
     }
@@ -1228,8 +1233,10 @@ class CompanionSessionManager(
      * On [MemoryTrimTier.MODERATE] and [MemoryTrimTier.NORMAL], companions stay connected while
      * trimming navigation, inventory, and local-texture caches. On [MemoryTrimTier.AGGRESSIVE],
      * excess companions beyond [maxCompanionSessions] and non-viewed companions on
-     * [DeviceTier.CONSTRAINED] devices are cleanly disconnected via [disconnectCompanion], while
-     * retained companions also trim settings-asset and recent avatar animation caches.
+     * [DeviceTier.CONSTRAINED] devices are cleanly disconnected on [parentScope] via
+     * [disconnectCompanionForTrim], which rechecks the selected session identity and the
+     * current aggressive policy before disconnecting, while retained companions also trim
+     * settings-asset and recent avatar animation caches.
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
@@ -1261,8 +1268,42 @@ class CompanionSessionManager(
         }
 
         if (scopesToDisconnect.isNotEmpty()) {
-            disconnectExcessScopes(scopesToDisconnect)
+            // Capture the exact entries selected by this trim. The delayed disconnect
+            // rechecks identity and current policy, so a replacement session for the
+            // same account (or a session that has become viewed / no longer excess)
+            // is never disconnected by a stale trim.
+            val candidates = snapshot.filter { it.accountScope in scopesToDisconnect }
+            val _ = parentScope.launch {
+                for (candidate in candidates) {
+                    disconnectCompanionForTrim(candidate)
+                }
+            }
         }
+    }
+
+    /** Recheck current policy and remove only the exact lifetime selected by the trim. */
+    private suspend fun disconnectCompanionForTrim(candidate: ManagedCompanion) {
+        val entry = synchronized(eventDeliveryLock) {
+            val detached = synchronized(lock) {
+                if (companions[candidate.accountScope] !== candidate) return@synchronized null
+                val currentScopes = selectScopesToDisconnectOnAggressive(
+                    entries = companions.values.toList(),
+                    cap = maxCompanionSessions(),
+                    isConstrained = deviceTierProvider() == DeviceTier.CONSTRAINED,
+                )
+                if (candidate.accountScope !in currentScopes) return@synchronized null
+                companions.remove(candidate.accountScope)?.also { removed ->
+                    removed.userDisconnected = true
+                    removed.armedForAutoReconnect = false
+                    removed.autoReconnectController.cancel()
+                }
+            } ?: return
+            updateAggregateAutoReconnectState()
+            listener.onCompanionSessionDetached(candidate.accountScope)
+            publishSnapshot()
+            detached
+        }
+        finishDisconnect(entry)
     }
 
     /**
