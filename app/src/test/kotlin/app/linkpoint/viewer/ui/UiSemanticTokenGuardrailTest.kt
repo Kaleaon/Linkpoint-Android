@@ -4785,4 +4785,102 @@ class UiSemanticTokenGuardrailTest {
         )
         assertEquals(emptyList<String>(), clean)
     }
+
+    private val wearRawColorRegex = Regex(
+        """\bColor\s*\(\s*0x[0-9A-Fa-f]{6,8}|\bColor\.(?:Black|White|Red|Green|Blue|Yellow|Gray|Cyan|Magenta|DarkGray|LightGray)\b|\b0xFF[0-9A-Fa-f]{6}\b""",
+    )
+    private val wearBareMaterialThemeRegex = Regex("""\bMaterialTheme\s*\{""")
+    private val wearMaterialScopeStartRegex = Regex("""\bmaterialScope\s*\(""")
+    private val wearMaterialScopeColorSchemeRegex = Regex("""\b(?:defaultColorScheme|colorScheme)\s*=""")
+    private val wearDpLiteralRegex = Regex("""\b\d+(?:\.\d+)?\.dp\b|DimensionBuilders\.dp\s*\(""")
+
+    private fun findWearSemanticTokenViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val fileName = relPath.substringAfterLast('/')
+        if (fileName == "GeneratedWearDesignTokens.kt") return emptyList()
+        val exemptSpacing = fileName == "WearSpacingTokens.kt"
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (wearRawColorRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: raw color literal in :wear: $trimmed"
+            }
+            if (wearBareMaterialThemeRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: bare MaterialTheme in :wear (use LinkpointWearTheme): $trimmed"
+            }
+            if (!exemptSpacing && wearDpLiteralRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: literal dp/DimensionBuilders.dp in :wear (use WearSpacingTokens): $trimmed"
+            }
+            val scopeMatch = wearMaterialScopeStartRegex.find(codeOnly)
+            if (scopeMatch != null) {
+                val callText = StringBuilder()
+                var depth = 0
+                var started = false
+                var scanIdx = idx
+                while (scanIdx < lines.size) {
+                    val scanLine = inlineCommentStripRegex.replace(lines[scanIdx], "")
+                    val startCol = if (scanIdx == idx) scopeMatch.range.first else 0
+                    var col = startCol
+                    while (col < scanLine.length) {
+                        val ch = scanLine[col]
+                        callText.append(ch)
+                        if (ch == '(') {
+                            depth++
+                            started = true
+                        } else if (ch == ')' && started) {
+                            depth--
+                            if (depth == 0) break
+                        }
+                        col++
+                    }
+                    if (started && depth == 0) break
+                    callText.append('\n')
+                    scanIdx++
+                }
+                if (wearMaterialScopeColorSchemeRegex.find(callText) == null) {
+                    violations += "$relPath:${idx + 1}: unconfigured materialScope(...) in :wear"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun wearModuleUsesSyncedThemeAndNamedTokens() {
+        val wearDir = resolveModuleMainKotlinDir("wear")
+        val violations = mutableListOf<String>()
+        wearDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relPath = file.relativeTo(wearDir).path.replace('\\', '/')
+                violations += findWearSemanticTokenViolations(relPath, readSourceLines(file))
+            }
+        assertTrue(
+            "Found unexempted raw colors, bare MaterialTheme/materialScope, or literal dp values in :wear:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun wearSemanticTokenGuardrailDetectsRawColorsBareThemeAndDpLiterals() {
+        val violations = findWearSemanticTokenViolations(
+            relPath = "app/linkpoint/wear/ui/SampleWearScreen.kt",
+            lines = listOf(
+                "MaterialTheme {",
+                "    val c = Color(0xFF4CAF50)",
+                "    val p = PaddingValues(horizontal = 10.dp)",
+                "    materialScope(context = context, deviceConfiguration = params) {",
+                "        DimensionBuilders.dp(6f)",
+                "    }",
+                "}",
+            ),
+        )
+        assertEquals(5, violations.size)
+    }
 }

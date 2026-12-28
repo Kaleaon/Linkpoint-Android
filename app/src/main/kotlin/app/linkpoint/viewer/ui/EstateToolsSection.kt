@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -172,7 +171,7 @@ fun EstateToolsSection(
                 enabled = isConnected && buyAvailability is ParcelBuyAvailability.Available,
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
-                Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_buy_land))
             }

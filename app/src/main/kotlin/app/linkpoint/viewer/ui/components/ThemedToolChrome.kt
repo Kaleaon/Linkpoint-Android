@@ -954,6 +954,11 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
         frameContainerColor = resolvedLook.panelSurface,
+        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = resolvedLook.panelSurface,
+            glassEnabled = glassEnabled,
+        ),
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->

@@ -132,7 +132,8 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 }
             }
         }
-        renderer.onWorldSecondaryPick = { hit ->
+        renderer.onWorldSecondaryPick = interaction@{ hit ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
                 host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -341,7 +342,8 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 quickTouchBanner = null
             }
         }
-        renderer.onStylusContextMenu = { hit ->
+        renderer.onStylusContextMenu = interaction@{ hit ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
                 host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -356,7 +358,8 @@ internal fun WorldScreenState.WorldRendererPickEffects(
             quickTouchBanner = null
             openPick(hit)
         }
-        renderer.onWorldDoubleTap = { targetPos ->
+        renderer.onWorldDoubleTap = interaction@{ targetPos ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val action = host.doubleTapLandAction.value
             if (
                 renderer.cameraRig.mode != CameraMode.MOUSELOOK &&
@@ -394,7 +397,8 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 }
             }
         }
-        renderer.onHudMediaPick = { hit ->
+        renderer.onHudMediaPick = interaction@{ hit ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             host.session.requestObjectProperties(hit.obj.localId, targetId)
             quickTouchBanner = null
@@ -409,7 +413,8 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 isHud = true,
             )
         }
-        renderer.onHudClickAction = { hit, clickAction ->
+        renderer.onHudClickAction = interaction@{ hit, clickAction ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) return@interaction
             val targetId = hit.fullId ?: hit.obj.fullId
             val liveObj = host.session.scene.get(hit.obj.localId)
                 ?: targetId?.let { host.session.scene.findByFullId(it) }

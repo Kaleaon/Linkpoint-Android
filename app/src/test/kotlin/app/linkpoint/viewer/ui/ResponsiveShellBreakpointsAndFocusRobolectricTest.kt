@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -54,8 +56,10 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -4748,7 +4752,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                listOf(app.getString(R.string.tab_inventory).uppercase()),
                 inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4758,7 +4762,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                listOf(app.getString(R.string.tab_mute_list).uppercase()),
                 muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4768,7 +4772,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                listOf(app.getString(R.string.tab_transactions).uppercase()),
                 transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertEquals(
@@ -4838,6 +4842,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    @OptIn(ExperimentalTestApi::class)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun overflowingWideRail_attachesFocusRingToOverflowButtonsAndGroupsRailFocus() {
         var focusManager: FocusManager? = null
@@ -4928,5 +4933,31 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             topOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
                 .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
         )
+
+        fun activateOverflowUntilHidden(tag: String) {
+            repeat(20) {
+                if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) {
+                    val control = composeRule.onNodeWithTag(tag)
+                    val _ = control.requestFocus().assertIsFocused()
+                    val _ = control.performKeyInput { pressKey(Key.Enter) }
+                    composeRule.waitForIdle()
+                }
+            }
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        fun scrollRange() = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("shell_cyberpunk_rail")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange]
+
+        // The final focused overflow button disappears inside the current edge threshold;
+        // its accepted keyboard action must still reach the actual scroll edge.
+        activateOverflowUntilHidden("adaptive_rail_overflow_bottom")
+        val bottomRange = scrollRange()
+        assertEquals("Keyboard overflow must finish at the bottom edge", bottomRange.maxValue(), bottomRange.value(), 0.5f)
+        activateOverflowUntilHidden("adaptive_rail_overflow_top")
+        assertEquals("Keyboard overflow must finish at the top edge", 0f, scrollRange().value(), 0.5f)
     }
 }

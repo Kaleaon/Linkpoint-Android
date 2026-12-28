@@ -2,7 +2,6 @@ package app.linkpoint.wear.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
@@ -50,6 +48,7 @@ internal fun WearOffersScreen(
     val confirmOffer = pendingConfirmOfferId?.let { id ->
         norm.offers.firstOrNull { it.id == id }
     }
+    val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
     TransformingLazyColumn(
@@ -57,8 +56,8 @@ internal fun WearOffersScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.OFFERS_LIST),
         state = listState,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
             ListHeader(
@@ -67,7 +66,7 @@ internal fun WearOffersScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wear_offers_title),
-                    color = WearStatusPalette.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -87,7 +86,7 @@ internal fun WearOffersScreen(
             item {
                 Text(
                     text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = WearStatusPalette.TextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -101,7 +100,7 @@ internal fun WearOffersScreen(
                 item {
                     Text(
                         text = stringResource(R.string.wear_offers_empty),
-                        color = WearStatusPalette.TextSecondary,
+                        color = palette.textSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -121,17 +120,17 @@ internal fun WearOffersScreen(
                         WearOfferKind.CONFERENCE_INVITE -> stringResource(R.string.wear_offer_kind_conference)
                     }
                     val badgeColor = if (offer.requiresAcceptConfirmation) {
-                        WearStatusPalette.Away
+                        palette.away
                     } else {
-                        WearStatusPalette.Online
+                        palette.online
                     }
                     TitleCard(
                         onClick = {},
                         enabled = false,
                         colors = CardDefaults.cardColors(
-                            containerColor = WearStatusPalette.CardSurface,
-                            contentColor = WearStatusPalette.TextSecondary,
-                            titleColor = WearStatusPalette.TextPrimary,
+                            containerColor = palette.cardSurface,
+                            contentColor = palette.textSecondary,
+                            titleColor = palette.textPrimary,
                             timeColor = badgeColor,
                         ),
                         transformation = SurfaceTransformation(transformationSpec),
@@ -159,14 +158,14 @@ internal fun WearOffersScreen(
                         if (offer.membershipFee > 0) {
                             Text(
                                 text = stringResource(R.string.wear_offers_fee_linden, offer.membershipFee),
-                                color = WearStatusPalette.Away,
+                                color = palette.away,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else if (detailLabel != null) {
                             Text(
                                 text = isolateWearDynamicName(detailLabel),
-                                color = WearStatusPalette.TextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -186,7 +185,7 @@ internal fun WearOffersScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(WearSpacingTokens.ActionRowSpacing),
                     ) {
                         WearAudioCompactButton(
                             onClick = {
@@ -203,8 +202,8 @@ internal fun WearOffersScreen(
                             },
                             enabled = canMutate,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = WearStatusPalette.VoiceLive,
-                                contentColor = WearStatusPalette.TextPrimary,
+                                containerColor = palette.voiceLive,
+                                contentColor = palette.onVoiceLive,
                             ),
                             transformation = SurfaceTransformation(transformationSpec),
                             label = {
@@ -229,8 +228,8 @@ internal fun WearOffersScreen(
                             },
                             enabled = canMutate,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = WearStatusPalette.Danger,
-                                contentColor = WearStatusPalette.TextPrimary,
+                                containerColor = palette.danger,
+                                contentColor = palette.onDanger,
                             ),
                             transformation = SurfaceTransformation(transformationSpec),
                             label = {
@@ -326,8 +325,8 @@ internal fun WearOffersScreen(
                     },
                     enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WearStatusPalette.VoiceLive,
-                        contentColor = WearStatusPalette.TextPrimary,
+                        containerColor = palette.voiceLive,
+                        contentColor = palette.onVoiceLive,
                     ),
                     label = {
                         Text(
