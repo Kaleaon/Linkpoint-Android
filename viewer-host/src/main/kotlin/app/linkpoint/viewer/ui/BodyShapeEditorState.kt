@@ -678,10 +678,29 @@ data class BodyShapeEditorState(
         val nextUndo = if (isShape) pushHistory(settled.undoStack, settled.currentHistorySnapshot()) else settled.undoStack
         val nextParams = settled.params.copyOf().also { it[idx] = base[idx] }
         val baseNormalized = VisualParams.readSlider(base, spec)
-        val nextDraftWearables = settled.activeWearableFor(slot, key.second)?.let { wearable ->
-            settled.draftWearables.putCanonical(slot, key, wearable.withSliderNormalized(spec, baseNormalized))
+        val saved = settled.savedWearables[key]
+            ?: if (!slot.allowsMultipleLayers) {
+                settled.savedWearables.entries.firstOrNull { it.key.first == slot }?.value
+            } else {
+                null
+            }
+        val nextWearable = settled.activeWearableFor(slot, key.second)?.let { wearable ->
+            when {
+                saved == null -> wearable.withSliderNormalized(spec, baseNormalized)
+
+                spec.wearableParamId in saved.parameters -> wearable.withParameter(
+                    spec.wearableParamId,
+                    saved.parameters.getValue(spec.wearableParamId),
+                )
+
+                else -> wearable.copy(parameters = wearable.parameters - spec.wearableParamId)
+            }
+        }
+        val nextDraftWearables = nextWearable?.let { wearable ->
+            settled.draftWearables.putCanonical(slot, key, wearable)
         } ?: settled.draftWearables
-        val slotStillDirty = !slotBytesEqual(nextParams, base, slot)
+        val slotStillDirty = !slotBytesEqual(nextParams, base, slot) ||
+            (saved != null && nextWearable != null && nextWearable != saved)
         val nextDirtySlots = if (slotStillDirty) {
             settled.dirtySlots.addCanonical(slot, key)
         } else {
