@@ -247,6 +247,13 @@ sealed class RlvaEffect {
         val localZ: Float,
         val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
+    data class ForceTeleportByName(
+        val regionName: String,
+        val localX: Float,
+        val localY: Float,
+        val localZ: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
     data class ForceYaw(val yawRadians: Float) : RlvaEffect()
     data class QuerySharedFolder(val channel: Int, val subPath: String, val includeWornState: Boolean) : RlvaEffect()
     data class FindSharedFolder(val channel: Int, val criteria: String) : RlvaEffect()
@@ -289,28 +296,8 @@ sealed class RlvaEffect {
     data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
     data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
     data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
-    data class ForceTeleportByName(
-        val regionName: String,
-        val localX: Float,
-        val localY: Float,
-        val localZ: Float,
-        val sourceObjectId: UUID? = null,
-    ) : RlvaEffect()
-    data class SetDebugSetting(
-        val sourceObjectId: UUID,
-        val settingName: String,
-        val rawValue: String,
-    ) : RlvaEffect()
-    data class GetDebugSetting(
-        val channel: Int,
-        val settingName: String,
-    ) : RlvaEffect()
-    data class ClearDebugSettings(
-        val sourceObjectId: UUID,
-        val filter: String = "",
-    ) : RlvaEffect()
-    data class AdjustHoverHeight(
-        val hoverHeightMeters: Float,
-        val sourceObjectId: UUID? = null,
-    ) : RlvaEffect()
+    data class SetDebugSetting(val sourceObjectId: UUID, val settingName: String, val rawValue: String) : RlvaEffect()
+    data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
+    data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
+    data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
 }
