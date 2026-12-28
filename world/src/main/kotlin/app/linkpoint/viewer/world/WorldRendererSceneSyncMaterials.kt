@@ -275,13 +275,19 @@ internal fun WorldRendererSceneSyncDelegate.hiddenFaceMaterialImpl(pbr: Resolved
     }
 }
 
-internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
+internal fun shouldResolveRefractionMaps(
+    allowSecondaryMaps: Boolean,
+    tierPolicy: RenderTierPolicy,
+): Boolean = allowSecondaryMaps && tierPolicy.allowScreenSpaceRefraction
+
+internal inline fun resolveExtendedPbrPlanForTier(
     pbr: ResolvedPbr?,
     mediaId: UUID?,
     allowSecondaryMaps: Boolean,
+    tierPolicy: RenderTierPolicy,
     resolveSecondaryId: (UUID?) -> UUID?,
-): ExtendedPbrPlan = with(host) {
-    if (pbr == null || !allowSecondaryMaps || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
+): ExtendedPbrPlan {
+    if (pbr == null || !allowSecondaryMaps || !tierPolicy.allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
     val ccId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT, mediaId))
@@ -357,7 +363,7 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
     }
     val anisoId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.ANISOTROPY, mediaId))
     val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
-    ExtendedPbrPlan(
+    return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
         clearcoatChannelMask = clearcoatChannelMask,
@@ -371,6 +377,20 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
         anisotropyKhr = anisoKhr,
     )
 }
+
+internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
+    pbr: ResolvedPbr?,
+    mediaId: UUID?,
+    allowSecondaryMaps: Boolean,
+    tierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(host.deviceTier),
+    resolveSecondaryId: (UUID?) -> UUID?,
+): ExtendedPbrPlan = resolveExtendedPbrPlanForTier(
+    pbr = pbr,
+    mediaId = mediaId,
+    allowSecondaryMaps = allowSecondaryMaps,
+    tierPolicy = tierPolicy,
+    resolveSecondaryId = resolveSecondaryId,
+)
 
 internal fun WorldRendererSceneSyncDelegate.fetchExtendedPbrTexturesImpl(
     plan: ExtendedPbrPlan,

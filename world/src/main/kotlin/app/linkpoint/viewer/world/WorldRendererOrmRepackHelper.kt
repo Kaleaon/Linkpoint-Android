@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -34,7 +35,7 @@ internal fun WorldRenderer.resolveOrmRepackForFace(
 ): ProgressiveOrmSelection<GpuTexture> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
+    if (!RenderTierPolicy.forTier(deviceTier).allowExtendedPbr || !wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
         pbr.occlusionStrength <= 0f ||
         !canRepackOrm(mrXform, occXform)
     ) {
@@ -94,7 +95,7 @@ internal fun WorldRenderer.peekOrmRepackForFace(
 ): ProgressiveOrmSelection<GpuTexture> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
+    if (!RenderTierPolicy.forTier(deviceTier).allowExtendedPbr || !wantsExtendedPbr || pbr == null || mrId == null || occlusionId == null || mrId == occlusionId ||
         pbr.occlusionStrength <= 0f ||
         !canRepackOrm(mrXform, occXform)
     ) {
@@ -142,10 +143,33 @@ internal fun isOrmRepackEligible(
     wantsExtendedPbr: Boolean,
     mrId: UUID?,
     occlusionId: UUID?,
-): Boolean = wantsExtendedPbr &&
+    allowExtendedPbr: Boolean = true,
+): Boolean = allowExtendedPbr &&
+    wantsExtendedPbr &&
     pbr != null &&
     mrId != null &&
     occlusionId != null &&
     mrId != occlusionId &&
     pbr.occlusionStrength > 0f &&
     canRepackOrm(pbr.mrTransform(), pbr.occlusionTransform())
+
+/**
+ * Flushes cached ORM and split transmission/thickness repack entries when a runtime tier transition
+ * disables extended PBR or screen-space refraction.
+ */
+internal fun flushDisabledRepackCachesForTierPolicy(
+    tierPolicy: RenderTierPolicy,
+    clearOrmPackCache: () -> Unit,
+    clearOrmGpuCache: () -> Unit,
+    clearRefractPackCache: () -> Unit,
+    clearRefractGpuCache: () -> Unit,
+) {
+    if (!tierPolicy.allowExtendedPbr) {
+        clearOrmPackCache()
+        clearOrmGpuCache()
+    }
+    if (!tierPolicy.allowScreenSpaceRefraction) {
+        clearRefractPackCache()
+        clearRefractGpuCache()
+    }
+}

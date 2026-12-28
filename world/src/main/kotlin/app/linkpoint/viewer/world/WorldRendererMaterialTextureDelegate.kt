@@ -248,7 +248,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     SpecularChannelMode.NONE
                 }
                 val specularNeedsPacked = specularMode == SpecularChannelMode.SPLIT
-                val transmissionId = if (!allowSecondaryMaps) {
+                val allowRefractionMaps = shouldResolveRefractionMaps(allowSecondaryMaps, tierPolicy)
+                val transmissionId = if (!allowRefractionMaps) {
                     null
                 } else {
                     AvatarAppearanceResolver.resolveSecondaryTexture(
@@ -259,7 +260,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         localBomOverride = ownerBomOverride,
                     )
                 }
-                val thicknessId = if (!allowSecondaryMaps) {
+                val thicknessId = if (!allowRefractionMaps) {
                     null
                 } else {
                     AvatarAppearanceResolver.resolveSecondaryTexture(
@@ -282,6 +283,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     pbr = pbr,
                     mediaId = mediaId,
                     allowSecondaryMaps = allowSecondaryMaps,
+                    tierPolicy = tierPolicy,
                 ) { rawId ->
                     AvatarAppearanceResolver.resolveSecondaryTexture(
                         id = rawId,
@@ -415,7 +417,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] == thicknessId &&
                     d.appliedTransmissionThicknessChannelMask[i] == expectedRefractMask &&
                     d.appliedTransmissionThicknessPacked[i] == refractNeedsPacked &&
-                    d.appliedOrmPacked[i] == isOrmRepackEligible(pbr, extPlan.hasAnyId, mrId, occlusionId) &&
+                    d.appliedOrmPacked[i] == isOrmRepackEligible(pbr, extPlan.hasAnyId, mrId, occlusionId, tierPolicy.allowExtendedPbr) &&
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&

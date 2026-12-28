@@ -42,8 +42,26 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS))
+        assertFalse(policy.allowExtendedPbr)
         assertFalse(policy.allowScreenSpaceRefraction)
         assertFalse(policy.allowAvatarSkinSubsurface)
+        for (extMat in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )) {
+            assertFalse("CONSTRAINED must disable $extMat", policy.isMaterialEnabled(extMat))
+        }
         assertTrue(policy.isMaterialEnabled("beacon"))
         assertTrue(policy.isMaterialEnabled("weather_precip"))
         assertTrue(policy.isMaterialEnabled("prim_blend"))
@@ -68,6 +86,24 @@ class RenderTierPolicyMaterialEligibilityTest {
             }
             assertEquals(RenderTierPolicy.STANDARD_MAX_MIRROR_INSTANCES, policy.maxMirrorMaterialInstances)
             assertTrue(policy.maxMirrorMaterialInstances > 0)
+            assertTrue(policy.allowExtendedPbr)
+            for (extMat in listOf(
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            )) {
+                assertTrue("$tier must enable $extMat", policy.isMaterialEnabled(extMat))
+            }
             assertTrue(policy.allowScreenSpaceRefraction)
             assertEquals(RenderTierPolicy.STANDARD_MAX_LIT_REFRACT_INSTANCES, policy.maxLitRefractMaterialInstances)
             assertTrue(policy.maxLitRefractMaterialInstances > 0)

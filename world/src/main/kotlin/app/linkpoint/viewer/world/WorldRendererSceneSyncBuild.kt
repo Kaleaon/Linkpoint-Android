@@ -367,12 +367,15 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     } else {
                         SpecularChannelMode.NONE
                     }
+                    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
                     val staticExtPlan = resolveExtendedPbrPlan(
                         pbr = pbr,
                         mediaId = null,
                         allowSecondaryMaps = allowSecondaryMaps,
+                        tierPolicy = tierPolicy,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
-                    val transmissionId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val allowRefractionMaps = shouldResolveRefractionMaps(allowSecondaryMaps, tierPolicy)
+                    val transmissionId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.transmissionTextureId,
                             hasOwnerAvatar = false,
@@ -380,7 +383,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     } else {
                         null
                     }
-                    val thicknessId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val thicknessId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.thicknessTextureId,
                             hasOwnerAvatar = false,

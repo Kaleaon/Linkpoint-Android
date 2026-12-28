@@ -1013,7 +1013,8 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.sharedTexturePoolBytes +
             constrainedLowRam.sharedGeometryPoolBytes +
             constrainedLowRam.splitSpecularPackCacheBytes +
-            constrainedLowRam.splitTransmissionThicknessPackCacheBytes
+            constrainedLowRam.splitTransmissionThicknessPackCacheBytes +
+            constrainedLowRam.ormRepackPackCacheBytes
         assertEquals(expectedSum, constrainedLowRam.totalJvmHeapCacheBytes)
         assertTrue(
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",
@@ -1061,6 +1062,49 @@ class MemoryBudgetProfileTest {
                 profile.localMeshCacheBytes > previousLocalMeshBytes,
             )
             previousLocalMeshBytes = profile.localMeshCacheBytes
+        }
+    }
+
+    @Test
+    fun `ormRepackPackCacheBytes is included in totalJvmHeapCacheBytes across all tiers and constrained weights sum to 100 percent`() {
+        assertEquals(
+            "Constrained JVM heapShare weights must sum to exactly 100%",
+            100L,
+            MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHTS.values.sum(),
+        )
+
+        for (tier in DeviceTier.entries) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = if (tier == DeviceTier.CONSTRAINED) 3L * GIB else 8L * GIB,
+                vramBudgetMb = 256,
+                deviceTier = tier,
+            )
+            val expectedSum = profile.textureDecodedCacheBytes +
+                profile.textureMipCacheBytes +
+                profile.textureStagedRawBytes +
+                profile.meshRawCacheBytes +
+                profile.meshDecodedCacheBytes +
+                profile.meshPhysicsCacheBytes +
+                profile.materialCacheBytes +
+                profile.sculptCacheBytes +
+                profile.animCacheBytes +
+                profile.legacyMaterialCacheBytes +
+                profile.backgroundPendingWriteBytes +
+                profile.soundRawCacheBytes +
+                profile.soundPcmCacheBytes +
+                profile.coilMemoryCacheBytes +
+                profile.mapTileCacheBytes +
+                profile.localTextureCacheBytes +
+                profile.localMeshCacheBytes +
+                profile.sharedTexturePoolBytes +
+                profile.sharedGeometryPoolBytes +
+                profile.splitSpecularPackCacheBytes +
+                profile.splitTransmissionThicknessPackCacheBytes +
+                profile.ormRepackPackCacheBytes
+            assertEquals("totalJvmHeapCacheBytes must include ormRepackPackCacheBytes on $tier", expectedSum, profile.totalJvmHeapCacheBytes)
+            assertTrue("ormRepackPackCacheBytes must be positive on $tier", profile.ormRepackPackCacheBytes > 0L)
+            assertTrue("ormRepackPackCacheEntries must preserve minimum capacity on $tier", profile.ormRepackPackCacheEntries >= 4)
         }
     }
 

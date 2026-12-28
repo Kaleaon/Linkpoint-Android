@@ -67,6 +67,8 @@ data class RenderTierPolicy(
     val allowLitBlend: Boolean = true,
     /** Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is permitted on this tier. */
     val allowTwoPassBlend: Boolean = true,
+    /** Whether extended glTF PBR shaders (`prim_lit_ext*`) and their clearcoat/sheen/anisotropy/ORM maps are permitted on this tier. */
+    val allowExtendedPbr: Boolean = true,
     /** Whether Filament screen-space refraction (`prim_lit_refract`) is permitted on this tier. */
     val allowScreenSpaceRefraction: Boolean = true,
     /** Maximum cached refractive lit `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
@@ -330,18 +332,18 @@ data class RenderTierPolicy(
         MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
         MATERIAL_PRIM_LIT_EXT_FL2,
         MATERIAL_PRIM_LIT_EXT_FL2_MASK,
-        -> tier != DeviceTier.CONSTRAINED
+        -> allowExtendedPbr
 
         MATERIAL_PRIM_LIT_EXT_BLEND,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
         MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
-        -> allowLitBlend && tier != DeviceTier.CONSTRAINED
+        -> allowLitBlend && allowExtendedPbr
 
         MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
-        -> allowLitBlend && allowTwoPassBlend && tier != DeviceTier.CONSTRAINED
+        -> allowLitBlend && allowTwoPassBlend && allowExtendedPbr
 
         MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
 
@@ -574,6 +576,7 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = CONSTRAINED_MAX_MIRROR_INSTANCES,
             allowLitBlend = false,
             allowTwoPassBlend = false,
+            allowExtendedPbr = false,
             allowScreenSpaceRefraction = false,
             maxLitRefractMaterialInstances = CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
             allowAvatarSkinSubsurface = false,
@@ -620,6 +623,7 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = STANDARD_MAX_MIRROR_INSTANCES,
             allowLitBlend = true,
             allowTwoPassBlend = true,
+            allowExtendedPbr = true,
             allowScreenSpaceRefraction = true,
             maxLitRefractMaterialInstances = STANDARD_MAX_LIT_REFRACT_INSTANCES,
             allowAvatarSkinSubsurface = true,
