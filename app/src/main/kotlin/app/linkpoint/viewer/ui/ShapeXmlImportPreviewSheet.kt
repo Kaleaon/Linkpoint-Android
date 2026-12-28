@@ -699,7 +699,12 @@ private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
             }
             .testTag("shape_import_diff_row_${diff.spec.id}"),
     ) {
-        val stackVertically = maxWidth < 280.dp || effectiveFontScale >= 1.3f
+        val stackVertically = shouldUseSingleColumnLayout(
+            containerWidth = maxWidth,
+            effectiveFontScale = effectiveFontScale,
+            minTwoColumnWidth = NARROW_CARD_STACK_MIN_WIDTH,
+            collapseFontScale = 1.3f,
+        )
         if (stackVertically) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
