@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Próxima zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
     <string name="alpha_body_map_action_toggle_zone">Alternar %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Mapa 2D interativo de zonas corporais do avatar</string>
+    <string name="alpha_body_map_canvas_cd">Mapa 2D interativo de zonas corporais do avatar (vista %1$s, %2$s). Use a lista de zonas corporais abaixo para controles por teclado ou interruptor.</string>
     <string name="alpha_body_map_channel_eyes">Alfa olhos</string>
     <string name="alpha_body_map_channel_hair">Alfa cabelo</string>
     <string name="alpha_body_map_channel_head">Alfa cabeça</string>
     <string name="alpha_body_map_channel_lower">Alfa inferior</string>
     <string name="alpha_body_map_channel_upper">Alfa superior</string>
+    <string name="alpha_body_map_chip_state_hidden">Oculto</string>
+    <string name="alpha_body_map_chip_state_visible">Visível</string>
     <string name="alpha_body_map_close_cd">Fechar mapa corporal alfa</string>
     <string name="alpha_body_map_confirm_title">Salvar e vestir máscara alfa</string>
     <string name="alpha_body_map_confirm_upload_action">Enviar e vestir</string>
@@ -66,6 +68,12 @@
     <string name="alpha_body_map_zone_thigh_right">Coxa direita</string>
     <string name="alpha_body_map_zone_upper_arm_left">Braço superior esquerdo</string>
     <string name="alpha_body_map_zone_upper_arm_right">Braço superior direito</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zona oculta</item>
+        <item quantity="many">%1$d zonas ocultas</item>
+        <item quantity="other">%1$d zonas ocultas</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Zonas corporais</string>
     <string name="automation_add_step_button">Adicionar etapa à rotina</string>
     <string name="automation_add_step_section_title">Adicionar etapa</string>
     <string name="automation_back_cd">Voltar</string>
@@ -685,6 +693,7 @@
     <string name="my_land_tier_heading">Cota de nível de terreno</string>
     <string name="my_land_tier_percent_used">%1$s%% usado</string>
     <string name="my_land_tier_used_of_total">%1$s de %2$s m² usados</string>
+    <string name="offline_build_asset_picker_textures_only">A navegação offline suporta apenas texturas locais.</string>
     <string name="offline_grid_cached_grids_title">Grids em cache</string>
     <string name="outfits_avatar_health_card_subtitle">Pare animações presas, revogue permissões de scripts ou redefina um esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
@@ -2548,6 +2557,7 @@
     <string name="world_build_studio_pbr_base_color">Cor base</string>
     <string name="world_build_studio_pbr_base_material">Material de Base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Material de base UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Material em branco</string>
     <string name="world_build_studio_pbr_blue">Azul</string>
     <string name="world_build_studio_pbr_capability_unavailable">A edição de material PBR não está disponível na região atual (falta de capacidade de ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">Afastem-se.</string>
@@ -5542,10 +5552,6 @@
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estatísticas</string>
     <string name="world_tools_stats_on">Estatísticas · ATIVO</string>
-    <string name="world_tools_teleport_history_back">Voltar</string>
-    <string name="world_tools_teleport_history_open_full">Abrir histórico completo</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teleporte indisponível offline ou bloqueado por RLVa</string>
-    <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Escultura de terreno</string>
     <string name="world_tools_visual_comfort">Conforto visual</string>

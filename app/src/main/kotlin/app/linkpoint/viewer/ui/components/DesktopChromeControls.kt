@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -572,6 +573,12 @@ internal fun DesktopDropdownMenuItemRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val stateTokens = rememberThemedControlStateTokens()
+    val disabledContentColor = if (isActive) {
+        stateTokens.dropdownSelectedDisabledContentColor
+    } else {
+        stateTokens.dropdownDisabledContentColor
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
@@ -633,7 +640,7 @@ internal fun DesktopDropdownMenuItemRow(
                     Icon(
                         imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = if (enabled) cs.primary else disabledContentColor,
                         modifier = Modifier
                             .size(14.dp)
                             .testTag("desktop_menu_check_$id"),
@@ -644,7 +651,11 @@ internal fun DesktopDropdownMenuItemRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isActive) cs.onSecondaryContainer else cs.onSurface,
+            color = when {
+                !enabled -> disabledContentColor
+                isActive -> cs.onSecondaryContainer
+                else -> cs.onSurface
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -657,7 +668,7 @@ internal fun DesktopDropdownMenuItemRow(
                     fontSize = metadataFontSize(10.sp),
                     lineHeight = metadataLineHeight(10.sp, 14.sp),
                 ),
-                color = cs.onSurfaceVariant,
+                color = if (enabled) cs.onSurfaceVariant else disabledContentColor,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -1682,6 +1693,7 @@ internal fun DesktopTaskbarToggleButton(
         ),
         enabled = enabled,
     ) {
+        val resolvedContentColor = LocalContentColor.current
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -1691,7 +1703,7 @@ internal fun DesktopTaskbarToggleButton(
                 Icon(
                     imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = resolvedContentColor,
                     modifier = Modifier
                         .size(11.dp)
                         .then(
@@ -1703,7 +1715,7 @@ internal fun DesktopTaskbarToggleButton(
                         ),
                 )
             }
-            content(contentColor)
+            content(resolvedContentColor)
         }
     }
 }

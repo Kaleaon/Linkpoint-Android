@@ -1,13 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import android.media.AudioDeviceInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,54 +32,36 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceEvent
-import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.HeadTrackingStatus
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
-import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedStatusBadge
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.voice.VoiceAudioRoute
-import app.linkpoint.viewer.voice.VoiceAudioRouteKind
-import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
@@ -273,6 +253,7 @@ fun VoiceControlsSheet(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -398,6 +379,7 @@ fun VoiceControlsSheet(
         onClose = onClose,
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        embeddedInFloater = embeddedInFloater,
         modifier = modifier.testTag("voice_controls_sheet"),
     ) {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)

@@ -864,6 +864,33 @@ class BannerAndForegroundContrastGuardrailTest {
     }
 
     @Test
+    fun scannerRejectsPropertyQualifiedContentColorAndUnresolvedForegroundAliases() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun SegmentedAndSoundboardSample(colors: TileColors, segFg: Color, selected: Boolean) {
+                Text(
+                    text = "Trigger",
+                    color = colors.contentColor.copy(alpha = 0.78f),
+                )
+                Text(
+                    text = "Subtitle",
+                    color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                )
+                // Good: opaque foregrounds
+                Text(text = "TriggerOpaque", color = colors.contentColor)
+                Text(text = "SubtitleOpaque", color = segFg)
+            }
+            """.trimIndent()
+
+        val violations = ActiveForegroundAlphaScanner.scanSource("SegmentedAndSoundboardSample.kt", sample)
+        assertEquals("Expected 2 foreground alpha violations, got: $violations", 2, violations.size)
+        assertEquals(6, violations[0].lineNumber)
+        assertEquals(10, violations[1].lineNumber)
+    }
+
+    @Test
     fun scannerDetectsAliasedForegroundDimmingIfAssignmentsAndSecondarySubColorWhenBlocks() {
         val sample =
             """

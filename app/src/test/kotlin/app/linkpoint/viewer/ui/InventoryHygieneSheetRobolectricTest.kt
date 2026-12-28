@@ -10,8 +10,11 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,7 +22,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.InventoryLinkScanner
@@ -29,8 +34,12 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -769,6 +778,123 @@ class InventoryHygieneSheetRobolectricTest {
             "FolderBloatRow must not include duplicate chevron contentDescription, got: $allContentDescriptions",
             allContentDescriptions.any { it.contains("Open folder in inventory", ignoreCase = true) },
         )
+    }
+
+    @Test
+    fun hygieneSheetInLcarsRendersTitledChromeBadgesAndSegmentedTabsWithTabSwitchAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = lcarsLayout,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    InventoryHygieneSheet(
+                        host = host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // Titled sheet chrome preserves root tag, findings badge in headerActions, and close button.
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_findings_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // All 5 tabs expose Role.Tab, >= 48dp touch targets, and selection semantics.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_row").assertIsDisplayed()
+        for (tab in InventoryHygieneTab.entries) {
+            val node = composeRule.onNodeWithTag(tab.testTag)
+            node.performScrollTo()
+            node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            node.assertHeightIsAtLeast(48.dp)
+        }
+        composeRule.onNodeWithTag("inventory_hygiene_tab_duplicates").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performScrollTo().assertIsNotSelected()
+
+        // Switching tabs updates selection semantics and plays UiInteractionSound.TAB_SWITCH.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").assertIsSelected()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_duplicates").assertIsNotSelected()
+        assertTrue(
+            "Expected UiInteractionSound.TAB_SWITCH on tab change, got $capturedSounds",
+            UiInteractionSound.TAB_SWITCH in capturedSounds,
+        )
+
+        // Close button invokes onDismiss.
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun hygieneSheetAdaptsToPipBoyThemeAndKeepsTabsAccessible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val pipBoyLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.PIP_BOY }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = pipBoyLayout,
+            ) {
+                InventoryHygieneSheet(
+                    host = host,
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_demos")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_demos").assertIsSelected()
     }
 
     @Test

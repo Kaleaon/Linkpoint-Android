@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
@@ -54,6 +55,7 @@ fun SkinCheckboxIndicator(
             pressed = pressed,
             dragged = dragged,
             borderWidth = resolved.controlBorderWidth,
+            drawBorder = resolved.shouldDrawInteractiveBorder(),
         ),
         stateTokens = stateTokens,
     )
@@ -115,14 +117,19 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
-            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked, highContrast = resolved.highContrast)
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(
+                look = resolved,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                enabled = enabled,
+            )
             Box(
                 modifier = modifier
-                    .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
                     .clip(boxShape)
                     .background(lcarsCheckboxColors.boxFill)
-                    .border(resolved.controlBorderWidth, cs.primary, boxShape)
+                    .border(resolved.controlBorderWidth, lcarsCheckboxColors.border, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -408,6 +415,12 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.SKEUOMORPH_WELL -> {
             // Tactile rounded inset well with top-lit recessed shadow and bottom catchlight
+            val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
+            val borderWidth = if (highContrast) {
+                resolved.controlBorderWidth.coerceAtLeast(2.dp)
+            } else {
+                resolved.controlBorderWidth.coerceAtLeast(1.5.dp)
+            }
             val wellShape = resolved.checkboxShape
             val wellBaseFill = if (checked) resolved.controlTrackOn else cs.surfaceContainerLowest
             val recessedLighting = resolveSkeuomorphRecessedLighting(
@@ -415,6 +428,8 @@ private fun SkinCheckboxIndicatorContent(
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
+                enabled = enabled,
             )
             Box(
                 modifier = modifier
@@ -422,8 +437,14 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(wellShape)
                     .background(wellBaseFill)
-                    .background(skeuomorphRecessedWellBrush(recessedLighting))
-                    .border(1.5.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, wellShape)
+                    .then(
+                        if (highContrast) {
+                            Modifier
+                        } else {
+                            Modifier.background(skeuomorphRecessedWellBrush(recessedLighting))
+                        },
+                    )
+                    .border(borderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, wellShape)
                     .testTag("skin_checkbox_skeuomorph"),
                 contentAlignment = Alignment.Center,
             ) {

@@ -3,12 +3,14 @@
     <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
     <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
     <string name="alpha_body_map_action_toggle_zone">Basculer %1$s</string>
-    <string name="alpha_body_map_canvas_cd">Carte 2D interactive des zones corporelles de l\'avatar</string>
+    <string name="alpha_body_map_canvas_cd">Carte 2D interactive des zones corporelles de l\'avatar (vue %1$s, %2$s). Utilisez la liste des zones corporelles ci-dessous pour le clavier ou les contacteurs.</string>
     <string name="alpha_body_map_channel_eyes">Alpha yeux</string>
     <string name="alpha_body_map_channel_hair">Alpha cheveux</string>
     <string name="alpha_body_map_channel_head">Alpha tête</string>
     <string name="alpha_body_map_channel_lower">Alpha bas</string>
     <string name="alpha_body_map_channel_upper">Alpha haut</string>
+    <string name="alpha_body_map_chip_state_hidden">Masqué</string>
+    <string name="alpha_body_map_chip_state_visible">Affiché</string>
     <string name="alpha_body_map_close_cd">Fermer la carte corporelle alpha</string>
     <string name="alpha_body_map_confirm_title">Enregistrer et porter le masque alpha</string>
     <string name="alpha_body_map_confirm_upload_action">Importer et porter</string>
@@ -66,6 +68,12 @@
     <string name="alpha_body_map_zone_thigh_right">Cuisse droite</string>
     <string name="alpha_body_map_zone_upper_arm_left">Bras supérieur gauche</string>
     <string name="alpha_body_map_zone_upper_arm_right">Bras supérieur droit</string>
+    <plurals name="alpha_body_map_zones_hidden_summary">
+        <item quantity="one">%1$d zone masquée</item>
+        <item quantity="many">%1$d zones masquées</item>
+        <item quantity="other">%1$d zones masquées</item>
+    </plurals>
+    <string name="alpha_body_map_zones_section_title">Zones corporelles</string>
     <string name="automation_add_step_button">Ajouter l’étape à la routine</string>
     <string name="automation_add_step_section_title">Ajouter une étape</string>
     <string name="automation_back_cd">Retour</string>
@@ -685,6 +693,7 @@
     <string name="my_land_tier_heading">Quota de terrain</string>
     <string name="my_land_tier_percent_used">%1$s%% utilisé</string>
     <string name="my_land_tier_used_of_total">%1$s sur %2$s m² utilisés</string>
+    <string name="offline_build_asset_picker_textures_only">La navigation hors ligne prend uniquement en charge les textures locales.</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
@@ -2548,6 +2557,7 @@
     <string name="world_build_studio_pbr_base_color">Couleur de base</string>
     <string name="world_build_studio_pbr_base_material">Matériau de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Matériel de base UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Matériau vierge</string>
     <string name="world_build_studio_pbr_blue">Bleu</string>
     <string name="world_build_studio_pbr_capability_unavailable">L\'édition du matériel PBR n\'est pas disponible dans la région actuelle (matérielModifyParams).</string>
     <string name="world_build_studio_pbr_clear">Effacer</string>
@@ -5542,10 +5552,6 @@
     <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
     <string name="world_tools_stats_on">Statistiques · ON</string>
-    <string name="world_tools_teleport_history_back">Retour</string>
-    <string name="world_tools_teleport_history_open_full">Ouvrir l\'historique complet</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Téléportation indisponible hors ligne ou bloquée par RLVa</string>
-    <string name="world_tools_teleport_history_title">Historique des téléportations</string>
     <string name="world_tools_teleports">Téléportations</string>
     <string name="world_tools_terrain_sculpt">Sculpture du terrain</string>
     <string name="world_tools_visual_comfort">Confort visuel</string>
