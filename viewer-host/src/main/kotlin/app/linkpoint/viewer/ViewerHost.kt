@@ -818,6 +818,9 @@ class ViewerHost(
     @Volatile
     private var gestureSoundboardStoreRef: GestureSoundboardStore? = null
 
+    @Volatile
+    private var scriptDialogShortcutsStoreRef: ScriptDialogShortcutsStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1202,6 +1205,12 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
                 purgePriority = 21,
                 perGridBytesProvider = { gestureSoundboardStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
+                purgePriority = 22,
+                perGridBytesProvider = { scriptDialogShortcutsStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2795,7 +2804,7 @@ class ViewerHost(
     ).also { spatialPinStoreRef = it }
     val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
         rootDir = File(app.filesDir, "script_dialog_shortcuts"),
-    )
+    ).also { scriptDialogShortcutsStoreRef = it }
     val gestureSoundboardStore = GestureSoundboardStore(
         rootDir = File(app.filesDir, "gesture_soundboard"),
     ).also { gestureSoundboardStoreRef = it }
