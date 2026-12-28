@@ -20,9 +20,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -255,7 +252,7 @@ class ParcelDivideJoinAndOverlayTest {
 
     @Test
     fun disconnectedSessionRejectsDivideJoinAndPropertiesRequest() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(UrlConnectionHttp(), scope)
             assertFalse(session.canDivideOrJoinParcel())
@@ -318,7 +315,7 @@ class ParcelDivideJoinAndOverlayTest {
             }
 
             val sessionId = UUID.randomUUID()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             session.connect(
                 LoginResult(

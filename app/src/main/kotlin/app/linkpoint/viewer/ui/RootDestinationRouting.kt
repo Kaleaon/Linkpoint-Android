@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -481,7 +479,7 @@ internal fun RootDestinationBody(
                             if (isVerticalSplit) {
                                 LinkpointIcons.Nav.ChevronUp
                             } else {
-                                Icons.AutoMirrored.Filled.ViewSidebar
+                                LinkpointIcons.Layout.Workspace
                             },
                             onClick = {
                                 performUiAudio(UiInteractionSound.DRAWER_OPEN)
