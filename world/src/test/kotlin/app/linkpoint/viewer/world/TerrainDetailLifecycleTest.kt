@@ -1652,11 +1652,43 @@ class TerrainDetailLifecycleTest {
             ),
         )
         assertTrue(
-            "BALANCED budget with PBR enabled and Battery Saver off must allow terrain PBR",
+            "Nominal BALANCED budget without thermal or GPU pressure must allow terrain PBR",
             resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = true,
                 allowSecondaryMaterialMaps = balancedBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "PRE_THROTTLE thermal tier must disable terrain PBR even under BALANCED budget",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = balancedBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+                thermalThrottling = ThermalHeadroomTier.PRE_THROTTLE != ThermalHeadroomTier.NORMAL,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            "GPU overload must disable terrain PBR under FULL budget",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = fullBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                gpuOverloaded = true,
+            ),
+        )
+        assertFalse(
+            "GPU overload must disable terrain PBR under BALANCED budget",
+            resolveTerrainPbrEnabled(
+                pbrMaterialsEnabled = true,
+                allowSecondaryMaterialMaps = balancedBudget.allowSecondaryMaterialMaps,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                gpuOverloaded = true,
             ),
         )
         assertFalse(

@@ -20,10 +20,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
@@ -323,7 +320,7 @@ class InventoryGiveAndFilterTest {
     @Test
     fun giveInventoryItemSendsOfferPacketRemovesNoCopyAndRejectsRestrictedItems() = runBlocking {
         GiveTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val fixedNowMs = 1_765_000_500_000L
             val session = ViewerSession(
                 noHttp,
@@ -862,7 +859,7 @@ class InventoryGiveAndFilterTest {
     @Test
     fun shareAndGiveMethodsEnforceRlvaShareRestrictionAndPerResidentExceptions() = runBlocking {
         val sim = GiveTestSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val userFolder = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000099")
         val giftItemId = UUID.fromString("b0000000-0000-4000-8000-000000000099")
         val blockedRecipient = UUID.fromString("22222222-3333-4444-5555-666666666666")

@@ -79,6 +79,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             fallbackParentLocalId = own?.parentId ?: 0L,
             nowNanos = now,
         )
+        cameraRig.updateSeatedAvatarRotation(if (seatTransform != null) ownTransform?.second else null)
         cameraRig.updateFocusTargetPosition(session.scene, now)
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
@@ -285,7 +286,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow, regionHandleForFrame)
+        syncLights(dt, shouldSyncNow, regionHandleForFrame, now)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -317,10 +318,13 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true
             }
+            val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = terrainPowerPolicy.thermalThrottling,
+                gpuOverloaded = terrainPowerPolicy.gpuOverloaded,
             )
             terrain.updateDetail(
                 region.terrain,

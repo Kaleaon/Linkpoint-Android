@@ -88,6 +88,8 @@ interface BoxUnpackGateway {
     fun receivedItemsOrObjectsFolderId(): UUID
     fun objectsFolderId(): UUID? = null
     fun canRez(): Boolean = true
+    fun canOpenInventory(): Boolean = true
+    fun canEditObject(localId: Long, objectId: UUID? = null): Boolean = true
     fun rezInventoryItem(item: InventoryItem): Vec3
     fun inspectObject(localId: Long)
     fun requestTaskInventory(localId: Long)
@@ -202,12 +204,15 @@ class BoxUnpackCoordinator(
         tryOn: Boolean = false,
     ) {
         val objId = obj.fullId
+            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val boxName = displayName?.takeIf { it.isNotBlank() }
             ?: objId?.let { gateway.objectProperties()[it]?.name }?.takeIf { it.isNotBlank() }
             ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_NAMED_BOX_CONTENTS), boxName),
+            targetLocalId = obj.localId,
+            targetObjectId = objId,
         ) {
             runRezzedObjectUnpack(obj, boxName, alsoWear = alsoWear || tryOn, tryOn = tryOn)
         }
@@ -227,6 +232,18 @@ class BoxUnpackCoordinator(
         val itemName = item.name.ifBlank { messages.itemFallback() }
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
+        if (!gateway.canOpenInventory()) {
+            return TaskItemCopyResult.PermissionDenied(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+            )
+        }
+        if (!gateway.canEditObject(localId = obj.localId, objectId = objId)) {
+            return TaskItemCopyResult.PermissionDenied(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+            )
+        }
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
         val eligibility = ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
             objectProperties = objectProperties,
@@ -294,6 +311,8 @@ class BoxUnpackCoordinator(
         itemName: String,
         initialStepLabel: UiText,
         requireCanRez: Boolean = false,
+        targetLocalId: Long = 0L,
+        targetObjectId: UUID? = null,
         block: suspend () -> Unit,
     ) {
         val jobToStart: Job = synchronized(activeJobLock) {
@@ -307,10 +326,24 @@ class BoxUnpackCoordinator(
                 )
                 return
             }
+            if (!gateway.canOpenInventory()) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                )
+                return
+            }
             if (requireCanRez && !gateway.canRez()) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
                     UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED)),
+                )
+                return
+            }
+            if (!gateway.canEditObject(localId = targetLocalId, objectId = targetObjectId)) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
                 )
                 return
             }
@@ -508,6 +541,22 @@ class BoxUnpackCoordinator(
                 return
             }
 
+            if (!gateway.canOpenInventory()) {
+                val _ = cleanupRezzedBox(targetObj)
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                )
+                return
+            }
+            if (!gateway.canEditObject(localId = targetObj.localId, objectId = resolvedFullId)) {
+                val _ = cleanupRezzedBox(targetObj)
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                )
+                return
+            }
             val eligibleContents = eligibility.eligibleItems
             val expectedCount = eligibleContents.size
             val movedItemCount = eligibility.movableCount
@@ -814,6 +863,21 @@ class BoxUnpackCoordinator(
                 UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NO_COPYABLE), boxName)
             }
             _unpackProgress.value = UnpackProgressState.Error(boxName, reason)
+            return
+        }
+
+        if (!gateway.canOpenInventory()) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+            )
+            return
+        }
+        if (!gateway.canEditObject(localId = obj.localId, objectId = resolvedObj.fullId)) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+            )
             return
         }
 

@@ -928,6 +928,7 @@
         <item quantity="other">+%1$d more</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
+    <string name="group_role_abilities_search_label">Search role abilities</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Search %1$d ability…</item>
         <item quantity="other">Search %1$d abilities…</item>
@@ -2085,6 +2086,15 @@
     <string name="outfits_favorites_type_attachment">Attachment</string>
     <string name="outfits_favorites_type_body_part">Body Part</string>
     <string name="outfits_favorites_type_clothing">Clothing</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d outfit</item>
+        <item quantity="other">%1$d outfits</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">All</string>
+    <string name="outfits_folder_tree_back_cd">Back to %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">No outfits in this folder yet.</string>
+    <string name="outfits_folder_tree_folders_section">Folders (%1$d)</string>
+    <string name="outfits_folder_tree_root">My Outfits</string>
     <string name="outfits_hygiene_broken_links_row">Broken links (%1$d)</string>
     <string name="outfits_hygiene_button">Hygiene</string>
     <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>

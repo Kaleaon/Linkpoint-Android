@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.Amblit
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.REFLECTION_PROBE_MAX_AMBIANCE
+import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_AMBIANCE
 import app.linkpoint.core.scene.Vec3
 import java.util.Collections
 import java.util.IdentityHashMap
+import kotlin.math.PI
 
 /**
  * Pure-Kotlin safety guard and state coordinator for oriented box reflection probe parallax
@@ -92,30 +96,79 @@ internal object LocalBoxProbeBindingLogic {
     }
 
     /**
-     * Resolves the calibrated scene-referred radiance scale (`0f..1f`) for oriented box reflection
-     * probes captured by [LocalProbeCapturePass] at the 1.0 exposure baseline.
+     * Resolves the calibrated scene-referred radiance scale for oriented box reflection
+     * probes captured by [LocalProbeCapturePass] at the 1.0 exposure baseline, scaled by
+     * the probe's clamped [localProbeAmbiance].
      *
      * Decoupled from [DynamicSH.iblIntensity] so scene-referred local cubemaps never receive the
      * 4x sky-SH multiplier before `getExposure()` runs in `postLightingColor`.
      */
-    fun resolveRadianceScale(probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST): Float {
-        if (!probeScale.isFinite()) return 1f
-        return Amblit.probeMixWeights(probeScale).probeWeight.toFloat().coerceIn(0f, 1f)
+    fun resolveRadianceScale(
+        probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST,
+        localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    ): Float {
+        val base = if (probeScale.isFinite()) {
+            Amblit.probeMixWeights(probeScale).probeWeight.toFloat().coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        val localScale = if (localProbeAmbiance.isFinite()) {
+            localProbeAmbiance.coerceIn(REFLECTION_PROBE_MIN_AMBIANCE, REFLECTION_PROBE_MAX_AMBIANCE)
+        } else {
+            LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE
+        }
+        return (base * localScale).coerceAtLeast(0f)
     }
+
+    /**
+     * Pre-scales a probe's 2-band diffuse SH irradiance (`sh27[0..11]`) by
+     * `effectiveIblIntensity * PI` into the reusable [out12] scratch buffer, sanitizing non-finite
+     * coefficients to `0f`. Returns `false` when [sh27] is `null` (async SH readback still pending)
+     * so callers fall back to global diffuse SH; returns `true` when [sh27] is available (including
+     * when `effectiveIblIntensity == 0f` for dark enclosed probes so [out12] binds zero irradiance).
+     */
+    fun scaleProbeDiffuseSh(
+        sh27: FloatArray?,
+        effectiveIblIntensity: Float,
+        out12: FloatArray,
+    ): Boolean {
+        if (sh27 == null) return false
+        val count = minOf(out12.size, IblDiffuseShBindingLogic.COEFF_COUNT)
+        val safeIntensity = if (effectiveIblIntensity.isFinite()) effectiveIblIntensity.coerceAtLeast(0f) else 0f
+        val scale = safeIntensity * PI.toFloat()
+        for (i in 0 until count) {
+            val raw = if (i < sh27.size) sh27[i] else 0f
+            val scaled = if (raw.isFinite()) raw * scale else 0f
+            out12[i] = if (scaled.isFinite()) scaled else 0f
+        }
+        return true
+    }
+
+    fun resolveScaledProbeDiffuseSh(
+        sh27: FloatArray?,
+        effectiveIblIntensity: Float,
+        out12: FloatArray,
+    ): FloatArray? = if (scaleProbeDiffuseSh(sh27, effectiveIblIntensity, out12)) out12 else null
 
     /**
      * Delta mask describing which oriented box reflection probe uniforms need to be written for a
      * broadcast. During 0.35s probe cross-fades where only `uLocalProbeWeight` moves, only
-     * [writeWeight] is set — cutting per-instance JNI writes from 8 to 1.
+     * [writeWeight] is set — cutting per-instance JNI writes from 8 to 1. When only a bucket's
+     * per-probe diffuse SH changes, only [writeDiffuseSh] is set so cubemap and box geometry
+     * uniforms are not rewritten.
      */
     data class BoxProbeUpdateDelta(
         val writeMap: Boolean = false,
         val writeWeight: Boolean = false,
         val writeGeometry: Boolean = false,
         val writeParams: Boolean = false,
+        val writeDiffuseSh: Boolean = false,
     ) {
         val hasChanges: Boolean
-            get() = writeMap || writeWeight || writeGeometry || writeParams
+            get() = writeMap || writeWeight || writeGeometry || writeParams || writeDiffuseSh
+
+        val isUnbind: Boolean
+            get() = writeMap && writeWeight && !writeGeometry && !writeParams
 
         companion object {
             val NONE = BoxProbeUpdateDelta()
@@ -128,12 +181,35 @@ internal object LocalBoxProbeBindingLogic {
                 writeParams = true,
             )
 
+            /** Used at initial bind when the probe also supplies per-probe 2-band diffuse SH. */
+            val FULL_WITH_SH = BoxProbeUpdateDelta(
+                writeMap = true,
+                writeWeight = true,
+                writeGeometry = true,
+                writeParams = true,
+                writeDiffuseSh = true,
+            )
+
+            /** Used when only per-probe 2-band diffuse SH coefficients changed on an active bucket. */
+            val DIFFUSE_SH_ONLY = BoxProbeUpdateDelta(
+                writeDiffuseSh = true,
+            )
+
             /** Used when disabling an active box probe back to `whiteCubemap` with weight 0. */
             val UNBIND = BoxProbeUpdateDelta(
                 writeMap = true,
                 writeWeight = true,
                 writeGeometry = false,
                 writeParams = false,
+            )
+
+            /** Used when disabling an active box probe that also had per-probe diffuse SH bound. */
+            val UNBIND_WITH_SH = BoxProbeUpdateDelta(
+                writeMap = true,
+                writeWeight = true,
+                writeGeometry = false,
+                writeParams = false,
+                writeDiffuseSh = true,
             )
         }
     }
@@ -225,7 +301,7 @@ internal object LocalBoxProbeBindingLogic {
                 updated++
             }
         }
-        if (delta == BoxProbeUpdateDelta.UNBIND) {
+        if (delta.isUnbind) {
             forEachRetired { mi ->
                 if (isInstanceAlive(mi)) {
                     applyToInstance(mi)
@@ -248,6 +324,7 @@ internal object LocalBoxProbeBindingLogic {
         capsFor: (MI) -> BoxProbeParamCaps,
         setFloat: (MI, String, Float) -> Unit,
         setCubemap: (MI, String, T) -> Unit,
+        onRestoreDiffuseSh: (MI) -> Unit = {},
     ): Int {
         var unbound = 0
         for (mi in activeInstances) {
@@ -255,6 +332,7 @@ internal object LocalBoxProbeBindingLogic {
             if (!capsFor(mi).hasBoxProbeParams) continue
             setCubemap(mi, PARAM_MAP, fallbackCubemap)
             setFloat(mi, PARAM_WEIGHT, 0f)
+            onRestoreDiffuseSh(mi)
             unbound++
         }
         for (mi in retiredInstances) {
@@ -283,8 +361,10 @@ internal object LocalBoxProbeBindingLogic {
         capsFor: (MI) -> BoxProbeParamCaps,
         setFloat: (MI, String, Float) -> Unit,
         setCubemap: (MI, String, T) -> Unit,
+        onRestoreDiffuseSh: (MI) -> Unit = {},
     ): Int {
         if (!globalState.hasBoundProbe && !bucketCoordinator.hasAnyBoundProbe()) return 0
+        val hadDiffuseSh = globalState.hasBoundDiffuseSh || bucketCoordinator.hasAnyBoundDiffuseSh()
         val _ = globalState.clear()
         bucketCoordinator.clearStates()
         return unbindAllInstancesToFallback(
@@ -295,6 +375,7 @@ internal object LocalBoxProbeBindingLogic {
             capsFor = capsFor,
             setFloat = setFloat,
             setCubemap = setCubemap,
+            onRestoreDiffuseSh = { mi -> if (hadDiffuseSh) onRestoreDiffuseSh(mi) },
         )
     }
 
@@ -312,6 +393,7 @@ internal object LocalBoxProbeBindingLogic {
         crossinline capsFor: (MI) -> BoxProbeParamCaps,
         crossinline setFloat: (MI, String, Float) -> Unit,
         crossinline setCubemap: (MI, String, T) -> Unit,
+        crossinline onRestoreDiffuseSh: (MI) -> Unit = {},
     ): Int {
         if (retiringTextures.isEmpty()) return 0
         var unbound = 0
@@ -322,10 +404,13 @@ internal object LocalBoxProbeBindingLogic {
                 texture = null,
                 uniforms = null,
                 isInstanceAlive = isInstanceAlive,
-                applyToInstance = { mi, _, _, _ ->
+                applyToInstance = { mi, _, _, delta ->
                     if (capsFor(mi).hasBoxProbeParams) {
                         setCubemap(mi, PARAM_MAP, fallbackCubemap)
                         setFloat(mi, PARAM_WEIGHT, 0f)
+                    }
+                    if (delta.writeDiffuseSh) {
+                        onRestoreDiffuseSh(mi)
                     }
                 },
             )
@@ -388,12 +473,29 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
 
     fun currentUniforms(probeLocalId: Long): LocalBoxProbeBindingLogic.BoxProbeUniforms? = states[probeLocalId]?.currentUniforms
 
+    fun currentDiffuseSh(probeLocalId: Long): FloatArray? = states[probeLocalId]?.currentDiffuseSh
+
     fun hasBoundProbe(probeLocalId: Long): Boolean = states[probeLocalId]?.hasBoundProbe == true
+
+    fun hasBoundDiffuseSh(probeLocalId: Long): Boolean = states[probeLocalId]?.let { it.hasBoundProbe && it.hasBoundDiffuseSh } == true
+
+    fun hasBoundDiffuseShForInstance(instance: MI): Boolean {
+        val probeId = instanceToProbe[instance] ?: return false
+        return hasBoundDiffuseSh(probeId)
+    }
 
     fun hasAnyBoundProbe(): Boolean {
         if (states.isEmpty()) return false
         for (state in states.values) {
             if (state.hasBoundProbe) return true
+        }
+        return false
+    }
+
+    fun hasAnyBoundDiffuseSh(): Boolean {
+        if (states.isEmpty()) return false
+        for (state in states.values) {
+            if (state.hasBoundProbe && state.hasBoundDiffuseSh) return true
         }
         return false
     }
@@ -428,10 +530,31 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
             LocalBoxProbeBindingLogic.BoxProbeUniforms?,
             LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
         ) -> Unit,
+    ): Int = updateProbe(
+        probeLocalId = probeLocalId,
+        texture = texture,
+        uniforms = uniforms,
+        diffuseSh12 = null,
+        isInstanceAlive = isInstanceAlive,
+        applyToInstance = applyToInstance,
+    )
+
+    inline fun updateProbe(
+        probeLocalId: Long,
+        texture: T?,
+        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        diffuseSh12: FloatArray?,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline applyToInstance: (
+            MI,
+            T?,
+            LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) -> Unit,
     ): Int {
         if (probeLocalId == 0L) return 0
         val state = states.getOrPut(probeLocalId) { LocalBoxProbeBindingState() }
-        val delta = state.update(texture, uniforms)
+        val delta = state.update(texture, uniforms, diffuseSh12)
         if (!delta.hasChanges) {
             if (!state.hasBoundProbe) {
                 states.remove(probeLocalId)
@@ -471,6 +594,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
         iblIntensity: Float,
         weight: Float,
         isSphere: Boolean = false,
+        diffuseSh12: FloatArray? = null,
         crossinline isInstanceAlive: (MI) -> Boolean,
         crossinline applyToInstance: (
             MI,
@@ -497,6 +621,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
             iblIntensity = iblIntensity,
             weight = weight,
             isSphere = isSphere,
+            diffuseSh12 = diffuseSh12,
         )
         if (!delta.hasChanges) {
             if (!state.hasBoundProbe) {
@@ -580,13 +705,20 @@ internal class LocalBoxProbeBindingState<T : Any> {
     private var lastRotZ: Float = 0f
     private var lastRotW: Float = 1f
 
+    private val storedDiffuseSh = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+    var hasBoundDiffuseSh: Boolean = false
+        private set
+
     val hasBoundProbe: Boolean get() = currentTexture != null && (currentUniforms?.weight ?: 0f) > 1e-4f
 
+    val currentDiffuseSh: FloatArray?
+        get() = if (hasBoundProbe && hasBoundDiffuseSh) storedDiffuseSh else null
+
     /**
-     * Scalar-input update path that checks texture, transform, scale, mip level, intensity, and
-     * quantized weight in scalar registers before allocating [LocalBoxProbeBindingLogic.BoxProbeUniforms]
-     * or [Vec3] axis/half-extent objects. Steady-state frames return [BoxProbeUpdateDelta.NONE]
-     * with zero heap allocations.
+     * Scalar-input update path that checks texture, transform, scale, mip level, intensity,
+     * quantized weight, and optional 12-float 2-band diffuse SH in scalar registers before
+     * allocating [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis/half-extent objects.
+     * Steady-state frames return [BoxProbeUpdateDelta.NONE] with zero heap allocations.
      */
     fun updateFromTransform(
         texture: T?,
@@ -604,12 +736,13 @@ internal class LocalBoxProbeBindingState<T : Any> {
         iblIntensity: Float,
         weight: Float,
         isSphere: Boolean = false,
+        diffuseSh12: FloatArray? = null,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         val clampedWeight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f
         val effectiveTex = if (texture != null && clampedWeight > 1e-4f) texture else null
         if (effectiveTex == null) {
             hasCachedRotation = false
-            return updateInternal(null, null)
+            return updateInternal(null, null, null)
         }
 
         val hx = kotlin.math.abs(halfExtentX).coerceAtLeast(0.01f)
@@ -637,7 +770,11 @@ internal class LocalBoxProbeBindingState<T : Any> {
             if (paramsClose && !weightChanged && centerClose && halfExtentsClose &&
                 rotationMatchesAxes(rotX, rotY, rotZ, rotW, prevUniforms)
             ) {
-                return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+                if (!isDiffuseShChanged(diffuseSh12)) {
+                    return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+                }
+                storeDiffuseSh(diffuseSh12)
+                return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY
             }
         }
 
@@ -651,7 +788,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
             weight = clampedWeight,
             isSphere = isSphere,
         )
-        val delta = updateInternal(effectiveTex, nextUniforms)
+        val delta = updateInternal(effectiveTex, nextUniforms, diffuseSh12)
         if (delta.writeGeometry || prevUniforms == null) {
             hasCachedRotation = true
             lastRotX = rotX
@@ -665,31 +802,44 @@ internal class LocalBoxProbeBindingState<T : Any> {
     fun update(
         texture: T?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        diffuseSh12: FloatArray? = null,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         hasCachedRotation = false
-        return updateInternal(texture, uniforms)
+        return updateInternal(texture, uniforms, diffuseSh12)
     }
 
     private fun updateInternal(
         texture: T?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        diffuseSh12: FloatArray?,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         val effectiveTex = if (texture != null && uniforms != null && uniforms.weight > 1e-4f) texture else null
         val effectiveUniforms = if (effectiveTex != null) uniforms else null
         val prevTex = currentTexture
         val prevUniforms = currentUniforms
         if (effectiveTex == null) {
-            if (prevTex == null && prevUniforms == null) {
+            if (prevTex == null && prevUniforms == null && !hasBoundDiffuseSh) {
                 return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
             }
+            val hadSh = hasBoundDiffuseSh
             currentTexture = null
             currentUniforms = null
-            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND
+            storeDiffuseSh(null)
+            return if (hadSh) {
+                LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND_WITH_SH
+            } else {
+                LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND
+            }
         }
         if (prevTex == null || prevUniforms == null) {
             currentTexture = effectiveTex
             currentUniforms = effectiveUniforms
-            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL
+            storeDiffuseSh(diffuseSh12)
+            return if (hasBoundDiffuseSh) {
+                LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL_WITH_SH
+            } else {
+                LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL
+            }
         }
         val nextUniforms = effectiveUniforms!!
         val writeMap = effectiveTex !== prevTex
@@ -703,15 +853,21 @@ internal class LocalBoxProbeBindingState<T : Any> {
         val writeWeight = weightDiff >= WEIGHT_UPDATE_QUANTUM ||
             settlingToFullWeight ||
             ((writeMap || writeGeometry) && weightDiff > UNIFORM_EPSILON)
+        val writeDiffuseSh = isDiffuseShChanged(diffuseSh12)
+        if (!writeMap && !writeWeight && !writeGeometry && !writeParams && !writeDiffuseSh) {
+            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+        }
+        if (writeDiffuseSh && !writeMap && !writeWeight && !writeGeometry && !writeParams) {
+            storeDiffuseSh(diffuseSh12)
+            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY
+        }
         val delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(
             writeMap = writeMap,
             writeWeight = writeWeight,
             writeGeometry = writeGeometry,
             writeParams = writeParams,
+            writeDiffuseSh = writeDiffuseSh,
         )
-        if (!delta.hasChanges) {
-            return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
-        }
         currentTexture = if (delta.writeMap) effectiveTex else prevTex
         currentUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms(
             center = if (delta.writeGeometry) nextUniforms.center else prevUniforms.center,
@@ -724,15 +880,48 @@ internal class LocalBoxProbeBindingState<T : Any> {
             weight = if (delta.writeWeight) nextUniforms.weight else prevUniforms.weight,
             isSphere = if (delta.writeParams) nextUniforms.isSphere else prevUniforms.isSphere,
         )
+        if (delta.writeDiffuseSh) {
+            storeDiffuseSh(diffuseSh12)
+        }
         return delta
     }
 
     fun clear(): Boolean {
         hasCachedRotation = false
-        if (currentTexture == null && currentUniforms == null) return false
+        val hadSh = hasBoundDiffuseSh
+        storeDiffuseSh(null)
+        if (currentTexture == null && currentUniforms == null && !hadSh) return false
         currentTexture = null
         currentUniforms = null
         return true
+    }
+
+    private fun isDiffuseShChanged(diffuseSh12: FloatArray?): Boolean {
+        if (diffuseSh12 == null) return hasBoundDiffuseSh
+        if (!hasBoundDiffuseSh) return true
+        for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+            val raw = if (i < diffuseSh12.size) diffuseSh12[i] else 0f
+            val sanitized = if (raw.isFinite()) raw else 0f
+            if (kotlin.math.abs(storedDiffuseSh[i] - sanitized) >= DIFFUSE_SH_EPSILON) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun storeDiffuseSh(diffuseSh12: FloatArray?) {
+        if (diffuseSh12 == null) {
+            if (hasBoundDiffuseSh) {
+                storedDiffuseSh.fill(0f)
+                hasBoundDiffuseSh = false
+            }
+            return
+        }
+        for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+            val raw = if (i < diffuseSh12.size) diffuseSh12[i] else 0f
+            storedDiffuseSh[i] = if (raw.isFinite()) raw else 0f
+        }
+        hasBoundDiffuseSh = true
     }
 
     private fun rotationMatchesAxes(
@@ -800,6 +989,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
     companion object {
         const val WEIGHT_UPDATE_QUANTUM = 0.25f
         private const val UNIFORM_EPSILON = 1e-3f
+        internal const val DIFFUSE_SH_EPSILON = 1e-4f
         internal const val WEIGHT_EPSILON = WEIGHT_UPDATE_QUANTUM
         internal const val WEIGHT_ENDPOINT_EPSILON = 1e-4f
     }

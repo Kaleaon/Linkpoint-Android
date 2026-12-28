@@ -21,7 +21,10 @@ class KeyboardAvoidanceSourceTest {
 
     @Test
     fun allRootShellsAndZenModeApplyImeSafeInsets() {
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val root = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         // Helper must consume Scaffold padding before applying imePadding so bottom insets never double-count.
         assertTrue(root.contains("fun Modifier.keyboardSafeScaffoldBody("))

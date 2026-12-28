@@ -653,12 +653,22 @@ class ScriptCacheAndTaskInventoryRefreshTest {
             val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val session = createTestViewerSession(http = stubHttp(), scope = sc)
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
 
                 val localId = 3030L
                 val taskId = UUID.randomUUID()
-                val folderId = UUID.randomUUID()
                 session.scene.putForTest(SimObject(localId = localId, fullId = taskId, ownerId = sim.agent))
                 sim.packets.clear()
 
@@ -715,13 +725,24 @@ class ScriptCacheAndTaskInventoryRefreshTest {
             val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val session = createTestViewerSession(http = stubHttp(), scope = sc)
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
                 sim.packets.clear()
 
                 session.copyTaskInventoryToFolder(
                     localId = 4040L,
-                    folderId = UUID.randomUUID(),
+                    folderId = folderId,
                     itemId = UUID.randomUUID(),
                 )
                 val _ = sim.awaitState(what = "MoveTaskInventory before logout") { f ->
@@ -752,13 +773,24 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
                 sim.packets.clear()
 
                 session.copyTaskInventoryToFolder(
                     localId = 5050L,
-                    folderId = UUID.randomUUID(),
+                    folderId = folderId,
                     itemId = UUID.randomUUID(),
                 )
                 val _ = sim.awaitState(what = "MoveTaskInventory before circuit swap") { f ->

@@ -87,6 +87,8 @@ class BoxUnpackCoordinatorTest {
     private class FakeBoxUnpackGateway(
         var connected: Boolean = true,
         var canRezAllowed: Boolean = true,
+        var canOpenInventoryAllowed: Boolean = true,
+        var canEditAllowed: Boolean = true,
         val selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
         var activeGroupUuid: UUID? = null,
         val receivedFolder: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333"),
@@ -114,6 +116,7 @@ class BoxUnpackCoordinatorTest {
         var fetchCalls: Int = 0
 
         var onResolveInventoryItem: (InventoryItem) -> InventoryItem = { it }
+        var onCanEditObject: ((Long, UUID?) -> Boolean)? = null
         var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
         var onRez: (InventoryItem) -> Vec3 = { Vec3(128f, 128f, 30f) }
         var onRequestTaskInventory: (Long) -> Unit = {}
@@ -130,6 +133,8 @@ class BoxUnpackCoordinatorTest {
 
         override fun isConnected(): Boolean = connected
         override fun canRez(): Boolean = canRezAllowed
+        override fun canOpenInventory(): Boolean = canOpenInventoryAllowed
+        override fun canEditObject(localId: Long, objectId: UUID?): Boolean = onCanEditObject?.invoke(localId, objectId) ?: canEditAllowed
         override fun selfId(): UUID? = selfUuid
         override fun activeGroupId(): UUID? = activeGroupUuid
         override fun sceneSnapshot(): List<SimObject> = sceneObjects.toList()
@@ -2931,5 +2936,94 @@ class BoxUnpackCoordinatorTest {
         val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
         assertNotNull("Unpack must still complete when returned-ID wait times out", done)
         assertNull("Timed-out no-copy return must emit null rather than stale pre-rez UUID", done!!.sourceBoxItemId)
+    }
+
+    @Test
+    fun rlvaInventoryAndEditRestrictionsFailFastAcrossUnpackAndSingleCopy() = runTest {
+        val box = sampleBoxItem("RLVa Guarded Box")
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 950L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val taskItems = sampleTaskItems(count = 2)
+
+        // 1. @showinv=n blocks unpackBoxItem, unpackRezzedObject, and copySingleTaskItem without rezzing, creating folders, or copying.
+        val invBlockedGateway = FakeBoxUnpackGateway(
+            connected = true,
+            canOpenInventoryAllowed = false,
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+        )
+        invBlockedGateway.sceneObjects += rezzedObj
+        invBlockedGateway.props[rezzedFullId] = ObjectPropertiesInfo(
+            objectId = rezzedFullId,
+            name = "RLVa Guarded Box",
+            ownerId = selfId,
+        )
+        invBlockedGateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(taskItems)
+        val invBlockedCoordinator = BoxUnpackCoordinator(scope = this, gateway = invBlockedGateway, timing = testTiming())
+
+        invBlockedCoordinator.unpackBoxItem(box)
+        advanceUntilIdle()
+        val boxInvErr = invBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
+        assertNotNull("Expected Error state for unpackBoxItem under @showinv=n", boxInvErr)
+        assertEquals(UiText.StringResource(R.string.world_rlva_inventory_locked_message), boxInvErr!!.reason)
+
+        invBlockedCoordinator.unpackRezzedObject(rezzedObj, displayName = "RLVa Guarded Box")
+        advanceUntilIdle()
+        val rezzedInvErr = invBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
+        assertNotNull("Expected Error state for unpackRezzedObject under @showinv=n", rezzedInvErr)
+        assertEquals(UiText.StringResource(R.string.world_rlva_inventory_locked_message), rezzedInvErr!!.reason)
+
+        val singleInvResult = invBlockedCoordinator.copySingleTaskItem(rezzedObj, taskItems.first(), destFolderId)
+        assertTrue("Expected PermissionDenied under @showinv=n, got $singleInvResult", singleInvResult is TaskItemCopyResult.PermissionDenied)
+        assertEquals(
+            UiText.StringResource(R.string.world_rlva_inventory_locked_message),
+            (singleInvResult as TaskItemCopyResult.PermissionDenied).reason,
+        )
+        assertTrue("Expected zero rez calls under @showinv=n", invBlockedGateway.rezCalls.isEmpty())
+        assertTrue("Expected zero createFolder calls under @showinv=n", invBlockedGateway.createFolderCalls.isEmpty())
+        assertTrue("Expected zero copyTaskInventoryToFolder calls under @showinv=n", invBlockedGateway.copyCalls.isEmpty())
+
+        // 2. @edit=n / @editobj:<uuid>=n blocks unpackBoxItem, unpackRezzedObject, and copySingleTaskItem without rezzing, creating folders, or copying.
+        val editBlockedGateway = FakeBoxUnpackGateway(
+            connected = true,
+            canEditAllowed = false,
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+        )
+        editBlockedGateway.sceneObjects += rezzedObj
+        editBlockedGateway.props[rezzedFullId] = ObjectPropertiesInfo(
+            objectId = rezzedFullId,
+            name = "RLVa Guarded Box",
+            ownerId = selfId,
+        )
+        editBlockedGateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(taskItems)
+        val editBlockedCoordinator = BoxUnpackCoordinator(scope = this, gateway = editBlockedGateway, timing = testTiming())
+
+        editBlockedCoordinator.unpackBoxItem(box)
+        advanceUntilIdle()
+        val boxEditErr = editBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
+        assertNotNull("Expected Error state for unpackBoxItem under @edit=n", boxEditErr)
+        assertEquals(UiText.StringResource(R.string.core_notice_rlva_edit_restricted), boxEditErr!!.reason)
+
+        editBlockedCoordinator.unpackRezzedObject(rezzedObj, displayName = "RLVa Guarded Box")
+        advanceUntilIdle()
+        val rezzedEditErr = editBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
+        assertNotNull("Expected Error state for unpackRezzedObject under @edit=n", rezzedEditErr)
+        assertEquals(UiText.StringResource(R.string.core_notice_rlva_edit_restricted), rezzedEditErr!!.reason)
+
+        val singleEditResult = editBlockedCoordinator.copySingleTaskItem(rezzedObj, taskItems.first(), destFolderId)
+        assertTrue("Expected PermissionDenied under @edit=n, got $singleEditResult", singleEditResult is TaskItemCopyResult.PermissionDenied)
+        assertEquals(
+            UiText.StringResource(R.string.core_notice_rlva_edit_restricted),
+            (singleEditResult as TaskItemCopyResult.PermissionDenied).reason,
+        )
+        assertTrue("Expected zero rez calls under @edit=n", editBlockedGateway.rezCalls.isEmpty())
+        assertTrue("Expected zero createFolder calls under @edit=n", editBlockedGateway.createFolderCalls.isEmpty())
+        assertTrue("Expected zero copyTaskInventoryToFolder calls under @edit=n", editBlockedGateway.copyCalls.isEmpty())
     }
 }
