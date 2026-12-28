@@ -112,14 +112,15 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_inventory").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_nav_map").performScrollTo().assertIsDisplayed()
 
-        // Apply EXPLORER preset -> Radar & Map appear in compact bar, Groups leaves compact bar.
+        // Apply EXPLORER preset -> Map, Inventory, and People appear in compact bar; Radar & Groups stay absent.
         composeRule.runOnUiThread {
             host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("nav_tab_radar").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("nav_tab_radar").assertCountEquals(0)
         val _ = composeRule.onNodeWithTag("nav_tab_map").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nav_tab_people").assertIsDisplayed()
         composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
 
         // Reset -> restores default 6 compact tabs.
@@ -140,10 +141,25 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         host.resetNavigationLayoutSettings()
         mountMain()
 
-        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertExists()
-        val _ = composeRule.onNodeWithTag("nav_tab_outfits").assertExists()
+        // Default wide rail projects a 6-slot primary slice (Chat, Friends, Map, World, Inventory, More).
+        val _ = composeRule.onNodeWithTag("nav_tab_map").assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
+        composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
 
-        // Hide Outfits and Inventory -> both removed from the live wide rail.
+        // Apply EXPLORER preset -> wide rail still projects a 6-slot primary slice
+        // (World, Map, Chat, Inventory, Friends, More), keeping Groups and Outfits off-rail.
+        composeRule.runOnUiThread {
+            host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("nav_tab_map").assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
+        composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
+
+        // Hide Outfits (off-rail) and Inventory (on-rail) -> Inventory leaves the 6-slot rail
+        // and Groups promotes into the freed slot while World and More remain visible.
         composeRule.runOnUiThread {
             host.updateNavigationLayoutSettings {
                 it.withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
@@ -153,16 +169,19 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
         composeRule.onAllNodesWithTag("nav_tab_inventory").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertExists()
         val _ = composeRule.onNodeWithTag("nav_tab_world").assertExists()
         val _ = composeRule.onNodeWithTag("nav_tab_more").assertExists()
 
-        // Reset restores hidden tabs in the live wide rail.
+        // Reset restores the default 6-slot wide rail.
         composeRule.runOnUiThread {
             host.resetNavigationLayoutSettings()
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("nav_tab_outfits").assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_map").assertExists()
         val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
+        composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
     }
 
     @Test
@@ -173,13 +192,15 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         host.resetNavigationLayoutSettings()
         mountMain()
 
-        // Configure a custom layout (EXPLORER + hidden Outfits) and export backup.
+        // Configure a custom layout (EXPLORER + hidden Inventory) and export backup.
         val customLayout = NavigationLayoutPreset.EXPLORER.toSettings()
-            .withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
+            .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
         composeRule.runOnUiThread {
             host.updateNavigationLayoutSettings { customLayout }
         }
         composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("nav_tab_inventory").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertExists()
         composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
 
         val backup = host.prefs.exportSettingsBackup(
@@ -187,12 +208,14 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
             now = Instant.parse("2026-12-27T12:00:00Z"),
         )
 
-        // Reset back to Default and confirm Outfits returns in live shell.
+        // Reset back to Default and confirm the default 6-slot wide rail returns in live shell.
         composeRule.runOnUiThread {
             host.resetNavigationLayoutSettings()
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("nav_tab_outfits").assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_map").assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
+        composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
 
         // Import backup and trigger reloadPreferencesFromStore() -> host flow and live Root re-render.
         composeRule.runOnUiThread {
@@ -206,6 +229,8 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(customLayout, host.navigationLayoutSettings.value)
+        composeRule.onAllNodesWithTag("nav_tab_inventory").assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("nav_tab_groups").assertExists()
         composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
     }
 }

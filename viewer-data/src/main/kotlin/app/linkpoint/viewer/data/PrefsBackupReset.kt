@@ -27,6 +27,16 @@ fun Prefs.captureSettingsSnapshot(
         val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
         result[resolved.category]?.set(key, typed)
     }
+    if (blobStore.isFileBacked) {
+        for (namespace in PrefsBlobNamespace.forBackupCategories(categories)) {
+            for ((scopeKey, payload) in blobStore.listEntries(namespace)) {
+                val prefKey = "${namespace.legacyPrefix}$scopeKey"
+                val resolved = PrefsKeyRegistry.resolve(prefKey) ?: continue
+                if (resolved.category !in categories) continue
+                result[resolved.category]?.set(prefKey, TypedPrefValue.StringVal(payload))
+            }
+        }
+    }
     if (localeSp !== sp && SettingsCategory.APPEARANCE_UI in categories && localeSp.contains(Prefs.KEY_APP_LANGUAGE_TAG)) {
         val tag = localeSp.getString(Prefs.KEY_APP_LANGUAGE_TAG, "") ?: ""
         result[SettingsCategory.APPEARANCE_UI]?.set(Prefs.KEY_APP_LANGUAGE_TAG, TypedPrefValue.StringVal(tag))
@@ -136,19 +146,104 @@ fun Prefs.importSettingsBackup(
             clearChatTranslationTargetLang = true
         }
     }
+    val navLayoutKeysToRemove = LinkedHashSet<String>()
+    if (SettingsCategory.APPEARANCE_UI in appliedCategories) {
+        val navOrderEntry = validatedEntries.remove(KEY_NAV_LAYOUT_ORDER) as? TypedPrefValue.StringVal
+        val navHiddenEntry = validatedEntries.remove(KEY_NAV_LAYOUT_HIDDEN) as? TypedPrefValue.StringVal
+        val navCompactSlotsEntry = validatedEntries.remove(KEY_NAV_LAYOUT_COMPACT_SLOTS) as? TypedPrefValue.IntVal
+        val legacyCompactGroupsEntry = validatedEntries.remove(KEY_COMPACT_GROUPS_SLOT) as? TypedPrefValue.StringVal
+
+        val hasCanonicalNavKey = navOrderEntry != null || navHiddenEntry != null || navCompactSlotsEntry != null
+        val legacySlot = NavigationLayoutSettings.normalizeKey(legacyCompactGroupsEntry?.value)
+            ?.takeIf { it in NavigationLayoutSettings.COMPACT_SWAPPABLE_SLOT_KEYS }
+
+        if (hasCanonicalNavKey) {
+            val decodedOrder = NavigationLayoutSettings.decodeKeyList(navOrderEntry?.value)
+            val decodedHidden = NavigationLayoutSettings.decodeKeyList(navHiddenEntry?.value).toSet()
+            val compactSlots = navCompactSlotsEntry?.value ?: NavigationLayoutSettings.DEFAULT_COMPACT_PRIMARY_SLOTS
+            val baseSettings = NavigationLayoutSettings(
+                destinationOrder = if (decodedOrder.isEmpty() && legacySlot != null) {
+                    NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER
+                } else {
+                    decodedOrder
+                },
+                hiddenDestinationKeys = decodedHidden,
+                compactPrimarySlots = compactSlots,
+            )
+            val normalized = if (decodedOrder.isEmpty() && legacySlot != null) {
+                baseSettings.swap(legacySlot, NavigationLayoutSettings.KEY_GROUPS)
+            } else {
+                baseSettings.normalized()
+            }
+            validatedEntries[KEY_NAV_LAYOUT_ORDER] = TypedPrefValue.StringVal(
+                NavigationLayoutSettings.encodeKeyList(normalized.destinationOrder),
+            )
+            val encodedHidden = NavigationLayoutSettings.encodeKeyList(normalized.hiddenDestinationKeys)
+            if (encodedHidden.isEmpty()) {
+                navLayoutKeysToRemove += KEY_NAV_LAYOUT_HIDDEN
+            } else {
+                validatedEntries[KEY_NAV_LAYOUT_HIDDEN] = TypedPrefValue.StringVal(encodedHidden)
+            }
+            validatedEntries[KEY_NAV_LAYOUT_COMPACT_SLOTS] = TypedPrefValue.IntVal(normalized.compactPrimarySlots)
+            navLayoutKeysToRemove += KEY_COMPACT_GROUPS_SLOT
+        } else if (legacySlot != null) {
+            val migrated = NavigationLayoutSettings(
+                destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+                hiddenDestinationKeys = emptySet(),
+                compactPrimarySlots = NavigationLayoutSettings.DEFAULT_COMPACT_PRIMARY_SLOTS,
+            ).swap(legacySlot, NavigationLayoutSettings.KEY_GROUPS)
+            validatedEntries[KEY_NAV_LAYOUT_ORDER] = TypedPrefValue.StringVal(
+                NavigationLayoutSettings.encodeKeyList(migrated.destinationOrder),
+            )
+            validatedEntries[KEY_NAV_LAYOUT_COMPACT_SLOTS] = TypedPrefValue.IntVal(migrated.compactPrimarySlots)
+            navLayoutKeysToRemove += KEY_NAV_LAYOUT_HIDDEN
+            navLayoutKeysToRemove += KEY_COMPACT_GROUPS_SLOT
+        } else {
+            navLayoutKeysToRemove += KEY_NAV_LAYOUT_ORDER
+            navLayoutKeysToRemove += KEY_NAV_LAYOUT_HIDDEN
+            navLayoutKeysToRemove += KEY_NAV_LAYOUT_COMPACT_SLOTS
+            navLayoutKeysToRemove += KEY_COMPACT_GROUPS_SLOT
+        }
+    }
     val appliedEntryCount = validatedEntries.size
     val importedLocaleEntry = if (localeSp !== sp) {
         validatedEntries.remove(Prefs.KEY_APP_LANGUAGE_TAG) as? TypedPrefValue.StringVal
     } else {
         null
     }
+    val legacyBlobKeysToRemove = LinkedHashSet<String>()
+    if (blobStore.isFileBacked) {
+        val iter = validatedEntries.entries.iterator()
+        while (iter.hasNext()) {
+            val (key, typed) = iter.next()
+            val match = PrefsBlobNamespace.fromBackupKey(key) ?: continue
+            val stringVal = typed as? TypedPrefValue.StringVal ?: continue
+            val (namespace, scopeKey) = match
+            if (blobStore.write(namespace, scopeKey, stringVal.value)) {
+                iter.remove()
+                if (sp.contains(key)) {
+                    legacyBlobKeysToRemove += key
+                }
+            }
+        }
+    }
     if (importedLocaleEntry != null) {
         localeSp.edit(commit = commit) { putString(Prefs.KEY_APP_LANGUAGE_TAG, importedLocaleEntry.value) }
     }
-    if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey || importedLocaleEntry != null || clearChatTranslationTargetLang) {
+    if (
+        validatedEntries.isNotEmpty() ||
+        legacyBlobKeysToRemove.isNotEmpty() ||
+        clearLegacyLocaleKey ||
+        importedLocaleEntry != null ||
+        clearChatTranslationTargetLang ||
+        navLayoutKeysToRemove.isNotEmpty()
+    ) {
         editPrefs(commit = commit) {
             for ((key, typed) in validatedEntries) {
                 writeTypedPref(key, typed)
+            }
+            for (legacyKey in legacyBlobKeysToRemove) {
+                remove(legacyKey)
             }
             if (importedLocaleEntry != null) {
                 remove(Prefs.KEY_APP_LANGUAGE_TAG)
@@ -158,6 +253,9 @@ fun Prefs.importSettingsBackup(
             }
             if (clearChatTranslationTargetLang) {
                 remove(Prefs.KEY_CHAT_TRANSLATION_TARGET_LANG)
+            }
+            for (key in navLayoutKeysToRemove) {
+                remove(key)
             }
         }
     }
@@ -194,6 +292,12 @@ fun Prefs.resetSettingsCategories(
         val resolved = PrefsKeyRegistry.resolve(storedKey) ?: continue
         if (resolved.category in categories) {
             keysToRemove += storedKey
+        }
+    }
+    if (blobStore.isFileBacked) {
+        val blobNamespaces = PrefsBlobNamespace.forBackupCategories(categories)
+        if (blobNamespaces.isNotEmpty()) {
+            val _ = blobStore.deleteAll(blobNamespaces)
         }
     }
     if (keysToRemove.isNotEmpty()) {
@@ -233,6 +337,12 @@ fun Prefs.restoreSettingsRollback(
             keysToRemove += storedKey
         }
     }
+    if (blobStore.isFileBacked) {
+        val blobNamespaces = PrefsBlobNamespace.forBackupCategories(snapshot.categories)
+        if (blobNamespaces.isNotEmpty()) {
+            val _ = blobStore.deleteAll(blobNamespaces)
+        }
+    }
     editPrefs {
         for (key in keysToRemove) {
             if (!PrefsKeyRegistry.isExcludedKey(key)) {
@@ -245,7 +355,12 @@ fun Prefs.restoreSettingsRollback(
                 if (localeSp !== sp && key == Prefs.KEY_APP_LANGUAGE_TAG) continue
                 val resolved = PrefsKeyRegistry.resolve(key) ?: continue
                 if (resolved.category == cat && resolved.valueType == typed.type) {
-                    writeTypedPref(key, typed)
+                    val blobMatch = if (blobStore.isFileBacked) PrefsBlobNamespace.fromBackupKey(key) else null
+                    if (blobMatch != null && typed is TypedPrefValue.StringVal) {
+                        val _ = blobStore.write(blobMatch.first, blobMatch.second, typed.value)
+                    } else {
+                        writeTypedPref(key, typed)
+                    }
                 }
             }
         }

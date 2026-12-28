@@ -461,16 +461,254 @@ class TestShardPartitionTest {
                 assignedClasses,
             )
 
-            if (shardCount == 3) {
+            if (shardCount == 3 || shardCount == 4) {
                 val minWeight = shardWeights.min()
                 val maxWeight = shardWeights.max()
                 assertTrue("Expected positive total shard weight", minWeight > 0.0)
                 val spreadRatio = (maxWeight - minWeight) / minWeight
                 assertTrue(
-                    "Expected 3-shard weighted spread <= 15%, got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
+                    "Expected $shardCount-shard weighted spread <= 15%, got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
                     spreadRatio <= 0.15,
                 )
             }
+        }
+    }
+
+    @Test
+    fun filterTestShardTimingsForRoborazziExcludesOrRetainsSnapshotClassesBeforeLpt() {
+        val timings = linkedMapOf(
+            "app/linkpoint/viewer/ui/PhoneCatalogVisualSnapshotTest" to 45.0,
+            "app/linkpoint/viewer/ui/TabletCatalogVisualSnapshotTest" to 40.0,
+            "app/linkpoint/viewer/ui/CatalogVisualSnapshotCompletenessTest" to 12.0,
+            "app/linkpoint/viewer/AlphaTest" to 6.0,
+            "app/linkpoint/viewer/BetaTest" to 5.0,
+            "app/linkpoint/viewer/GammaTest" to 4.0,
+            "app/linkpoint/viewer/DeltaTest" to 3.0,
+        )
+
+        val unchanged = filterTestShardTimingsForRoborazzi(timings)
+        assertEquals(timings, unchanged)
+
+        val nonRoborazzi = filterTestShardTimingsForRoborazzi(
+            timings,
+            roborazziOnly = false,
+            excludeRoborazzi = true,
+        )
+        assertEquals(
+            setOf(
+                "app/linkpoint/viewer/AlphaTest",
+                "app/linkpoint/viewer/BetaTest",
+                "app/linkpoint/viewer/GammaTest",
+                "app/linkpoint/viewer/DeltaTest",
+            ),
+            nonRoborazzi.keys,
+        )
+        assertTrue(
+            "Expected zero Roborazzi keys when excludeRoborazzi=true",
+            nonRoborazzi.keys.none { isRoborazziTestClassKey(it) },
+        )
+
+        val roborazziOnly = filterTestShardTimingsForRoborazzi(
+            timings,
+            roborazziOnly = true,
+            excludeRoborazzi = false,
+        )
+        assertEquals(
+            setOf(
+                "app/linkpoint/viewer/ui/PhoneCatalogVisualSnapshotTest",
+                "app/linkpoint/viewer/ui/TabletCatalogVisualSnapshotTest",
+                "app/linkpoint/viewer/ui/CatalogVisualSnapshotCompletenessTest",
+            ),
+            roborazziOnly.keys,
+        )
+        assertTrue(
+            "Expected only Roborazzi keys when roborazziOnly=true",
+            roborazziOnly.keys.all { isRoborazziTestClassKey(it) },
+        )
+
+        try {
+            val _ = filterTestShardTimingsForRoborazzi(
+                timings,
+                roborazziOnly = true,
+                excludeRoborazzi = true,
+            )
+            fail("Expected GradleException when both $ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY are true")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains(ROBORAZZI_ONLY_PROPERTY))
+            assertTrue(expected.message.orEmpty().contains(EXCLUDE_ROBORAZZI_PROPERTY))
+        }
+    }
+
+    @Test
+    fun checkedInTimingManifestExcludesRoborazziWeightsAndBalances4Shards() {
+        val manifestFile = File(resolveRepoRoot(), "tools/ci/app_test_shard_timings.json")
+        assertTrue(
+            "Expected checked-in timing manifest at ${manifestFile.absolutePath}",
+            manifestFile.isFile,
+        )
+        val rawTimings = parseTestShardTimingManifest(manifestFile.readBytes().toString(Charsets.UTF_8))
+        val nonRoborazziTimings = filterTestShardTimingsForRoborazzi(
+            rawTimings,
+            roborazziOnly = false,
+            excludeRoborazzi = true,
+        )
+        assertTrue(
+            "Expected zero Roborazzi entries passed to computeWeightedTestShardAssignments",
+            nonRoborazziTimings.keys.none { isRoborazziTestClassKey(it) },
+        )
+
+        val shardCount = 4
+        val weightedAssignments = computeWeightedTestShardAssignments(nonRoborazziTimings, shardCount)
+        assertTrue(
+            "Expected zero Roborazzi entries in weightedAssignments when excludeRoborazzi=true",
+            weightedAssignments.keys.none { isRoborazziTestClassKey(it) },
+        )
+
+        val appTestDir = resolveAppTestKotlinDir()
+        val excludeRoborazziSpec = PatternSet().exclude(ROBORAZZI_TEST_CLASS_PATTERNS).asSpec
+        val nonRoborazziTestClassPaths = appTestDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith("Test.kt") && !it.name.endsWith("BenchmarkTest.kt") }
+            .map { file ->
+                file.relativeTo(appTestDir).path.replace(File.separatorChar, '/').removeSuffix(".kt") + ".class"
+            }
+            .filter { path -> excludeRoborazziSpec.isSatisfiedBy(fakeFileTreeElement(path)) }
+            .sorted()
+            .toList()
+
+        val specs = (0 until shardCount).map { shardIndex ->
+            TestShardExcludeSpec(
+                shardIndex = shardIndex,
+                shardCount = shardCount,
+                weightedAssignments = weightedAssignments,
+            )
+        }
+        val assignedClasses = mutableListOf<String>()
+        val shardWeights = DoubleArray(shardCount)
+        for (classPath in nonRoborazziTestClassPaths) {
+            val element = fakeFileTreeElement(classPath)
+            val includedInShards = specs.indices.filter { shardIndex ->
+                !specs[shardIndex].isSatisfiedBy(element)
+            }
+            assertEquals(
+                "Non-Roborazzi class $classPath must map to exactly one of 4 shards",
+                1,
+                includedInShards.size,
+            )
+            val assignedShard = includedInShards.single()
+            val key = canonicalTestShardKey(classPath)
+            shardWeights[assignedShard] += nonRoborazziTimings[key] ?: 0.0
+            assignedClasses.add(classPath)
+        }
+
+        assertEquals(
+            "Union of 4 non-Roborazzi shards must equal full non-Roborazzi :app test class set",
+            nonRoborazziTestClassPaths,
+            assignedClasses,
+        )
+        val minWeight = shardWeights.min()
+        val maxWeight = shardWeights.max()
+        assertTrue("Expected positive total shard weight", minWeight > 0.0)
+        val spreadRatio = (maxWeight - minWeight) / minWeight
+        assertTrue(
+            "Expected 4-shard non-Roborazzi weighted spread <= 15%, got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
+            spreadRatio <= 0.15,
+        )
+    }
+
+    @Test
+    fun configureTestShardingFiltersExcludedRoborazziWeightsAndRegistersFilterInputs() {
+        val project = projectWithGradleProperties(emptyMap())
+        // Without pre-LPT filtering, the 100s Roborazzi class would occupy shard 0 by itself
+        // and force both 10s non-Roborazzi classes onto shards 1 and 2/3 differently.
+        val manifestJson =
+            """
+            {
+              "schemaVersion": 1,
+              "classTimingsSeconds": {
+                "app/linkpoint/viewer/ui/HugeVisualSnapshotTest": 100.0,
+                "app/linkpoint/viewer/AlphaTest": 10.0,
+                "app/linkpoint/viewer/BetaTest": 10.0,
+                "app/linkpoint/viewer/GammaTest": 10.0,
+                "app/linkpoint/viewer/DeltaTest": 10.0
+              }
+            }
+            """.trimIndent()
+        val manifestFile = tempFolder.newFile("filtered-timings.json").apply {
+            writeText(manifestJson)
+        }
+
+        val rawTimings = parseTestShardTimingManifest(manifestJson)
+        val unfilteredAssignments = computeWeightedTestShardAssignments(rawTimings, shardCount = 4)
+        val filteredAssignments = computeWeightedTestShardAssignments(
+            filterTestShardTimingsForRoborazzi(
+                rawTimings,
+                roborazziOnly = false,
+                excludeRoborazzi = true,
+            ),
+            shardCount = 4,
+        )
+        val nonRoborazziKeys = listOf(
+            "app/linkpoint/viewer/AlphaTest",
+            "app/linkpoint/viewer/BetaTest",
+            "app/linkpoint/viewer/GammaTest",
+            "app/linkpoint/viewer/DeltaTest",
+        )
+        // Without pre-LPT filtering, HugeVisualSnapshotTest (100s) claims shard 0 alone,
+        // leaving non-Roborazzi tests packed unevenly across only shards 1..3.
+        assertEquals(0, unfilteredAssignments.getValue("app/linkpoint/viewer/ui/HugeVisualSnapshotTest"))
+        assertEquals(setOf(1, 2, 3), nonRoborazziKeys.map { unfilteredAssignments.getValue(it) }.toSet())
+        // With pre-LPT filtering, HugeVisualSnapshotTest is excluded before LPT so each of the
+        // 4 equal non-Roborazzi classes gets its own shard 0..3.
+        assertFalse(filteredAssignments.containsKey("app/linkpoint/viewer/ui/HugeVisualSnapshotTest"))
+        assertEquals(setOf(0, 1, 2, 3), nonRoborazziKeys.map { filteredAssignments.getValue(it) }.toSet())
+
+        val excludedTasks = (0 until 4).map { idx ->
+            project.tasks.register("excludedShard$idx", GradleTestTask::class.java).get().also { task ->
+                configureTestSharding(
+                    test = task,
+                    shard = TestShardConfig(index = idx, count = 4),
+                    timingManifestFile = manifestFile,
+                    timingManifestContent = manifestJson,
+                    roborazziOnly = false,
+                    excludeRoborazzi = true,
+                )
+            }
+        }
+
+        for ((idx, task) in excludedTasks.withIndex()) {
+            assertEquals("$idx/4", task.inputs.properties["linkpoint.testShard"])
+            assertEquals("weighted-lpt", task.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+            assertEquals(false, task.inputs.properties[ROBORAZZI_ONLY_PROPERTY])
+            assertEquals(true, task.inputs.properties[EXCLUDE_ROBORAZZI_PROPERTY])
+        }
+
+        val roborazziOnlyTask = project.tasks.register("roborazziOnlyShard", GradleTestTask::class.java).get()
+        configureTestSharding(
+            test = roborazziOnlyTask,
+            shard = TestShardConfig(index = 0, count = 2),
+            timingManifestFile = manifestFile,
+            timingManifestContent = manifestJson,
+            roborazziOnly = true,
+            excludeRoborazzi = false,
+        )
+        assertEquals(true, roborazziOnlyTask.inputs.properties[ROBORAZZI_ONLY_PROPERTY])
+        assertEquals(false, roborazziOnlyTask.inputs.properties[EXCLUDE_ROBORAZZI_PROPERTY])
+        assertEquals("weighted-lpt", roborazziOnlyTask.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+
+        val conflictTask = project.tasks.register("conflictShard", GradleTestTask::class.java).get()
+        try {
+            configureTestSharding(
+                test = conflictTask,
+                shard = TestShardConfig(index = 0, count = 4),
+                timingManifestFile = manifestFile,
+                timingManifestContent = manifestJson,
+                roborazziOnly = true,
+                excludeRoborazzi = true,
+            )
+            fail("Expected GradleException when both roborazziOnly and excludeRoborazzi are true")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains(ROBORAZZI_ONLY_PROPERTY))
+            assertTrue(expected.message.orEmpty().contains(EXCLUDE_ROBORAZZI_PROPERTY))
         }
     }
 

@@ -884,6 +884,7 @@
     <string name="settings_cache_shared_performance_deck_label">Performance Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Script Dialog Shortcuts</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Shopping Wishlists</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
     <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
@@ -1678,10 +1679,10 @@
     <string name="settings_graphics_avatar_silhouette_title">Avatar Loading Silhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires the Filament PBR engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and spot projectors require Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
-    <string name="settings_graphics_backend_projectors_summary_gles">Spot projector shadow maps require the Filament PBR engine</string>
+    <string name="settings_graphics_backend_projectors_summary_gles">Single-map PCF directional + spot projector shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Detected GPU: %1$s · Active: %2$s · %3$s</string>
     <string name="settings_graphics_backend_status_suffix_es2">OpenGL ES 2.0 fallback (shadows off)</string>
     <string name="settings_graphics_backend_status_suffix_gles">glTF 2.0 PBR active</string>
@@ -1826,9 +1827,10 @@
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot projector shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot projector shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadow_scale_label">Shadow Map Resolution Scale</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">OpenGL ES Sun/Moon shadows are paused while Battery Saver is active</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sun/Moon shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate</string>
-    <string name="settings_graphics_shadow_sun_moon_summary_thermal">OpenGL ES Sun/Moon shadows are paused while thermal protection is active</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_thermal">Sun/Moon shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadows_title">Shadows</string>
     <string name="settings_graphics_sky_aurora">Night &amp; Twilight Sky Aurora</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Sky Aurora Intensity</string>
@@ -1839,12 +1841,12 @@
     <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
-    <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires the Filament PBR engine</string>
+    <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssao_summary_thermal">Paused while thermal protection is active to keep device temperatures safe</string>
     <string name="settings_graphics_ssao_title">Ambient Occlusion (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
-    <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require the Filament PBR engine</string>
+    <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Active — reflects nearby surfaces over glossy PBR floors and water</string>
@@ -2266,6 +2268,7 @@
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
+    <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
@@ -2471,6 +2474,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s to %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -2481,6 +2485,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Worn shape is no-modify. Apply to preview, then use Save as New Shape.</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">Import Shape Preview</string>
     <string name="settings_outfits_appearance_xml_import_read_error">Could not read shape XML: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">Include %1$s</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">This XML changes avatar sex from Male to Female and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">This XML changes avatar sex from Female to Male and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Selected XML file exceeds the 512 KB safety limit.</string>

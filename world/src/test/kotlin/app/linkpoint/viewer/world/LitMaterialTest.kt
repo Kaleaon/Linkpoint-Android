@@ -1270,7 +1270,7 @@ class LitMaterialTest {
             assertEquals("$name must use solid refractionType", "solid", parsed.refractionType)
             assertEquals("$name must omit screenspace reflections", "default", parsed.reflections)
             assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
-            assertEquals("$name must preserve add postLightingBlending", "add", parsed.postLightingBlending)
+            assertEquals("$name must preserve transparent postLightingBlending", "transparent", parsed.postLightingBlending)
         }
 
         val subsurfaceLitMaterials = mapOf(
@@ -1881,8 +1881,8 @@ class LitMaterialTest {
 
     @Test
     fun extendedPbrAndRefractShadersIncludeAerialFogAboveWater() {
-        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat")
-        val additiveMats = listOf("prim_lit_ext_blend.mat", "prim_lit_refract.mat")
+        val transparentExtMats = listOf("prim_lit_ext.mat", "prim_lit_ext_mask.mat", "prim_lit_refract.mat")
+        val additiveMats = listOf("prim_lit_ext_blend.mat")
         for (name in transparentExtMats + additiveMats) {
             val src = mat(name)
             val parsed = MatFileParser.parse(src)
@@ -1917,11 +1917,16 @@ class LitMaterialTest {
         )
         val refractSrc = mat("prim_lit_refract.mat")
         assertTrue(
-            "prim_lit_refract.mat must scale baseColor, emissive, and postAdd by aerialTrans",
-            refractSrc.contains("material.baseColor.rgb *= aerialTrans;") &&
-                refractSrc.contains("material.emissive.rgb *= aerialTrans;") &&
-                refractSrc.contains("postAdd *= aerialTrans;") &&
-                refractSrc.contains("waterFogAdd = fogColor * fogFactor;"),
+            "prim_lit_refract.mat must composite underwater fog via postLightingColor transparent blend",
+            refractSrc.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
+                refractSrc.contains("clamp(1.0 - D, 0.0, 1.0)"),
+        )
+        assertFalse(
+            "prim_lit_refract.mat must not double-attenuate baseColor or emissive in aerial or water fog",
+            refractSrc.contains("material.baseColor.rgb *= aerialTrans;") ||
+                refractSrc.contains("material.emissive.rgb *= aerialTrans;") ||
+                refractSrc.contains("material.baseColor.rgb *= D;") ||
+                refractSrc.contains("material.emissive.rgb *= D;"),
         )
         assertFalse(
             "prim_lit_refract.mat must not scale material.reflectance in fog (Filament rejects reflectance with ior)",
@@ -2004,5 +2009,133 @@ class LitMaterialTest {
         assertEquals(VisualComfortSettings.STRICT.maxEmissiveStrength, strict[0], 1e-4f)
         assertTrue(comfort[0] < off[0])
         assertTrue(strict[0] < comfort[0])
+    }
+
+    @Test
+    fun allSixteenLocalProbeLitVariantsGateNativeIblAndEvaluateSecondaryClearcoatAndSheenLobes() {
+        val coreLitProbeVariants = listOf(
+            "prim_lit.mat",
+            "prim_lit_instanced.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_mask_instanced.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_instanced.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_blend_2pass_instanced.mat",
+        )
+        val subsurfaceProbeVariants = listOf(
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        val extProbeVariants = listOf(
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_instanced.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_mask_instanced.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+
+        for (fileName in allSixteen) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must stay within 9-sampler Filament FL1 budget (got $samplerCount)",
+                samplerCount <= 9,
+            )
+            assertTrue(
+                "$fileName must gate local probe replacement on uLocalProbeParams.w <= 0.5",
+                expanded.contains("if (materialParams.uLocalProbeWeight > 0.001 && materialParams.uLocalProbeParams.w <= 0.5)"),
+            )
+            if (fileName in subsurfaceProbeVariants) {
+                assertTrue(
+                    "$fileName must guard clearcoat/sheen lobes with #ifndef PBR_LIT_SUBSURFACE",
+                    expanded.contains("#define PBR_LIT_SUBSURFACE 1") && expanded.contains("#ifndef PBR_LIT_SUBSURFACE"),
+                )
+            } else {
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe sheen IBL lobe via pbrSheenDfg",
+                    expanded.contains("float probeSheenDfg = pbrSheenDfg(probeNdotV, probeSheenRoughness);") &&
+                        expanded.contains("probeSheenScaling = clamp(1.0 - probeSheenMax * probeSheenDfg, 0.0, 1.0);"),
+                )
+                assertTrue(
+                    "$fileName must evaluate analytic secondary-probe clearcoat IBL lobe with Fresnel attenuation (1.0 - Fc)",
+                    expanded.contains("float probeCcFc = pbrClearCoatFresnel(probeCcNoV, probeCcStrength);") &&
+                        expanded.contains("probeCcAttenuation = 1.0 - probeCcFc;") &&
+                        expanded.contains("float probeBaseEnergyScale = probeSheenScaling * probeCcAttenuation;") &&
+                        expanded.contains("probeContribution *= probeBaseEnergyScale;") &&
+                        expanded.contains("probeDiffuseSh *= probeBaseEnergyScale;") &&
+                        expanded.contains("postAdd += probeSheenContribution * probeCcAttenuation + probeCcContribution;"),
+                )
+                if (fileName in extProbeVariants) {
+                    assertTrue(
+                        "$fileName must transform material.clearCoatNormal via getWorldTangentFrame()",
+                        expanded.contains("vec3 probeCcNormal = normalize(getWorldTangentFrame() * material.clearCoatNormal);"),
+                    )
+                } else {
+                    assertTrue(
+                        "$fileName must evaluate core clearcoat lobe with geometric world normal",
+                        expanded.contains("vec3 probeCcNormal = getWorldGeometricNormalVector();"),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun coreAndExtendedLocalProbeShadersShareSphericalAndBoxParallaxInclude() {
+        val includeDir = File(materialsDir(), "include")
+        val corePost = File(includeDir, "pbr_lit_normal_and_post.glsl").readText()
+        val extPost = File(includeDir, "pbr_lit_ext_post.glsl").readText()
+        assertTrue(
+            "pbr_lit_normal_and_post.glsl must include shared pbr_local_probe_post.glsl",
+            corePost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+        assertTrue(
+            "pbr_lit_ext_post.glsl must include shared pbr_local_probe_post.glsl",
+            extPost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+
+        val probeMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        for (fileName in probeMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue("$fileName must stay within 9 Filament FL1 samplers (got $samplerCount)", samplerCount <= 9)
+            assertTrue(
+                "$fileName must branch on materialParams.uLocalProbeParams.z > 0.5",
+                expanded.contains("materialParams.uLocalProbeParams.z > 0.5"),
+            )
+            assertTrue(
+                "$fileName must support radial ellipsoid smoothstep falloff and preserve box Chebyshev-norm falloff",
+                expanded.contains("length(probeSignedNormPos)") &&
+                    expanded.contains("max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)))") &&
+                    expanded.contains("1.0 - smoothstep(0.85, 1.0, probeDistNorm)"),
+            )
+            assertTrue(
+                "$fileName must implement quadratic ray-ellipsoid intersection and preserve box AABB slab intersection",
+                expanded.contains("float probeDisc = probeB * probeB - probeA * probeC;") &&
+                    expanded.contains("probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);") &&
+                    expanded.contains("vec3 probeTLargest = max(probeTMax, probeTMin);"),
+            )
+            assertTrue(
+                "$fileName must preserve analytic DFG BRDF, diffuse SH, and ambientOcclusion suppression",
+                expanded.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * probeSpecOcclusion * probeBlend;") &&
+                    expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    expanded.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
+            )
+        }
     }
 }

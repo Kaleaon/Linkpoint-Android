@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "exactSections": [
+    {
+      "sliceName": "Linkpoint.Frame",
+      "metricName": "rendererFrameDurationMs",
+      "tier": "core",
+      "requiredInBaseline": true
+    },
+    {
+      "sliceName": "Linkpoint.Render",
+      "metricName": "rendererRenderDurationMs",
+      "tier": "core",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.GpuSubmitSwap",
+      "metricName": "rendererGpuSubmitSwapDurationMs",
+      "tier": "core",
+      "requiredInBaseline": true
+    },
+    {
+      "sliceName": "Linkpoint.SceneSync",
+      "metricName": "rendererSceneSyncDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.AvatarSkin",
+      "metricName": "rendererAvatarSkinDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.GpuTextureUpload",
+      "metricName": "rendererGpuTextureUploadDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.TextureDecode",
+      "metricName": "rendererTextureDecodeDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.MeshDecode",
+      "metricName": "rendererMeshDecodeDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.HudRender",
+      "metricName": "rendererHudRenderDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.HudSync",
+      "metricName": "rendererHudSyncDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.ProjectedLabels",
+      "metricName": "rendererProjectedLabelsDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.SculptDecode",
+      "metricName": "rendererSculptDecodeDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.GpuMediaUpload",
+      "metricName": "rendererGpuMediaUploadDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    },
+    {
+      "sliceName": "Linkpoint.EventQueuePoll",
+      "metricName": "rendererEventQueuePollDurationMs",
+      "tier": "subsystem",
+      "requiredInBaseline": false
+    }
+  ],
+  "prefixSections": [
+    {
+      "slicePrefix": "Linkpoint.AssetDecode.",
+      "metricPrefix": "rendererAssetDecode",
+      "metricSuffix": "DurationMs",
+      "tier": "subsystem",
+      "knownLabels": [
+        "Material",
+        "Sculpt map",
+        "Animation",
+        "Settings"
+      ]
+    }
+  ],
+  "wrapperExclusions": [
+    {
+      "sliceName": "Linkpoint.Swap",
+      "reason": "Structural wrapper around Linkpoint.GpuSubmitSwap in WorldFrameTrace.swapAndSubmit; timing is exported via Linkpoint.GpuSubmitSwap."
+    }
+  ]
+}

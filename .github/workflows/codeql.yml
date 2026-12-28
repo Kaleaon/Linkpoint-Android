@@ -37,6 +37,11 @@ on:
     # Weekly on Monday at 05:37 UTC (staggered from opensim-live.yml and publish.yml).
     - cron: '37 5 * * 1'
   workflow_dispatch:
+    inputs:
+      verify_post_cutover:
+        description: 'Validate full post-cutover health (0 active dynamic/* workflows, 0 queued/in-progress dynamic/* runs, cache < 7,168 MiB, passing codeql.yml and dependency-submission.yml smoke runs on main)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +62,7 @@ jobs:
       - name: Fail fast if GitHub CodeQL Default Setup is active
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFY_POST_CUTOVER: ${{ inputs.verify_post_cutover == true && 'true' || 'false' }}
         run: |
           set -euo pipefail
           WORKFLOWS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100")"
@@ -75,13 +81,76 @@ jobs:
                 echo "   \`\`\`sh"
                 echo "   gh api --method PATCH -H \"Accept: application/vnd.github+json\" repos/${GITHUB_REPOSITORY}/code-scanning/default-setup -f state=not-configured"
                 echo "   \`\`\`"
-                echo "2. Drain any queued \`dynamic/*\` runs and re-run \`.github/workflows/codeql.yml\`."
+                echo "2. Drain any queued and in-progress \`dynamic/*\` runs (\`.github/workflows/drain-dynamic-runs.yml\` with \`include_in_progress: true\`) and re-run \`.github/workflows/codeql.yml\`."
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
             echo "::error::GitHub CodeQL Default Setup (dynamic/github-code-scanning/codeql) is still active. Switch to Advanced Setup per docs/CI-DEFAULT-SETUP-CUTOVER.md before running .github/workflows/codeql.yml."
             exit 1
           fi
           echo "CodeQL Default Setup check passed (dynamic/github-code-scanning/codeql state: ${DEFAULT_SETUP_STATE})."
+
+          if [ "${VERIFY_POST_CUTOVER:-false}" = "true" ]; then
+            POST_CUTOVER_FAILED=0
+
+            ACTIVE_DYNAMIC_COUNT="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select((.path // "") | startswith("dynamic/")) | select((.state // "") == "active")] | length')"
+            ACTIVE_DYNAMIC_PATHS="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select((.path // "") | startswith("dynamic/")) | select((.state // "") == "active") | .path] | join(", ")')"
+            WORKFLOWS_STATUS="PASS"
+            if [ "${ACTIVE_DYNAMIC_COUNT}" -gt 0 ]; then
+              WORKFLOWS_STATUS="FAIL (${ACTIVE_DYNAMIC_COUNT} active: ${ACTIVE_DYNAMIC_PATHS})"
+              POST_CUTOVER_FAILED=1
+            fi
+
+            QUEUED_RUNS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs?status=queued&per_page=100")"
+            IN_PROGRESS_RUNS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs?status=in_progress&per_page=100")"
+            DYNAMIC_QUEUED_COUNT="$(printf '%s' "${QUEUED_RUNS_JSON}" | jq -r '[.[].workflow_runs[]? | select((.path // "") | startswith("dynamic/"))] | length')"
+            DYNAMIC_IN_PROGRESS_COUNT="$(printf '%s' "${IN_PROGRESS_RUNS_JSON}" | jq -r '[.[].workflow_runs[]? | select((.path // "") | startswith("dynamic/"))] | length')"
+            RUNS_STATUS="PASS (0 queued, 0 in_progress)"
+            if [ "${DYNAMIC_QUEUED_COUNT}" -gt 0 ] || [ "${DYNAMIC_IN_PROGRESS_COUNT}" -gt 0 ]; then
+              RUNS_STATUS="FAIL (${DYNAMIC_QUEUED_COUNT} queued, ${DYNAMIC_IN_PROGRESS_COUNT} in_progress)"
+              POST_CUTOVER_FAILED=1
+            fi
+
+            CACHE_USAGE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/cache/usage")"
+            CACHE_BYTES="$(printf '%s' "${CACHE_USAGE_JSON}" | jq -r '.active_caches_size_in_bytes // 0')"
+            CACHE_LIMIT_BYTES=7516192768
+            CACHE_MIB=$(( CACHE_BYTES / 1048576 ))
+            CACHE_STATUS="PASS (${CACHE_MIB} MiB < 7,168 MiB)"
+            if [ "${CACHE_BYTES}" -ge "${CACHE_LIMIT_BYTES}" ]; then
+              CACHE_STATUS="FAIL (${CACHE_MIB} MiB >= 7,168 MiB)"
+              POST_CUTOVER_FAILED=1
+            fi
+
+            CODEQL_SMOKE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/codeql.yml/runs?branch=main&status=completed&per_page=10")"
+            CODEQL_SMOKE_CONCLUSION="$(printf '%s' "${CODEQL_SMOKE_JSON}" | jq -r '[.workflow_runs[]? | .conclusion] | first // "missing"')"
+            DEP_SUB_SMOKE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/dependency-submission.yml/runs?branch=main&status=completed&per_page=10")"
+            DEP_SUB_SMOKE_CONCLUSION="$(printf '%s' "${DEP_SUB_SMOKE_JSON}" | jq -r '[.workflow_runs[]? | .conclusion] | first // "missing"')"
+            SMOKE_STATUS="PASS (codeql.yml=${CODEQL_SMOKE_CONCLUSION}, dependency-submission.yml=${DEP_SUB_SMOKE_CONCLUSION})"
+            if [ "${CODEQL_SMOKE_CONCLUSION}" != "success" ] || [ "${DEP_SUB_SMOKE_CONCLUSION}" != "success" ]; then
+              SMOKE_STATUS="FAIL (codeql.yml=${CODEQL_SMOKE_CONCLUSION}, dependency-submission.yml=${DEP_SUB_SMOKE_CONCLUSION})"
+              POST_CUTOVER_FAILED=1
+            fi
+
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "## Post-Cutover Verification Check"
+                echo ""
+                echo "| Criterion | Status |"
+                echo "| --- | --- |"
+                echo "| Active \`dynamic/*\` workflows == 0 | ${WORKFLOWS_STATUS} |"
+                echo "| Queued & in-progress \`dynamic/*\` runs == 0 | ${RUNS_STATUS} |"
+                echo "| Actions cache usage < 7,168 MiB | ${CACHE_STATUS} |"
+                echo "| Passing \`codeql.yml\` & \`dependency-submission.yml\` smoke runs on \`main\` | ${SMOKE_STATUS} |"
+                echo ""
+                echo "Runbook: \`docs/CI-DEFAULT-SETUP-CUTOVER.md\`"
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+
+            if [ "${POST_CUTOVER_FAILED}" -ne 0 ]; then
+              echo "::error::Post-cutover verification failed (workflows=${WORKFLOWS_STATUS}; runs=${RUNS_STATUS}; cache=${CACHE_STATUS}; smoke=${SMOKE_STATUS}). Complete all steps in docs/CI-DEFAULT-SETUP-CUTOVER.md before marking any cutover issue resolved."
+              exit 1
+            fi
+            echo "Post-cutover verification passed: 0 active dynamic/* workflows, 0 queued/in-progress dynamic/* runs, ${CACHE_MIB} MiB cache (< 7,168 MiB), passing codeql.yml and dependency-submission.yml smoke runs."
+          fi
 
   analyze:
     name: Analyze (${{ matrix.language }})

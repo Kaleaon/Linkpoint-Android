@@ -85,6 +85,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -702,11 +703,12 @@ fun WorldChatBar(
                         .testTag("world_chat_stargate_chevron_accent"),
                 )
             }
+            val frostedGlassActive = glassEnabled && !highContrast && !look.highContrast
             val chatBarModifier = if (recessed || worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
                 Modifier.fillMaxWidth()
             } else {
                 when (look.worldChatChrome.barChromeStyle) {
-                    WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
+                    WorldChatBarChromeStyle.FROSTED_GLASS -> if (frostedGlassActive) {
                         Modifier.fillMaxWidth().themedLiquidGlass(
                             cornerRadius = 999.dp,
                             alpha = 0.80f,
@@ -720,7 +722,7 @@ fun WorldChatBar(
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
                     WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier.fillMaxWidth()
 
-                    WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (frostedGlassActive) {
                         Modifier.fillMaxWidth().themedLiquidGlass(
                             cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
                             alpha = 0.72f,
@@ -782,7 +784,7 @@ fun WorldChatBar(
                                     colorScheme = cs,
                                     surfaceBackground = chatBarSurfaceConfig.containerColor,
                                     inputFocused = inputFocused,
-                                    highContrast = look.highContrast,
+                                    highContrast = highContrast || look.highContrast,
                                 ),
                                 cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                             )
@@ -802,7 +804,7 @@ fun WorldChatBar(
 
             val worldChatFrostedParams = if (
                 !worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle) &&
-                glassEnabled
+                frostedGlassActive
             ) {
                 when (look.worldChatChrome.barChromeStyle) {
                     WorldChatBarChromeStyle.FROSTED_GLASS -> 0.80f to 0.90f
@@ -1520,6 +1522,7 @@ fun WorldChatBar(
                 recentShortcodes = recentEmojiShortcodes,
                 onSelectEmoji = composerAssist.onInsertEmoji,
                 onDismiss = { emojiPickerOpen = false },
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
             )
         }
     }

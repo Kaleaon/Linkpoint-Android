@@ -55,10 +55,18 @@ class LayoutPackUnshadeGeometryTest {
                 expanded.panels["inventory"]?.floatRectDp,
             )
             controller.commitLayoutState()
-            assertEquals("Unshade must not persist the transient clamp or create a dirty edit", writesBefore, store.writes)
-            assertEquals(saved, store.overrides)
+            assertEquals(
+                "Unshade must persist only shaded=false immediately without leaving a dirty edit",
+                writesBefore + 1,
+                store.writes,
+            )
+            assertEquals(
+                saved + ("layout.pack.polished.panel.inventory.shaded" to "false"),
+                store.overrides,
+            )
             val restarted = store.controller(desktop)
             assertEquals(canonicalInventoryRect, restarted.layoutState.value.panels["inventory"]?.floatRectDp)
+            assertFalse(restarted.isPanelShaded("inventory"))
         }
     }
 

@@ -33,6 +33,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -152,6 +153,71 @@ class PipBoyHudAndChatComposeRobolectricTest {
                 assertTrue(
                     "${palette.key} Pip-Boy joystick baseFill must remain opaque enough over 3D scenes",
                     colors.baseFill != Color.Transparent && colors.baseFill.alpha >= JOYSTICK_BASE_FILL_IDLE_ALPHA - 0.005f,
+                )
+            }
+        }
+
+        val canonicalPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in canonicalPipBoyKeys) {
+            val palette = requireNotNull(Palettes.byKey(key)) { "Missing canonical palette $key" }
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra, highContrast = true)
+            val hcFloor = ColorContrast.chromeFloor(highContrast = true)
+            for ((pressed, runDetent) in listOf(false to false, true to false, true to true)) {
+                val colors = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    isPressed = pressed,
+                    isRunDetent = runDetent,
+                    look = look,
+                    highContrast = true,
+                )
+                assertTrue(
+                    "$key HC Pip-Boy joystick outer contrast < $hcFloor",
+                    ColorContrast.contrastRatio(colors.outerBorder, colors.outerHalo) >= hcFloor,
+                )
+                assertTrue(
+                    "$key HC Pip-Boy joystick run guide contrast < $hcFloor",
+                    ColorContrast.contrastRatio(colors.runGuideRing, colors.guideHalo) >= hcFloor,
+                )
+                assertTrue(
+                    "$key HC Pip-Boy joystick tick contrast < $hcFloor",
+                    ColorContrast.contrastRatio(colors.directionTick, colors.tickHalo) >= hcFloor,
+                )
+                val knobFill = resolvePipBoyJoystickKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    isPressed = pressed,
+                    isRunDetent = runDetent,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "$key HC Pip-Boy joystick knob fill must be opaque (pressed=$pressed, run=$runDetent)",
+                    1f,
+                    knobFill.alpha,
+                    1e-4f,
+                )
+                val knobAccent = when {
+                    runDetent -> cs.tertiary
+                    pressed -> cs.primary
+                    else -> colors.directionTick
+                }
+                val knobHalo = resolvePipBoyJoystickKnobHaloColor(
+                    knobAccentColor = knobAccent,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = true,
+                )
+                assertTrue(
+                    "$key HC Pip-Boy joystick knob halo contrast < $hcFloor (pressed=$pressed, run=$runDetent)",
+                    ColorContrast.contrastRatio(knobAccent, knobHalo) >= hcFloor,
                 )
             }
         }

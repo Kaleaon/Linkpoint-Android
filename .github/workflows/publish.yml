@@ -28,6 +28,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: publish-android-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   check-changes:
     name: Check for Release-Worthy Changes
@@ -262,7 +266,7 @@ jobs:
     if: needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'
     concurrency:
       group: publish-verify-full-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     permissions:
       contents: read
     uses: ./.github/workflows/reusable-verify.yml
@@ -277,7 +281,7 @@ jobs:
     if: ${{ !cancelled() && needs.check-changes.result == 'success' && needs.check-changes.outputs.should_publish == 'true' }}
     concurrency:
       group: publish-verify-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1988,7 +1988,7 @@ class OfflineOutboxStore internal constructor(
             val accountKey = accountScope.trim().ifEmpty { "default" }
             return MessageDigest.getInstance("SHA-256")
                 .digest(accountKey.toByteArray(Charsets.UTF_8))
-                .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte) }
+                .toHexString()
         }
 
         private fun canonicalPathOrNull(path: String): String? {

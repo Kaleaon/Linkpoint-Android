@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedBorderStroke
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -144,14 +145,26 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveRepoRoot(): File = listOf(File("."), File(".."))
+        .firstOrNull { File(it, "tools/ci/ui_token_exemption_manifest.json").isFile }
+        ?: error("Could not locate repository root containing tools/ci/ui_token_exemption_manifest.json from ${File(".").absolutePath}")
+
     private fun resolveUiDirs(): List<File> {
-        val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val viewerThemeUiDir = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
-        return listOf(appUiDir, viewerThemeUiDir)
+        val repoRoot = resolveRepoRoot()
+        val manifestFile = File(repoRoot, "tools/ci/ui_token_exemption_manifest.json")
+        val rawJson = manifestFile.inputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+        val roots = Json.parseToJsonElement(rawJson)
+            .jsonObject
+            .getValue("ui_kotlin_source_roots")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        return roots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
 
     private fun readAppSource(relPath: String): String {
@@ -890,8 +903,8 @@ class LookTokenAndControlContractTest {
                     resolved.focusRingStyle,
                 )
                 assertEquals(
-                    "$tag focusRingExtraInset must be 2.dp iff BEVEL + TITLEBAR",
-                    if (isRetroOsBevelTitlebar) 2.dp else 0.dp,
+                    "$tag focusRingExtraInset must be 4.dp iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) 4.dp else 0.dp,
                     resolved.focusRingExtraInset,
                 )
 
@@ -1081,7 +1094,7 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
         )
         assertEquals(FocusRingStyle.DOTTED, win95.focusRingStyle)
-        assertEquals(2.dp, win95.focusRingExtraInset)
+        assertEquals(4.dp, win95.focusRingExtraInset)
 
         for (nonRetroPack in listOf(LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)) {
             val resolved = LookResolver.resolve(
@@ -1100,7 +1113,7 @@ class LookTokenAndControlContractTest {
                 buildLinkpointExtraColors(palette, layout),
             )
             val expectedStyle = if (layout.key == LayoutPacks.WIN95.key) FocusRingStyle.DOTTED else FocusRingStyle.SOLID
-            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 2.dp else 0.dp
+            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 4.dp else 0.dp
             assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
             assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
         }
@@ -2657,6 +2670,138 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun themedBorderSpecAndStrokeEnforceControlBorderWidthFloorAcrossCyberpunkStargateAndAllPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+            assertEquals("${pack.key} standard controlBorderWidth", 1.dp, stdLook.controlBorderWidth)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            assertEquals("${pack.key} high contrast controlBorderWidth", 2.dp, hcLook.controlBorderWidth)
+
+            // Explicit positive widths below controlBorderWidth clamp up to 2.dp in High Contrast.
+            assertEquals(1.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.dp).width)
+            assertEquals(1.5.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.5.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.5.dp).width)
+
+            // Explicit widths above controlBorderWidth remain verbatim.
+            assertEquals(2.5.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 2.5.dp).width)
+            assertEquals(3.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 3.dp).width)
+
+            // 0.dp and Color.Transparent are never forced to 2.dp.
+            assertEquals(0.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 0.dp).width)
+            assertEquals(
+                1.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = Color.Transparent,
+                    width = 1.dp,
+                    enforceContrast = false,
+                ).width,
+            )
+
+            // Micro-previews can opt out via enforceMinWidth = false.
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderSpec(
+                    look = stdLook,
+                    color = stdScheme.outlineVariant,
+                    width = 0.5.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+            assertEquals(
+                0.75.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+
+            // BorderStroke overload enforces the same floor for solid and gradient strokes.
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.5.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(2.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                null,
+                resolveThemedBorderStroke(hcLook, BorderStroke(0.dp, hcScheme.primary)),
+            )
+            assertEquals(
+                1.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(1.dp, Color.Transparent),
+                    enforceContrast = false,
+                )?.width,
+            )
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(0.5.dp, hcScheme.primary),
+                    enforceMinWidth = false,
+                )?.width,
+            )
+            val gradientStroke = BorderStroke(1.dp, Brush.linearGradient(listOf(hcScheme.primary, hcScheme.secondary)))
+            val resolvedGradient = resolveThemedBorderStroke(hcLook, gradientStroke)
+            assertEquals(2.dp, resolvedGradient?.width)
+            assertEquals(gradientStroke.brush, resolvedGradient?.brush)
+        }
+
+        // All 21 packs enforce the High Contrast floor while preserving retro bevel suppression.
+        for (pack in LayoutPacks.ALL) {
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            val spec = resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp)
+            val stroke = resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))
+            if (hcLook.usesRetroBevelChrome()) {
+                assertEquals("${pack.key} retro bevel must still suppress spec width to 0.dp", 0.dp, spec.width)
+                assertEquals("${pack.key} retro bevel must still suppress solid BorderStroke", null, stroke)
+                assertEquals(
+                    "${pack.key} retro bevel opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp, allowOnRetroBevel = true).width,
+                )
+                assertEquals(
+                    "${pack.key} retro bevel BorderStroke opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderStroke(
+                        hcLook,
+                        BorderStroke(1.dp, hcScheme.primary),
+                        allowOnRetroBevel = true,
+                    )?.width,
+                )
+            } else {
+                assertTrue(
+                    "${pack.key} HC spec width ${spec.width} must be >= ${hcLook.controlBorderWidth}",
+                    spec.width >= hcLook.controlBorderWidth && spec.width >= 2.dp,
+                )
+                assertTrue(
+                    "${pack.key} HC BorderStroke width ${stroke?.width} must be >= ${hcLook.controlBorderWidth}",
+                    stroke != null && stroke.width >= hcLook.controlBorderWidth && stroke.width >= 2.dp,
+                )
+            }
+        }
+    }
+
+    @Test
     fun emphasisBorderWidthEnforcesWireframeControlWidthAndPreservesNonWireframeWidthsAcrossAllPacks() {
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
@@ -2842,6 +2987,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -2886,6 +3033,8 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
             }
         }
     }
@@ -4647,9 +4796,30 @@ class LookTokenAndControlContractTest {
             uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
         )
         assertEquals(
-            "onSurface",
+            "specularHighlight",
             uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
         )
+
+        val repoRoot = resolveRepoRoot()
+        val androidShadersRef = contractsRoot
+            .getValue("metadata")
+            .jsonObject
+            .getValue("references")
+            .jsonObject
+            .getValue("androidShaders")
+            .jsonPrimitive
+            .content
+        assertTrue(
+            "metadata.references.androidShaders '$androidShadersRef' must resolve to an existing repository file",
+            File(repoRoot, androidShadersRef).isFile,
+        )
+        for ((shaderId, shaderElement) in contractsRoot.getValue("shaders").jsonObject) {
+            val sourceFile = shaderElement.jsonObject.getValue("sourceFile").jsonPrimitive.content
+            assertTrue(
+                "shader '$shaderId' sourceFile '$sourceFile' must resolve to an existing repository file",
+                File(repoRoot, sourceFile).isFile,
+            )
+        }
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
@@ -4765,7 +4935,12 @@ class LookTokenAndControlContractTest {
             val scheme = buildLinkpointColorScheme(palette, chamferPack)
             val extra = buildLinkpointExtraColors(palette, chamferPack, scheme)
             val look = LookResolver.resolve(chamferPack, scheme, extra, palette.effects)
-            assertEquals(CutCornerShape(4.dp), look.badgeShape)
+            val expectedBadge = if (chamferPack == LayoutPacks.CYBERPUNK) {
+                cyberpunkChamferShape(4.dp)
+            } else {
+                CutCornerShape(4.dp)
+            }
+            assertEquals(expectedBadge, look.badgeShape)
             assertEquals(
                 "${chamferPack.key} must use chamfered badgeShape for hudStatusIndicatorShape",
                 look.badgeShape,
@@ -5008,13 +5183,23 @@ class LookTokenAndControlContractTest {
                                 }
                                 assertEquals(expectedBorderWidth, chrome.borderWidth)
                                 if (pack.look.card == CardStyle.CHAMFER) {
-                                    val expectedShape = CutCornerShape(
-                                        if (isShaded) {
-                                            pack.cornerSmall.coerceAtLeast(4.dp)
-                                        } else {
-                                            pack.cornerMedium.coerceAtLeast(6.dp)
-                                        },
-                                    )
+                                    val expectedShape = if (pack == LayoutPacks.CYBERPUNK) {
+                                        cyberpunkChamferShape(
+                                            if (isShaded) {
+                                                pack.cornerSmall.coerceAtLeast(4.dp)
+                                            } else {
+                                                pack.cornerMedium.coerceAtLeast(CYBERPUNK_CHAMFER_CUT_SIZE)
+                                            },
+                                        )
+                                    } else {
+                                        CutCornerShape(
+                                            if (isShaded) {
+                                                pack.cornerSmall.coerceAtLeast(4.dp)
+                                            } else {
+                                                pack.cornerMedium.coerceAtLeast(6.dp)
+                                            },
+                                        )
+                                    }
                                     assertEquals("${pack.key} chamfer shape shaded=$isShaded", expectedShape, chrome.shape)
                                 } else if (chrome.isGlassChrome && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS) {
                                     val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerLarge
@@ -5069,8 +5254,14 @@ class LookTokenAndControlContractTest {
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
                             isSharpFlatWireframe -> RectangleShape
-                            pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
+
+                            pack.look.card == CardStyle.CHAMFER -> {
+                                val cutSize = pack.cornerSmall.coerceAtLeast(4.dp)
+                                resolveChamferShape(layout = pack, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+                            }
+
                             wc.controlRadius <= 0.dp -> RectangleShape
+
                             else -> RoundedCornerShape(wc.controlRadius)
                         }
                         assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
@@ -5241,10 +5432,11 @@ class LookTokenAndControlContractTest {
             DesktopHeaderStyle.GLASS,
             aeroPack.desktopAdaptation.windowChrome.headerStyle,
         )
-        assertEquals(aeroPack.cornerLarge, aeroPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(16.dp, aeroPack.desktopAdaptation.windowChrome.panelRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.windowChrome.controlRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.buttonRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(10.dp, aeroPack.desktopAdaptation.cameraHud.buttonRadius)
         assertTrue("LayoutPacks.ALL must expose overridden FRUTIGER_AERO", LayoutPacks.ALL.contains(aeroPack))
 
         for (palette in Palettes.ALL) {
@@ -5257,6 +5449,14 @@ class LookTokenAndControlContractTest {
 
             assertTrue("${palette.key} active must resolve glass chrome", activeExpanded.isGlassChrome)
             assertTrue("${palette.key} inactive must resolve glass chrome", inactiveExpanded.isGlassChrome)
+            assertEquals("${palette.key} active shadow must be neutral black", Color(0x38000000), activeExpanded.shadow.color)
+            assertEquals("${palette.key} inactive shadow red must stay neutral black", 0f, inactiveExpanded.shadow.color.red, 0f)
+            assertEquals("${palette.key} inactive shadow green must stay neutral black", 0f, inactiveExpanded.shadow.color.green, 0f)
+            assertEquals("${palette.key} inactive shadow blue must stay neutral black", 0f, inactiveExpanded.shadow.color.blue, 0f)
+            assertTrue(
+                "${palette.key} inactive shadow alpha must scale down cleanly",
+                inactiveExpanded.shadow.color.alpha > 0f && inactiveExpanded.shadow.color.alpha < activeExpanded.shadow.color.alpha,
+            )
             assertTrue(
                 "${palette.key} active titleBarBackground must be translucent (got alpha=${activeExpanded.titleBarBackground.alpha})",
                 activeExpanded.titleBarBackground.alpha < 1f,
@@ -5813,10 +6013,24 @@ class LookTokenAndControlContractTest {
         val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
         val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
         val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
-        assertEquals(CutCornerShape(6.dp), cyberpunkExpanded.shape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.shape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkExpanded.actionButtonShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkExpanded.shape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkShaded.shape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkExpanded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.cardShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.panelShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.tileShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.feedShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.buttonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.badgeShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.navIndicatorShape)
+        assertEquals(CutCornerShape(6.dp), look.cardShape)
+        assertEquals(CutCornerShape(8.dp), look.panelShape)
+        assertEquals(CutCornerShape(5.dp), look.tileShape)
+        assertEquals(CutCornerShape(6.dp), look.feedShape)
+        assertEquals(CutCornerShape(4.dp), look.buttonShape)
+        assertEquals(CutCornerShape(4.dp), look.badgeShape)
+        assertEquals(CutCornerShape(4.dp), look.navIndicatorShape)
         assertEquals(1.25.dp, cyberpunkExpanded.borderWidth)
         assertEquals(1.25.dp, cyberpunkShaded.borderWidth)
         assertTrue(cyberpunkExpanded.isCyberpunkCornerTicksFrame)
@@ -9122,6 +9336,59 @@ class LookTokenAndControlContractTest {
                     resolvedDark.controlTrackOn,
                     expectedTextFloor,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun macAquaStructuralIdentityFlagsStayTrueInHighContrastAndStayIsolatedToMacAqua() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        for (pack in LayoutPacks.ALL) {
+            val expectedMacAqua = pack.navChrome == NavChrome.MAC_AQUA
+            assertEquals(
+                "LookResolver.usesMacAquaControls(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaControls(pack),
+            )
+            assertEquals(
+                "LookResolver.usesMacAquaFloatingDock(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaFloatingDock(pack),
+            )
+
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaControls(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaControls,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaFloatingDock(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaFloatingDock,
+                )
+                if (expectedMacAqua) {
+                    val expectedTreatment = if (highContrast) {
+                        SurfaceTreatment.STANDARD
+                    } else {
+                        SurfaceTreatment.AQUA_PORCELAIN
+                    }
+                    assertEquals(
+                        "MAC_AQUA surfaceTreatment (hc=$highContrast)",
+                        expectedTreatment,
+                        resolved.surfaceTreatment,
+                    )
+                }
             }
         }
     }
