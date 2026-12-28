@@ -595,6 +595,7 @@ class SharedAvatarPoseCoordinator(
         gpuMorphTargetsSupported: Boolean = false,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -674,6 +675,7 @@ class SharedAvatarPoseCoordinator(
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
+                secondaryVisibility = secondaryVisibility,
             )
         }
 
@@ -698,6 +700,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
+                secondaryVisibility = secondaryVisibility,
             )
         }
 
@@ -739,6 +742,7 @@ class SharedAvatarPoseCoordinator(
         gpuMorphTargetsSupported: Boolean = false,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -799,6 +803,7 @@ class SharedAvatarPoseCoordinator(
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
+                secondaryVisibility = secondaryVisibility,
             )
         }
 
@@ -829,6 +834,7 @@ class SharedAvatarPoseCoordinator(
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
+                secondaryVisibility = secondaryVisibility,
             )
         }
 
@@ -1289,6 +1295,7 @@ class SharedAvatarPoseCoordinator(
         internal const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         internal const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
         internal const val JELLYDOLL_SKIN_INTERVAL_NS = 250_000_000L
+        internal const val SECONDARY_PASS_CADENCE_MULTIPLIER = 2L
         const val NEARBY_COMPLEXITY_PUBLISH_INTERVAL_NANOS = 250_000_000L
         internal const val MID_CADENCE_DISTANCE_SQ = 16f * 16f
         internal const val FAR_CADENCE_DISTANCE_SQ = 32f * 32f

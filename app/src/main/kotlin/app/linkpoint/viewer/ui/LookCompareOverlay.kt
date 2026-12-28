@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -456,7 +457,7 @@ private fun PressAndHoldCompareChip(
         else -> cs.outlineVariant
     }
 
-    ThemedSurface(
+    ThemedViewportOverlay(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .linkpointFocusable(shape = shape, enabled = enabled)
@@ -865,7 +866,7 @@ private fun SplitWipeDividerChrome(
             } else {
                 Modifier
             }
-            ThemedSurface(
+            ThemedViewportOverlay(
                 modifier = orbOffsetModifier
                     .size(SPLIT_WIPE_HANDLE_ORB_SIZE)
                     .testTag("${handleTestTag}_orb"),

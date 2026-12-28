@@ -33,11 +33,14 @@ class VoiceAudioFocusControllerTest {
         var commListenerRegistered: Boolean = false
         var deviceCallbackRegistered: Boolean = false
         var availableCommDevices: List<Int> = emptyList()
+        var availableCommDescriptors: List<VoiceAudioFocusController.AudioDeviceDescriptor>? = null
         var availableOutputDevices: List<Int> = emptyList()
         var selectedCommDeviceType: Int? = null
+        var selectedCommEndpointId: String? = null
         var clearCommDeviceCount: Int = 0
         var failingCommDeviceTypes: Set<Int> = emptySet()
         val setCommDeviceAttempts: MutableList<Int> = mutableListOf()
+        val setCommDeviceEndpointAttempts: MutableList<Pair<Int, String?>> = mutableListOf()
         var scoAvailableOffCall: Boolean = true
         var scoStartedCount: Int = 0
         var scoStoppedCount: Int = 0
@@ -92,12 +95,30 @@ class VoiceAudioFocusControllerTest {
             telecomVoiceHeldHistory += held
         }
 
-        override fun getAvailableCommunicationDeviceTypes(): List<Int> = availableCommDevices
+        override fun getAvailableCommunicationDeviceTypes(): List<Int> = availableCommDescriptors?.map { it.type } ?: availableCommDevices
 
-        override fun setCommunicationDeviceByType(type: Int): Boolean {
+        override fun getAvailableCommunicationDeviceDescriptors(): List<VoiceAudioFocusController.AudioDeviceDescriptor> = availableCommDescriptors ?: availableCommDevices.map { VoiceAudioFocusController.AudioDeviceDescriptor(it) }
+
+        override fun setCommunicationDeviceByType(type: Int): Boolean = setCommunicationDevice(type, endpointId = null)
+
+        override fun setCommunicationDevice(type: Int, endpointId: String?): Boolean {
             setCommDeviceAttempts += type
+            setCommDeviceEndpointAttempts += type to endpointId
+            val descriptors = availableCommDescriptors
+            if (descriptors != null) {
+                val matched = if (endpointId != null) {
+                    descriptors.any { it.type == type && it.endpointId == endpointId }
+                } else {
+                    descriptors.any { it.type == type }
+                }
+                if (!matched || type in failingCommDeviceTypes) return false
+                selectedCommDeviceType = type
+                selectedCommEndpointId = endpointId
+                return true
+            }
             if (type !in availableCommDevices || type in failingCommDeviceTypes) return false
             selectedCommDeviceType = type
+            selectedCommEndpointId = endpointId
             return true
         }
 
@@ -2055,6 +2076,125 @@ class VoiceAudioFocusControllerTest {
         assertEquals(0, api29Bridge.setSpeakerphoneOnCallCount)
         assertEquals(0, api29Bridge.scoStartedCount)
         assertFalse(api29Bridge.currentBluetoothScoOn)
+        api29Controller.release()
+    }
+
+    @Test
+    @SuppressLint("InlinedApi")
+    fun bleSpeakerAndUsbDeviceClassificationHeadsetGatingAndSelection() {
+        assertEquals(
+            VoiceAudioRouteKind.BLUETOOTH,
+            VoiceAudioFocusController.routeKindForDeviceType(AudioDeviceInfo.TYPE_BLE_SPEAKER),
+        )
+        assertEquals(
+            VoiceAudioRouteKind.USB_HEADSET,
+            VoiceAudioFocusController.routeKindForDeviceType(AudioDeviceInfo.TYPE_USB_DEVICE),
+        )
+        assertFalse(VoiceAudioFocusController.isHeadsetDeviceType(AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        assertTrue(VoiceAudioFocusController.isHeadsetDeviceType(AudioDeviceInfo.TYPE_USB_DEVICE))
+        assertFalse(
+            VoiceAudioRoute(
+                deviceType = AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                kind = VoiceAudioRouteKind.BLUETOOTH,
+                productName = "JBL Go 4",
+                endpointId = "ble-1",
+            ).isHeadset,
+        )
+        assertTrue(
+            VoiceAudioRoute(
+                deviceType = AudioDeviceInfo.TYPE_USB_DEVICE,
+                kind = VoiceAudioRouteKind.USB_HEADSET,
+                productName = "FiiO USB DAC",
+                endpointId = "usb-1",
+            ).isHeadset,
+        )
+
+        // API 31+ routing selects TYPE_USB_DEVICE and TYPE_BLE_SPEAKER and preserves distinct endpointIds.
+        val api34Bridge = FakeAudioBridge().apply {
+            availableCommDescriptors = listOf(
+                VoiceAudioFocusController.AudioDeviceDescriptor(
+                    type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                    endpointId = "sp-1",
+                ),
+                VoiceAudioFocusController.AudioDeviceDescriptor(
+                    type = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                    productName = "Pixel Buds Pro",
+                    endpointId = "bt-1",
+                ),
+                VoiceAudioFocusController.AudioDeviceDescriptor(
+                    type = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                    productName = "Sony WH-1000XM5",
+                    endpointId = "bt-2",
+                ),
+                VoiceAudioFocusController.AudioDeviceDescriptor(
+                    type = AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                    productName = "JBL Go 4",
+                    endpointId = "ble-1",
+                ),
+                VoiceAudioFocusController.AudioDeviceDescriptor(
+                    type = AudioDeviceInfo.TYPE_USB_DEVICE,
+                    productName = "FiiO USB DAC",
+                    endpointId = "usb-1",
+                ),
+            )
+        }
+        val api34Controller = VoiceAudioFocusController(
+            bridge = api34Bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        assertTrue(api34Controller.acquire())
+        val routes = api34Controller.routingState.value.availableRoutes
+        assertEquals(
+            listOf("sp-1", "bt-1", "bt-2", "ble-1", "usb-1"),
+            routes.map { it.endpointId },
+        )
+
+        // Switch specifically to second Bluetooth headset by endpointId.
+        assertTrue(api34Controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "bt-2"))
+        assertEquals("bt-2", api34Bridge.selectedCommEndpointId)
+        assertEquals("bt-2", api34Controller.routingState.value.activeRoute?.endpointId)
+        assertEquals("Sony WH-1000XM5", api34Controller.routingState.value.activeRoute?.productName)
+        assertTrue(api34Controller.routingState.value.isHeadsetActive)
+
+        // Disconnected endpointId must not silently switch to another Bluetooth headset.
+        assertFalse(api34Controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, "bt-missing"))
+        assertEquals("bt-2", api34Controller.routingState.value.activeRoute?.endpointId)
+
+        // Switch to BLE speaker -> route is active, but isHeadsetActive is false so head tracking pauses.
+        assertTrue(api34Controller.selectRoute(AudioDeviceInfo.TYPE_BLE_SPEAKER, "ble-1"))
+        assertEquals(AudioDeviceInfo.TYPE_BLE_SPEAKER, api34Controller.routingState.value.activeRoute?.deviceType)
+        assertEquals("ble-1", api34Controller.routingState.value.activeRoute?.endpointId)
+        assertFalse(api34Controller.routingState.value.isHeadsetActive)
+
+        // Switch to USB-C DAC device -> route is active and treated as headset.
+        assertTrue(api34Controller.selectRoute(AudioDeviceInfo.TYPE_USB_DEVICE, "usb-1"))
+        assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, api34Controller.routingState.value.activeRoute?.deviceType)
+        assertEquals("usb-1", api34Controller.routingState.value.activeRoute?.endpointId)
+        assertTrue(api34Controller.routingState.value.isHeadsetActive)
+
+        api34Controller.release()
+
+        // Legacy API 29-30 path supports selecting TYPE_USB_DEVICE.
+        val api29Bridge = FakeAudioBridge().apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_USB_DEVICE,
+            )
+            scoAvailableOffCall = false
+        }
+        val api29Controller = VoiceAudioFocusController(
+            bridge = api29Bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+        assertTrue(api29Controller.acquire())
+        assertTrue(api29Controller.selectRoute(AudioDeviceInfo.TYPE_USB_DEVICE))
+        assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, api29Controller.routingState.value.activeRoute?.deviceType)
+        assertTrue(api29Controller.routingState.value.isHeadsetActive)
         api29Controller.release()
     }
 }
