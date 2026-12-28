@@ -4729,7 +4729,7 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify ci.yml cancellable main push concurrency, standalone prune-actions-caches.yml, and publish.yml verified-commit promotion contract.
+# Verify ci.yml non-cancelling main push concurrency, standalone prune-actions-caches.yml, and publish.yml serialized concurrency and verified-commit promotion contract.
 ruby -ryaml - "$REPO_ROOT" <<'RUBY'
 repo_root = ARGV[0]
 errors = []
@@ -4739,9 +4739,9 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name != 'workflow_dispatch' }}"
+expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded main/PR/merge-group runs cancel active verification and only manual dispatch finishes (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }
@@ -4883,6 +4883,14 @@ end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_conc = publish_wf.is_a?(Hash) ? publish_wf["concurrency"] : nil
+publish_conc_group = publish_conc.is_a?(Hash) ? publish_conc["group"].to_s.strip : ""
+unless publish_conc_group == "publish-android-release-${{ github.ref }}"
+  errors << "publish.yml: top-level concurrency.group must be \"publish-android-release-${{ github.ref }}\" (got #{publish_conc.is_a?(Hash) ? publish_conc["group"].inspect : publish_conc.inspect})"
+end
+unless publish_conc.is_a?(Hash) && publish_conc["cancel-in-progress"] == false
+  errors << "publish.yml: top-level concurrency.cancel-in-progress must be false (got #{publish_conc.is_a?(Hash) ? publish_conc["cancel-in-progress"].inspect : publish_conc.inspect})"
+end
 publish_jobs = publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}
 
 check_changes_job = publish_jobs["check-changes"]
@@ -4918,6 +4926,14 @@ verify_full_job = publish_jobs["verify-full"]
 if !verify_full_job.is_a?(Hash)
   errors << "publish.yml: missing verify-full job"
 else
+  vf_conc = verify_full_job["concurrency"]
+  vf_conc_group = vf_conc.is_a?(Hash) ? vf_conc["group"].to_s.strip : ""
+  if vf_conc_group.empty?
+    errors << "publish.yml (job verify-full): must set a non-empty concurrency.group"
+  end
+  unless vf_conc.is_a?(Hash) && vf_conc["cancel-in-progress"] == false
+    errors << "publish.yml (job verify-full): must set concurrency.cancel-in-progress: false (got #{vf_conc.is_a?(Hash) ? vf_conc["cancel-in-progress"].inspect : vf_conc.inspect})"
+  end
   unless verify_full_job["uses"].to_s.strip == "./.github/workflows/reusable-verify.yml"
     errors << "publish.yml (job verify-full): must call ./.github/workflows/reusable-verify.yml (got #{verify_full_job["uses"].inspect})"
   end
@@ -4934,6 +4950,10 @@ end
 
 verify_job = publish_jobs["verify"]
 if verify_job.is_a?(Hash)
+  v_conc = verify_job["concurrency"]
+  unless v_conc.is_a?(Hash) && v_conc["cancel-in-progress"] == false
+    errors << "publish.yml (job verify): must set concurrency.cancel-in-progress: false (got #{v_conc.is_a?(Hash) ? v_conc["cancel-in-progress"].inspect : v_conc.inspect})"
+  end
   raw_verify_needs = verify_job["needs"]
   verify_needs_list = case raw_verify_needs
                       when Array then raw_verify_needs.map(&:to_s)
