@@ -1866,6 +1866,28 @@ class Prefs(
         }
     }
 
+    /** Total persisted recent teleport locations across all grids. */
+    fun countAllRecentTeleportLocations(): Int {
+        var total = 0
+        for ((key, value) in sp.all) {
+            if (key.startsWith("recent_teleports_") && value is String) {
+                total += RecentTeleportCodec.decode(value).size
+            }
+        }
+        return total
+    }
+
+    /** Clears persisted recent teleport history across all grids without altering other preferences. */
+    fun clearAllRecentTeleportLocations() {
+        val keysToRemove = sp.all.keys.filter { it.startsWith("recent_teleports_") }
+        if (keysToRemove.isEmpty()) return
+        editPrefs {
+            for (key in keysToRemove) {
+                remove(key)
+            }
+        }
+    }
+
     fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(listener)
 
     fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(listener)
