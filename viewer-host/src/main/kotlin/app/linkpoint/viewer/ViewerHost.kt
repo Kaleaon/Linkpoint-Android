@@ -2968,8 +2968,9 @@ class ViewerHost(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->
+            val owner = roleplayController.accountScope.value
             val res = session.wearOutfitFolderResult(folderId, replace)
-            if (res.isSuccess) {
+            if (res.isSuccess && roleplayController.isCurrentScope(owner)) {
                 recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
             }
             res
@@ -3030,6 +3031,7 @@ class ViewerHost(
         resolveGridScope = { activeGridCacheKey.value },
         syncChatOutboundOptions = ::syncChatOutboundOptionsToSession,
     )
+    val roleplayPersonaAccountScope: StateFlow<RoleplayPersonaSessionScope?> = roleplayController.accountScope
     val roleplayPersonas: StateFlow<List<RoleplayPersona>> = roleplayController.roleplayPersonas
     val activeRoleplayPersonaId: StateFlow<String?> = roleplayController.activeRoleplayPersonaId
     val roleplayOocMode: StateFlow<Boolean> = roleplayController.roleplayOocMode
@@ -8943,16 +8945,16 @@ class ViewerHost(
         roleplayController.loadPersonasForAvatar(avatarId)
     }
 
-    fun saveRoleplayPersona(persona: RoleplayPersona) {
-        roleplayController.savePersona(persona)
+    fun saveRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        roleplayController.savePersona(persona, expected)
     }
 
-    fun deleteRoleplayPersona(personaId: String) {
-        roleplayController.deletePersona(personaId)
+    fun deleteRoleplayPersona(personaId: String, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        roleplayController.deletePersona(personaId, expected)
     }
 
-    fun activateRoleplayPersona(persona: RoleplayPersona) {
-        val _ = roleplayController.activatePersona(persona)
+    fun activateRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        val _ = roleplayController.activatePersona(persona, expected)
     }
 
     fun syncChatOutboundOptionsToSession() {
