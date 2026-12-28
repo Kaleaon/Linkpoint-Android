@@ -469,10 +469,47 @@ var Prefs.developerModeEnabled: Boolean
     get() = sp.getBoolean("developer_mode_enabled", false)
     set(v) = editPrefs { putBoolean("developer_mode_enabled", v) }
 
-/** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+/** Developer override for hardware keypad / flip-phone mode detection. */
+enum class KeypadModeOverride(val storageKey: String) {
+    /** Follow automatic hardware keypad detection. */
+    AUTO("auto"),
+
+    /** Force keypad / flip-phone navigation and soft-key bars on. */
+    FORCE_ON("force_on"),
+
+    /** Force keypad / flip-phone navigation and soft-key bars off even on keypad hardware. */
+    FORCE_OFF("force_off"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): KeypadModeOverride = entries.firstOrNull {
+            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
+        } ?: AUTO
+    }
+}
+
+/** Developer override controlling keypad / flip-phone navigation and soft-key bar activation. */
+var Prefs.keypadModeOverride: KeypadModeOverride
+    get() {
+        val raw = sp.getString("keypad_mode_override", null)
+        if (raw != null) return KeypadModeOverride.fromKey(raw)
+        return if (sp.getBoolean("keypad_mode_override_enabled", false)) {
+            KeypadModeOverride.FORCE_ON
+        } else {
+            KeypadModeOverride.AUTO
+        }
+    }
+    set(v) = editPrefs {
+        putString("keypad_mode_override", v.storageKey)
+        putBoolean("keypad_mode_override_enabled", v == KeypadModeOverride.FORCE_ON)
+    }
+
+/** Legacy boolean accessor kept for backward compatibility; prefer [keypadModeOverride]. */
 var Prefs.keypadModeOverrideEnabled: Boolean
-    get() = sp.getBoolean("keypad_mode_override_enabled", false)
-    set(v) = editPrefs { putBoolean("keypad_mode_override_enabled", v) }
+    get() = keypadModeOverride == KeypadModeOverride.FORCE_ON
+    set(v) {
+        keypadModeOverride = if (v) KeypadModeOverride.FORCE_ON else KeypadModeOverride.AUTO
+    }
 
 /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
 var Prefs.performanceMonitorEnabled: Boolean

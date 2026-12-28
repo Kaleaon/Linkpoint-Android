@@ -1238,6 +1238,7 @@
     <string name="settings_developer_badge_3d_hud_on">3D 抬头显示：开</string>
     <string name="settings_developer_badge_file_log_export_off">文件日志导出：关</string>
     <string name="settings_developer_badge_file_log_export_on">文件日志导出：开</string>
+    <string name="settings_developer_badge_keypad_forced_off">按键模式：关（强制）</string>
     <string name="settings_developer_badge_keypad_hardware_on">物理按键板：开</string>
     <string name="settings_developer_badge_keypad_preview_off">按键板预览：关</string>
     <string name="settings_developer_badge_keypad_preview_on">按键板预览：开</string>

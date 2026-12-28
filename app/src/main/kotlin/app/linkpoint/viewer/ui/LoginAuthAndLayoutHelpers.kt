@@ -314,6 +314,21 @@ internal fun shouldWrapBookLoginTopBar(
     effectiveFontScale = effectiveFontScale,
 )
 
+/**
+ * Resolves the window height breakpoint input for [LoginResponsiveLayout], holding at least the
+ * pre-IME height while the software keyboard is visible so `adjustResize` window shrinkage across
+ * the compact-height threshold (`480dp`) does not flip `allowLoginSplit` or `wideLayout`.
+ */
+internal fun resolveLoginLayoutHeightDp(
+    currentHeightDp: Float,
+    lastNonImeHeightDp: Float,
+    imeVisible: Boolean,
+): Float = if (imeVisible && lastNonImeHeightDp > 0f) {
+    maxOf(currentHeightDp, lastNonImeHeightDp)
+} else {
+    currentHeightDp
+}
+
 @Composable
 internal fun LoginResponsiveLayout(
     host: ViewerHost,
@@ -341,11 +356,23 @@ internal fun LoginResponsiveLayout(
     val posture = LocalWindowPosture.current
     val windowLayoutClass = LocalWindowLayoutClass.current
     val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height
-    val windowHeightDp = if (windowContainerHeightPx > 0) {
+    val rawWindowHeightDp = if (windowContainerHeightPx > 0) {
         with(density) { windowContainerHeightPx.toDp().value }
     } else {
         windowLayoutClass.heightDp
     }
+    val imeVisible = rememberImeVisible()
+    var lastNonImeWindowHeightDp by remember { mutableFloatStateOf(rawWindowHeightDp) }
+    SideEffect {
+        if (!imeVisible && rawWindowHeightDp > 0f) {
+            lastNonImeWindowHeightDp = rawWindowHeightDp
+        }
+    }
+    val windowHeightDp = resolveLoginLayoutHeightDp(
+        currentHeightDp = rawWindowHeightDp,
+        lastNonImeHeightDp = lastNonImeWindowHeightDp,
+        imeVisible = imeVisible,
+    )
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {
         it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR

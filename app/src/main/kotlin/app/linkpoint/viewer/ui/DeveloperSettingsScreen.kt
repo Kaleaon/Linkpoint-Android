@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.ContainerTone
@@ -52,6 +54,8 @@ import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -85,7 +89,7 @@ internal fun DeveloperSettingsScreen(
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
     val keypadMode = LocalKeypadMode.current
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
@@ -182,10 +186,16 @@ internal fun DeveloperSettingsScreen(
                         )
                         SettingsAccentBadge(
                             text = stringResource(
-                                when {
-                                    keypadMode.hardwareDetected -> R.string.settings_developer_badge_keypad_hardware_on
-                                    keypadModeOverride -> R.string.settings_developer_badge_keypad_preview_on
-                                    else -> R.string.settings_developer_badge_keypad_preview_off
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_OFF -> R.string.settings_developer_badge_keypad_forced_off
+
+                                    KeypadModeOverride.FORCE_ON -> R.string.settings_developer_badge_keypad_preview_on
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        R.string.settings_developer_badge_keypad_hardware_on
+                                    } else {
+                                        R.string.settings_developer_badge_keypad_preview_off
+                                    }
                                 },
                             ),
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
@@ -272,28 +282,71 @@ internal fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_dev_keypad_mode_title),
                     subtitle = stringResource(
-                        when {
-                            keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_subtitle
-                            keypadModeOverride -> R.string.shell_dev_keypad_mode_active_subtitle
-                            else -> R.string.shell_dev_keypad_mode_inactive_subtitle
+                        when (keypadModeOverride) {
+                            KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_forced_off_subtitle
+
+                            KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_active_subtitle
+
+                            KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                R.string.shell_dev_keypad_mode_hardware_subtitle
+                            } else {
+                                R.string.shell_dev_keypad_mode_inactive_subtitle
+                            }
                         },
                     ),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
                 ) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.shell_dev_keypad_mode_switch_title),
-                        summary = stringResource(
-                            when {
-                                keypadModeOverride -> R.string.shell_dev_keypad_mode_enabled_summary
-                                keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_summary
-                                else -> R.string.shell_dev_keypad_mode_disabled_summary
-                            },
-                        ),
-                        checked = keypadModeOverride,
-                        onCheckedChange = host::setKeypadModeOverrideEnabled,
-                        modifier = Modifier.testTag("dev_settings_keypad_mode_toggle"),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dev_settings_keypad_mode_toggle"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_dev_keypad_mode_switch_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_forced_off_summary
+
+                                    KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_enabled_summary
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        R.string.shell_dev_keypad_mode_hardware_summary
+                                    } else {
+                                        R.string.shell_dev_keypad_mode_disabled_summary
+                                    }
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                        ) {
+                            for (mode in KeypadModeOverride.entries) {
+                                val labelRes = when (mode) {
+                                    KeypadModeOverride.AUTO -> R.string.shell_dev_keypad_mode_option_auto
+                                    KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_option_force_on
+                                    KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_option_force_off
+                                }
+                                ThemedChip(
+                                    selected = keypadModeOverride == mode,
+                                    onClick = { host.setKeypadModeOverride(mode) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("dev_settings_keypad_mode_${mode.storageKey}"),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

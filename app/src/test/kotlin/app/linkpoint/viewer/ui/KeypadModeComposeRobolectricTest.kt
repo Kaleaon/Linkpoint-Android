@@ -1,35 +1,58 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import android.view.View
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -38,8 +61,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,6 +73,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class KeypadModeComposeRobolectricTest {
@@ -291,9 +318,9 @@ class KeypadModeComposeRobolectricTest {
     }
 
     @Test
-    fun developerSettingsTogglesKeypadModeOverride() {
+    fun developerSettingsSwitchesTriStateKeypadModeOverrideAndPersists() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        app.host.setKeypadModeOverrideEnabled(false)
+        app.host.setKeypadModeOverride(KeypadModeOverride.AUTO)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -304,20 +331,48 @@ class KeypadModeComposeRobolectricTest {
             }
         }
 
-        val toggle = composeRule.onNodeWithTag("dev_settings_keypad_mode_toggle")
-        val _ = toggle.performScrollTo()
-        val _ = toggle.assertIsDisplayed()
-        val _ = toggle.performClick()
-        composeRule.waitForIdle()
+        val toggleGroup = composeRule.onNodeWithTag("dev_settings_keypad_mode_toggle")
+        val _ = toggleGroup.performScrollTo()
+        val _ = toggleGroup.assertIsDisplayed()
 
+        val forceOnChip = composeRule.onNodeWithTag("dev_settings_keypad_mode_force_on")
+        val _ = forceOnChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(KeypadModeOverride.FORCE_ON, app.host.keypadModeOverride.value)
         assertTrue(app.host.keypadModeOverrideEnabled.value)
-        app.host.setKeypadModeOverrideEnabled(false)
+        assertEquals(KeypadModeOverride.FORCE_ON, Prefs(app).keypadModeOverride)
+
+        val forceOffChip = composeRule.onNodeWithTag("dev_settings_keypad_mode_force_off")
+        val _ = forceOffChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(KeypadModeOverride.FORCE_OFF, app.host.keypadModeOverride.value)
+        assertFalse(app.host.keypadModeOverrideEnabled.value)
+        assertEquals(KeypadModeOverride.FORCE_OFF, Prefs(app).keypadModeOverride)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_forced_off_summary))
+            .assertIsDisplayed()
+
+        val autoChip = composeRule.onNodeWithTag("dev_settings_keypad_mode_auto")
+        val _ = autoChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(KeypadModeOverride.AUTO, app.host.keypadModeOverride.value)
+        assertFalse(app.host.keypadModeOverrideEnabled.value)
+        assertEquals(KeypadModeOverride.AUTO, Prefs(app).keypadModeOverride)
+
+        // Verify legacy boolean preference migration when string key is absent.
+        app.getSharedPreferences("linkpoint", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .remove("keypad_mode_override")
+            .putBoolean("keypad_mode_override_enabled", true)
+            .commit()
+        assertEquals(KeypadModeOverride.FORCE_ON, Prefs(app).keypadModeOverride)
+
+        app.host.setKeypadModeOverride(KeypadModeOverride.AUTO)
     }
 
     @Test
-    fun developerSettingsReportsHardwareKeypadStatusWhenOverrideIsOff() {
+    fun developerSettingsReportsHardwareKeypadStatusWhenOverrideIsAuto() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        app.host.setKeypadModeOverrideEnabled(false)
+        app.host.setKeypadModeOverride(KeypadModeOverride.AUTO)
 
         composeRule.setContent {
             CompositionLocalProvider(
@@ -325,7 +380,7 @@ class KeypadModeComposeRobolectricTest {
                     hasNoTouchscreen = true,
                     hasDpadNavigation = true,
                     has12KeyKeyboard = true,
-                    developerOverrideEnabled = false,
+                    developerOverride = KeypadModeOverride.AUTO,
                 ),
             ) {
                 LinkpointTheme(
@@ -347,16 +402,28 @@ class KeypadModeComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_hardware_summary))
             .assertIsDisplayed()
 
-        // Switch remains bound to keypadModeOverrideEnabled.
-        val _ = composeRule.onNodeWithTag("dev_settings_keypad_mode_toggle")
+        // Selecting Force On updates host state and summary.
+        val _ = composeRule.onNodeWithTag("dev_settings_keypad_mode_force_on")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
+        assertEquals(KeypadModeOverride.FORCE_ON, app.host.keypadModeOverride.value)
         assertTrue(app.host.keypadModeOverrideEnabled.value)
         val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_enabled_summary))
             .assertIsDisplayed()
-        app.host.setKeypadModeOverrideEnabled(false)
+
+        // Selecting Force Off disables keypad mode even on hardware keypad devices.
+        val _ = composeRule.onNodeWithTag("dev_settings_keypad_mode_force_off")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(KeypadModeOverride.FORCE_OFF, app.host.keypadModeOverride.value)
+        assertFalse(app.host.keypadModeOverrideEnabled.value)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_dev_keypad_mode_forced_off_subtitle))
+            .assertIsDisplayed()
+        app.host.setKeypadModeOverride(KeypadModeOverride.AUTO)
     }
 
     @Test
@@ -643,5 +710,326 @@ class KeypadModeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_dpad").assertIsDisplayed()
+    }
+
+    private fun dispatchImeInsets(view: View, imeBottomPx: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @Test
+    fun nonShellSoftKeyBarHostPreservesTextFieldFocusAndCompositionAcrossImeToggles() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp")
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var disposals = 0
+        var typedText by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    hostView = LocalView.current
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") {},
+                    )
+                    NonShellSoftKeyBarHost {
+                        DisposableEffect(Unit) {
+                            onDispose { disposals++ }
+                        }
+                        val focusRequester = remember { FocusRequester() }
+                        OutlinedTextField(
+                            value = typedText,
+                            onValueChange = { typedText = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .testTag("non_shell_text_field"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("non_shell_text_field")
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+        val _ = field.performClick()
+        composeRule.waitForIdle()
+        val _ = field.assertIsFocused()
+
+        // Show IME -> SoftKeyBar hides, but text field keeps focus and never disposes.
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(hostView), imeBottomPx = 320)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("soft_key_bar").assertDoesNotExist()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+
+        field.performTextInput("resident")
+        composeRule.waitForIdle()
+        val _ = field.assertTextContains("resident")
+
+        // Hide IME -> SoftKeyBar reappears, text field still keeps focus and zero disposals.
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(hostView), imeBottomPx = 0)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+    }
+
+    @Test
+    fun accessibleModalOverlayHostPreservesTextFieldFocusAndCompositionAcrossImeToggles() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp")
+        val softKeyHost = SoftKeyHost()
+        var modalView: View? = null
+        var disposals = 0
+        var typedText by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = "Test Input Overlay",
+                        overlayTestTag = "ime_test_accessible_overlay",
+                        onDismiss = {},
+                    ) { _, _ ->
+                        modalView = LocalView.current
+                        DisposableEffect(Unit) {
+                            onDispose { disposals++ }
+                        }
+                        OutlinedTextField(
+                            value = typedText,
+                            onValueChange = { typedText = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("accessible_modal_text_field"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("accessible_modal_text_field")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = field.performClick()
+        composeRule.waitForIdle()
+        val _ = field.assertIsFocused()
+
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(modalView), imeBottomPx = 320)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+
+        field.performTextInput("hello")
+        composeRule.waitForIdle()
+        val _ = field.assertTextContains("hello")
+
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(modalView), imeBottomPx = 0)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+    }
+
+    @Test
+    fun themedModalDialogPreservesTextFieldFocusAndCompositionAcrossImeToggles() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp")
+        val softKeyHost = SoftKeyHost()
+        var dialogView: View? = null
+        var disposals = 0
+        var typedText by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    ThemedModalDialog(
+                        onDismissRequest = {},
+                        paneTitle = "Test Input Dialog",
+                    ) {
+                        dialogView = LocalView.current
+                        DisposableEffect(Unit) {
+                            onDispose { disposals++ }
+                        }
+                        OutlinedTextField(
+                            value = typedText,
+                            onValueChange = { typedText = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("themed_modal_text_field"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("themed_modal_text_field")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = field.performClick()
+        composeRule.waitForIdle()
+        val _ = field.assertIsFocused()
+
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(dialogView), imeBottomPx = 320)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+
+        field.performTextInput("world")
+        composeRule.waitForIdle()
+        val _ = field.assertTextContains("world")
+
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(dialogView), imeBottomPx = 0)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+    }
+
+    @Test
+    fun loginResponsiveLayoutPreservesWideLayoutAndTextFieldFocusAcrossAdjustResizeImeToggle() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var hostView: View? = null
+        var disposals = 0
+        var username by mutableStateOf("")
+        var simulatedHeightDp by mutableStateOf(600f)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val widthPx = with(density) { 960.dp.toPx().roundToInt() }
+            val heightPx = with(density) { simulatedHeightDp.dp.toPx().roundToInt() }
+            val dynamicWindowInfo = remember(widthPx, heightPx) {
+                object : WindowInfo {
+                    override val isWindowFocused: Boolean = true
+                    override val containerSize: IntSize = IntSize(widthPx, heightPx)
+                }
+            }
+            CompositionLocalProvider(
+                LocalWindowInfo provides dynamicWindowInfo,
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(960f, simulatedHeightDp, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    hostView = LocalView.current
+                    LoginResponsiveLayout(
+                        host = app.host,
+                        grid = Grid(
+                            key = "second_life",
+                            label = "Second Life",
+                            loginUrl = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                        ),
+                        selectedDest = null,
+                        paletteKey = "obsidian",
+                        layoutKey = LayoutPacks.DEFAULT.key,
+                        appLanguageTag = "",
+                        compactPane = CompactLoginPane.SIGN_IN,
+                        savedReports = emptyList(),
+                        loginFormCard = { cardModifier ->
+                            DisposableEffect(Unit) {
+                                onDispose { disposals++ }
+                            }
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                modifier = cardModifier.testTag("login_ime_focus_field"),
+                            )
+                        },
+                        onOpenLanguagePicker = {},
+                        onOpenAppearance = {},
+                        onOpenSettings = {},
+                        onCompactPaneChange = {},
+                        onSelectSplashDestination = { _, _ -> },
+                        onClearSplashDestination = {},
+                        onOpenCrashDiagnostics = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("login_ime_focus_field")
+        val _ = composeRule.onNodeWithTag("login_wide_content").assertIsDisplayed()
+        val _ = field.performClick()
+        composeRule.waitForIdle()
+        val _ = field.assertIsFocused()
+
+        // Simulate adjustResize shrinking window height across the 480dp threshold while IME opens.
+        composeRule.runOnUiThread {
+            dispatchImeInsets(requireNotNull(hostView), imeBottomPx = 260)
+            simulatedHeightDp = 340f
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_wide_content").assertIsDisplayed()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
+
+        field.performTextInput("avatar")
+        composeRule.waitForIdle()
+        val _ = field.assertTextContains("avatar")
+
+        // Restore height and hide IME.
+        composeRule.runOnUiThread {
+            simulatedHeightDp = 600f
+            dispatchImeInsets(requireNotNull(hostView), imeBottomPx = 0)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_wide_content").assertIsDisplayed()
+        val _ = field.assertIsFocused()
+        assertEquals(0, disposals)
     }
 }

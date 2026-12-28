@@ -151,8 +151,8 @@ fun LinkpointApp(
         posture = windowPosture,
         largeTypeEnabled = largeTypeEnabled,
     )
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
-    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverride = keypadModeOverride)
     val windowDensity = LocalDensity.current
     val windowContainerSize = LocalWindowInfo.current.containerSize
     val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
@@ -372,19 +372,18 @@ internal fun NonShellSoftKeyBarHost(
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val imeVisible = rememberImeVisible()
-    if (keypadActive && !imeVisible && !isInPip) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                content()
-            }
+    val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+        if (showSoftKeyBar) {
             SoftKeyBar()
         }
-    } else {
-        content()
     }
 }
 

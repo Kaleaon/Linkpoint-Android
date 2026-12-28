@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
 import android.view.KeyEvent
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.NavChrome
@@ -34,17 +35,40 @@ class KeypadModeTest {
     }
 
     @Test
-    fun detectKeypadHardwareReturnsTrueForDpadNavigation() {
-        val state = detectKeypadHardware(
+    fun detectKeypadHardwareReturnsFalseForDpadOnFingerTouchscreenWithNoKeysOrQwerty() {
+        val emulatorOrTouchWithDpadNoKeys = detectKeypadHardware(
             touchscreen = Configuration.TOUCHSCREEN_FINGER,
             navigation = Configuration.NAVIGATION_DPAD,
             keyboard = Configuration.KEYBOARD_NOKEYS,
         )
-        assertFalse(state.hasNoTouchscreen)
-        assertTrue(state.hasDpadNavigation)
-        assertFalse(state.has12KeyKeyboard)
-        assertTrue(state.hardwareDetected)
-        assertTrue(state.isKeypadActive)
+        assertFalse(emulatorOrTouchWithDpadNoKeys.hasNoTouchscreen)
+        assertTrue(emulatorOrTouchWithDpadNoKeys.hasDpadNavigation)
+        assertFalse(emulatorOrTouchWithDpadNoKeys.has12KeyKeyboard)
+        assertTrue(emulatorOrTouchWithDpadNoKeys.isTouchscreenWithNonKeypadKeyboard)
+        assertFalse(emulatorOrTouchWithDpadNoKeys.hardwareDetected)
+        assertFalse(emulatorOrTouchWithDpadNoKeys.isKeypadActive)
+
+        val touchWithDpadQwerty = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_QWERTY,
+        )
+        assertFalse(touchWithDpadQwerty.hasNoTouchscreen)
+        assertTrue(touchWithDpadQwerty.hasDpadNavigation)
+        assertFalse(touchWithDpadQwerty.has12KeyKeyboard)
+        assertTrue(touchWithDpadQwerty.isTouchscreenWithNonKeypadKeyboard)
+        assertFalse(touchWithDpadQwerty.hardwareDetected)
+        assertFalse(touchWithDpadQwerty.isKeypadActive)
+
+        // D-pad without finger touchscreen (e.g. non-touch or undefined touchscreen) still activates keypad mode.
+        val dpadWithoutFingerTouch = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_UNDEFINED,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+        )
+        assertTrue(dpadWithoutFingerTouch.hasDpadNavigation)
+        assertTrue(dpadWithoutFingerTouch.hardwareDetected)
+        assertTrue(dpadWithoutFingerTouch.isKeypadActive)
     }
 
     @Test
@@ -59,6 +83,16 @@ class KeypadModeTest {
         assertTrue(state.has12KeyKeyboard)
         assertTrue(state.hardwareDetected)
         assertTrue(state.isKeypadActive)
+
+        val flipPhoneWithTouchAndDpad = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_12KEY,
+        )
+        assertTrue(flipPhoneWithTouchAndDpad.hasDpadNavigation)
+        assertTrue(flipPhoneWithTouchAndDpad.has12KeyKeyboard)
+        assertTrue(flipPhoneWithTouchAndDpad.hardwareDetected)
+        assertTrue(flipPhoneWithTouchAndDpad.isKeypadActive)
     }
 
     @Test
@@ -89,16 +123,74 @@ class KeypadModeTest {
     }
 
     @Test
-    fun developerOverrideEnablesKeypadModeOnTouchHardware() {
-        val state = detectKeypadHardware(
+    fun developerOverrideTriStateControlsKeypadModeOverTouchAndKeypadHardware() {
+        val forcedOnTouch = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_FINGER,
+            navigation = Configuration.NAVIGATION_NONAV,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+            developerOverride = KeypadModeOverride.FORCE_ON,
+        )
+        assertFalse(forcedOnTouch.hardwareDetected)
+        assertEquals(KeypadModeOverride.FORCE_ON, forcedOnTouch.developerOverride)
+        assertTrue(forcedOnTouch.developerOverrideEnabled)
+        assertTrue(forcedOnTouch.isKeypadActive)
+
+        val autoKeypad = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_NOTOUCH,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_12KEY,
+            developerOverride = KeypadModeOverride.AUTO,
+        )
+        assertTrue(autoKeypad.hardwareDetected)
+        assertFalse(autoKeypad.developerOverrideEnabled)
+        assertTrue(autoKeypad.isKeypadActive)
+
+        val forcedOffKeypad = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_NOTOUCH,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_12KEY,
+            developerOverride = KeypadModeOverride.FORCE_OFF,
+        )
+        assertTrue(forcedOffKeypad.hardwareDetected)
+        assertEquals(KeypadModeOverride.FORCE_OFF, forcedOffKeypad.developerOverride)
+        assertFalse(forcedOffKeypad.developerOverrideEnabled)
+        assertFalse(forcedOffKeypad.isKeypadActive)
+
+        // Legacy boolean overload remains compatible.
+        val legacyForcedOn = detectKeypadHardware(
             touchscreen = Configuration.TOUCHSCREEN_FINGER,
             navigation = Configuration.NAVIGATION_NONAV,
             keyboard = Configuration.KEYBOARD_NOKEYS,
             developerOverrideEnabled = true,
         )
-        assertFalse(state.hardwareDetected)
-        assertTrue(state.developerOverrideEnabled)
-        assertTrue(state.isKeypadActive)
+        assertEquals(KeypadModeOverride.FORCE_ON, legacyForcedOn.developerOverride)
+        assertTrue(legacyForcedOn.isKeypadActive)
+
+        assertEquals(KeypadModeOverride.AUTO, KeypadModeOverride.fromKey("auto"))
+        assertEquals(KeypadModeOverride.FORCE_ON, KeypadModeOverride.fromKey("force_on"))
+        assertEquals(KeypadModeOverride.FORCE_OFF, KeypadModeOverride.fromKey("force_off"))
+        assertEquals(KeypadModeOverride.FORCE_OFF, KeypadModeOverride.fromKey("FORCE_OFF"))
+        assertEquals(KeypadModeOverride.AUTO, KeypadModeOverride.fromKey("unknown"))
+        assertEquals(KeypadModeOverride.AUTO, KeypadModeOverride.fromKey(null))
+    }
+
+    @Test
+    fun resolveLoginLayoutHeightDpHoldsPreImeHeightDuringAdjustResizeShrinkage() {
+        assertEquals(
+            600f,
+            resolveLoginLayoutHeightDp(currentHeightDp = 340f, lastNonImeHeightDp = 600f, imeVisible = true),
+            0.01f,
+        )
+        assertEquals(
+            720f,
+            resolveLoginLayoutHeightDp(currentHeightDp = 720f, lastNonImeHeightDp = 600f, imeVisible = true),
+            0.01f,
+        )
+        assertEquals(
+            340f,
+            resolveLoginLayoutHeightDp(currentHeightDp = 340f, lastNonImeHeightDp = 600f, imeVisible = false),
+            0.01f,
+        )
     }
 
     @Test

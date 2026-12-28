@@ -1561,9 +1561,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dev_keypad_mode_active_subtitle">Kompakte untere Tab-Navigation und SoftKeyBar werden erzwungen</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Deaktiviert — folgt automatisch der Touchscreen-, Steuerkreuz- und 12-Tasten-Konfiguration.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Aktiviert — simuliert ein Klapphandy ohne Touchscreen mit kompakten unteren Tabs und Softkey-Hinweisen.</string>
+    <string name="shell_dev_keypad_mode_forced_off_subtitle">Tastenfeldmodus erzwungen aus (Standard-Touch-Oberfläche)</string>
+    <string name="shell_dev_keypad_mode_forced_off_summary">Erzwungen aus — deaktiviert erzwungene kompakte untere Tabs und Softkey-Leisten auch auf Geräten mit Hardware-Tastenfeld.</string>
     <string name="shell_dev_keypad_mode_hardware_subtitle">Hardware-Tastatur erkannt — kompakte untere Tab-Navigation und SoftKeyBar aktiv</string>
     <string name="shell_dev_keypad_mode_hardware_summary">Hardware-Tastatur aktiv — kompakte untere Tabs und Softkey-Hinweise bleiben auch bei deaktivierter Vorschau-Überschreibung aktiv.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Automatische Hardware-Erkennung</string>
+    <string name="shell_dev_keypad_mode_option_auto">Automatisch</string>
+    <string name="shell_dev_keypad_mode_option_force_off">Erzwungen aus</string>
+    <string name="shell_dev_keypad_mode_option_force_on">Erzwungen ein</string>
     <string name="shell_dev_keypad_mode_switch_title">Tastatur- / Klapphandy-Modus erzwingen</string>
     <string name="shell_dev_keypad_mode_title">Tastatur- / Klapphandy-Vorschau</string>
     <string name="shell_dev_manual_export">Manueller Export</string>

@@ -13,6 +13,7 @@ import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.DebugSettingResetResult
 import app.linkpoint.viewer.data.DebugSettingRollback
 import app.linkpoint.viewer.data.DebugSettingWriteResult
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.data.inputConfigRaw
 import app.linkpoint.viewer.data.inspectDebugSetting
 import app.linkpoint.viewer.data.inspectDebugSettings
 import app.linkpoint.viewer.data.isChatTranslationFollowingAppLanguage
+import app.linkpoint.viewer.data.keypadModeOverride
 import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.loadAvatarOverrideRecords
 import app.linkpoint.viewer.data.loadCameraBookmarks
@@ -537,6 +539,9 @@ class ViewerHostSettingsBackupController(
 
         // Advanced & Storage (preserves disk caches and Keystore secrets)
         host.developerModeEnabled.value = prefs.developerModeEnabled
+        val reloadedKeypadOverride = prefs.keypadModeOverride
+        host.keypadModeOverride.value = reloadedKeypadOverride
+        host.keypadModeOverrideEnabled.value = reloadedKeypadOverride == KeypadModeOverride.FORCE_ON
         host.performanceMonitorEnabled.value = prefs.performanceMonitorEnabled
         host.biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden

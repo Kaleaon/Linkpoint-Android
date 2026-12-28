@@ -604,6 +604,7 @@ object PrefsKeyRegistry {
             add(ExactPrefKeySpec("cache_bucket_${bucket.dirName}", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         }
         add(ExactPrefKeySpec("developer_mode_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("keypad_mode_override", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("keypad_mode_override_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("performance_monitor_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_auto_capture", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))

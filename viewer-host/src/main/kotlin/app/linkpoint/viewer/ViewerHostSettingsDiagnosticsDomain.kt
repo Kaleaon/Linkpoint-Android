@@ -106,6 +106,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val openSettingsRequested: MutableStateFlow<Boolean>
     val openSettingsTargetKey: MutableStateFlow<String?>
     val developerModeEnabled: MutableStateFlow<Boolean>
+    val keypadModeOverride: MutableStateFlow<KeypadModeOverride>
     val keypadModeOverrideEnabled: MutableStateFlow<Boolean>
     val softKeyHost: SoftKeyHost
     val performanceMonitorEnabled: MutableStateFlow<Boolean>
@@ -274,6 +275,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
     fun setDeveloperModeEnabled(enabled: Boolean)
+    fun setKeypadModeOverride(mode: KeypadModeOverride)
     fun setKeypadModeOverrideEnabled(enabled: Boolean)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
     fun setShowLagMeter(enabled: Boolean)
@@ -614,7 +616,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     override val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
 
-    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+    /** Developer override controlling keypad / flip-phone navigation and soft-key bar activation. */
+    override val keypadModeOverride = MutableStateFlow(prefs.keypadModeOverride)
+
+    /** Backward-compatible boolean flow mirroring [keypadModeOverride] == [KeypadModeOverride.FORCE_ON]. */
     override val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
@@ -693,14 +698,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         emitBanner = { banner -> automationBannerStateFlow.value = banner },
     )
     override val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
-    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? =
-        parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
-    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) =
-        parcelVenueProfileController.setCurrentParcelPaused(paused)
-    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) =
-        parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
-    override fun deleteCurrentParcelVenueProfile() =
-        parcelVenueProfileController.deleteCurrentParcelProfile()
+    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+    override fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     override val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
 
@@ -1322,12 +1323,17 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         }
     }
 
-    override fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+    override fun setKeypadModeOverride(mode: KeypadModeOverride) {
         with(host) {
-            prefs.keypadModeOverrideEnabled = enabled
-            keypadModeOverrideEnabled.value = enabled
-            bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
+            prefs.keypadModeOverride = mode
+            keypadModeOverride.value = mode
+            keypadModeOverrideEnabled.value = mode == KeypadModeOverride.FORCE_ON
+            bugReporter.recordBreadcrumb("settings", "Keypad mode override set to ${mode.storageKey}")
         }
+    }
+
+    override fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+        setKeypadModeOverride(if (enabled) KeypadModeOverride.FORCE_ON else KeypadModeOverride.AUTO)
     }
 
     override fun setPerformanceMonitorEnabled(enabled: Boolean) {

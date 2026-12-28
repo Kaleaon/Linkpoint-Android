@@ -1238,6 +1238,7 @@
     <string name="settings_developer_badge_3d_hud_on">3D HUD: オン</string>
     <string name="settings_developer_badge_file_log_export_off">ファイルログ出力: オフ</string>
     <string name="settings_developer_badge_file_log_export_on">ファイルログ出力: オン</string>
+    <string name="settings_developer_badge_keypad_forced_off">キーパッドモード：オフ（強制）</string>
     <string name="settings_developer_badge_keypad_hardware_on">物理キーパッド: オン</string>
     <string name="settings_developer_badge_keypad_preview_off">キーパッドプレビュー: オフ</string>
     <string name="settings_developer_badge_keypad_preview_on">キーパッドプレビュー: オン</string>
