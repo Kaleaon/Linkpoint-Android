@@ -389,7 +389,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
 
         val titleNode = composeRule.onNodeWithText("Places", useUnmergedTree = true)
         val subtitleNode = composeRule.onNodeWithText("2 Favorites · 2 Landmarks", useUnmergedTree = true)
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("narrow_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val addActionBounds = composeRule.onNodeWithTag("narrow_action_add")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -429,10 +429,10 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
     }
 
     @Test
-    fun standardPanelHeaderAt360dpKeepsActionsInlineWithCloseButton() {
+    fun standardPanelHeaderAt380dpKeepsActionsInlineWithCloseButton() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(modifier = Modifier.width(360.dp)) {
+                Box(modifier = Modifier.width(380.dp)) {
                     ThemedToolPanel(
                         title = "Places",
                         subtitle = "2 Favorites · 2 Landmarks",
@@ -453,7 +453,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("wide_panel_close", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val actionBounds = composeRule.onNodeWithTag("wide_action_collapse")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -461,7 +461,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
             .getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected headerActions inline with close button at 360dp " +
+            "Expected headerActions inline with close button at 380dp " +
                 "(close=$closeBounds, action=$actionBounds)",
             actionBounds.top < closeBounds.bottom && closeBounds.top < actionBounds.bottom,
         )

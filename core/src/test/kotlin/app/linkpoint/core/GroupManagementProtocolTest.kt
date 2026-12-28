@@ -575,7 +575,7 @@ class GroupManagementProtocolTest {
     @Test
     fun viewerSessionEndToEndGroupManagementMultiPacketRosterAndCleanup() = runBlocking {
         val sim = ManagementTestSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(dummyHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val groupId = UUID.randomUUID()
         val ownerId = UUID.randomUUID()
@@ -884,7 +884,7 @@ class GroupManagementProtocolTest {
         assertEquals(itemId, parsed!!["item_id"])
         assertEquals(ownerId, parsed["owner_id"])
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val dummyHttp =
                 object : Http {

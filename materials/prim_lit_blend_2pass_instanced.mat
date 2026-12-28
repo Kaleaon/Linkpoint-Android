@@ -1,0 +1,62 @@
+// Second Life prim and mesh faces, INSTANCED-TINT TWO-PASS LIT BLEND.
+// Dedicated lazy-loaded variant of prim_lit_blend_2pass.mat enabling PBR_LIT_INSTANCED_TINT
+// (uUseInstanceColors + uInstanceColors[64]) for multi-tint static hardware instancing batches.
+//!define PBR_LIT_INSTANCED_TINT
+material {
+    name : prim_lit_blend_2pass_instanced,
+    shadingModel : lit,
+    blending : transparent,
+    instanced : true,
+    depthWrite : false,
+    transparency : twoPassesTwoSides,
+    doubleSided : true,
+    postLightingBlending : add,
+    specularAntiAliasing : true,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+//!include pbr_lit_helpers.glsl
+//!include pbr_ibl_sh_helpers.glsl
+//!include pbr_water_fog_helpers.glsl
+//!include pbr_projector_helper.glsl
+
+    void material(inout MaterialInputs material) {
+//!include pbr_lit_base_sample.glsl
+        material.baseColor = vec4(c.rgb * c.a, c.a);
+//!include pbr_lit_channels.glsl
+        emissive *= c.a;
+        emissive += c.rgb * c.a * materialParams.uGlow;
+        if (materialParams.uEmissiveMask > 0.5) {
+            emissive += c.rgb * tex.a;
+        }
+        material.emissive = vec4(emissive, 1.0);
+#define PBR_LIT_ALPHA_SCALE_POST_ADD 1
+//!include pbr_lit_normal_and_post.glsl
+        vec3 waterFogAdd = vec3(0.0);
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            float aerialTrans = 1.0 - fogFactor;
+            material.baseColor.rgb *= aerialTrans;
+            material.emissive.rgb *= aerialTrans;
+            material.reflectance *= sqrt(aerialTrans);
+            postAdd *= aerialTrans;
+            waterFogAdd = fogColor * fogFactor * c.a;
+        } else {
+//!include pbr_water_fog.glsl
+            material.baseColor.rgb *= D;
+            material.emissive.rgb *= D;
+            material.reflectance *= sqrt(D);
+            postAdd *= D;
+            waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
+        }
+        material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);
+    }
+}

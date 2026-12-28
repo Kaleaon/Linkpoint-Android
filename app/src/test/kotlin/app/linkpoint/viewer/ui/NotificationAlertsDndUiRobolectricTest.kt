@@ -52,6 +52,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.dndOverrideLostChannelIds
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.setDndOverrideLostChannelIds
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -882,7 +887,7 @@ class NotificationAlertsDndUiRobolectricTest {
         val nonVipEffects = listOf(
             UiSoundEffect.TELEPORT,
             UiSoundEffect.INVENTORY_UNPACKED,
-            UiSoundEffect.PAYMENT,
+            UiSoundEffect.MONEY_INCREASE,
             UiSoundEffect.SNAPSHOT_SHUTTER,
         )
         for (effect in nonVipEffects) {
@@ -913,7 +918,7 @@ class NotificationAlertsDndUiRobolectricTest {
             listOf(
                 UiSoundEffect.TELEPORT to false,
                 UiSoundEffect.INVENTORY_UNPACKED to false,
-                UiSoundEffect.PAYMENT to false,
+                UiSoundEffect.MONEY_INCREASE to false,
                 UiSoundEffect.SNAPSHOT_SHUTTER to false,
                 UiSoundEffect.IM_RECEIVED to true,
             ),
@@ -1205,12 +1210,22 @@ class NotificationAlertsDndUiRobolectricTest {
     @Test
     fun missingVipChannelDisplaysEmDashAndKeepsChannelSettingsButtonVisible() {
         val host = createHost("vip_dnd_missing_channel_ui_test")
+        // ViewerHost schedules initial OS channel registration independently of tone rotation.
+        // Settle that producer before deleting the active fixture channel.
+        runBlocking {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.awaitPendingToneRotations()
+            host.backgroundNotifications.awaitPendingIpc()
+        }
         host.prefs.setNotificationChannelRevision(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId, 9)
         host.syncNotificationChannelRevision(BackgroundNotificationChannel.VIP_FRIEND_IM, 9)
-        runBlocking { host.awaitPendingToneRotations() }
         val missingChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(9)
+        nm.createNotificationChannel(
+            NotificationChannel(missingChannelId, "VIP Friend IMs", NotificationManager.IMPORTANCE_HIGH),
+        )
+        assertNotNull(nm.getNotificationChannel(missingChannelId))
         nm.deleteNotificationChannel(missingChannelId)
-        assertNull(nm.getNotificationChannel(missingChannelId))
+        assertNull(queryChannelCanBypassDnd(app, missingChannelId))
 
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "vip-dnd-missing-channel-io-test")
@@ -1237,6 +1252,7 @@ class NotificationAlertsDndUiRobolectricTest {
 
             val _ = statusNode.performScrollTo()
             val _ = statusNode.assertIsDisplayed()
+            assertNull("Fixture channel must remain absent during the UI query", nm.getNotificationChannel(missingChannelId))
             val _ = statusNode.assertTextEquals(app.getString(R.string.sound_notif_vip_dnd_status_unknown))
             assertFalse(
                 "Missing VIP channel must not display Off",

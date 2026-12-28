@@ -138,6 +138,8 @@ object OfflineLandImpactEstimator {
         physicsShapeType: Int = ObjectPhysicsData.PHYSICS_SHAPE_PRIM,
         scriptCount: Int = 0,
         hasPbrMaterial: Boolean = false,
+        isMesh: Boolean = isSculptOrMesh,
+        hasLegacyMaterial: Boolean = false,
     ): AdvisoryLandImpactEstimate {
         val normalizedPhysicsShape = normalizePhysicsShapeType(physicsShapeType)
         val download = computeDownloadWeight(
@@ -155,13 +157,15 @@ object OfflineLandImpactEstimator {
             isSculptOrMesh = isSculptOrMesh,
             physicsShapeType = normalizedPhysicsShape,
         )
-        val server = computeServerWeight(
-            usePhysics = usePhysics,
-            scriptCount = scriptCount,
+        val server = computeLinksetServerWeight(
+            primCount = 1,
+            totalScripts = scriptCount,
+            isPhysical = usePhysics,
         )
         val usesMeshAccounting = primUsesMeshAccounting(
-            isSculptOrMesh = isSculptOrMesh,
+            isMesh = isMesh,
             hasPbrMaterial = hasPbrMaterial,
+            hasLegacyMaterial = hasLegacyMaterial,
             normalizedPhysicsShapeType = normalizedPhysicsShape,
         )
         return AdvisoryLandImpactEstimate(
@@ -178,6 +182,7 @@ object OfflineLandImpactEstimator {
         prim: SimObject,
         scriptCount: Int = 0,
         hasPbrOverride: Boolean = false,
+        hasLegacyMaterialOverride: Boolean = false,
     ): AdvisoryLandImpactEstimate = estimatePrim(
         params = prim.params,
         scale = prim.scale,
@@ -188,6 +193,8 @@ object OfflineLandImpactEstimator {
         physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType),
         scriptCount = scriptCount,
         hasPbrMaterial = hasPbrOverride || hasNonZeroMaterial(prim.materialIds),
+        isMesh = prim.sculpt?.kind == SculptKind.MESH,
+        hasLegacyMaterial = hasLegacyMaterialOverride || hasLegacyMaterial(prim.textures),
     )
 
     /** Estimate advisory Land Impact weights for a single [StudioPlanPrim]. */
@@ -200,6 +207,8 @@ object OfflineLandImpactEstimator {
         isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE,
         physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType),
         hasPbrMaterial = hasNonZeroMaterial(prim.materialIds),
+        isMesh = prim.sculpt?.kind == SculptKind.MESH,
+        hasLegacyMaterial = hasLegacyMaterial(prim.textures),
     )
 
     /** Estimate combined advisory Land Impact weights for a single linkset of [SimObject] prims. */
@@ -207,21 +216,29 @@ object OfflineLandImpactEstimator {
         objects: Collection<SimObject>,
         scriptCountsByLocalId: Map<Long, Int> = emptyMap(),
         hasPbrOverride: (SimObject) -> Boolean = { false },
+        hasLegacyMaterialOverride: (SimObject) -> Boolean = { false },
     ): AdvisoryLandImpactEstimate {
         if (objects.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
         var totalDownload = 0.0
         var totalPhysics = 0.0
-        var totalServer = 0.0
+        var totalScripts = 0
+        var isPhysical = false
         var usesMeshAccounting = false
         for (prim in objects) {
             val usePhysics = (prim.updateFlags and FLAGS_USE_PHYSICS) != 0L
             val isPhantom = (prim.updateFlags and FLAGS_PHANTOM) != 0L
             val isFlexible = prim.hasFlexible || prim.flexible != null
             val isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE
+            val isMesh = prim.sculpt?.kind == SculptKind.MESH
             val physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType)
             val hasPbrMaterial = hasPbrOverride(prim) || hasNonZeroMaterial(prim.materialIds)
-            val scriptCount = scriptCountsByLocalId[prim.localId] ?: 0
-            if (primUsesMeshAccounting(isSculptOrMesh, hasPbrMaterial, physicsShapeType)) {
+            val hasLegacyMaterial = hasLegacyMaterialOverride(prim) || hasLegacyMaterial(prim.textures)
+            val scriptCount = (scriptCountsByLocalId[prim.localId] ?: 0).coerceAtLeast(0)
+            if (usePhysics) {
+                isPhysical = true
+            }
+            totalScripts += scriptCount
+            if (primUsesMeshAccounting(isMesh, hasPbrMaterial, hasLegacyMaterial, physicsShapeType)) {
                 usesMeshAccounting = true
             }
             totalDownload += computeDownloadWeight(
@@ -239,11 +256,12 @@ object OfflineLandImpactEstimator {
                 isSculptOrMesh = isSculptOrMesh,
                 physicsShapeType = physicsShapeType,
             )
-            totalServer += computeServerWeight(
-                usePhysics = usePhysics,
-                scriptCount = scriptCount,
-            )
         }
+        val totalServer = computeLinksetServerWeight(
+            primCount = objects.size,
+            totalScripts = totalScripts,
+            isPhysical = isPhysical,
+        )
         return AdvisoryLandImpactEstimate(
             primCount = objects.size,
             downloadWeight = totalDownload,
@@ -264,6 +282,7 @@ object OfflineLandImpactEstimator {
         objects: Collection<SimObject>,
         scriptCountsByLocalId: Map<Long, Int> = emptyMap(),
         hasPbrOverride: (SimObject) -> Boolean = { false },
+        hasLegacyMaterialOverride: (SimObject) -> Boolean = { false },
     ): AdvisoryLandImpactEstimate {
         if (objects.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
         val byLocalId = LinkedHashMap<Long, SimObject>(objects.size)
@@ -281,6 +300,7 @@ object OfflineLandImpactEstimator {
                 objects = groups.values.first(),
                 scriptCountsByLocalId = scriptCountsByLocalId,
                 hasPbrOverride = hasPbrOverride,
+                hasLegacyMaterialOverride = hasLegacyMaterialOverride,
             )
         }
         var totalDownload = 0.0
@@ -293,6 +313,7 @@ object OfflineLandImpactEstimator {
                 objects = linksetPrims,
                 scriptCountsByLocalId = scriptCountsByLocalId,
                 hasPbrOverride = hasPbrOverride,
+                hasLegacyMaterialOverride = hasLegacyMaterialOverride,
             )
             totalDownload += linksetEstimate.downloadWeight
             totalPhysics += linksetEstimate.physicsWeight
@@ -317,16 +338,21 @@ object OfflineLandImpactEstimator {
         if (plan.prims.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
         var totalDownload = 0.0
         var totalPhysics = 0.0
-        var totalServer = 0.0
+        var isPhysical = false
         var usesMeshAccounting = false
         for (prim in plan.prims) {
             val usePhysics = prim.flags.usePhysics
             val isPhantom = prim.flags.isPhantom
             val isFlexible = prim.flexible != null
             val isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE
+            val isMesh = prim.sculpt?.kind == SculptKind.MESH
             val physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType)
             val hasPbrMaterial = hasNonZeroMaterial(prim.materialIds)
-            if (primUsesMeshAccounting(isSculptOrMesh, hasPbrMaterial, physicsShapeType)) {
+            val hasLegacyMaterial = hasLegacyMaterial(prim.textures)
+            if (usePhysics) {
+                isPhysical = true
+            }
+            if (primUsesMeshAccounting(isMesh, hasPbrMaterial, hasLegacyMaterial, physicsShapeType)) {
                 usesMeshAccounting = true
             }
             totalDownload += computeDownloadWeight(
@@ -344,8 +370,11 @@ object OfflineLandImpactEstimator {
                 isSculptOrMesh = isSculptOrMesh,
                 physicsShapeType = physicsShapeType,
             )
-            totalServer += computeServerWeight(usePhysics = usePhysics)
         }
+        val totalServer = computeLinksetServerWeight(
+            primCount = plan.prims.size,
+            isPhysical = isPhysical,
+        )
         return AdvisoryLandImpactEstimate(
             primCount = plan.prims.size,
             downloadWeight = totalDownload,
@@ -407,7 +436,8 @@ object OfflineLandImpactEstimator {
         if (prims.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
         var totalDownload = 0.0
         var totalPhysics = 0.0
-        var totalServer = 0.0
+        var totalScripts = 0
+        var isPhysical = false
         var usesMeshAccounting = false
         for (prim in prims) {
             val scale = Vec3(prim.sx, prim.sy, prim.sz)
@@ -415,10 +445,16 @@ object OfflineLandImpactEstimator {
             val isPhantom = (prim.updateFlags and FLAGS_PHANTOM) != 0L
             val isFlexible = prim.flexible != null
             val isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE
+            val isMesh = prim.sculpt?.kind == SculptKind.MESH
             val physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType)
             val hasPbrMaterial = prim.faceMaterialOverrides.isNotEmpty() || hasNonZeroMaterial(prim.materialIds)
+            val hasLegacyMaterial = prim.faceLegacyMaterials.isNotEmpty() || hasLegacyMaterial(prim.textures)
             val scriptCount = prim.taskInventory.count { it.isScript }
-            if (primUsesMeshAccounting(isSculptOrMesh, hasPbrMaterial, physicsShapeType)) {
+            if (usePhysics) {
+                isPhysical = true
+            }
+            totalScripts += scriptCount
+            if (primUsesMeshAccounting(isMesh, hasPbrMaterial, hasLegacyMaterial, physicsShapeType)) {
                 usesMeshAccounting = true
             }
             totalDownload += computeDownloadWeight(
@@ -436,11 +472,12 @@ object OfflineLandImpactEstimator {
                 isSculptOrMesh = isSculptOrMesh,
                 physicsShapeType = physicsShapeType,
             )
-            totalServer += computeServerWeight(
-                usePhysics = usePhysics,
-                scriptCount = scriptCount,
-            )
         }
+        val totalServer = computeLinksetServerWeight(
+            primCount = prims.size,
+            totalScripts = totalScripts,
+            isPhysical = isPhysical,
+        )
         return AdvisoryLandImpactEstimate(
             primCount = prims.size,
             downloadWeight = totalDownload,
@@ -608,14 +645,15 @@ object OfflineLandImpactEstimator {
         }
     }
 
-    private fun computeServerWeight(
-        usePhysics: Boolean,
-        scriptCount: Int = 0,
+    private fun computeLinksetServerWeight(
+        primCount: Int,
+        totalScripts: Int = 0,
+        isPhysical: Boolean = false,
     ): Double {
-        val clampedScripts = scriptCount.coerceAtLeast(0)
-        val base = if (usePhysics) 1.0 else 0.5
-        val total = base + clampedScripts * 0.5
-        return if (clampedScripts > 0) max(1.0, total) else total
+        if (primCount <= 0) return 0.0
+        val clampedScripts = totalScripts.coerceAtLeast(0)
+        val raw = primCount * 0.5 + clampedScripts * 0.25
+        return if (isPhysical || clampedScripts > 0) max(1.0, raw) else raw
     }
 
     private fun normalizePhysicsShapeType(physicsShapeType: Int?): Int = when (physicsShapeType) {
@@ -693,12 +731,22 @@ object OfflineLandImpactEstimator {
 
     private fun hasNonZeroMaterial(materialIds: List<UUID>): Boolean = materialIds.any { it != ZERO_UUID }
 
+    private fun hasLegacyMaterial(textures: TextureEntry?): Boolean {
+        if (textures == null) return false
+        if (textures.default.materialId != FaceAppearance.NULL_ID) return true
+        return textures.explicitFaces.any { faceIndex ->
+            textures.face(faceIndex).materialId != FaceAppearance.NULL_ID
+        }
+    }
+
     private fun primUsesMeshAccounting(
-        isSculptOrMesh: Boolean,
+        isMesh: Boolean,
         hasPbrMaterial: Boolean,
+        hasLegacyMaterial: Boolean,
         normalizedPhysicsShapeType: Int,
-    ): Boolean = isSculptOrMesh ||
+    ): Boolean = isMesh ||
         hasPbrMaterial ||
+        hasLegacyMaterial ||
         normalizedPhysicsShapeType != ObjectPhysicsData.PHYSICS_SHAPE_PRIM
 
     private fun boundingRadius(scale: Vec3): Double {

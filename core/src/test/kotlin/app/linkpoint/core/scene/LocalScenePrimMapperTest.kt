@@ -446,4 +446,20 @@ class LocalScenePrimMapperTest {
         )
         assertEquals(setOf(localNormTex, localSpecTex), bundled.keys)
     }
+
+    @Test
+    fun simObjectAndLocalScenePrimPreserveAndMaskPhysicalMaterial() {
+        val rawMetal = SimObject(
+            localId = 3001L,
+            fullId = UUID(0L, 3001L),
+            physicalMaterial = 0xF0 or PhysicalMaterial.METAL,
+        )
+        val mapped = rawMetal.toLocalScenePrim(name = "Metal Beam")
+        assertEquals(PhysicalMaterial.METAL, mapped.physicalMaterial)
+        val restored = mapped.toSimObject()
+        assertEquals(PhysicalMaterial.METAL, restored.physicalMaterial)
+
+        val unmaskedPrim = mapped.copy(physicalMaterial = 0xA0 or PhysicalMaterial.GLASS)
+        assertEquals(PhysicalMaterial.GLASS, unmaskedPrim.toSimObject().physicalMaterial)
+    }
 }
