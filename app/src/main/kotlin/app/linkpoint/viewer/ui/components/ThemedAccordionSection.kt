@@ -32,21 +32,26 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 /**
  * Resolves the border for [ThemedAccordionSection] headers from [look].
  * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
  * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
- * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ * danger states), and omits the caller border for non-danger headers under
+ * [SurfaceTreatment.FROSTED] or [CardStyle.SOFT] packs so [ThemedSurface] routes them to its
+ * frosted inset rim or soft card default border. Preserves [ResolvedLook.borderStroke] with
+ * [borderColor] for danger headers and non-frosted, non-soft packs.
  */
 internal fun resolveThemedAccordionBorder(
     look: ResolvedLook,
     borderColor: Color,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
-    null
-} else {
-    look.borderStroke(color = borderColor)
+    isDanger: Boolean = false,
+): BorderStroke? = when {
+    look.look.card == CardStyle.TONAL && look.cardBorder == null -> null
+    !isDanger && (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.look.card == CardStyle.SOFT) -> null
+    else -> look.borderStroke(color = borderColor)
 }
 
 /**
@@ -108,10 +113,10 @@ fun ThemedAccordionSection(
     ) {
         ThemedSurface(
             containerColor = headerBg,
-            shape = look.tileShape,
             border = resolveThemedAccordionBorder(
                 look = look,
                 borderColor = headerBorder,
+                isDanger = isDanger,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -171,7 +176,6 @@ fun ThemedAccordionSection(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.primaryContainer,
-                        shape = look.badgeShape,
                         modifier = activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
@@ -190,7 +194,6 @@ fun ThemedAccordionSection(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = look.badgeShape,
                         modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(

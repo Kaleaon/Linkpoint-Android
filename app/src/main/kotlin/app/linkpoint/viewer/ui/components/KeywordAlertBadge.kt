@@ -30,7 +30,7 @@ fun KeywordAlertBadge(
     modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
-        shape = MaterialTheme.shapes.extraSmall,
+        role = ThemedSurfaceRole.BADGE,
         containerColor = style.badgeContainer,
         border = LocalLinkpointLook.current.borderStroke(color = style.badgeBorder),
         modifier = modifier,

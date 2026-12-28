@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -11,13 +12,20 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,6 +39,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -38,7 +48,9 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
@@ -57,7 +69,9 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
+import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -79,7 +93,9 @@ import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldCompositeEnvelo
 import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldRimColor
 import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionBorder
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -2065,6 +2081,171 @@ class FrostedHostScopeAndInkContrastTest {
                 assertEnvelopeContrast("$tag nested tonal icon button fg", tonalIconFg, insetEnvelope)
             }
         }
+    }
+
+    @Test
+    fun themedAccordionSectionAndKeywordAlertBadgeRenderLookTokensAcrossFrostedAndNonFrostedPacks() {
+        val palette = Palettes.byKey("material_design_dark")
+        val targetPacks = frostedPacks + listOf(
+            LayoutPacks.COMPACT,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.SWISS,
+            LayoutPacks.WIN95,
+            LayoutPacks.M3_EXPRESSIVE,
+        )
+        val observedFrostedHosts = mutableMapOf<String, Boolean>()
+        val observedNormalAccordionBorders = mutableMapOf<String, Boolean>()
+        val observedDangerAccordionBorders = mutableMapOf<String, Boolean>()
+        val observedBadgeShapesMatch = mutableMapOf<String, Boolean>()
+        var expandedPolished by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                Box(Modifier.fillMaxSize()) {
+                    for (pack in targetPacks) {
+                        LinkpointTheme(palette = palette, layout = pack) {
+                            val cs = MaterialTheme.colorScheme
+                            val lp = LocalLinkpoint.current
+                            val look = LocalLinkpointLook.current
+                            val alertStyle = KeywordAlertStyleResolver.resolve(
+                                style = KeywordHighlightStyle.AMBER,
+                                colorScheme = cs,
+                                linkpointColors = lp,
+                                baseSurface = cs.surfaceContainer,
+                            )
+
+                            ThemedDockedSheetSurface(paneTitleText = "Sheet ${pack.key}") {
+                                observedFrostedHosts[pack.key] = LocalFrostedBackdropHost.current
+                                observedNormalAccordionBorders[pack.key] = resolveThemedAccordionBorder(
+                                    look = look,
+                                    borderColor = cs.outlineVariant,
+                                    isDanger = false,
+                                ) != null
+                                observedDangerAccordionBorders[pack.key] = resolveThemedAccordionBorder(
+                                    look = look,
+                                    borderColor = cs.error,
+                                    isDanger = true,
+                                ) != null
+                                val badgeStyle = resolveThemedSurfaceStyle(
+                                    look = look,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = alertStyle.badgeContainer,
+                                    border = look.borderStroke(color = alertStyle.badgeBorder),
+                                )
+                                observedBadgeShapesMatch[pack.key] = badgeStyle.shape == look.badgeShape
+
+                                if (pack == LayoutPacks.POLISHED || pack == LayoutPacks.COMPACT) {
+                                    ThemedAccordionSection(
+                                        title = "Camera & Photo (${pack.key})",
+                                        expanded = if (pack == LayoutPacks.POLISHED) expandedPolished else false,
+                                        onToggle = {
+                                            if (pack == LayoutPacks.POLISHED) {
+                                                expandedPolished = !expandedPolished
+                                            }
+                                        },
+                                        activeCount = 2,
+                                        count = 6,
+                                        activeBadgeTestTag = "accordion_active_${pack.key}",
+                                        countBadgeTestTag = "accordion_count_${pack.key}",
+                                        modifier = Modifier.testTag("accordion_header_${pack.key}"),
+                                    ) {
+                                        Text(
+                                            text = "Expanded body ${pack.key}",
+                                            modifier = Modifier.testTag("accordion_body_${pack.key}"),
+                                        )
+                                    }
+                                    ThemedAccordionSection(
+                                        title = "Danger (${pack.key})",
+                                        expanded = false,
+                                        onToggle = {},
+                                        isDanger = true,
+                                        hasActiveOverride = true,
+                                        modifier = Modifier.testTag("accordion_danger_${pack.key}"),
+                                    ) {
+                                        Text("Danger body")
+                                    }
+                                    Row {
+                                        ContactSetBadge(
+                                            set = ContactSet(id = "vip", name = "VIP", colorArgb = 0xFF34D399L),
+                                            modifier = Modifier.testTag("contact_set_badge_${pack.key}"),
+                                        )
+                                        KeywordAlertBadge(
+                                            style = alertStyle,
+                                            modifier = Modifier.testTag("keyword_alert_badge_${pack.key}"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (pack in frostedPacks) {
+            assertTrue(
+                "${pack.key} docked sheet must activate LocalFrostedBackdropHost",
+                observedFrostedHosts[pack.key] == true,
+            )
+            assertFalse(
+                "${pack.key} non-danger accordion must omit caller border for frosted inset rim",
+                observedNormalAccordionBorders[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key} danger accordion must preserve explicit error border",
+                observedDangerAccordionBorders[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key} KeywordAlertBadge BADGE role must resolve look.badgeShape",
+                observedBadgeShapesMatch[pack.key] == true,
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.BRUTALIST, LayoutPacks.SWISS, LayoutPacks.WIN95)) {
+            assertFalse(
+                "${pack.key} non-frosted docked sheet must keep LocalFrostedBackdropHost=false",
+                observedFrostedHosts[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key} non-frosted accordion must preserve look.borderStroke",
+                observedNormalAccordionBorders[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key} non-frosted danger accordion must preserve error border",
+                observedDangerAccordionBorders[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key} KeywordAlertBadge BADGE role must resolve look.badgeShape",
+                observedBadgeShapesMatch[pack.key] == true,
+            )
+        }
+
+        assertEquals(CardStyle.TONAL, LayoutPacks.M3_EXPRESSIVE.look.card)
+        assertFalse(
+            "M3_EXPRESSIVE borderless tonal accordion must omit caller border",
+            observedNormalAccordionBorders[LayoutPacks.M3_EXPRESSIVE.key] == true,
+        )
+        assertTrue(
+            "M3_EXPRESSIVE KeywordAlertBadge BADGE role must resolve look.badgeShape",
+            observedBadgeShapesMatch[LayoutPacks.M3_EXPRESSIVE.key] == true,
+        )
+
+        val polishedHeader = composeRule.onNodeWithTag("accordion_header_${LayoutPacks.POLISHED.key}")
+        val _ = polishedHeader.assertIsDisplayed()
+        val _ = polishedHeader.assertHeightIsAtLeast(48.dp)
+        val _ = polishedHeader.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        val _ = composeRule.onNodeWithTag("accordion_active_${LayoutPacks.POLISHED.key}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("accordion_count_${LayoutPacks.POLISHED.key}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("accordion_danger_${LayoutPacks.POLISHED.key}").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("contact_set_badge_${LayoutPacks.POLISHED.key}", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("keyword_alert_badge_${LayoutPacks.POLISHED.key}", useUnmergedTree = true).assertIsDisplayed()
+
+        val _ = polishedHeader.performClick()
+        composeRule.waitForIdle()
+        val _ = polishedHeader.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val _ = composeRule.onNodeWithTag("accordion_body_${LayoutPacks.POLISHED.key}").assertIsDisplayed()
     }
 
     private fun assertEnvelopeContrast(

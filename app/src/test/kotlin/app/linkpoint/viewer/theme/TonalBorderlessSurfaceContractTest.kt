@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChromeElevation
 import app.linkpoint.viewer.ui.components.PanelDividerStyle
@@ -34,6 +36,7 @@ import app.linkpoint.viewer.ui.components.resolveSliderNumericValueChipShape
 import app.linkpoint.viewer.ui.components.resolveSliderResetButtonBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryPanelBorder
 import app.linkpoint.viewer.ui.components.resolveTeleportHistoryTriggerBorder
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionBorder
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -1787,5 +1790,205 @@ class TonalBorderlessSurfaceContractTest {
             "High-contrast selected nav label must meet >= 7.0:1",
             ColorContrast.contrastRatio(highContrastResolved, syntheticBg) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
+    }
+
+    @Test
+    fun themedAccordionBorderAndHeaderPolicyConsumeCardShapeAndFrostedRimsAcrossAllPacks() {
+        val palette = Palettes.byKey("material_design_dark")
+        val frostedPacks = setOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val normalBorder = resolveThemedAccordionBorder(
+                look = resolved,
+                borderColor = cs.outlineVariant,
+                isDanger = false,
+            )
+            val dangerBorder = resolveThemedAccordionBorder(
+                look = resolved,
+                borderColor = cs.error,
+                isDanger = true,
+            )
+
+            val expectNormalNull = (pack.look.card == CardStyle.TONAL && resolved.cardBorder == null) ||
+                resolved.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                pack.look.card == CardStyle.SOFT
+
+            if (expectNormalNull) {
+                assertNull("${pack.key} non-danger accordion border must be null", normalBorder)
+            } else {
+                assertEquals(
+                    "${pack.key} non-frosted/non-soft/non-tonal accordion border must preserve look.borderStroke",
+                    resolved.borderStroke(color = cs.outlineVariant),
+                    normalBorder,
+                )
+            }
+
+            if (pack.look.card == CardStyle.TONAL && resolved.cardBorder == null) {
+                assertNull("${pack.key} borderless tonal danger accordion border must remain null", dangerBorder)
+            } else {
+                assertEquals(
+                    "${pack.key} danger accordion border must preserve explicit cs.error stroke",
+                    resolved.borderStroke(color = cs.error),
+                    dangerBorder,
+                )
+            }
+
+            val (nestedStyle, nestedPolicy) = resolveThemedSurfacePolicy(
+                look = resolved,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
+                border = normalBorder,
+                inFrostedHost = true,
+            )
+            assertEquals(
+                "${pack.key} accordion header must resolve look.cardShape when shape is omitted",
+                resolved.cardShape,
+                nestedStyle.shape,
+            )
+
+            if (pack in frostedPacks) {
+                assertEquals(
+                    "${pack.key} must be a frosted pack",
+                    SurfaceTreatment.FROSTED,
+                    resolved.surfaceTreatment,
+                )
+                assertNotNull(
+                    "${pack.key} nested non-danger accordion header must receive 0.42f frosted inset rim",
+                    nestedPolicy.surfaceBorder,
+                )
+                val nestedRimColor = (nestedPolicy.surfaceBorder?.brush as? SolidColor)?.value
+                assertNotNull("${pack.key} nested frosted inset rim must use SolidColor", nestedRimColor)
+                assertEquals(
+                    "${pack.key} nested frosted inset rim alpha must be 0.42f",
+                    0.42f,
+                    nestedRimColor?.alpha ?: -1f,
+                    0.005f,
+                )
+
+                val (_, standalonePolicy) = resolveThemedSurfacePolicy(
+                    look = resolved,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = normalBorder,
+                    inFrostedHost = false,
+                )
+                assertNull(
+                    "${pack.key} standalone frosted accordion header must delegate rim to shader backdrop",
+                    standalonePolicy.surfaceBorder,
+                )
+                assertTrue(
+                    "${pack.key} standalone frosted accordion header must use shader backdrop",
+                    standalonePolicy.useShaderBackdrop,
+                )
+                assertTrue(
+                    "${pack.key} standalone frosted rim must meet WCAG 3.0:1 chrome contrast",
+                    ColorContrast.contrastRatio(standalonePolicy.frostedRimBorderColor, cs.surfaceContainerHigh) >=
+                        ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val (dangerNestedStyle, dangerNestedPolicy) = resolveThemedSurfacePolicy(
+                    look = resolved,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                    border = dangerBorder,
+                    inFrostedHost = true,
+                )
+                assertNotNull(
+                    "${pack.key} nested danger accordion header must preserve explicit danger border",
+                    dangerNestedPolicy.surfaceBorder,
+                )
+                assertEquals(
+                    "${pack.key} nested danger accordion header must route explicit danger border instead of 0.42f inset rim",
+                    dangerNestedStyle.border,
+                    dangerNestedPolicy.surfaceBorder,
+                )
+            }
+        }
+
+        // Verify POLISHED specifically resolves 16.dp cardShape and 999.dp pill badgeShape.
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra)
+        assertEquals(
+            "POLISHED accordion header cardShape must be 16.dp",
+            RoundedCornerShape(16.dp),
+            polishedLook.cardShape,
+        )
+        assertEquals(
+            "POLISHED badgeShape must be 999.dp pill",
+            RoundedCornerShape(999.dp),
+            polishedLook.badgeShape,
+        )
+    }
+
+    @Test
+    fun accordionBadgesAndKeywordAlertBadgeResolveBadgeShapeAndPreserveSemanticBorder() {
+        val palette = Palettes.byKey("material_design_dark")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+
+            val activeBadgeStyle = resolveThemedSurfaceStyle(
+                look = resolved,
+                colorScheme = cs,
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.primaryContainer,
+            )
+            val countBadgeStyle = resolveThemedSurfaceStyle(
+                look = resolved,
+                colorScheme = cs,
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.surfaceContainerHighest,
+            )
+            assertEquals(
+                "${pack.key} accordion active badge must resolve look.badgeShape",
+                resolved.badgeShape,
+                activeBadgeStyle.shape,
+            )
+            assertEquals(
+                "${pack.key} accordion count badge must resolve look.badgeShape",
+                resolved.badgeShape,
+                countBadgeStyle.shape,
+            )
+
+            val alertStyle = KeywordAlertStyleResolver.resolve(
+                style = KeywordHighlightStyle.AMBER,
+                colorScheme = cs,
+                linkpointColors = extra,
+                baseSurface = cs.surfaceContainer,
+            )
+            val alertBorder = resolved.borderStroke(color = alertStyle.badgeBorder)
+            val keywordBadgeStyle = resolveThemedSurfaceStyle(
+                look = resolved,
+                colorScheme = cs,
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = alertStyle.badgeContainer,
+                border = alertBorder,
+            )
+            assertEquals(
+                "${pack.key} KeywordAlertBadge must resolve look.badgeShape (matching ContactSetBadge)",
+                resolved.badgeShape,
+                keywordBadgeStyle.shape,
+            )
+            assertNotNull(
+                "${pack.key} KeywordAlertBadge must preserve semantic badgeBorder",
+                keywordBadgeStyle.border,
+            )
+        }
     }
 }
