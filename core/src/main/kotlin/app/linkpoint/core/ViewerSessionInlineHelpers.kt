@@ -43,6 +43,7 @@ internal fun ViewerSession.startDerivedInventoryObserver() {
             if (!Thread.holdsLock(inventoryLock)) {
                 publishDerivedLandmarks()
                 publishDerivedOutfitsSnapshot()
+                publishDerivedFavoriteWearables()
             }
         }
     }

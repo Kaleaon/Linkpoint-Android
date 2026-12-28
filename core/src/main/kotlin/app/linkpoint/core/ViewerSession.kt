@@ -163,6 +163,7 @@ class ViewerSession(
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
     internal val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
     internal val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
+    initialLocalMeshMaxTotalBytes: Long? = null,
 ) {
     @Volatile
     var deviceTier: DeviceTier = deviceTier
@@ -514,6 +515,9 @@ class ViewerSession(
 
     /** Scoped inventory projection for the Outfits screen, updated only when outfit-relevant inventory changes. */
     val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+    val favoriteWearables: StateFlow<List<FavoriteWearableEntry>> = _favoriteWearables.asStateFlow()
+    val favoriteWearableSubfolders: StateFlow<List<InventoryFolder>> = _favoriteWearableSubfolders.asStateFlow()
+    val favoriteWearablesSnapshot: StateFlow<FavoriteWearablesSnapshot> = _favoriteWearablesSnapshot.asStateFlow()
 
     /** Scoped inventory projection for Places and Teleport UI, updated only when landmark-relevant inventory changes. */
     val placesInventorySnapshot: StateFlow<PlacesInventorySnapshot> = _placesInventorySnapshot.asStateFlow()
@@ -1146,7 +1150,10 @@ class ViewerSession(
     /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = createLocalTextureRegistry()
 
-    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(deviceTier) { restoreLocalMeshObjects(it) }
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(
+        deviceTier = deviceTier,
+        maxTotalBytesCap = initialLocalMeshMaxTotalBytes,
+    ) { restoreLocalMeshObjects(it) }
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -1566,6 +1573,10 @@ class ViewerSession(
     fun pinLandmarkToFavorites(itemId: UUID) = pinLandmarkToFavoritesImpl(itemId)
     suspend fun unpinLandmarkFromFavoritesAsync(itemId: UUID): Boolean = unpinLandmarkFromFavoritesAsyncImpl(itemId)
     fun unpinLandmarkFromFavorites(itemId: UUID) = unpinLandmarkFromFavoritesImpl(itemId)
+    suspend fun ensureFavoriteWearablesLoadedAsync(): UUID? = ensureFavoriteWearablesLoadedAsyncImpl()
+    suspend fun addFavoriteWearableAsync(itemId: UUID, subfolderId: UUID? = null): UUID = addFavoriteWearableAsyncImpl(itemId, subfolderId)
+    suspend fun removeFavoriteWearableAsync(itemIdOrLinkId: UUID): Boolean = removeFavoriteWearableAsyncImpl(itemIdOrLinkId)
+    suspend fun createFavoriteWearablesSubfolderAsync(name: String): UUID = createFavoriteWearablesSubfolderAsyncImpl(name)
     fun defaultFolderForAssetType(assetType: Int): UUID = defaultFolderForAssetTypeImpl(assetType)
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID = createInventoryFolderAsyncImpl(parentId, name, folderType)

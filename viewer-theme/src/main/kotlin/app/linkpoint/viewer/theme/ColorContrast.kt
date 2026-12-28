@@ -862,9 +862,63 @@ object ColorContrast {
         if (primaryCandidate != null) return primaryCandidate
         if (fallbackCandidate != null) return fallbackCandidate
 
+        // When backgrounds span both dark and light luminances, neither pure White nor pure Black
+        // satisfies minRatio against all surfaces, even though an intermediate lightness can.
+        // Only adopt a mid-tone when it actually meets minRatio against every background; if no
+        // single color can satisfy all backgrounds simultaneously, fall back to White or Black so
+        // callers with a primary backdrop do not lose contrast against it.
+        val steps = 64
+        var bestHueMeeting: Color? = null
+        var bestHueT = Float.MAX_VALUE
+        for (step in 1 until steps) {
+            val t = step.toFloat() / steps.toFloat()
+            for (target in arrayOf(Color.White, Color.Black)) {
+                val c = lerpSrgb(opaqueFg, target, t)
+                val minC = bgs.minOf { contrastRatio(c, it) }
+                if (minC >= minRatio && t < bestHueT) {
+                    bestHueT = t
+                    bestHueMeeting = c
+                }
+            }
+        }
+        if (bestHueMeeting != null) return bestHueMeeting
+
+        val fgLum = relativeLuminance(opaqueFg)
+        var bestNeutralMeeting: Color? = null
+        var bestNeutralLumDist = Double.MAX_VALUE
+        for (step in 1 until steps) {
+            val t = step.toFloat() / steps.toFloat()
+            val c = lerpSrgb(Color.Black, Color.White, t)
+            val minC = bgs.minOf { contrastRatio(c, it) }
+            if (minC >= minRatio) {
+                val dist = kotlin.math.abs(relativeLuminance(c) - fgLum)
+                if (dist < bestNeutralLumDist) {
+                    bestNeutralLumDist = dist
+                    bestNeutralMeeting = c
+                }
+            }
+        }
+        if (bestNeutralMeeting != null) return bestNeutralMeeting
+
         val whiteMin = bgs.minOf { contrastRatio(Color.White, it) }
         val blackMin = bgs.minOf { contrastRatio(Color.Black, it) }
         return if (whiteMin >= blackMin) Color.White else Color.Black
+    }
+
+    /**
+     * Pushes [surface] away from the best high-contrast on-color anchor when neither pure white
+     * nor pure black achieves [minOnRatio] against [surface] (e.g., under 7:1 high-contrast mode).
+     */
+    fun ensureBestOnColorContrast(
+        surface: Color,
+        backdrop: Color,
+        minOnRatio: Double,
+    ): Color {
+        if (maxOf(contrastRatio(Color.White, surface), contrastRatio(Color.Black, surface)) >= minOnRatio) {
+            return surface
+        }
+        val anchor = if (isLightSurface(backdrop)) Color.White else Color.Black
+        return ensureMinContrast(surface, anchor, minOnRatio)
     }
 
     private fun srcOverSrgb(foreground: Color, background: Color): Color = lerpSrgb(

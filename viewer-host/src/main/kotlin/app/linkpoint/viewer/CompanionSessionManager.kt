@@ -6,6 +6,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginResult
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -358,10 +360,21 @@ class CompanionSessionManager(
         val seenOfferIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
         val seenNoticeIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
     ) {
+        var gridKey: String = profile.gridKey.trim().lowercase(Locale.US)
+        var gridCacheKey: String = GridCacheKey.fromIdentity(profile.gridKey)
+
         fun effectiveConnectionState(): ConnectionState = if (connectionState == ConnectionState.DISCONNECTED && autoReconnectController.isActive) {
             ConnectionState.RECONNECTING
         } else {
             connectionState
+        }
+
+        fun isActiveOrReconnecting(): Boolean {
+            val state = effectiveConnectionState()
+            return state == ConnectionState.CONNECTED ||
+                state == ConnectionState.CONNECTING ||
+                state == ConnectionState.RECONNECTING ||
+                autoReconnectController.isActive
         }
 
         fun toSnapshot(): CompanionAltState {
@@ -424,6 +437,35 @@ class CompanionSessionManager(
     /** True while at least one companion session has an active [AutoReconnectController] loop. */
     fun hasActiveAutoReconnect(): Boolean = synchronized(lock) {
         companions.values.any { it.autoReconnectController.isActive }
+    }
+
+    /** True while any companion session is active or auto-reconnecting on [gridKey] or [gridCacheKey]. */
+    fun hasActiveOrReconnectingSessionForGrid(
+        gridKey: String,
+        gridCacheKey: String,
+    ): Boolean {
+        val normalizedGridKey = gridKey.trim().lowercase(Locale.US)
+        val normalizedCacheKey = gridCacheKey.trim()
+        return synchronized(lock) {
+            companions.values.any { entry ->
+                entry.isActiveOrReconnecting() &&
+                    (
+                        (normalizedGridKey.isNotEmpty() && entry.gridKey == normalizedGridKey) ||
+                            (normalizedCacheKey.isNotEmpty() && entry.gridCacheKey == normalizedCacheKey)
+                        )
+            }
+        }
+    }
+
+    /** True while any companion session is active or auto-reconnecting on [gridCacheKey]. */
+    fun hasActiveOrReconnectingCacheKey(gridCacheKey: String): Boolean {
+        val normalizedCacheKey = gridCacheKey.trim()
+        if (normalizedCacheKey.isEmpty()) return false
+        return synchronized(lock) {
+            companions.values.any { entry ->
+                entry.isActiveOrReconnecting() && entry.gridCacheKey == normalizedCacheKey
+            }
+        }
     }
 
     /** Wakes any companion [AutoReconnectController] currently waiting in a scheduled backoff delay. */
@@ -705,7 +747,10 @@ class CompanionSessionManager(
                 sessionScope = sessionScope,
                 session = companionSession,
                 autoReconnectController = autoReconnectController,
-            )
+            ).apply {
+                gridKey = grid.key.trim().lowercase(Locale.US)
+                gridCacheKey = GridCacheKey.fromGrid(grid)
+            }
             companions[accountScope] = entry
         }
 
@@ -757,6 +802,8 @@ class CompanionSessionManager(
             existing.armedForAutoReconnect = false
             existing.connectJob?.cancel()
             existing.connectJob = null
+            existing.gridKey = grid.key.trim().lowercase(Locale.US)
+            existing.gridCacheKey = GridCacheKey.fromGrid(grid)
             existing.errorMessage = null
             existing.connectionState = ConnectionState.RECONNECTING
             existing

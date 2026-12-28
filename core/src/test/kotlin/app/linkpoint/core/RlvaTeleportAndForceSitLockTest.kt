@@ -20,7 +20,6 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -215,7 +214,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.rlvaRestrictions.awaitState(what = "barrier processed") {
                     !session.rlva.canReceiveChat()
                 }
-                delay(100)
 
                 assertEquals("Cross-object @unsit=force must be blocked", standUpBefore, grid.standUpCount.get())
                 assertEquals("Cross-object @sit:<uuid>=force while seated must be blocked", sitReqsBefore, grid.sitRequestsReceived.size)
@@ -321,7 +319,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.offers.awaitState(what = "seated @accepttp lure queued as pending offer") { list ->
                     list.any { it is PendingOffer.Lure && it.text == "Blocked while seated" }
                 }
-                delay(100)
                 assertEquals(
                     "Seated @unsit=n must block @accepttp auto-accept",
                     lureCountBeforeSeated,

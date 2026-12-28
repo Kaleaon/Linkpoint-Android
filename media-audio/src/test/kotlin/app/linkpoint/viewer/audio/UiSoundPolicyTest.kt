@@ -36,8 +36,8 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allElevenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
-        assertEquals(11, UiSoundEffect.entries.size)
+    fun allThirteenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
+        assertEquals(13, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -134,7 +134,8 @@ class UiSoundPolicyTest {
         now += 5_000L
         assertFalse(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, AudioSettings(uiSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.GROUP_NOTICE, AudioSettings(imAndGroupSoundsOn = false)))
-        assertFalse(policy.shouldPlay(UiSoundEffect.PAYMENT, AudioSettings(inventoryAndCommerceSoundsOn = false)))
+        assertFalse(policy.shouldPlay(UiSoundEffect.MONEY_INCREASE, AudioSettings(inventoryAndCommerceSoundsOn = false)))
+        assertFalse(policy.shouldPlay(UiSoundEffect.MONEY_DECREASE, AudioSettings(inventoryAndCommerceSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.INVENTORY_UNPACKED, AudioSettings(inventoryAndCommerceSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.FRIEND_ONLINE, AudioSettings(worldEventSoundsOn = false)))
         assertFalse(policy.shouldPlay(UiSoundEffect.ALERT, AudioSettings(worldEventSoundsOn = false)))
