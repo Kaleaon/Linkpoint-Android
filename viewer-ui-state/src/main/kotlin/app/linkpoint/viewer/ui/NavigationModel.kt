@@ -530,3 +530,88 @@ fun dispatchProgrammaticNavigation(
         }
     }
 }
+
+/**
+ * Resolved navigation action for settings-open requests in `Root`.
+ */
+sealed interface SettingsNavigationAction {
+    /**
+     * Open or focus the `"settings"` desktop floater while pinning [NavDestination.WORLD] and
+     * forwarding an optional settings panel [targetKey] to `SettingsScreen`.
+     */
+    data class OpenDesktopSettingsFloater(
+        val floaterId: String = "settings",
+        val targetKey: String? = null,
+    ) : SettingsNavigationAction
+
+    /**
+     * Navigate to [NavDestination.MORE] with `openSettingsRequested = true`, optionally preserving
+     * [returnDestination] when launched from [NavDestination.WORLD].
+     */
+    data class OpenSettingsInMore(
+        val targetKey: String? = null,
+        val returnDestination: NavDestination? = null,
+    ) : SettingsNavigationAction
+}
+
+/**
+ * Pure navigation resolver for settings-open requests in `Root`.
+ *
+ * When [desktopFloatersModeActive] is true, routes settings requests to the `"settings"` desktop
+ * floater while preserving any [targetKey] for `SettingsScreen` to scroll to. Otherwise, navigates
+ * to [NavDestination.MORE] and preserves [NavDestination.WORLD] as `returnDestination` when
+ * [preserveReturnDestinationFromWorld] is true and [currentDestination] is [NavDestination.WORLD].
+ */
+fun resolveSettingsNavigation(
+    desktopFloatersModeActive: Boolean,
+    currentDestination: NavDestination,
+    targetKey: String? = null,
+    preserveReturnDestinationFromWorld: Boolean = false,
+): SettingsNavigationAction = if (desktopFloatersModeActive) {
+    SettingsNavigationAction.OpenDesktopSettingsFloater(
+        floaterId = "settings",
+        targetKey = targetKey,
+    )
+} else {
+    SettingsNavigationAction.OpenSettingsInMore(
+        targetKey = targetKey,
+        returnDestination = if (preserveReturnDestinationFromWorld && currentDestination == NavDestination.WORLD) {
+            NavDestination.WORLD
+        } else {
+            null
+        },
+    )
+}
+
+fun dispatchSettingsNavigation(
+    desktopFloatersModeActive: Boolean,
+    currentDestination: NavDestination,
+    targetKey: String? = null,
+    preserveReturnDestinationFromWorld: Boolean = false,
+    onSetSettingsTargetKey: (String) -> Unit,
+    onSetReturnDestination: (NavDestination) -> Unit,
+    onRequestMoreSettings: () -> Unit,
+    onOpenDesktopFloater: (String) -> Unit,
+    onNavigateDestination: (NavDestination) -> Unit,
+) {
+    when (
+        val action = resolveSettingsNavigation(
+            desktopFloatersModeActive = desktopFloatersModeActive,
+            currentDestination = currentDestination,
+            targetKey = targetKey,
+            preserveReturnDestinationFromWorld = preserveReturnDestinationFromWorld,
+        )
+    ) {
+        is SettingsNavigationAction.OpenDesktopSettingsFloater -> {
+            action.targetKey?.let(onSetSettingsTargetKey)
+            onOpenDesktopFloater(action.floaterId)
+        }
+
+        is SettingsNavigationAction.OpenSettingsInMore -> {
+            action.returnDestination?.let(onSetReturnDestination)
+            action.targetKey?.let(onSetSettingsTargetKey)
+            onRequestMoreSettings()
+            onNavigateDestination(NavDestination.MORE)
+        }
+    }
+}

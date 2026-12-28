@@ -379,6 +379,7 @@ internal fun RadarMarkerIcon(
     color: Color,
     outlineColor: Color,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
 ) {
     Canvas(modifier = modifier.size(16.dp)) {
         val c = Offset(size.width / 2f, size.height / 2f)
@@ -392,7 +393,11 @@ internal fun RadarMarkerIcon(
                     lineTo(c.x - r, c.y)
                     close()
                 }
-                drawPath(diamond, color = color)
+                if (filled) {
+                    drawPath(diamond, color = color)
+                } else {
+                    drawPath(diamond, color = outlineColor, style = Stroke(width = 1.75f))
+                }
             }
 
             RadarMarkerKind.BLOCKED -> {

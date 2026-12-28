@@ -634,14 +634,6 @@ class CrowdDietController(
         _state.value = CrowdDietSessionState()
     }
 
-    /** Dismiss any transient status notice. */
-    fun clearNotice() {
-        val current = _state.value
-        if (current.lastNotice != null) {
-            _state.value = current.copy(lastNotice = null, lastNoticeIsError = false)
-        }
-    }
-
     private fun formatFailureNotice(
         reason: TryOnRevertFailureReason?,
         message: String?,

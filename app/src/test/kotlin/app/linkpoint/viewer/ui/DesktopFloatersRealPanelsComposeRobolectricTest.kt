@@ -26,6 +26,14 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.AccountMaturityState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MaturityRating
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TeleportMessages
+import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -35,6 +43,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -500,6 +509,219 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
         }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun mapFloaterMaturityRecoveryFloatsSettingsWithMaturityTargetAndClearsMoreRequest() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        host.session.cancelTeleportSession()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        (stateField.get(host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+        val regionField = host.session.javaClass.getDeclaredField("_region").apply { isAccessible = true }
+        (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
+            name = "Ahern",
+            access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
+        )
+        val worldField = host.session.javaClass.getDeclaredField("worldState").apply { isAccessible = true }
+        val worldState = checkNotNull(worldField.get(host.session))
+        val maturityField = worldState.javaClass.getDeclaredField("_accountMaturity").apply { isAccessible = true }
+        (maturityField.get(worldState) as MutableStateFlow<AccountMaturityState>).value = AccountMaturityState(
+            current = MaturityRating.GENERAL,
+            maxAllowed = MaturityRating.ADULT,
+            canUpdate = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val mapState = requireNotNull(host.layoutState.value.panels["map"])
+        val resolvedMapRect = resolveDesktopFloaterRect(
+            panelId = "map",
+            panelState = mapState.copy(floatRectDp = null),
+            viewport = viewport,
+            packKey = "polished",
+        )
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("map", resolvedMapRect)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_map").assertIsDisplayed()
+
+        val attempt = host.session.startTeleportSession("Adult Island", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(
+            reason = "Region requires Adult maturity",
+            reasonCode = TeleportMessages.CODE_MATURITY_RESTRICTED,
+            attemptId = attempt,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("teleport_recovery_maturity_settings", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertNull(
+            "Opening maturity settings from map floater must cancel the failed teleport session",
+            host.session.teleportSession.value,
+        )
+        assertFalse(
+            "Desktop map maturity recovery must clear host.openSettingsRequested so More modal does not jump to Settings later",
+            host.openSettingsRequested.value,
+        )
+        assertTrue(
+            "Desktop map maturity recovery must float the settings panel",
+            host.layoutState.value.panels["settings"]?.open == true,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopMoreModalAndFallbackDestinationSelectionOpenMappedFloaters() {
+        var desktopMoreModalOpen by mutableStateOf(true)
+        var destination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                        },
+                        activeModalTitle = if (desktopMoreModalOpen) "More" else null,
+                        onDismissModal = if (desktopMoreModalOpen) {
+                            { desktopMoreModalOpen = false }
+                        } else {
+                            null
+                        },
+                        modalContent = if (desktopMoreModalOpen) {
+                            {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = NavDestination.WORLD,
+                                    onReturnToDestination = { desktopMoreModalOpen = false },
+                                    visibleNavDestinations = listOf(NavDestination.WORLD, NavDestination.MORE),
+                                    onSelectNavDestination = { tapped ->
+                                        handleDesktopFloatersDestinationSelection(
+                                            tapped = tapped,
+                                            currentDestination = destination,
+                                            isMoreModalOpen = desktopMoreModalOpen,
+                                            performUiAudio = {},
+                                            performHaptic = {},
+                                            onPinWorldDestination = { destination = NavDestination.WORLD },
+                                            onOpenFloater = { floaterId ->
+                                                openDesktopFloaterInWorkspace(
+                                                    floaterId = floaterId,
+                                                    host = host,
+                                                    onPinWorldDestination = { destination = NavDestination.WORLD },
+                                                )
+                                            },
+                                            onOpenMoreHubModal = { desktopMoreModalOpen = true },
+                                            onDismissMoreModal = { desktopMoreModalOpen = false },
+                                        )
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("more_menu_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("more_item_nav_map"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_item_nav_map", useUnmergedTree = true)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Selecting a destination from desktop More modal must dismiss the modal",
+            desktopMoreModalOpen,
+        )
+        assertTrue(
+            "Selecting Map from desktop More modal must open the map floater",
+            host.layoutState.value.panels["map"]?.open == true,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_floater_map").assertIsDisplayed()
+
+        // Verify MORE_FALLBACK destination router opens mapped floaters and safely ignores null mappings.
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("map")
+        }
+        composeRule.waitForIdle()
+        val panelsBeforeNullFallback = host.layoutState.value.panels
+        composeRule.runOnIdle {
+            openDesktopMoreFallbackDestination(NavDestination.WORLD, host)
+            openDesktopMoreFallbackDestination(NavDestination.MORE, host)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "WORLD and MORE fallback selections must be safely ignored without changing floater state",
+            panelsBeforeNullFallback,
+            host.layoutState.value.panels,
+        )
+
+        assertFalse(
+            "friends floater must start closed before testing MORE_FALLBACK routing",
+            host.layoutState.value.panels["friends"]?.open == true,
+        )
+        composeRule.runOnIdle {
+            openDesktopMoreFallbackDestination(NavDestination.FRIENDS, host)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "MORE_FALLBACK selection for FRIENDS must open the friends floater",
+            host.layoutState.value.panels["friends"]?.open == true,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            host.minimiseLayoutPanel("friends")
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
+
+        composeRule.runOnIdle {
+            openDesktopMoreFallbackDestination(NavDestination.FRIENDS, host)
+        }
+        composeRule.waitForIdle()
+        assertFalse(
+            "MORE_FALLBACK selection for a minimised floater must unminimise it",
+            host.layoutState.value.panels["friends"]?.minimised == true,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
     }
 
     private fun countDescendants(node: SemanticsNode): Int {

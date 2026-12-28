@@ -352,7 +352,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_SECURITY_PANEL_KEY,
         titleRes = R.string.settings_security_panel_title,
         keywordsRes = R.string.settings_search_keywords_security,
-        keywords = listOf("security", "biometric", "linden", "payment"),
+        keywords = listOf("security", "biometric", "linden", "payment", "privacy", "clear history", "cookies", "transcripts"),
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
@@ -506,6 +506,7 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_security_subtitle_payments_threshold, 0),
             stringResource(R.string.settings_security_subtitle_saved_accounts),
             stringResource(R.string.settings_security_subtitle_off),
+            stringResource(R.string.settings_clear_history_title),
         ).joinToString(" "),
         SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
             stringResource(R.string.firebase_account_subtitle),
