@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -54,11 +53,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -94,7 +97,7 @@ internal fun recordAppearanceWearableSaved(
         itemId = itemId,
         newItemId = newItemId,
     )
-    host.appearanceBomPreview.clearForWearableType(slot)
+    host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     applyShapePreviewToScene(
         host = host,
         selfId = selfId,
@@ -177,7 +180,7 @@ internal fun WearableTextureThumbnail(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
             ) {
                 CrystalLoader(
@@ -244,10 +247,16 @@ internal fun AppearanceTexturePickerDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             if (inventoryTextures.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.Inventory.Texture,
+                    title = stringResource(R.string.settings_outfits_appearance_no_inventory_textures_title),
+                    message = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("appearance_picker_textures_empty"),
                 )
             } else {
                 LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 220.dp)) {
@@ -360,8 +369,8 @@ internal fun AppearanceEditorSyncStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
                 Row(
@@ -370,7 +379,7 @@ internal fun AppearanceEditorSyncStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
@@ -416,7 +425,7 @@ internal fun AppearanceEditorSyncStatusBanner(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_success_banner"),
             ) {
                 Row(
@@ -450,6 +459,19 @@ internal fun LazyGridScope.outfitsReconnectingBannerItem(isConnected: Boolean) {
         item(key = "outfits_reconnecting_banner", span = { GridItemSpan(maxLineSpan) }) {
             SimulatorReconnectingBanner(testTag = "outfits_reconnecting_banner")
         }
+    }
+}
+
+internal fun syncWearableTintBomPreview(
+    host: ViewerHost,
+    state: BodyShapeEditorState,
+    slot: WearableType,
+    itemId: UUID?,
+) {
+    if (state.isSlotDirty(slot, itemId)) {
+        host.appearanceBomPreview.previewWearableChannels(slot)
+    } else {
+        host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     }
 }
 

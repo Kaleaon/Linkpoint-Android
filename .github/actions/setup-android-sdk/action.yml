@@ -75,10 +75,10 @@ runs:
     # optionally the pinned NDK and CMake packages in a user-owned
     # directory and link/copy them into ANDROID_HOME so actions/cache
     # restores cleanly.
-    - name: Cache Android SDK platform 37.0, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1, and licenses
-      id: cache-android-sdk-full
+    - name: Restore Android SDK platform 37.0, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1, and licenses
+      id: restore-android-sdk-full
       if: ${{ inputs.include-ndk == 'true' }}
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0
@@ -88,10 +88,10 @@ runs:
           ${{ steps.locate-android-sdk.outputs.cache_dir }}/licenses
         key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3
 
-    - name: Cache Android SDK platform 37.0, build-tools 37.0.0, and licenses
-      id: cache-android-sdk-slim
+    - name: Restore Android SDK platform 37.0, build-tools 37.0.0, and licenses
+      id: restore-android-sdk-slim
       if: ${{ inputs.include-ndk == 'false' }}
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0
@@ -103,8 +103,8 @@ runs:
       shell: bash
       env:
         INCLUDE_NDK: ${{ inputs.include-ndk }}
-        SDK_CACHE_HIT_FULL: ${{ steps.cache-android-sdk-full.outputs.cache-hit }}
-        SDK_CACHE_HIT_SLIM: ${{ steps.cache-android-sdk-slim.outputs.cache-hit }}
+        SDK_CACHE_HIT_FULL: ${{ steps.restore-android-sdk-full.outputs.cache-hit }}
+        SDK_CACHE_HIT_SLIM: ${{ steps.restore-android-sdk-slim.outputs.cache-hit }}
         SDK_DIR: ${{ steps.locate-android-sdk.outputs.dir }}
         SDK_CACHE_DIR: ${{ steps.locate-android-sdk.outputs.cache_dir }}
       run: |
@@ -238,3 +238,29 @@ runs:
           ln -s "$SDK_CACHE_DIR/ndk/$NDK_VERSION" "$SDK_DIR/ndk/$NDK_VERSION"
           ln -s "$SDK_CACHE_DIR/cmake/$CMAKE_VERSION" "$SDK_DIR/cmake/$CMAKE_VERSION"
         fi
+
+    - name: Save Android SDK platform 37.0, build-tools 37.0.0, NDK 28.2.13676358, CMake 3.22.1, and licenses
+      id: save-android-sdk-full
+      if: ${{ inputs.include-ndk == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-android-sdk-full.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/build-tools/37.0.0
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/ndk/28.2.13676358
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/cmake/3.22.1
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/licenses
+        key: android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3
+
+    - name: Save Android SDK platform 37.0, build-tools 37.0.0, and licenses
+      id: save-android-sdk-slim
+      if: ${{ inputs.include-ndk == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-android-sdk-slim.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/platforms/android-37.0
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/build-tools/37.0.0
+          ${{ steps.locate-android-sdk.outputs.cache_dir }}/licenses
+        key: android-sdk-linux-37.0-37.0.0-v3

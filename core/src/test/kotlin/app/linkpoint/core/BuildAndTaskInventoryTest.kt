@@ -28,7 +28,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -697,7 +696,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.sendXferPacket(xferId, 0, pkt0, isLast = false, totalSizePrefix = payloadBytes.size))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -735,7 +734,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.abortXfer(xferId, -1))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -761,7 +760,7 @@ class BuildAndTaskInventoryTest {
                 sim.send(Messages.sendXferPacket(xferId, 0, byteArrayOf(0x01, 0x02), isLast = true, totalSizePrefix = null))
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -787,7 +786,7 @@ class BuildAndTaskInventoryTest {
                 // Simulator never sends SendXferPacket; client timeout must fail cleanly.
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.taskInventoryXferTimeoutMs = 150L
             try {
@@ -823,7 +822,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.maxTaskInventoryXferBytes = 64
             try {
@@ -864,7 +863,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.maxTaskInventoryXferBytes = 32
             try {
@@ -1500,6 +1499,166 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun objectPermissionsLogicUnifiesGroupOwnedOwnershipAndOwnerMaskRules() {
+        val zeroUuid = UUID(0L, 0L)
+        val agent = UUID.randomUUID()
+        val other = UUID.randomUUID()
+        val group = UUID.randomUUID()
+        val otherGroup = UUID.randomUUID()
+        val objId = UUID.randomUUID()
+
+        // All three group-owned ownerId representations (null, ZERO_UUID, ownerId == groupId).
+        val groupOwnedOwnerRepresentations = listOf<UUID?>(null, zeroUuid, group)
+
+        for (repOwnerId in groupOwnedOwnerRepresentations) {
+            val groupModPrim = app.linkpoint.core.model.ObjectInspectInfo(
+                objectId = objId,
+                ownerId = repOwnerId,
+                groupId = group,
+                ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+            )
+            val groupNoModPrim = app.linkpoint.core.model.ObjectInspectInfo(
+                objectId = objId,
+                ownerId = repOwnerId,
+                groupId = group,
+                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                everyoneMask = 0L,
+            )
+            val groupEveryoneModPrim = app.linkpoint.core.model.ObjectInspectInfo(
+                objectId = objId,
+                ownerId = repOwnerId,
+                groupId = group,
+                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+            )
+
+            assertTrue("Expected isGroupOwned=true for ownerId=$repOwnerId", ObjectPermissionsLogic.isGroupOwned(groupModPrim))
+
+            // canModifyObject: active group member uses ownerMask, non-member denied unless everyoneMask grants PERM_MODIFY.
+            assertTrue(ObjectPermissionsLogic.canModifyObject(groupModPrim, agent, group))
+            assertFalse(ObjectPermissionsLogic.canModifyObject(groupModPrim, agent, otherGroup))
+            assertFalse(ObjectPermissionsLogic.canModifyObject(groupModPrim, agent, null))
+            assertFalse(ObjectPermissionsLogic.canModifyObject(groupNoModPrim, agent, group))
+            assertTrue(ObjectPermissionsLogic.canModifyObject(groupEveryoneModPrim, agent, otherGroup))
+            assertTrue(ObjectPermissionsLogic.canModifyObject(groupEveryoneModPrim, agent, null))
+
+            // canModifyTaskItem: group-owned script uses item.ownerMask (even when item.groupMask == 0).
+            val groupModScript = app.linkpoint.core.model.TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = objId,
+                assetId = UUID.randomUUID(),
+                name = "Group Script",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerId = repOwnerId,
+                groupId = group,
+                ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+                groupMask = 0L,
+                everyoneMask = 0L,
+            )
+            val groupNoModScript = groupModScript.copy(
+                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            )
+            assertTrue(ObjectPermissionsLogic.canModifyTaskItem(groupModPrim, groupModScript, agent, group))
+            assertFalse(ObjectPermissionsLogic.canModifyTaskItem(groupModPrim, groupModScript, agent, otherGroup))
+            assertFalse(ObjectPermissionsLogic.canModifyTaskItem(groupModPrim, groupModScript, agent, null))
+            assertFalse(ObjectPermissionsLogic.canModifyTaskItem(groupModPrim, groupNoModScript, agent, group))
+            // Unloaded prim properties still enforce activeGroupId and item.ownerMask on group-owned task item.
+            assertTrue(ObjectPermissionsLogic.canModifyTaskItem(null, groupModScript, agent, group))
+            assertFalse(ObjectPermissionsLogic.canModifyTaskItem(null, groupModScript, agent, otherGroup))
+
+            // canUnpackObject: group-owned prim requires activeGroupId == groupId and ownerMask PERM_MODIFY.
+            assertTrue(ObjectPermissionsLogic.canUnpackObject(groupModPrim, repOwnerId, agent, activeGroupId = group))
+            assertFalse(ObjectPermissionsLogic.canUnpackObject(groupModPrim, repOwnerId, agent, activeGroupId = otherGroup))
+            assertFalse(ObjectPermissionsLogic.canUnpackObject(groupNoModPrim, repOwnerId, agent, activeGroupId = group))
+
+            // evaluateTaskItemCopyEligibility: accepts null, ZERO_UUID, and ownerId == groupId items with item.ownerMask PERM_COPY.
+            val groupCopyItem = groupModScript.copy(
+                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            )
+            val groupNoCopyItem = groupModScript.copy(
+                ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            )
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = groupModPrim,
+                    objectOwnerId = repOwnerId,
+                    item = groupCopyItem,
+                    agentId = agent,
+                    activeGroupId = group,
+                ),
+            )
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = groupModPrim,
+                    objectOwnerId = repOwnerId,
+                    item = groupNoCopyItem,
+                    agentId = agent,
+                    activeGroupId = group,
+                ),
+            )
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = groupModPrim,
+                    objectOwnerId = repOwnerId,
+                    item = groupCopyItem,
+                    agentId = agent,
+                    activeGroupId = otherGroup,
+                ),
+            )
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = groupNoModPrim,
+                    objectOwnerId = repOwnerId,
+                    item = groupCopyItem,
+                    agentId = agent,
+                    activeGroupId = group,
+                ),
+            )
+        }
+
+        // Unloaded / null-both fallback in canModifyObject stays permissive only when ownerId and groupId are both absent/zero.
+        val unknownOwnerAndGroupMod = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = null,
+            groupId = null,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val zeroOwnerAndGroupMod = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = zeroUuid,
+            groupId = zeroUuid,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        assertFalse(ObjectPermissionsLogic.isGroupOwned(unknownOwnerAndGroupMod))
+        assertFalse(ObjectPermissionsLogic.isGroupOwned(zeroOwnerAndGroupMod))
+        assertTrue(ObjectPermissionsLogic.canModifyObject(unknownOwnerAndGroupMod, agent, null))
+        assertTrue(ObjectPermissionsLogic.canModifyObject(zeroOwnerAndGroupMod, agent, null))
+
+        // Individually owned group-shared object is NOT group-owned and still uses groupMask.
+        val sharedPrim = app.linkpoint.core.model.ObjectInspectInfo(
+            objectId = objId,
+            ownerId = other,
+            groupId = group,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        assertFalse(ObjectPermissionsLogic.isGroupOwned(sharedPrim))
+        assertTrue(ObjectPermissionsLogic.canModifyObject(sharedPrim, agent, group))
+        assertFalse(ObjectPermissionsLogic.canModifyObject(sharedPrim, agent, otherGroup))
+    }
+
+    @Test
     fun copyInventoryToTaskPreservesNoCopyItemUntilSimulatorFolderRefresh() = runBlocking {
         val sim = FakeSim()
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
@@ -1605,7 +1764,7 @@ class BuildAndTaskInventoryTest {
                 return HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -1793,7 +1952,7 @@ class BuildAndTaskInventoryTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -2062,7 +2221,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2114,7 +2273,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2233,7 +2392,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(scriptHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login().copy(seedCapability = "http://127.0.0.1/seed"))
@@ -2364,7 +2523,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2454,7 +2613,7 @@ class BuildAndTaskInventoryTest {
                 udpTransfers += transferId
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login(seedCapability = "http://127.0.0.1/seed"))
@@ -2511,7 +2670,7 @@ class BuildAndTaskInventoryTest {
                 )
             },
         ).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(sim.login())
@@ -2834,7 +2993,7 @@ class BuildAndTaskInventoryTest {
                 raw = emptyMap(),
             )
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = sc)
             try {
                 session.connect(login)

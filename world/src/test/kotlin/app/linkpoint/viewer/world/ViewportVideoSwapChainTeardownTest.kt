@@ -468,7 +468,7 @@ class ViewportVideoSwapChainTeardownTest {
     @Test
     fun destroyReturnsFalseOnPreOrPostDestroyFlushTimeoutAndTrueWhenHealthyOrIdle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        for (preFlushOk in listOf(false, true)) {
+        for ((preFlushOk, stopBeforeDestroy) in listOf(false to false, true to false, false to true, true to true)) {
             val tempFile = File.createTempFile("linkpoint_world_destroy_timeout_", ".mp4")
             val eosSignaled = AtomicBoolean(false)
             val step = AtomicInteger(0)
@@ -524,6 +524,10 @@ class ViewportVideoSwapChainTeardownTest {
             )
             try {
                 assertTrue(recorder.start(VideoResolution.HD_720P))
+                if (stopBeforeDestroy) {
+                    recorder.stop()
+                    assertEquals(1, swapChain.destroyCalls.get())
+                }
                 assertFalse(
                     "destroy() must return false when ${if (preFlushOk) "post-destroy" else "pre-destroy"} flush times out",
                     recorder.destroy(),
@@ -706,5 +710,82 @@ class ViewportVideoSwapChainTeardownTest {
         val expectedUpright = buildPerspectiveProjectionMatrix(displayFov.toDouble(), 1008.0 / 1792.0, 0.1, 500.0)
         assertEquals(expectedUpright[0], rotatedProjections.single()[1], 1e-6)
         assertEquals(-expectedUpright[5], rotatedProjections.single()[4], 1e-6)
+    }
+
+    @Test
+    fun renderVideoSwapChainFrameWithDedicatedViewSkipsDisplayViewportRestoreWhileRestoringCamera() {
+        val viewports = mutableListOf<Pair<Int, Int>>()
+        val verticalProjections = mutableListOf<Pair<Double, Double>>()
+        var preparedCount = 0
+        var restoredCount = 0
+
+        val rendered = renderVideoSwapChainFrame(
+            fovDegrees = 60f,
+            displayWidth = 1080,
+            displayHeight = 2400,
+            displayAspect = 1080.0 / 2400.0,
+            near = 0.1f,
+            far = 500f,
+            encodedWidth = 1920,
+            encodedHeight = 1080,
+            orientationHintDegrees = 0,
+            customProjectionMatrix = null,
+            onPrepareVideoAspect = null,
+            onRestoreDisplayAspect = null,
+            setViewport = { w, h -> val _ = viewports.add(w to h) },
+            setVerticalProjection = { fov, aspect, _, _ -> val _ = verticalProjections.add(fov to aspect) },
+            setCustomProjection = { _, _, _ -> },
+            beginFrame = { true },
+            render = {},
+            endFrame = {},
+            restoreViewportInFinally = false,
+        )
+
+        assertTrue(rendered)
+        assertEquals(
+            "Dedicated video View must only be sized to encoded dimensions without restoring display dimensions",
+            listOf(1920 to 1080),
+            viewports,
+        )
+        assertEquals(2, verticalProjections.size)
+        assertEquals(60.0, verticalProjections[1].first, 1e-6)
+        assertEquals(1080.0 / 2400.0, verticalProjections[1].second, 1e-6)
+
+        // Exception path with custom ARCore projection also leaves dedicated View viewport untouched
+        // while still restoring the shared camera projection and ARCore display aspect.
+        viewports.clear()
+        val customProjections = mutableListOf<DoubleArray>()
+        val arProj = buildPerspectiveProjectionMatrix(55.0, 1080.0 / 2400.0, 0.05, 100.0)
+        val threw = runCatching {
+            val _ = renderVideoSwapChainFrame(
+                fovDegrees = 55f,
+                displayWidth = 1080,
+                displayHeight = 2400,
+                displayAspect = 1080.0 / 2400.0,
+                near = 0.05f,
+                far = 100f,
+                encodedWidth = 1360,
+                encodedHeight = 1088,
+                orientationHintDegrees = 90,
+                customProjectionMatrix = arProj,
+                onPrepareVideoAspect = { preparedCount++ },
+                onRestoreDisplayAspect = { restoredCount++ },
+                setViewport = { w, h -> val _ = viewports.add(w to h) },
+                setVerticalProjection = { _, _, _, _ -> },
+                setCustomProjection = { matrix, _, _ -> val _ = customProjections.add(matrix.copyOf()) },
+                beginFrame = { true },
+                render = { throw IllegalStateException("Simulated video pass error") },
+                endFrame = {},
+                restoreViewportInFinally = false,
+            )
+        }
+        assertTrue(threw.isFailure)
+        assertEquals(listOf(1360 to 1088), viewports)
+        assertEquals(1, preparedCount)
+        assertEquals(1, restoredCount)
+        assertEquals(2, customProjections.size)
+        for (i in 0 until 16) {
+            assertEquals(arProj[i], customProjections[1][i], 1e-9)
+        }
     }
 }

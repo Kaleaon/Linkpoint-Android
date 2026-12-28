@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
@@ -90,21 +91,40 @@ internal fun BuildStudioObjectTab(
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     host: ViewerHost? = null,
+    rlvaAllowsEdit: Boolean = true,
     onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
         host?.updateBuildGridSettings(transform)
     },
+    onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
+    transformClipboard: BuildTransformClipboard? = null,
+    onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val canMutate = backend.canMutate
+    val canMutate = backend.canMutate && rlvaAllowsEdit
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
+    val baselineName = inspectName ?: defaultObjectName
+    val baselineDesc = inspectDescription.orEmpty()
+    var committedName by remember(selectedObject.localId, inspectName, defaultObjectName) {
+        mutableStateOf(baselineName)
+    }
+    var committedDesc by remember(selectedObject.localId, inspectDescription) {
+        mutableStateOf(baselineDesc)
+    }
     var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(inspectName ?: defaultObjectName)
+        mutableStateOf(baselineName)
     }
     var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(inspectDescription.orEmpty())
+        mutableStateOf(baselineDesc)
+    }
+    val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
+    androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
+        onBufferedMetadataDirtyChange(hasBufferedMetadataEdits)
+    }
+    androidx.compose.runtime.DisposableEffect(selectedObject.localId) {
+        onDispose { onBufferedMetadataDirtyChange(false) }
     }
     val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
     val fixInvalidNumbersStatus = stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
@@ -139,20 +159,24 @@ internal fun BuildStudioObjectTab(
         onNameChange = { name = it },
         onDescChange = { desc = it },
         onStatus = onStatus,
+        onMetadataSaved = { savedName, savedDesc ->
+            committedName = savedName
+            committedDesc = savedDesc
+        },
         host = host,
     )
 
     var localClipboard by remember { mutableStateOf(BuildTransformClipboard()) }
-    val transformClipboard = if (host != null) {
-        host.buildTransformClipboard.collectAsStateWithLifecycle().value
-    } else {
-        localClipboard
+    val activeTransformClipboard = when {
+        transformClipboard != null -> transformClipboard
+        host != null -> host.buildTransformClipboard.collectAsStateWithLifecycle().value
+        else -> localClipboard
     }
     val updateClipboard: ((BuildTransformClipboard) -> BuildTransformClipboard) -> Unit = { update ->
-        if (host != null) {
-            host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
-        } else {
-            localClipboard = update(localClipboard)
+        when {
+            onTransformClipboardChange != null -> onTransformClipboardChange(update(activeTransformClipboard))
+            host != null -> host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
+            else -> localClipboard = update(localClipboard)
         }
     }
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
@@ -213,7 +237,7 @@ internal fun BuildStudioObjectTab(
         title = positionSectionTitle,
         copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.position != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.position != null,
         copyTag = "build_copy_pos",
         pasteTag = "build_paste_pos",
         onCopy = {
@@ -233,7 +257,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.position ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.position ?: return@TransformSectionHeader
             transformFields.px = LocaleFormatters.formatDecimal(copied.x, decimals = posSizeDecimals)
             transformFields.py = LocaleFormatters.formatDecimal(copied.y, decimals = posSizeDecimals)
             transformFields.pz = LocaleFormatters.formatDecimal(copied.z, decimals = posSizeDecimals)
@@ -320,7 +344,7 @@ internal fun BuildStudioObjectTab(
         transformFields = transformFields,
         gridSettings = gridSettings,
         decimals = posSizeDecimals,
-        copiedSize = transformClipboard.size,
+        copiedSize = activeTransformClipboard.size,
         isObjectLocked = isObjectLocked,
         invalidNumberMsg = invalidNumberMsg,
         fixInvalidNumbersStatus = fixInvalidNumbersStatus,
@@ -336,7 +360,7 @@ internal fun BuildStudioObjectTab(
         title = stringResource(R.string.world_build_studio_rotation_section),
         copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.rotationDegrees != null,
         copyTag = "build_copy_rot",
         pasteTag = "build_paste_rot",
         onCopy = {
@@ -356,7 +380,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.rotationDegrees ?: return@TransformSectionHeader
             transformFields.rx = LocaleFormatters.formatDecimal(copied.x, decimals = rotDecimals)
             transformFields.ry = LocaleFormatters.formatDecimal(copied.y, decimals = rotDecimals)
             transformFields.rz = LocaleFormatters.formatDecimal(copied.z, decimals = rotDecimals)
@@ -518,6 +542,13 @@ internal fun BuildStudioObjectTab(
                 scale = targetScale,
             ) { onStatus(it, true) }
             if (transformOk) {
+                // Offline edits commit synchronously and can clamp position to the sandbox bounds.
+                // Live edits remain optimistic until the simulator confirms their transform.
+                val appliedPosition = if (backend.isLiveSession) {
+                    targetPos
+                } else {
+                    backend.getObject(selectedObject.localId)?.position ?: targetPos
+                }
                 if (stretchedTe != null) {
                     val texOk = backend.updateObjectTextureEntry(selectedObject.localId, stretchedTe) {
                         onStatus(it, true)
@@ -526,9 +557,9 @@ internal fun BuildStudioObjectTab(
                         return@ThemedButton
                     }
                 }
-                transformFields.px = LocaleFormatters.formatDecimal(targetPos.x, decimals = posSizeDecimals)
-                transformFields.py = LocaleFormatters.formatDecimal(targetPos.y, decimals = posSizeDecimals)
-                transformFields.pz = LocaleFormatters.formatDecimal(targetPos.z, decimals = posSizeDecimals)
+                transformFields.px = LocaleFormatters.formatDecimal(appliedPosition.x, decimals = posSizeDecimals)
+                transformFields.py = LocaleFormatters.formatDecimal(appliedPosition.y, decimals = posSizeDecimals)
+                transformFields.pz = LocaleFormatters.formatDecimal(appliedPosition.z, decimals = posSizeDecimals)
                 transformFields.sx = LocaleFormatters.formatDecimal(targetScale.x, decimals = posSizeDecimals)
                 transformFields.sy = LocaleFormatters.formatDecimal(targetScale.y, decimals = posSizeDecimals)
                 transformFields.sz = LocaleFormatters.formatDecimal(targetScale.z, decimals = posSizeDecimals)
@@ -541,7 +572,7 @@ internal fun BuildStudioObjectTab(
                 }
                 onRecordEditTransition(BuildEditKind.TRANSFORM, { it }) { base ->
                     base.copy(
-                        position = targetPos,
+                        position = appliedPosition,
                         rotationEulerDeg = snappedEuler,
                         scale = targetScale,
                         texture = nextTexSnapshot ?: base.texture,
@@ -575,6 +606,7 @@ internal fun BuildStudioObjectTab(
         inspectInfo = inspectInfo,
         extendedFields = extendedFields,
         isObjectLocked = isObjectLocked,
+        rlvaAllowsEdit = rlvaAllowsEdit,
         lockedStatusMsg = lockedStatusMsg,
         unlockedStatusMsg = unlockedStatusMsg,
         onRecordEditTransition = onRecordEditTransition,
@@ -652,6 +684,7 @@ private fun BuildStudioPrimFlagsSection(
     inspectInfo: ObjectInspectInfo?,
     extendedFields: BuildStudioExtendedFields,
     isObjectLocked: Boolean,
+    rlvaAllowsEdit: Boolean = true,
     lockedStatusMsg: String,
     unlockedStatusMsg: String,
     onRecordEditTransition: (
@@ -661,7 +694,7 @@ private fun BuildStudioPrimFlagsSection(
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
-    val canMutate = backend.canMutate
+    val canMutate = backend.canMutate && rlvaAllowsEdit
     ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -788,6 +821,7 @@ internal fun BuildStudioAddItemDialog(
     onDismiss: () -> Unit,
     onRequestNoCopyMove: (InventoryItem) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    inspectInfo: ObjectInspectInfo? = backend.inspectInfoFor(selectedObject.localId),
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -795,9 +829,29 @@ internal fun BuildStudioAddItemDialog(
     val resources = context.resources
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val dropTarget = remember(inspectInfo, selectedObject.ownerId, backend.selfId) {
+        ObjectPermissionsLogic.classifyTaskDropTarget(
+            objectProperties = inspectInfo,
+            objectOwnerId = selectedObject.ownerId,
+            agentId = backend.selfId,
+        )
+    }
     val rlvaInventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !session.rlva.canOpenInventory()
     }
+    val rlvaDropEligibility = remember(rlvaEnabled, rlvaRestrictions, dropTarget) {
+        if (!rlvaEnabled) {
+            ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE
+        } else {
+            ObjectPermissionsLogic.evaluateTaskDropRlvaEligibility(
+                target = dropTarget,
+                rlvaAllowsRez = session.rlva.canRez(),
+                rlvaAllowsShare = session.rlva.canShare(dropTarget.recipientOwnerId),
+            )
+        }
+    }
+    val rlvaLocked = rlvaInventoryLocked || rlvaDropEligibility != ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE
+    val requireTransferable = dropTarget.requiresTransferPermission
     var filter by remember { mutableStateOf("") }
     val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -805,8 +859,8 @@ internal fun BuildStudioAddItemDialog(
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastCandidatesQuery by remember { mutableStateOf(filter) }
-    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaInventoryLocked) {
-        if (rlvaInventoryLocked) {
+    LaunchedEffect(inventoryState, filter, activeLocaleTags, defaultLocale, rlvaLocked, requireTransferable) {
+        if (rlvaLocked) {
             candidates = emptyList()
             hasLoadedCandidates = false
             return@LaunchedEffect
@@ -826,6 +880,7 @@ internal fun BuildStudioAddItemDialog(
             query = filter,
             dispatcher = Dispatchers.Default,
             locale = defaultLocale,
+            requireTransferable = requireTransferable,
         )
         hasLoadedCandidates = true
     }
@@ -842,7 +897,20 @@ internal fun BuildStudioAddItemDialog(
             }
         },
     ) {
-        if (rlvaInventoryLocked) {
+        if (rlvaLocked) {
+            val lockTitle = if (rlvaInventoryLocked) {
+                stringResource(R.string.more_inventory_label)
+            } else {
+                stringResource(R.string.world_build_studio_add_item_title)
+            }
+            val lockMessage = when {
+                rlvaInventoryLocked -> stringResource(R.string.world_rlva_inventory_locked_message)
+
+                rlvaDropEligibility == ObjectPermissionsLogic.TaskDropEligibility.RLVA_REZ_RESTRICTED ->
+                    stringResource(R.string.core_notice_rlva_rez_restricted)
+
+                else -> stringResource(R.string.core_notice_rlva_share_restricted)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -850,8 +918,8 @@ internal fun BuildStudioAddItemDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 RlvaLockedModalPlaceholder(
-                    title = stringResource(R.string.more_inventory_label),
-                    message = stringResource(R.string.world_rlva_inventory_locked_message),
+                    title = lockTitle,
+                    message = lockMessage,
                     onEmergencyClear = { session.clearRlvaRestrictions() },
                     onDisableRlva = { host.setRlvaEnabled(false) },
                     modifier = Modifier.testTag("contents_add_item_rlva_locked"),
@@ -863,6 +931,14 @@ internal fun BuildStudioAddItemDialog(
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (requireTransferable) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_add_item_transferable_only_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("contents_add_item_transferable_only_hint"),
+                )
+            }
             ThemedTextField(
                 value = filter,
                 onValueChange = { filter = it },
@@ -876,7 +952,13 @@ internal fun BuildStudioAddItemDialog(
             )
             if (candidates.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.world_build_studio_add_item_empty),
+                    text = stringResource(
+                        if (requireTransferable) {
+                            R.string.world_build_studio_add_item_empty_transferable
+                        } else {
+                            R.string.world_build_studio_add_item_empty
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
