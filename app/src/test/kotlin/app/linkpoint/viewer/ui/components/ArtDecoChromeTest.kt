@@ -34,6 +34,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -1318,6 +1319,10 @@ class ArtDecoChromeTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(64.dp)
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_settings"))
         val _ = composeRule.onNodeWithTag("more_item_settings")

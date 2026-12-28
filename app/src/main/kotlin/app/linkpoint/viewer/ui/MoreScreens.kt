@@ -129,10 +129,11 @@ internal enum class MoreSection(
 }
 
 /**
- * All three canonical More hub categories start expanded by default so every
- * destination is scannable on open; every section header remains toggleable.
+ * World & Assets and Social & Grid start expanded so primary destinations are immediately
+ * scannable, while System & Account starts collapsed by default per the canonical navigation
+ * taxonomy; every section header remains toggleable.
  */
-internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean = true
+internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean = section != MoreSection.SYSTEM_AND_ACCOUNT
 
 internal fun toggleMoreSectionCollapsed(
     collapsed: Set<MoreSection>,
