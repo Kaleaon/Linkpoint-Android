@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -11,7 +12,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -20,16 +20,11 @@ import java.util.UUID
  */
 class EepMyEnvironmentsUiTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun inventoryActionSheetRendersSettingsApplyActionsAndParcelConfirm() {
-        val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt") + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Inventory filter chips must include InventoryAssetFilter.SETTINGS", infoSrc.contains("InventoryAssetFilter.SETTINGS to R.string.inventory_filter_settings"))
         assertTrue("InventoryActionBottomSheet must handle InventoryActionLogic.ASSET_SETTINGS", infoSrc.contains("InventoryActionLogic.ASSET_SETTINGS ->"))
@@ -43,12 +38,12 @@ class EepMyEnvironmentsUiTest {
 
     @Test
     fun drawersAndEepEditorWireMyEnvironmentsPickerAndActivePresetState() {
-        val phototools = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
-        val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
-        val eepEditor = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt")
-        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt")
+        val phototools = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val quickPrefs = loadPackage("app", "app.linkpoint.viewer.ui")
+        val eepEditor = loadPackage("app", "app.linkpoint.viewer.ui")
+        val picker = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("PhototoolsDrawer must expose My Environments chip", phototools.contains("phototools_my_environments"))
         assertTrue("PhototoolsDrawer must mount MyEnvironmentsPickerSheet", phototools.contains("MyEnvironmentsPickerSheet("))

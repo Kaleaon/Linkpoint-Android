@@ -76,6 +76,7 @@ class GlesSkyIblBenchmarkTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -84,6 +85,16 @@ class GlesSkyIblBenchmarkTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = true,
+                thermalThrottling = false,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                thermalThrottling = true,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -131,6 +142,7 @@ class GlesSkyIblBenchmarkTest {
                     val allowed = shouldAllowGlesDynamicSkyIblRebuild(
                         dynamicSkyIbl = (i and 1) != 0,
                         batterySaverEnabled = (i and 2) != 0,
+                        thermalThrottling = (i and 16) != 0,
                         budgetAllowsDynamicIblRebuilds = (i and 4) != 0,
                         isGpuOverloaded = (i and 8) != 0,
                     )

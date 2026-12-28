@@ -42,6 +42,7 @@ class AnimationPlayer {
     internal class ActiveTrack(
         val id: UUID,
         var sequenceId: Int,
+        var sequenceEpoch: Long = 0L,
         var startTimeSec: Float? = null,
         var assetResolved: Boolean = false,
         var stopTimeSec: Float? = null,
@@ -56,6 +57,7 @@ class AnimationPlayer {
     private val trackList = ArrayList<ActiveTrack>(INITIAL_TRACK_CAPACITY)
     private var nextSyntheticSeq = 0
     private var syncGeneration: Int = 0
+    private var lastSequenceEpoch: Long = 0L
 
     // Reusable flat scratch buffers for zero-allocation `evaluateInto`.
     private var liveAnims = arrayOfNulls<KeyframeAnim>(INITIAL_TRACK_CAPACITY)
@@ -140,6 +142,7 @@ class AnimationPlayer {
                 val created = ActiveTrack(
                     id = id,
                     sequenceId = ++nextSyntheticSeq,
+                    sequenceEpoch = lastSequenceEpoch,
                     startTimeSec = nowSec,
                     syncGeneration = gen,
                 )
@@ -162,11 +165,19 @@ class AnimationPlayer {
      * Sync the player's track set against `(UUID, AnimSequenceID)` pairs from `AvatarAnimation`.
      *
      * When an already-active UUID arrives with a strictly higher `sequenceId`, its playback timer
-     * resets so the re-triggered animation plays from `t = 0`. Tracks removed before their `.anim`
-     * asset ever resolves are pruned immediately instead of entering ease-out.
+     * resets so the re-triggered animation plays from `t = 0`. When [sequenceEpoch] advances
+     * across a simulator handoff, surviving tracks rebase their cached `sequenceId` to the new
+     * simulator's namespace without popping active loops, while completed, auto-stopped, or
+     * easing-out tracks reset cleanly. Tracks removed before their `.anim` asset ever resolves
+     * are pruned immediately instead of entering ease-out.
      */
-    fun syncActiveSequenced(activeAnims: List<Pair<UUID, Int>>, nowSec: Float) {
+    fun syncActiveSequenced(
+        activeAnims: List<Pair<UUID, Int>>,
+        nowSec: Float,
+        sequenceEpoch: Long = 0L,
+    ) {
         val gen = nextSyncGeneration()
+        lastSequenceEpoch = sequenceEpoch
         for (i in activeAnims.indices) {
             val pair = activeAnims[i]
             val id = pair.first
@@ -176,6 +187,7 @@ class AnimationPlayer {
                 val created = ActiveTrack(
                     id = id,
                     sequenceId = seqId,
+                    sequenceEpoch = sequenceEpoch,
                     startTimeSec = nowSec,
                     syncGeneration = gen,
                 )
@@ -184,7 +196,18 @@ class AnimationPlayer {
             } else if (existing.syncGeneration != gen) {
                 existing.syncGeneration = gen
                 existing.removedFromSync = false
-                if (seqId > existing.sequenceId) {
+                if (existing.sequenceEpoch != sequenceEpoch) {
+                    existing.sequenceEpoch = sequenceEpoch
+                    existing.sequenceId = seqId
+                    if (existing.completed || existing.autoStopped || existing.stopTimeSec != null) {
+                        existing.startTimeSec = nowSec
+                        existing.assetResolved = false
+                        existing.stopTimeSec = null
+                        existing.stopSampleTimeSec = null
+                        existing.autoStopped = false
+                        existing.completed = false
+                    }
+                } else if (seqId > existing.sequenceId) {
                     existing.sequenceId = seqId
                     existing.startTimeSec = nowSec
                     existing.assetResolved = false

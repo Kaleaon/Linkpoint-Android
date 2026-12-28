@@ -280,9 +280,11 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -433,9 +435,11 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -496,9 +500,11 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -684,6 +690,110 @@ class TierFilteredMaterialLoadingTest {
                 transmissionFactor = 0.8f,
                 allowLitRefraction = true,
             ),
+        )
+    }
+
+    @Test
+    fun `Materials STUDIO load profile omits world, environment, and particle bundles across tiers and destroy helper`() {
+        assertTrue(MaterialLoadProfile.WORLD.loadsWorldMaterials)
+        assertFalse(MaterialLoadProfile.STUDIO.loadsWorldMaterials)
+
+        val constrainedStudio = Materials.selectCoreStartupMaterialNames(
+            deviceTier = DeviceTier.CONSTRAINED,
+            loadProfile = MaterialLoadProfile.STUDIO,
+        )
+        assertEquals(
+            listOf(
+                "prim",
+                "prim_mask",
+                "prim_blend",
+                Materials.MATERIAL_PRIM_LIT_LOW,
+                Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+                "flat",
+            ),
+            constrainedStudio,
+        )
+        val excludedWorldNames = WORLD_ONLY_CORE_MATERIAL_NAMES + Materials.MATERIAL_TERRAIN_LOW
+        for (excluded in excludedWorldNames) {
+            assertFalse("CONSTRAINED STUDIO must omit $excluded", excluded in constrainedStudio)
+        }
+
+        val expectedStandardStudio = listOf(
+            "prim",
+            "prim_mask",
+            "prim_blend",
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+            Materials.MATERIAL_PRIM_LIT,
+            Materials.MATERIAL_PRIM_LIT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+            "flat",
+        )
+        assertEquals(
+            expectedStandardStudio,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD, MaterialLoadProfile.STUDIO),
+        )
+        assertEquals(
+            expectedStandardStudio,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END, MaterialLoadProfile.STUDIO),
+        )
+
+        // Default WORLD profile matches explicit WORLD profile and retains all 16 / 19 core bundles.
+        assertEquals(
+            Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED),
+            Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED, MaterialLoadProfile.WORLD),
+        )
+        assertEquals(16, Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED, MaterialLoadProfile.WORLD).size)
+        assertEquals(
+            Materials.CORE_MATERIAL_NAMES,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD, MaterialLoadProfile.WORLD),
+        )
+        assertEquals(
+            Materials.CORE_MATERIAL_NAMES,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END, MaterialLoadProfile.WORLD),
+        )
+
+        // Destroy collection must only include the 6 loaded core handles under STUDIO.
+        val studioDestroyHandles = collectLoadedCoreMaterialsForDestroy(
+            prim = "prim",
+            primMask = "prim_mask",
+            primBlend = "prim_blend",
+            primLit = "prim_lit_low",
+            primLitMask = "prim_lit_mask_low",
+            flat = "flat",
+            worldMaterials = null,
+        )
+        assertEquals(
+            listOf("prim", "prim_mask", "prim_blend", "prim_lit_low", "prim_lit_mask_low", "flat"),
+            studioDestroyHandles,
+        )
+
+        val worldExtras = WORLD_ONLY_CORE_MATERIAL_NAMES.toList()
+        val worldDestroyHandles = collectLoadedCoreMaterialsForDestroy(
+            prim = "prim",
+            primMask = "prim_mask",
+            primBlend = "prim_blend",
+            primLit = "prim_lit",
+            primLitMask = "prim_lit_mask",
+            flat = "flat",
+            worldMaterials = worldExtras,
+        )
+        assertEquals(16, worldDestroyHandles.size)
+
+        // Accessing a world-only material under STUDIO fails with a clear IllegalStateException.
+        var failureMessage: String? = null
+        try {
+            val _ = requireWorldCoreMaterials<String>(
+                worldMaterials = null,
+                loadProfile = MaterialLoadProfile.STUDIO,
+                materialName = "terrain",
+            )
+        } catch (e: IllegalStateException) {
+            failureMessage = e.message
+        }
+        assertTrue(
+            "Expected IllegalStateException naming material and loadProfile, got: $failureMessage",
+            failureMessage != null && "terrain" in failureMessage && "STUDIO" in failureMessage,
         )
     }
 }

@@ -122,6 +122,8 @@ class InWorldTouchGrabReachTest {
                 )
                 yield() // Drain notice collectors on the same runBlocking event loop.
                 assertEquals(noticeCountBefore, notices.value.size)
+                // The renderer may lift without seeing the abort. It must not send a duplicate DeGrab.
+                assertFalse(session.endTouchObject(pillar.localId, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
             } finally {
                 session.logout()
                 scope.cancel()
@@ -169,6 +171,92 @@ class InWorldTouchGrabReachTest {
                 } finally {
                     scope.cancel()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun touchAndBeginTouchEmitRlvaTouchRestrictedAndSendZeroUdpPacketsWhenBlockedByTouchWorld() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-touch-world-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                session.setAgentPositionForTest(pillar.position)
+                session.setRlvaEnabled(true)
+                val controllerId = UUID(0xBBBB_0005L, 1L)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=n")
+
+                assertFalse(
+                    session.touchObject(
+                        localId = pillar.localId,
+                        faceIndex = 0,
+                        position = pillar.position,
+                        uv = Vec3.ZERO,
+                        st = Vec3.ZERO,
+                    ),
+                )
+                assertFalse(
+                    session.beginTouchObject(
+                        localId = pillar.localId,
+                        faceIndex = 0,
+                        position = pillar.position,
+                        uv = Vec3.ZERO,
+                        st = Vec3.ZERO,
+                        nowMs = 1_000L,
+                    ),
+                )
+                assertFalse(session.isTouchGrabActive(pillar.localId))
+                yield()
+                assertTrue("Blocked touch must send zero touch UDP packets", grid.touchesReceived.isEmpty())
+
+                val restrictedNotices = notices.awaitStateValue(what = "RLVa touch restricted notices") { events ->
+                    events.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason == SessionNoticeReason.RlvaTouchRestricted }
+                        .takeIf { it.size >= 2 }
+                }
+                assertEquals(2, restrictedNotices.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recycledLocalIdRejectsStaleUpdateAndRelease() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "recycled-grab-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                assertTrue(session.beginTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO, nowMs = 1_000L))
+                val replacement = pillar.copy(fullId = UUID(1L, pillar.localId))
+                session.scene.putForTest(replacement)
+                assertFalse(session.updateTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO, nowMs = 1_100L))
+                assertFalse(session.isTouchGrabActive(pillar.localId))
+                assertFalse(session.endTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO))
+
+                // The same local ID is usable for a new, deliberate gesture on its new occupant.
+                assertTrue(session.beginTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
+                assertTrue(session.endTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
+                assertFalse(session.endTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
+            } finally {
+                session.logout()
+                scope.cancel()
             }
         }
     }

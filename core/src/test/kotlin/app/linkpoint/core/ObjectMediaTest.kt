@@ -5,9 +5,12 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.MediaVersion
 import app.linkpoint.core.scene.ObjectChange
@@ -16,10 +19,8 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -350,7 +351,7 @@ class ObjectMediaTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -428,7 +429,7 @@ class ObjectMediaTest {
         val localId = 5L
         val fakeHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))
@@ -441,6 +442,227 @@ class ObjectMediaTest {
                     MediaEntry(homeUrl = "https://example.org", widthPx = 1024, heightPx = 512),
                 )
                 assertTrue(missingCapResult.isFailure)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionUpdateObjectMediaBlockedByRlvaEditAndEditObj() = runBlocking {
+        val seedCapUrl = "https://sim.example.invalid/cap/seed"
+        val objectMediaUrl = "https://sim.example.invalid/cap/ObjectMedia"
+        val objId = UUID.randomUUID()
+        val controllerId = UUID.randomUUID()
+        val localId = 5L
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMedia" to objectMediaUrl)).toByteArray(),
+                )
+
+                objectMediaUrl -> {
+                    val payload = Llsd.parseXml(body).asLlsdMap()!!
+                    postedPayloads += payload
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "object_media_data" to (payload["object_media_data"] ?: emptyList<Any?>()),
+                                "media_version" to version2,
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val notices = session.notices.recordIn(sc)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                session.scene.updateObjectLocal(localId) { it.copy(fullId = objId) }
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia capability") { caps ->
+                    caps["ObjectMedia"]
+                }
+
+                val entry = MediaEntry(
+                    homeUrl = "https://shop.example.org/catalog",
+                    currentUrl = "https://shop.example.org/catalog",
+                    widthPx = 1024,
+                    heightPx = 512,
+                )
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+
+                val editBlocked = session.updateObjectMedia(localId, listOf(0), entry)
+                assertTrue("updateObjectMedia must fail under @edit=n", editBlocked.isFailure)
+                assertEquals("No ObjectMedia HTTP POST should be sent under @edit=n", 0, postedPayloads.size)
+                assertFalse(
+                    "Scene texture hasMedia must remain untouched under @edit=n",
+                    session.scene.get(localId)?.textures?.face(0)?.hasMedia == true,
+                )
+                val errorsAfterEdit = notices.awaitState(what = "RlvaEditRestricted notice for @edit=n") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().any { it.typedReason == SessionNoticeReason.RlvaEditRestricted }
+                }.filterIsInstance<ViewerNotice.Error>()
+                assertEquals(SessionNoticeReason.RlvaEditRestricted, errorsAfterEdit.last().typedReason)
+
+                // Per-object @edit:<uuid>=add exception allows updating that object's media.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit:$objId=add")
+                val allowedResult = session.updateObjectMedia(localId, listOf(0), entry)
+                assertTrue("updateObjectMedia must succeed with @edit:<uuid>=add", allowedResult.isSuccess)
+                assertEquals(1, postedPayloads.size)
+
+                // Per-object @editobj:<uuid>=n blocks updating media even when global @edit=n is lifted.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=y,editobj:$objId=n")
+                val noticesBeforeEditObj = errorsAfterEdit.size
+                val editObjBlocked = session.updateObjectMedia(localId, listOf(0), null)
+                assertTrue("updateObjectMedia must fail under @editobj:<uuid>=n", editObjBlocked.isFailure)
+                assertEquals("No ObjectMedia HTTP POST should be sent under @editobj:<uuid>=n", 1, postedPayloads.size)
+                val errorsAfterEditObj = notices.awaitState(what = "RlvaEditRestricted notice for @editobj=n") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().size > noticesBeforeEditObj
+                }.filterIsInstance<ViewerNotice.Error>()
+                assertEquals(noticesBeforeEditObj + 1, errorsAfterEditObj.size)
+                assertEquals(SessionNoticeReason.RlvaEditRestricted, errorsAfterEditObj.last().typedReason)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionUpdateObjectMediaMapUpdatesMultipleFacesInOnePostAndRollsBackOnFailure() = runBlocking {
+        val seedCapUrl = "https://sim.example.invalid/cap/seed"
+        val objectMediaUrl = "https://sim.example.invalid/cap/ObjectMedia"
+        val objId = UUID.randomUUID()
+        val localId = 5L
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        var failNextPost = false
+
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMedia" to objectMediaUrl)).toByteArray(),
+                )
+
+                objectMediaUrl -> {
+                    val payload = Llsd.parseXml(body).asLlsdMap()!!
+                    if (payload["verb"] == "UPDATE") {
+                        postedPayloads += payload
+                        if (failNextPost) {
+                            HttpResponse(500, "Simulated failure".toByteArray())
+                        } else {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "object_media_data" to payload["object_media_data"],
+                                        "media_version" to "x-mv:0000000002/$objId",
+                                    ),
+                                ).toByteArray(),
+                            )
+                        }
+                    } else {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "object_media_data" to emptyList<Any?>(),
+                                    "media_version" to "x-mv:0000000001/$objId",
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                val existingFace4 = MediaEntry(homeUrl = "https://old4.example.org", widthPx = 512, heightPx = 512)
+                val existingFace5 = MediaEntry(homeUrl = "https://old5.example.org", widthPx = 512, heightPx = 512)
+                val baseFace = FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+                val initialTe = TextureEntry(
+                    default = baseFace,
+                    faces = mapOf(
+                        4 to baseFace.copy(hasMedia = true),
+                        5 to baseFace.copy(hasMedia = true),
+                    ),
+                )
+                session.scene.updateObjectLocal(localId) {
+                    it.copy(
+                        fullId = objId,
+                        textures = initialTe,
+                        mediaEntries = listOf(null, null, null, null, existingFace4, existingFace5),
+                        mediaVersion = "x-mv:0000000001/$objId",
+                    )
+                }
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia capability") { caps ->
+                    caps["ObjectMedia"]
+                }
+
+                val m0 = MediaEntry(homeUrl = "https://face0.example.org", widthPx = 1024, heightPx = 512)
+                val m1 = MediaEntry(homeUrl = "https://face1.example.org", widthPx = 1024, heightPx = 512)
+                val m2 = MediaEntry(homeUrl = "https://face2.example.org", widthPx = 1024, heightPx = 512)
+                val m3 = MediaEntry(homeUrl = "https://face3.example.org", widthPx = 1024, heightPx = 512)
+
+                // 4 configured faces + 2 cleared faces in 1 ObjectMedia POST.
+                val batchResult = session.updateObjectMedia(
+                    localId = localId,
+                    faceEntries = linkedMapOf(
+                        0 to m0,
+                        1 to m1,
+                        2 to m2,
+                        3 to m3,
+                        4 to null,
+                        5 to null,
+                    ),
+                )
+                assertTrue("Expected multi-face ObjectMedia update to succeed", batchResult.isSuccess)
+                assertEquals("Expected exactly 1 ObjectMedia POST", 1, postedPayloads.size)
+
+                val updatedObj = session.scene.get(localId)!!
+                for (face in 0..3) {
+                    assertTrue("Expected face $face hasMedia=true", updatedObj.textures!!.face(face).hasMedia)
+                }
+                for (face in 4..5) {
+                    assertFalse("Expected face $face hasMedia=false", updatedObj.textures!!.face(face).hasMedia)
+                }
+                assertEquals(listOf(m0, m1, m2, m3, null, null), updatedObj.mediaEntries.take(6))
+
+                // On HTTP failure, TextureEntry media flags roll back atomically to pre-call state.
+                failNextPost = true
+                val failedResult = session.updateObjectMedia(
+                    localId = localId,
+                    faceEntries = linkedMapOf(
+                        0 to null,
+                        4 to existingFace4,
+                    ),
+                )
+                assertTrue("Expected HTTP 500 to fail updateObjectMedia", failedResult.isFailure)
+                assertEquals(2, postedPayloads.size)
+
+                val rolledBackObj = session.scene.get(localId)!!
+                assertTrue("Face 0 hasMedia must roll back to true", rolledBackObj.textures!!.face(0).hasMedia)
+                assertFalse("Face 4 hasMedia must roll back to false", rolledBackObj.textures.face(4).hasMedia)
+                assertEquals(m0, rolledBackObj.mediaEntries[0])
+                assertNull(rolledBackObj.mediaEntries[4])
             } finally {
                 session.logout()
                 sc.cancel()

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -317,6 +319,48 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun chatComposerRetainsReadableEditorAt412dpWithRoleplayActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_region", RegionInfo(name = "Ahern", access = 13, handle = 1L))
+
+        composeRule.setContent {
+            WithFontScale(fontScale = 1.0f) {
+                Box(Modifier.fillMaxSize()) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(160.dp)
+        val _ = composeRule.onNodeWithTag("chat_composer_send")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "/42 test") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_channel_label")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.world_chat_channel_label, 42))
+        val _ = composeRule.onNodeWithTag("chat_composer_input").assertWidthIsAtLeast(160.dp)
+        composeRule.runOnIdle { host.chatDrafts.setDraft(ChatDraftKey.Local, "") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("chat_composer_more_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_more_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_shout_switch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_composer_roleplay_toggle").assertIsDisplayed()
+    }
+
+    @Test
     fun groupChatHeaderCollapsesSecondaryButtonsIntoOverflowAt360dpAnd2xFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -526,6 +570,10 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     .assertIsDisplayed()
                     .fetchSemanticsNode()
                     .boundsInRoot
+                val portraitBounds = composeRule.onNodeWithTag("profile_hero_portrait", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
                 val nameBounds = composeRule.onNodeWithTag("profile_display_name", useUnmergedTree = true)
                     .assertIsDisplayed()
                     .fetchSemanticsNode()
@@ -536,19 +584,19 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     .boundsInRoot
 
                 assertTrue(
-                    "profile_display_name ($nameBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
-                    nameBounds.top >= bannerBounds.top - 1f &&
-                        nameBounds.bottom <= bannerBounds.bottom + 1f &&
-                        nameBounds.left >= bannerBounds.left - 1f &&
-                        nameBounds.right <= bannerBounds.right + 1f,
+                    "profile_hero_portrait ($portraitBounds) must overlap bottom edge of profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    portraitBounds.top < bannerBounds.bottom && portraitBounds.bottom > bannerBounds.bottom,
                 )
                 assertTrue(
-                    "profile_status_line ($statusBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
-                    statusBounds.top >= bannerBounds.top - 1f &&
-                        statusBounds.bottom <= bannerBounds.bottom + 1f &&
-                        statusBounds.left >= bannerBounds.left - 1f &&
-                        statusBounds.right <= bannerBounds.right + 1f,
+                    "profile_display_name ($nameBounds) must render below profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    nameBounds.top >= bannerBounds.bottom - 1f,
                 )
+                assertTrue(
+                    "profile_status_line ($statusBounds) must render below profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    statusBounds.top >= bannerBounds.bottom - 1f,
+                )
+                assertNodeWithinHorizontalViewport("profile_display_name", widthDp.toFloat())
+                assertNodeWithinHorizontalViewport("profile_status_line", widthDp.toFloat())
 
                 assertNodeWithinHorizontalViewport("profile_im_btn", widthDp.toFloat())
                 assertNodeWithinHorizontalViewport("profile_offer_tp_btn", widthDp.toFloat())
@@ -791,8 +839,10 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
             )
             val expectedInnerWidthPx = (widthDp - 32) * composeRule.density.density
             assertTrue(
-                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x",
-                headingLayouts.isNotEmpty() &&
+                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x: " +
+                    "bounds=$headingBounds, constraint=${headingLayouts.firstOrNull()?.layoutInput?.constraints?.maxWidth}, lines=${headingLayouts.firstOrNull()?.lineCount}",
+                headingBounds.width >= expectedInnerWidthPx - 1f &&
+                    headingLayouts.isNotEmpty() &&
                     headingLayouts.first().layoutInput.constraints.maxWidth >= expectedInnerWidthPx - 1f &&
                     headingLayouts.first().lineCount == 1,
             )
