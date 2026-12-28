@@ -134,6 +134,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     } else {
         session.bodyYawRadians
     }
+    cameraRig.updateSeatedHeading(if (seatTransform != null) avatarHeadingRad else null)
     cameraRig.stepFollowCam(
         dtSeconds = dt,
         avatarPos = avatarPos,
