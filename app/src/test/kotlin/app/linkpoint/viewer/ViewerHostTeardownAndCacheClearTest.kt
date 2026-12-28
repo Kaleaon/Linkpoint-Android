@@ -9,6 +9,8 @@ import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -26,8 +28,6 @@ import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.CapturedSnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -164,7 +164,7 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     @Test
-    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(Dispatchers.IO) {
+    fun clearedLastCapturedSnapshotFallsBackSafelyToNullForBugReportAndOutfitCapture() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("snapshot_null_fallback")
         seedAllSixTransientUiFlows(host)
         host.activeWorldCaptureHook = null
@@ -211,7 +211,7 @@ class ViewerHostTeardownAndCacheClearTest {
     }
 
     @Test
-    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(Dispatchers.IO) {
+    fun clearCacheBucketMeshesAssetsClearsLandmarkAssetCache() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("clear_meshes_assets_bucket")
         val assetId = UUID.randomUUID()
         val cache = landmarkCache(host)
@@ -331,7 +331,7 @@ class ViewerHostTeardownAndCacheClearTest {
             seedVoiceLiveCaptions(host)
 
             val done = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(Dispatchers.IO)
+            val scope = liveIoTestScope()
             try {
                 val _ = scope.launch {
                     host.switchActiveGridCache(targetGrid)
@@ -720,7 +720,7 @@ class ViewerHostTeardownAndCacheClearTest {
             seedTransientClipboardsAndTargets(host)
 
             val done = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(Dispatchers.IO)
+            val scope = liveIoTestScope()
             try {
                 val _ = scope.launch {
                     host.switchActiveGridCache(targetGrid)
@@ -876,7 +876,7 @@ class ViewerHostTeardownAndCacheClearTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
-    fun clearCachesAndRelogOrdersLogoutBeforePurgeAndRelogsWhenCredentialsPresent() = runBlocking(Dispatchers.IO) {
+    fun clearCachesAndRelogOrdersLogoutBeforePurgeAndRelogsWhenCredentialsPresent() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("relog_order_and_credentials")
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
@@ -929,7 +929,7 @@ class ViewerHostTeardownAndCacheClearTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
-    fun clearCachesAndRelogLogoutTimeoutResetsTransientStatePurgesAndLandsOnLoginScreen() = runBlocking(Dispatchers.IO) {
+    fun clearCachesAndRelogLogoutTimeoutResetsTransientStatePurgesAndLandsOnLoginScreen() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("relog_logout_timeout")
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
@@ -968,7 +968,7 @@ class ViewerHostTeardownAndCacheClearTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
-    fun clearCachesAndRelogDoesNotAutoLoginWhenSecretBlankOrTosUnaccepted() = runBlocking(Dispatchers.IO) {
+    fun clearCachesAndRelogDoesNotAutoLoginWhenSecretBlankOrTosUnaccepted() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("relog_no_auto_login")
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
@@ -1011,7 +1011,7 @@ class ViewerHostTeardownAndCacheClearTest {
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     @Test
-    fun clearCachesAndRelogAutoRelogsOnLocalGridWithoutSecret() = runBlocking(Dispatchers.IO) {
+    fun clearCachesAndRelogAutoRelogsOnLocalGridWithoutSecret() = runBlocking(liveIoTestDispatcher()) {
         val host = createHost("relog_local_grid")
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
