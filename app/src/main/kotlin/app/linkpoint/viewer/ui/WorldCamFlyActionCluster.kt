@@ -795,12 +795,13 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 renderFlyChip()
             }
         } else if (bottomButtons.isNotEmpty()) {
+            val bottomRowScrollState = rememberScrollState()
             val rowModifier = if (maxClusterWidthDp.isSpecified) {
                 Modifier
                     .widthIn(max = maxClusterWidthDp)
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(bottomRowScrollState)
             } else if (!isDefaultBottomOrder) {
-                Modifier.horizontalScroll(rememberScrollState())
+                Modifier.horizontalScroll(bottomRowScrollState)
             } else {
                 Modifier
             }

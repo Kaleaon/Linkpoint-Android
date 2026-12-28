@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.ui.components.resolveCyberpunkCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkRadioColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetryCardColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
@@ -29,6 +31,7 @@ import app.linkpoint.viewer.ui.resolveFloaterSurfaceBorder
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastSurfaceAlpha
+import app.linkpoint.viewer.ui.resolveShellTabBadgeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
@@ -100,8 +103,57 @@ class CyberpunkChromeContrastGuardrailTest {
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             )
 
-            // 3. CyberpunkShell inactive tab border vs surfaceContainer
+            // 3. CyberpunkShell inactive tab border, label, and icon vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
+            checkContrast(
+                failures,
+                "$tag inactive tab label",
+                shellChrome.inactiveTabLabel,
+                cs.surfaceContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag inactive tab icon",
+                shellChrome.inactiveTabIcon,
+                cs.surfaceContainer,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            // 3b. CyberpunkShell header title and subtitle vs surfaceContainerLow, plus active unread badge
+            checkContrast(
+                failures,
+                "$tag header title",
+                shellChrome.headerTitle,
+                cs.surfaceContainerLow,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag header subtitle",
+                shellChrome.headerSubtitle,
+                cs.surfaceContainerLow,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val activeBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = true,
+                activeTabContainerColor = shellChrome.activeTabContainer,
+            )
+            checkContrast(
+                failures,
+                "$tag active unread badge container",
+                activeBadge.container,
+                shellChrome.activeTabContainer,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag active unread badge content",
+                activeBadge.content,
+                activeBadge.container,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
 
             // 4. CyberpunkShell rail edge, compact merged rail header, and top bar dividers vs adjacent surfaces
             checkContrast(failures, "$tag rail / compact header divider", shellChrome.railDivider, cs.surfaceContainerLowest)
@@ -429,6 +481,7 @@ class CyberpunkChromeContrastGuardrailTest {
             "royals",
             "amber",
             "midcentury",
+            "pipboy",
             "cassette",
             "charcoal",
             "bauhaus",
@@ -470,6 +523,35 @@ class CyberpunkChromeContrastGuardrailTest {
             assertTrue(
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.inactiveTabBorder, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey inactive tab label contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.inactiveTabLabel, cs.surfaceContainer) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$paletteKey inactive tab icon contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.inactiveTabIcon, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey header title contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.headerTitle, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$paletteKey header subtitle contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.headerSubtitle, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val activeBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = true,
+                activeTabContainerColor = shellChrome.activeTabContainer,
+            )
+            assertTrue(
+                "$paletteKey active unread badge container contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(activeBadge.container, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active unread badge content contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(activeBadge.content, activeBadge.container) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertEquals(
                 "$paletteKey compact/rail divider must be opaque",
@@ -1401,6 +1483,53 @@ class CyberpunkChromeContrastGuardrailTest {
                 )
                 checkContrast(
                     failures,
+                    "$tag shell inactiveTabLabel",
+                    shellChrome.inactiveTabLabel,
+                    cs.surfaceContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell inactiveTabIcon",
+                    shellChrome.inactiveTabIcon,
+                    cs.surfaceContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell headerTitle",
+                    shellChrome.headerTitle,
+                    cs.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell headerSubtitle",
+                    shellChrome.headerSubtitle,
+                    cs.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                val activeBadge = resolveShellTabBadgeColors(
+                    colorScheme = cs,
+                    active = true,
+                    activeTabContainerColor = shellChrome.activeTabContainer,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell active unread badge container",
+                    activeBadge.container,
+                    shellChrome.activeTabContainer,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell active unread badge content",
+                    activeBadge.content,
+                    activeBadge.container,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
                     "$tag shell railDivider",
                     shellChrome.railDivider,
                     cs.surfaceContainerLowest,
@@ -1960,6 +2089,86 @@ class CyberpunkChromeContrastGuardrailTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun cyberpunkTelemetryCardColorsMeetContrastAgainstBothFillAndBackdropAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                val backingSurface = resolved.cardContrastSurface.copy(alpha = 1f)
+                val tag = "${palette.key} (hc=$highContrast)"
+
+                // 1. Opaque telemetry card fill over cardContrastSurface
+                val opaqueColors = resolveCyberpunkTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    backdropColor = backingSurface,
+                    accentColor = cs.primary,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag opaque card border vs fill", opaqueColors.border, cs.surfaceContainerLow, chromeFloor)
+                checkContrast(failures, "$tag opaque card border vs backdrop", opaqueColors.border, backingSurface, chromeFloor)
+                checkContrast(failures, "$tag opaque card tick vs fill", opaqueColors.tick, cs.surfaceContainerLow, chromeFloor)
+                checkContrast(failures, "$tag opaque card tick vs backdrop", opaqueColors.tick, backingSurface, chromeFloor)
+
+                // 2. Translucent status-tinted fills (Lag Meter causes / bottleneck tiles / AvatarHealthSheet)
+                val tints = listOf(
+                    "warn" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                        parentSurface = backingSurface,
+                        tintSource = extra.warn,
+                        blendFraction = 0.14f,
+                        highContrast = highContrast,
+                    ),
+                    "error" to AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                        parentSurface = backingSurface,
+                        tintSource = cs.error,
+                        blendFraction = 0.14f,
+                        highContrast = highContrast,
+                    ),
+                )
+                for ((tintLabel, tinted) in tints) {
+                    val compositedFill = ColorContrast.compositeOver(tinted.containerColor, backingSurface)
+                    for ((mode, explicitBorder) in listOf("explicit" to tinted.borderColor, "implicit" to null)) {
+                        val cardColors = resolveCyberpunkTelemetryCardColors(
+                            colorScheme = cs,
+                            containerColor = tinted.containerColor,
+                            backdropColor = backingSurface,
+                            accentColor = tinted.iconTint,
+                            borderColor = explicitBorder,
+                            highContrast = highContrast,
+                        )
+                        checkContrast(failures, "$tag $tintLabel $mode border vs fill", cardColors.border, compositedFill, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode border vs backdrop", cardColors.border, backingSurface, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode tick vs fill", cardColors.tick, compositedFill, chromeFloor)
+                        checkContrast(failures, "$tag $tintLabel $mode tick vs backdrop", cardColors.tick, backingSurface, chromeFloor)
+                    }
+                }
+
+                // 3. Transparent container / Unspecified backdrop fallback
+                val fallbackColors = resolveCyberpunkTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = Color.Transparent,
+                    backdropColor = Color.Unspecified,
+                    accentColor = cs.primary,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag fallback border vs surface", fallbackColors.border, cs.surface, chromeFloor)
+                checkContrast(failures, "$tag fallback tick vs surface", fallbackColors.tick, cs.surface, chromeFloor)
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk ThemedTelemetryCard contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(
