@@ -930,8 +930,15 @@ internal fun MapScreen(
             val availH = maxHeight
             val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
             val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+            val shellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
+            val needsUpperOverlayBottomPadding = !showPortraitBottomChrome && activeTeleportFailure == null
             val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
-            val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
+            val inspectorAvailHeightDp = if (needsUpperOverlayBottomPadding) {
+                (availH - shellOverlayBottom).coerceAtLeast(0.dp).value
+            } else {
+                availH.value
+            }
+            val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(inspectorAvailHeightDp).dp
             val currentRecoveryContent = rememberUpdatedState<(@Composable (Modifier) -> Unit)> { recoveryMod ->
                 activeTeleportFailure?.let { failure ->
                     renderTeleportRecoverySheet(failure, recoveryMod)
@@ -1040,7 +1047,7 @@ internal fun MapScreen(
                     }
                 } else {
                     val portraitRecoveryMaxHeight = if (availH < 360.dp) {
-                        (availH - 180.dp).coerceAtLeast(96.dp)
+                        (availH - 180.dp - shellOverlayBottom).coerceAtLeast(96.dp)
                     } else {
                         (availH * 0.42f).coerceIn(140.dp, 320.dp)
                     }
@@ -1060,13 +1067,27 @@ internal fun MapScreen(
                                 movableInspector(
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .fillMaxWidth(),
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (needsUpperOverlayBottomPadding) {
+                                                Modifier.shellOverlayBottomPadding()
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                             LinkpointSnackbarHost(
                                 hostState = snack,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
+                                    .then(
+                                        if (needsUpperOverlayBottomPadding) {
+                                            Modifier.shellOverlayBottomPadding()
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
                                     .padding(
                                         horizontal = LocalLinkpointDensity.current.screenPadding,
@@ -1083,6 +1104,13 @@ internal fun MapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(cs.background)
+                                    .then(
+                                        if (!showPortraitBottomChrome) {
+                                            Modifier.shellOverlayBottomPadding()
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .padding(
                                         start = LocalLinkpointDensity.current.screenPadding,
                                         end = LocalLinkpointDensity.current.screenPadding,

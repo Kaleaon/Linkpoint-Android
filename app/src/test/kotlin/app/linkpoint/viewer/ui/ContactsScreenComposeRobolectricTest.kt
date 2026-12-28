@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -396,5 +401,97 @@ class ContactsScreenComposeRobolectricTest {
             app.host.deleteContact(aria.id)
             app.host.imTarget.value = null
         }
+    }
+
+    @Test
+    fun contactEditorSaveAndCancelClearFloatingDockWhenScrolled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.reset()
+        val viewportHeight = 520.dp
+        val dockBottomInset = 84.dp
+        val dockTopEdge = viewportHeight - dockBottomInset
+        val aria = Contact(
+            id = ariaId.toString(),
+            name = "Aria Vance",
+            note = "Region builder and Linden Homes decorator.\n" +
+                "Prefers late evening builds in Ahern.\n" +
+                "Maintains shared texture library and mesh prefabs for the community sandbox.",
+            links = listOf(
+                ContactLink(LinkService.TELEGRAM, "@aria_sl", "https://t.me/aria_sl"),
+                ContactLink(LinkService.DISCORD, "aria#4092", null),
+                ContactLink(LinkService.WEB, "https://aria.example.com", "https://aria.example.com"),
+                ContactLink(LinkService.WEB, "https://portfolio.aria.example.com", "https://portfolio.aria.example.com"),
+            ),
+            savedAt = 1_000L,
+            updatedAt = 1_000L,
+        )
+        app.host.saveContact(aria)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(
+                        LocalShellOverlayInsets provides PaddingValues(bottom = dockBottomInset),
+                    ) {
+                        Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                            ContactsScreen(host = app.host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("contact_edit_${aria.id}").performClick()
+            composeRule.waitForIdle()
+
+            val saveNode = composeRule.onNodeWithText(app.getString(R.string.shell_bug_report_save))
+            val cancelNode = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel))
+            val _ = saveNode.performScrollTo().assertIsDisplayed()
+            val _ = cancelNode.performScrollTo().assertIsDisplayed()
+
+            val saveBounds = saveNode.getUnclippedBoundsInRoot()
+            val cancelBounds = cancelNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Save button bottom (${saveBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+                saveBounds.bottom <= dockTopEdge + 1.dp,
+            )
+            assertTrue(
+                "Cancel button bottom (${cancelBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+                cancelBounds.bottom <= dockTopEdge + 1.dp,
+            )
+        } finally {
+            app.host.deleteContact(aria.id)
+        }
+    }
+
+    @Test
+    fun contactsEmptyStateActionClearsFloatingDockOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.contacts.value = emptyList()
+        app.host.subViews.reset()
+        val viewportHeight = 360.dp
+        val dockBottomInset = 84.dp
+        val dockTopEdge = viewportHeight - dockBottomInset
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = dockBottomInset),
+                ) {
+                    Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                        ContactsScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val ctaNode = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+        val _ = ctaNode.performScrollTo().assertIsDisplayed()
+        val ctaBounds = ctaNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Empty-state CTA bottom (${ctaBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+            ctaBounds.bottom <= dockTopEdge + 1.dp,
+        )
     }
 }

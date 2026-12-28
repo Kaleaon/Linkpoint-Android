@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -494,5 +496,165 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
             defaultLook.badgeShape is RoundedCornerShape,
         )
         assertEquals(CircleShape, defaultLook.hudStatusIndicatorShape)
+    }
+
+    @Test
+    fun compactPortraitRecoverySheetClearsFloatingDockWithoutClippingSearchBar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+        val viewportHeight = 340.dp
+        val dockBottomInset = 72.dp
+        val dockTopEdge = viewportHeight - dockBottomInset
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = dockBottomInset),
+                ) {
+                    Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+
+        val attempt = host.session.startTeleportSession("Ahern", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(
+            reason = "Destination region is full",
+            reasonCode = "REGION_FULL",
+            attemptId = attempt,
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_floating_search_bar").assertIsDisplayed()
+
+        val searchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+        val recoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact recovery sheet bottom (${recoveryBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+            recoveryBounds.bottom <= dockTopEdge + 1.dp,
+        )
+        assertTrue(
+            "Compact recovery sheet top (${recoveryBounds.top}) must not clip floating search bar (${searchBounds.bottom})",
+            searchBounds.bottom <= recoveryBounds.top + 1.dp,
+        )
+    }
+
+    @Test
+    fun compactPortraitExpandedInspectorAndSnackbarClearFloatingDock() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+        val compactHeight = 340.dp
+        val dockBottomInset = 72.dp
+        val dockTopEdge = compactHeight - dockBottomInset
+        var viewportHeight by mutableStateOf(420.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = dockBottomInset),
+                ) {
+                    Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand inspector while portrait bottom chrome is visible, then enter compact height (< 360dp).
+        val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            viewportHeight = compactHeight
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_floating_search_bar").assertIsDisplayed()
+
+        val searchBounds = composeRule.onNodeWithTag("map_floating_search_bar").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("map_inspector_handle").getUnclippedBoundsInRoot()
+        val inspectorBounds = composeRule.onNodeWithTag("map_inspector_scroll").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expanded inspector bottom (${inspectorBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+            inspectorBounds.bottom <= dockTopEdge + 1.dp,
+        )
+        assertTrue(
+            "Expanded inspector handle top (${handleBounds.top}) must not clip floating search bar (${searchBounds.bottom})",
+            searchBounds.bottom <= handleBounds.top + 1.dp,
+        )
+
+        // Trigger LinkpointSnackbarHost via Copy SLurl and verify the snackbar clears the floating dock.
+        val _ = composeRule.onNodeWithTag("map_share_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_copy_slurl").performClick()
+        composeRule.waitForIdle()
+
+        val snackbarNode = composeRule.onNodeWithText("Copied SLurl", substring = true)
+        val _ = snackbarNode.assertIsDisplayed()
+        val snackbarBounds = snackbarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact portrait snackbar bottom (${snackbarBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+            snackbarBounds.bottom <= dockTopEdge + 1.dp,
+        )
+    }
+
+    @Test
+    fun standardPortraitRecoverySheetAboveFooterHasNoDoubleDockPadding() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+        val viewportHeight = 480.dp
+        val dockBottomInset = 72.dp
+        val dockTopEdge = viewportHeight - dockBottomInset
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = dockBottomInset),
+                ) {
+                    Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+
+        val attempt = host.session.startTeleportSession("Ahern", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(
+            reason = "Destination region is full",
+            reasonCode = "REGION_FULL",
+            attemptId = attempt,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_portrait_footer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_sheet").assertIsDisplayed()
+
+        val recoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("map_portrait_footer").getUnclippedBoundsInRoot()
+        val bookmarkBounds = composeRule.onNodeWithTag("map_create_landmark_button").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Recovery sheet (${recoveryBounds.bottom}) must sit directly above portrait footer (${footerBounds.top})",
+            recoveryBounds.bottom <= footerBounds.top + 1.dp,
+        )
+        val gapAboveFooter = footerBounds.top - recoveryBounds.bottom
+        assertTrue(
+            "Recovery sheet must not add duplicate dock padding above portrait footer; gap was $gapAboveFooter",
+            gapAboveFooter < 32.dp,
+        )
+        assertTrue(
+            "Portrait footer actions (${bookmarkBounds.bottom}) must clear floating dock top edge ($dockTopEdge)",
+            bookmarkBounds.bottom <= dockTopEdge + 1.dp,
+        )
     }
 }

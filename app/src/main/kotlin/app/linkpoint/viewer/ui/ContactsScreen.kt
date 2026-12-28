@@ -259,7 +259,9 @@ internal fun ContactsScreen(
                                     groups.isEmpty() -> {
                                         LinkpointStateBlock(
                                             message = stringResource(R.string.social_contacts_groups_empty),
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -271,7 +273,9 @@ internal fun ContactsScreen(
                                             ),
                                             actionLabel = stringResource(R.string.social_contacts_clear_search),
                                             onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -362,7 +366,9 @@ internal fun ContactsScreen(
                                     muteList.isEmpty() -> {
                                         LinkpointStateBlock(
                                             message = stringResource(R.string.social_contacts_blocked_empty),
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -374,7 +380,9 @@ internal fun ContactsScreen(
                                             ),
                                             actionLabel = stringResource(R.string.social_contacts_clear_search),
                                             onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -447,7 +455,8 @@ internal fun ContactsScreen(
                                             onAction = { showAddDialog = true },
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
+                                                .verticalScroll(rememberScrollState())
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -461,7 +470,8 @@ internal fun ContactsScreen(
                                             onAction = { searchQuery = "" },
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
+                                                .verticalScroll(rememberScrollState())
+                                                .shellOverlayBottomPadding(),
                                         )
                                     }
 
@@ -942,7 +952,11 @@ private fun ContactEditor(
     var error by remember { mutableStateOf<String?>(null) }
     val density = LocalLinkpointLook.current.densityTokens
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(density.screenPadding)
+            .shellOverlayBottomPadding(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
