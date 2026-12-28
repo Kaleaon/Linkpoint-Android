@@ -4,9 +4,6 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,7 +20,7 @@ class ObjectPropertiesMergeTest {
     private val noopHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
 
     private fun withSession(block: (ViewerSession) -> Unit) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(http = noopHttp, scope = scope)
             block(session)
@@ -229,5 +226,79 @@ class ObjectPropertiesMergeTest {
         assertEquals("New desc", updated.description)
         assertEquals("Teleport", updated.touchName)
         assertEquals("Ride", updated.sitName)
+    }
+
+    @Test
+    fun creationDatePreservesNonZeroValueAcrossMergesAndFamilyUpdates() = withSession { session ->
+        val objectId = UUID(0x1000L, 4L)
+        val ownerId = UUID(0x2000L, 4L)
+        val initialCreationUs = 1_741_910_400_000_000L
+        val updatedCreationUs = 1_742_000_000_000_000L
+
+        session.handleObjectProperties(
+            Incoming.ObjectProperties(
+                listOf(
+                    ObjectInspectInfo(
+                        objectId = objectId,
+                        ownerId = ownerId,
+                        name = "Oak Chair",
+                        creationDate = initialCreationUs,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(initialCreationUs, session.objectProperties.value[objectId]?.creationDate)
+
+        // Follow-up ObjectProperties with creationDate = 0L preserves existing non-zero timestamp.
+        session.handleObjectProperties(
+            Incoming.ObjectProperties(
+                listOf(
+                    ObjectInspectInfo(
+                        objectId = objectId,
+                        ownerId = ownerId,
+                        name = "Oak Chair",
+                        creationDate = 0L,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(initialCreationUs, session.objectProperties.value[objectId]?.creationDate)
+
+        // Follow-up ObjectPropertiesFamily also preserves cached creationDate.
+        session.handleObjectPropertiesFamily(
+            Incoming.ObjectPropertiesFamily(
+                requestFlags = 0L,
+                objectId = objectId,
+                ownerId = ownerId,
+                groupId = UUID(0L, 0L),
+                name = "Oak Chair",
+                description = "Frame",
+                baseMask = 0x7FFFFFFFL,
+                ownerMask = 0x7FFFFFFFL,
+                groupMask = 0x7FFFFFFFL,
+                everyoneMask = 0x7FFFFFFFL,
+                nextOwnerMask = 0x7FFFFFFFL,
+                saleType = 0,
+                salePrice = 0,
+                lastOwnerId = UUID(0L, 0L),
+            ),
+        )
+        session.flushPendingObjectMetadata()
+        assertEquals(initialCreationUs, session.objectProperties.value[objectId]?.creationDate)
+
+        // Follow-up ObjectProperties with a newer non-zero creationDate updates the stored value.
+        session.handleObjectProperties(
+            Incoming.ObjectProperties(
+                listOf(
+                    ObjectInspectInfo(
+                        objectId = objectId,
+                        ownerId = ownerId,
+                        name = "Oak Chair",
+                        creationDate = updatedCreationUs,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(updatedCreationUs, session.objectProperties.value[objectId]?.creationDate)
     }
 }

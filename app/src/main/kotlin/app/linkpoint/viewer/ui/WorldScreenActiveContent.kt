@@ -70,6 +70,8 @@ internal fun WorldScreenActiveContent(
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
     isDesktopFloatersActive: Boolean = false,
+    desktopFloaterFocused: Boolean = false,
+    desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
@@ -77,6 +79,7 @@ internal fun WorldScreenActiveContent(
     hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
+    desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -171,6 +174,8 @@ internal fun WorldScreenActiveContent(
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
     state.isDesktopFloatersActive = isDesktopFloatersActive
+    state.desktopFloaterFocused = desktopFloaterFocused
+    state.desktopModalOverlayOpen = desktopModalOverlayOpen
     state.onOpenDockedPane = onOpenDockedPane
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady
@@ -180,6 +185,7 @@ internal fun WorldScreenActiveContent(
     state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
         host.setDesktopCameraHudVisible(false)
     }
+    state.desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi

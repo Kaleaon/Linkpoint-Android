@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.SharedPreferences
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
@@ -43,7 +44,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -296,11 +296,11 @@ class Lazy3dInitAndIdlePauseTest {
 
     @Test
     fun `source contracts enforce lazy init in WorldScreen and PlanetScreen, idle stop, and trimMemory release`() {
-        val linkpointApp = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/LinkpointApp.kt").readText()
-        val worldScreen = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
-        val planetScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt").readText()
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val linkpointApp = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
+        val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val planetScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         // LinkpointApp.onCreate must not eagerly initialize Filament or MobileMaterialCompiler.
         val onCreateBody = linkpointApp.substringAfter("override fun onCreate()").substringBefore("/**")
@@ -334,12 +334,6 @@ class Lazy3dInitAndIdlePauseTest {
         assertTrue(root.contains("host.setWorldTabActive(isWorld)"))
         assertTrue(root.contains("host.releaseParkedWorldSignal.collectAsStateWithLifecycle()"))
         assertTrue(root.contains("worldVisited = false"))
-    }
-
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
     }
 
     private class InMemoryPrefs : SharedPreferences {

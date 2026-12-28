@@ -31,6 +31,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -42,7 +45,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -83,6 +88,12 @@ class TabletNonWorldSplitNestingRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun setSessionAgentId(session: ViewerSession, agentId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, agentId)
     }
 
     private fun advanceFrames(count: Int = 6) {
@@ -718,6 +729,243 @@ class TabletNonWorldSplitNestingRobolectricTest {
         }
         advanceFrames()
         val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun chatDetailInspector_rendersImConferenceAndGroupMessagesAndSwitchesCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000910")
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000911")
+        val confId = UUID.fromString("00000000-0000-4000-8000-000000000912")
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000000913")
+        val imSessionKey = Messages.imSessionId(selfId, peerA)
+        val prevChatLogsEnabled = host.chatLogsEnabled.value
+        host.setChatLogsEnabled(false)
+
+        setSessionAgentId(host.session, selfId)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = peerA,
+                    fromName = "Local Greeter",
+                    text = "Local plaza hello",
+                    timestampMs = 1000L,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Alice Resident",
+                    text = "Incoming IM from Alice",
+                    sessionId = imSessionKey,
+                    outgoing = false,
+                    timestampMs = 2000L,
+                ),
+                ChatEntry(
+                    id = 3L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Me Resident",
+                    text = "Outgoing IM reply to Alice",
+                    sessionId = imSessionKey,
+                    outgoing = true,
+                    timestampMs = 3000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceChat",
+            mapOf(
+                confId to listOf(
+                    ConferenceChatEntry(
+                        id = 10L,
+                        sessionId = confId,
+                        fromId = peerA,
+                        fromName = "Cara Resident",
+                        text = "Incoming conference update",
+                        outgoing = false,
+                        timestampMs = 4000L,
+                    ),
+                    ConferenceChatEntry(
+                        id = 11L,
+                        sessionId = confId,
+                        fromId = selfId,
+                        fromName = "Me Resident",
+                        text = "Outgoing conference reply",
+                        outgoing = true,
+                        timestampMs = 5000L,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 20L,
+                        groupId = groupId,
+                        fromId = peerA,
+                        fromName = "Eve Resident",
+                        text = "Incoming group notice",
+                        outgoing = false,
+                        timestampMs = 6000L,
+                    ),
+                    GroupChatEntry(
+                        id = 21L,
+                        groupId = groupId,
+                        fromId = selfId,
+                        fromName = "Me Resident",
+                        text = "Outgoing group reply",
+                        outgoing = true,
+                        timestampMs = 7000L,
+                    ),
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        fun onInspectorText(text: String) = composeRule.onNode(
+            hasText(text) and hasAnyAncestor(hasTestTag("detail_inspector_chat")),
+        )
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.CHAT,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+            advanceFrames()
+
+            // IM thread renders both incoming and outgoing XOR-keyed messages, not the empty placeholder.
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
+            onInspectorText("Local plaza hello").assertDoesNotExist()
+            onInspectorText("Incoming conference update").assertDoesNotExist()
+            onInspectorText("Incoming group notice").assertDoesNotExist()
+
+            // Enter a draft in the IM thread to confirm switching isolates drafts.
+            composeRule.onNodeWithTag("detail_chat_reply_input")
+                .performTextInput("Draft for Alice")
+            advanceFrames()
+
+            // Switching to Conference shows conference messages immediately and isolates the draft.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Conference(confId, "Design Sync"))
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming conference update").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing conference reply").assertIsDisplayed()
+            onInspectorText("Incoming IM from Alice").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+            // Switching to Group shows group messages immediately and isolates the draft.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming group notice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing group reply").assertIsDisplayed()
+            onInspectorText("Incoming conference update").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+            // Switching to Local shows local messages without group leakage.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Local)
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Local plaza hello").assertIsDisplayed()
+            onInspectorText("Incoming group notice").assertDoesNotExist()
+
+            // Switching back to the IM thread restores its messages without leaking other threads.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+            }
+            advanceFrames()
+            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
+            onInspectorText("Local plaza hello").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+        } finally {
+            setSessionAgentId(host.session, null)
+            setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
+            setSessionFlow(host.session, "_conferenceChat", emptyMap<UUID, List<ConferenceChatEntry>>())
+            setSessionFlow(host.session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            host.setChatLogsEnabled(prevChatLogsEnabled)
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_disconnectedNullSelfIdShowsEmptyPlaceholderSafely() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000920")
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000921")
+
+        setSessionAgentId(host.session, null)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Alice Resident",
+                    text = "Prior connected session IM",
+                    sessionId = Messages.imSessionId(selfId, peerA),
+                    timestampMs = 1000L,
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.CHAT,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+            advanceFrames()
+
+            val _ = composeRule.onNodeWithText(noMessagesText).assertIsDisplayed()
+        } finally {
+            setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
+        }
     }
 
     @Test

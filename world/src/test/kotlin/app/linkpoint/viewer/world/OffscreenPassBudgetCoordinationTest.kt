@@ -200,20 +200,157 @@ class OffscreenPassBudgetCoordinationTest {
         assertEquals(1, refractionFramesSinceRedraw)
         assertEquals(1, mirrorFramesSinceRedraw)
 
-        // When refraction is deferred and particles are active, resolveParticleSceneDepthPlan
-        // still selects SceneDepthPass (Requirement 9).
+        // When refraction is deferred on a frame where RefractionPass already holds a valid cached
+        // depth texture, resolveParticleSceneDepthPlan reuses REFRACTION_DEPTH, skips SceneDepthPass,
+        // and releases any duplicate SceneDepthPass target.
         val depthDecision = resolveParticleSceneDepthPlan(
             hasActiveParticles = true,
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = redrawRefraction,
+            refractionActiveAndValid = true,
             hasRefractionDepthTexture = true,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
         )
-        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, depthDecision.source)
-        assertTrue(depthDecision.shouldRunSceneDepthPass)
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, depthDecision.source)
+        assertFalse(depthDecision.shouldRunSceneDepthPass)
+        assertTrue(depthDecision.shouldReleaseSceneDepthTarget)
+    }
+
+    @Test
+    fun coordinatorBudgetsSceneDepthPassUnderFullBalancedModerateLoadAndGpuBackpressure() {
+        val coordinator = OffscreenPassFrameCoordinator()
+
+        // Under gpuBackpressure, budgetCap = 0 -> optional SCENE_DEPTH is deferred.
+        val backpressurePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                sceneDepthEligible = true,
+                sceneDepthMissingTarget = true,
+            ),
+        )
+        assertEquals(0, backpressurePlan.budgetCapUnits)
+        assertEquals(0, backpressurePlan.usedCostUnits)
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // Under CONSERVE, budgetCap = 0 -> SCENE_DEPTH is deferred.
+        val conservePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                sceneDepthEligible = true,
+                sceneDepthMissingTarget = false,
+            ),
+        )
+        assertEquals(0, conservePlan.budgetCapUnits)
+        assertTrue(conservePlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // Under BALANCED (1 unit) or moderateLoad (1 unit), SCENE_DEPTH shares the 1-unit cap
+        // with other offscreen passes and never exceeds budgetCap.
+        coordinator.reset()
+        val balancedPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+                projectorShadowEligible = true,
+            ),
+        )
+        assertEquals(1, balancedPlan.budgetCapUnits)
+        assertEquals(1, balancedPlan.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.PLANAR_MIRROR), balancedPlan.executedPasses)
+        assertTrue(balancedPlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // On the next frame under moderateLoad (1 unit), deferred SCENE_DEPTH advances ahead of
+        // freshly-eligible passes due to deferral-age fairness.
+        val moderatePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = true,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+            ),
+        )
+        assertEquals(1, moderatePlan.budgetCapUnits)
+        assertEquals(1, moderatePlan.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.SCENE_DEPTH), moderatePlan.executedPasses)
+        assertTrue(moderatePlan.isDeferred(OffscreenPassKind.PLANAR_MIRROR))
+
+        // Under FULL (2 units), SCENE_DEPTH executes alongside another 1-unit camera pass.
+        coordinator.reset()
+        val fullPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+                localProbeEligible = true,
+            ),
+        )
+        assertEquals(2, fullPlan.budgetCapUnits)
+        assertEquals(2, fullPlan.usedCostUnits)
+        assertEquals(
+            setOf(OffscreenPassKind.PLANAR_MIRROR, OffscreenPassKind.SCENE_DEPTH),
+            fullPlan.executedPasses,
+        )
+        assertTrue(fullPlan.isDeferred(OffscreenPassKind.LOCAL_PROBE))
+    }
+
+    @Test
+    fun unbindBeforeWriteOrderingIsPreservedBeforeSceneDepthAndRefractionPasses() {
+        val events = mutableListOf<String>()
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+        var boundDepth: String? = sceneDepth
+
+        // Frame with active particles in a dry region where coordinator grants SCENE_DEPTH redraw:
+        // particle depth must be unbound before sceneDepthPass.render and rebound afterward.
+        val decision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = true,
+        )
+        assertTrue(decision.shouldRunSceneDepthPass)
+        if (decision.shouldRunSceneDepthPass) {
+            boundDepth = null
+            events += "unbindParticleDepth"
+            events += "renderSceneDepthPass"
+        }
+        boundDepth = selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth)
+        events += "bindParticleDepth:$boundDepth"
+
+        assertEquals(
+            listOf("unbindParticleDepth", "renderSceneDepthPass", "bindParticleDepth:scene_depth"),
+            events,
+        )
+        assertSame(sceneDepth, boundDepth)
     }
 
     @Test
@@ -297,5 +434,99 @@ class OffscreenPassBudgetCoordinationTest {
                 hasActiveParticles = true,
             ),
         )
+    }
+
+    @Test
+    fun deferredPlanarMirrorDoesNotReuseAnotherMirrorsReflection() {
+        assertTrue(canReuseDeferredPlanarMirror(true, 101L, 101L))
+        assertFalse(canReuseDeferredPlanarMirror(true, 101L, 102L))
+        assertFalse(canReuseDeferredPlanarMirror(false, 101L, 101L))
+        assertFalse(canReuseDeferredPlanarMirror(true, null, 101L))
+    }
+
+    @Test
+    fun coordinatorBudgetsProjectorGoboAtlasPassAndPreservesPendingCompositeWhenDeferred() {
+        val coordinator = OffscreenPassFrameCoordinator()
+        val goboState = ProjectorGoboAtlas.State<String>()
+        val tex0 = "gobo_slot_0"
+        val tex1 = "gobo_slot_1"
+        val atlas = "gobo_atlas"
+
+        // Resolving two distinct gobos sets pendingCompositeRequest and falls back to slot0 direct + slot1 3f.
+        val initialPlan = goboState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = tex0,
+            srgb0 = false,
+            hasProjector1 = true,
+            tex1 = tex1,
+            srgb1 = true,
+        )
+        assertTrue(initialPlan.needsComposite)
+        assertEquals(1f, initialPlan.useFlag0, 0f)
+        assertEquals(3f, initialPlan.useFlag1, 0f)
+        val pendingReq = goboState.pendingCompositeRequest
+        assertTrue(pendingReq != null)
+
+        // Frame 0: gpuBackpressure yields budgetCap = 0 -> PROJECTOR_GOBO_ATLAS is deferred and pending request stays intact.
+        val deferredBackpressure = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+            ),
+        )
+        assertEquals(0, deferredBackpressure.budgetCapUnits)
+        assertTrue(deferredBackpressure.isDeferred(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertSame(pendingReq, goboState.pendingCompositeRequest)
+
+        // Frame 1: under BALANCED (cap = 1) with a higher-urgency missing-target camera pass,
+        // PROJECTOR_GOBO_ATLAS defers and slot 1 keeps its 3f fallback with pending request intact.
+        val deferredContention = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+                waterRefractionEligible = true,
+                waterRefractionMissingTarget = true,
+            ),
+        )
+        assertEquals(1, deferredContention.budgetCapUnits)
+        assertEquals(1, deferredContention.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.WATER_REFRACTION), deferredContention.executedPasses)
+        assertTrue(deferredContention.isDeferred(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertSame(pendingReq, goboState.pendingCompositeRequest)
+
+        // Frame 2: when budget opens up (FULL = 2 units), PROJECTOR_GOBO_ATLAS executes at single-view cost (1).
+        val grantedPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+                planarMirrorEligible = true,
+            ),
+        )
+        assertEquals(2, grantedPlan.budgetCapUnits)
+        assertEquals(2, grantedPlan.usedCostUnits)
+        assertTrue(grantedPlan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertTrue(grantedPlan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR))
+
+        // Completing the composite clears pendingCompositeRequest and switches both slots to atlas sub-rects.
+        goboState.markComposited(atlas, tex0, false, tex1, true)
+        assertEquals(null, goboState.pendingCompositeRequest)
+        val compositedPlan = goboState.resolvePlan(true, tex0, false, true, tex1, true)
+        assertTrue(compositedPlan.usesAtlas)
+        assertSame(atlas, compositedPlan.boundTexture)
     }
 }

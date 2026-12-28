@@ -8,11 +8,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -30,16 +32,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class MapRadarLogoAccessibilityTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
 
     @Test
     fun testMapGridSummarySemanticsAndFallbackFormatting() {
@@ -86,13 +81,13 @@ class MapRadarLogoAccessibilityTest {
 
     @Test
     fun testMapScreenTileSemanticsCenterMarkerAndImeActionInSource() {
-        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt").readText()
+        val source = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(source.contains("contentDescription = null"))
         assertFalse(source.contains("contentDescription = \"Region \${t.x}, \${t.y}\""))
         assertTrue(source.contains("map_center_reticle"))
         assertTrue(source.contains("map_center_badge"))
         assertTrue(source.contains("ImeAction.Go"))
-        val worldStrings = resolveAppFile("src/main/res/values/strings_world.xml").readText()
+        val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
         assertTrue(source.contains("label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) }"))
         assertTrue(worldStrings.contains("Teleport to region or SLurl"))
     }
@@ -316,7 +311,7 @@ class MapRadarLogoAccessibilityTest {
         assertEquals(2, keyActivated)
 
         // Verify clickable resident & radar object rows carry Role.Button and selected state in PeopleScreens.kt
-        val peopleSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertEquals(
             "FriendsScreen, RadarScreen avatar, and RadarScreen object clickable rows should specify role = Role.Button",
             3,
@@ -664,7 +659,7 @@ class MapRadarLogoAccessibilityTest {
         assertEquals(subtitlePx100 * 2f, subtitlePx200, 0.001f)
 
         // Confirm LinkpointLogo.kt no longer divides by fontScale and uses composable Text nodes
-        val logoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/logo/LinkpointLogo.kt").readText()
+        val logoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui.logo")
         assertFalse(
             "LinkpointLogo must not cancel system font scaling by dividing by fontScale",
             logoSource.contains("/ (density * fontScale)") || logoSource.contains("/ fontScale"),

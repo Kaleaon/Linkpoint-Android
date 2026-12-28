@@ -6,6 +6,8 @@ import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
@@ -18,6 +20,9 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
@@ -27,8 +32,7 @@ import app.linkpoint.viewer.search.OutfitIndexEntry
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -130,11 +134,16 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitCacheOperationNotRunning(host: ViewerHost) {
@@ -147,11 +156,16 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.switchActiveGridCache(grid)
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.switchActiveGridCache(grid)
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private suspend fun seedAccountDocuments(
@@ -190,7 +204,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -266,7 +280,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -315,17 +329,22 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             )
 
             val idleWait = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.awaitGridCacheIdle()
-                idleWait.complete(Unit)
-            }
-            assertFalse(
-                "awaitGridCacheIdle must wait for tracked deleteCustomGrid teardown job",
-                idleWait.isCompleted,
-            )
+            val idleScope = liveIoTestScope()
+            try {
+                val _ = idleScope.launch {
+                    host.awaitGridCacheIdle()
+                    val _ = idleWait.complete(Unit)
+                }
+                assertFalse(
+                    "awaitGridCacheIdle must wait for tracked deleteCustomGrid teardown job",
+                    idleWait.isCompleted,
+                )
 
-            releasePurge.countDown()
-            runBlocking { withTimeout(10_000L) { idleWait.await() } }
+                releasePurge.countDown()
+                runBlocking { withTimeout(10_000L) { idleWait.await() } }
+            } finally {
+                idleScope.cancel()
+            }
             awaitCacheOperationNotRunning(host)
 
             assertTrue(
@@ -353,7 +372,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         host.appSearchIndexManager = testManager
@@ -422,7 +441,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
         val searchBackend = InMemorySearchBackend()
         val testManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
             backendFactory = { searchBackend },
         )
         val outboxKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()

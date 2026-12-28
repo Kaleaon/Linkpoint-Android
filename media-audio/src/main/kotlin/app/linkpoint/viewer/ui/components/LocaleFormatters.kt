@@ -5,6 +5,7 @@ import app.linkpoint.viewer.locale.AppLanguages
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -320,6 +321,13 @@ object LocaleFormatters {
     ): String = Instant.ofEpochMilli(timestampMs)
         .atZone(zoneId)
         .format(DateTimeFormatter.ofLocalizedDateTime(dateStyle, timeStyle).withLocale(locale))
+
+    /** Format a [LocalDate] with an explicit [pattern] under [locale]. */
+    fun formatLocalizedDate(
+        date: LocalDate,
+        pattern: String,
+        locale: Locale = Locale.getDefault(),
+    ): String = DateTimeFormatter.ofPattern(pattern, locale).format(date)
 
     /** Format millimeters with 1 decimal place (default `"%s mm"`). */
     fun formatMillimeters(

@@ -5,7 +5,8 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
+`test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -66,12 +67,17 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "gradle.properties",
     "gradle/libs.versions.toml",
     "gradlew",
+    "wear-contract/build.gradle.kts",
     "core/build.gradle.kts",
     "viewer-contracts/build.gradle.kts",
     "world/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "media-audio/build.gradle.kts",
+    "viewer-host/build.gradle.kts",
+    "viewer-theme/build.gradle.kts",
+    "viewer-ui-state/build.gradle.kts",
     "app/build.gradle.kts",
+    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
@@ -83,6 +89,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
+    "wear-contract/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -96,29 +104,39 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "wear/src/test/",
-    "wear/src/androidTest/",
+    "viewer-host/src/test/",
+    "viewer-theme/src/test/",
+    "viewer-ui-state/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
     "tools/ci/raw_material_icons_allowlist/",
-    "tools/ci/test_",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
+        "tools/ci/app_test_shard_timings.json",
+        "tools/ci/baseline_common.py",
         "tools/ci/benchmark_baseline.json",
+        "tools/ci/canonical_workloads.json",
         "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
         "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",
         "tools/ci/opensim_workload_baseline.json",
         "tools/ci/pss_soak_baseline.json",
+        "tools/ci/pss_soak_baseline_physical.json",
         "tools/ci/real_dispatcher_test_baseline.txt",
+        "tools/ci/report_junit.py",
         "tools/ci/source_scraping_test_allowlist.txt",
+        "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
+        "tools/ci/thermal_stability_baseline_physical.json",
+        "tools/ci/ui_ratcheted_token_allowlists.json",
+        "tools/ci/ui_token_exemption_manifest.json",
         "tools/ci/wall_clock_polling_baseline.txt",
     }
 )
@@ -307,7 +325,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "wear", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "viewer-theme", "viewer-ui-state", "wear", "wear-contract", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):
@@ -390,6 +408,11 @@ def tune_import_build_gradle_properties(text: str) -> str:
         if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
             updated_lines.append("\n")
         updated_lines.append(f"org.gradle.workers.max={IMPORT_BUILD_GRADLE_WORKERS_MAX}\n")
+
+    if not any(line.strip() == "linkpoint.exportedImportBuild=true" for line in updated_lines):
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append("linkpoint.exportedImportBuild=true\n")
 
     return "".join(updated_lines)
 
@@ -729,6 +752,7 @@ def _mirror_tests_only_to_external_repo(
         mirror_repo.mkdir(parents=True, exist_ok=True)
 
         env = os.environ.copy()
+        env.pop("GIT_ASKPASS", None)
         env.update(
             {
                 "GIT_AUTHOR_NAME": author_name,

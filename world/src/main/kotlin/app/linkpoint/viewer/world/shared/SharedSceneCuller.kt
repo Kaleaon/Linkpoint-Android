@@ -3,9 +3,13 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
@@ -96,6 +100,9 @@ data class SceneCullingResult(
     val attachmentsCount: Int,
     val culledCount: Int,
     val culledAvatarIds: Set<Long>,
+    val occludedCount: Int = 0,
+    val occludedLocalIds: Set<Long> = emptySet(),
+    val pendingOcclusionCount: Int = 0,
 )
 
 /**
@@ -187,6 +194,54 @@ object SharedSceneCuller {
             get() = reflectionOnlyAvatarMasks.keys
         internal val secondaryCandidateIndex = HashMap<Long, Int>(128)
 
+        // Reusable zero-per-frame-allocation software Hi-Z occlusion buffers (lazily sized on first use).
+        internal var hizPyramid: FloatArray = FloatArray(0)
+        internal var occluderBoxes: FloatArray = FloatArray(0)
+        internal var occluderScores: FloatArray = FloatArray(0)
+        internal var occluderCandidateIndices: IntArray = IntArray(0)
+        internal var occluderMeshProxies: Array<MeshOccluderProxyBox?> = emptyArray()
+        internal var testBoxes: FloatArray = FloatArray(0)
+        internal var testResults: ByteArray = ByteArray(0)
+        internal var testCandidateIndices: IntArray = IntArray(0)
+        internal var occludedCandidateFlags: BooleanArray = BooleanArray(0)
+        internal val occlusionHysteresis: OcclusionHysteresisTracker = OcclusionHysteresisTracker()
+
+        internal fun ensureOcclusionBuffers(
+            hizFloats: Int,
+            maxOccluders: Int,
+            candidateCount: Int,
+        ) {
+            if (hizPyramid.size < hizFloats) {
+                hizPyramid = FloatArray(hizFloats)
+            }
+            val occBoxFloats = maxOccluders * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (occluderBoxes.size < occBoxFloats) {
+                occluderBoxes = FloatArray(occBoxFloats)
+            }
+            if (occluderScores.size < maxOccluders) {
+                occluderScores = FloatArray(maxOccluders)
+            }
+            if (occluderCandidateIndices.size < maxOccluders) {
+                occluderCandidateIndices = IntArray(maxOccluders)
+            }
+            if (occluderMeshProxies.size < maxOccluders) {
+                occluderMeshProxies = arrayOfNulls(maxOccluders)
+            }
+            val testBoxFloats = candidateCount * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (testBoxes.size < testBoxFloats) {
+                testBoxes = FloatArray(maxOf(testBoxFloats, 256 * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS))
+            }
+            if (testResults.size < candidateCount) {
+                testResults = ByteArray(maxOf(candidateCount, 256))
+            }
+            if (testCandidateIndices.size < candidateCount) {
+                testCandidateIndices = IntArray(maxOf(candidateCount, 256))
+            }
+            if (occludedCandidateFlags.size < candidateCount) {
+                occludedCandidateFlags = BooleanArray(maxOf(candidateCount, 256))
+            }
+        }
+
         internal var sizeCullEnabled: Boolean = false
         internal var sizeCullTwoFocalPx: Float = 0f
         internal var sizeCullMinPxSq: Float = 0f
@@ -275,6 +330,8 @@ object SharedSceneCuller {
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val s = scratch ?: Scratch()
@@ -344,6 +401,7 @@ object SharedSceneCuller {
                 reflectionOnlyAvatarMasks[o.localId] = visMask
             }
             val isSelfAv = o.localId == selfLocalId
+            val isFriendAv = !isSelfAv && o.fullId != null && o.fullId in friendAvatarIds
             if (!filter.shouldDrawObject(
                     localId = o.localId,
                     isAvatar = true,
@@ -354,8 +412,14 @@ object SharedSceneCuller {
                     isSculpt = false,
                     isPrim = false,
                     isMouselook = isMouselook,
+                    isFriendAvatar = isFriendAv,
                 )
             ) {
+                if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                    val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
+                    culledIds += o.localId
+                    culled++
+                }
                 continue
             }
             val wt = scene.worldTransform(o) ?: continue
@@ -423,6 +487,7 @@ object SharedSceneCuller {
                 val d2 = dx * dx + dy * dy + dz * dz
                 if (!isIsolated && d2 > maxDistSq) continue
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
+                val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 if (!filter.shouldDrawObject(
                         localId = o.localId,
@@ -437,6 +502,7 @@ object SharedSceneCuller {
                         isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
                         isRiggedHeadAttachment = isRiggedHeadAtt,
+                        isFriendAvatar = isFriendAtt,
                     )
                 ) {
                     continue
@@ -570,6 +636,28 @@ object SharedSceneCuller {
         }
         reflectionOnlyAvatarMasks.clear()
 
+        var occludedCount = 0
+        var occludedLocalIds: Set<Long> = emptySet()
+        var pendingOcclusionCount = 0
+        if (occlusionConfig != null) {
+            val occ = applySoftwareOcclusionCulling(
+                candidates = candidates,
+                scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                exemptLocalIds = exemptLocalIds,
+                config = occlusionConfig,
+                scratch = s,
+            )
+            occludedCount = occ.occludedCount
+            occludedLocalIds = occ.occludedLocalIds
+            pendingOcclusionCount = occ.pendingOcclusionCount
+            culled += occludedCount
+        }
+
         candidates.sortWith(CANDIDATE_COMPARATOR)
         return SceneCullingResult(
             candidates = candidates,
@@ -577,6 +665,9 @@ object SharedSceneCuller {
             attachmentsCount = attachments,
             culledCount = culled,
             culledAvatarIds = culledAvatarIds ?: emptySet(),
+            occludedCount = occludedCount,
+            occludedLocalIds = occludedLocalIds,
+            pendingOcclusionCount = pendingOcclusionCount,
         )
     }
 
@@ -610,6 +701,8 @@ object SharedSceneCuller {
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
+        friendAvatarIds: Set<UUID> = emptySet(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -704,6 +797,14 @@ object SharedSceneCuller {
             }
             var avWt: Pair<Vec3, Quat>? = null
             val isSelfAv = av.localId == selfLocalId
+            val isFriendAv = !isSelfAv && av.fullId != null && av.fullId in friendAvatarIds
+            if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
+                culledIds += av.localId
+                culled++
+                culled += scene.bodyAttachmentsOf(av.localId).size
+                continue
+            }
             if (filter.shouldDrawObject(
                     localId = av.localId,
                     isAvatar = true,
@@ -714,6 +815,7 @@ object SharedSceneCuller {
                     isSculpt = false,
                     isPrim = false,
                     isMouselook = isMouselook,
+                    isFriendAvatar = isFriendAv,
                 )
             ) {
                 val wt = scene.worldTransform(av) ?: continue
@@ -781,6 +883,7 @@ object SharedSceneCuller {
                         isReflectionProbe = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true,
                         attachmentPoint = attachRoot.attachmentPoint,
                         isRiggedHeadAttachment = isRiggedHeadAtt,
+                        isFriendAvatar = isFriendAv,
                     )
                 ) {
                     continue
@@ -979,6 +1082,28 @@ object SharedSceneCuller {
             mainWorldIds.clear()
         }
 
+        var occludedCount = 0
+        var occludedLocalIds: Set<Long> = emptySet()
+        var pendingOcclusionCount = 0
+        if (occlusionConfig != null) {
+            val occ = applySoftwareOcclusionCulling(
+                candidates = candidates,
+                scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                exemptLocalIds = exemptLocalIds,
+                config = occlusionConfig,
+                scratch = s,
+            )
+            occludedCount = occ.occludedCount
+            occludedLocalIds = occ.occludedLocalIds
+            pendingOcclusionCount = occ.pendingOcclusionCount
+            culled += occludedCount
+        }
+
         candidates.sortWith(CANDIDATE_COMPARATOR)
         return SceneCullingResult(
             candidates = candidates,
@@ -986,7 +1111,361 @@ object SharedSceneCuller {
             attachmentsCount = attachments,
             culledCount = culled,
             culledAvatarIds = culledAvatarIds ?: emptySet(),
+            occludedCount = occludedCount,
+            occludedLocalIds = occludedLocalIds,
+            pendingOcclusionCount = pendingOcclusionCount,
         )
+    }
+
+    private data class OcclusionPassOutcome(
+        val occludedCount: Int,
+        val occludedLocalIds: Set<Long>,
+        val pendingOcclusionCount: Int,
+    )
+
+    private val EMPTY_OCCLUSION_OUTCOME = OcclusionPassOutcome(0, emptySet(), 0)
+
+    private fun applySoftwareOcclusionCulling(
+        candidates: ArrayList<SceneDrawCandidate>,
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        exemptLocalIds: Set<Long>,
+        config: OcclusionCullingConfig,
+        scratch: Scratch,
+    ): OcclusionPassOutcome {
+        val viewProj = config.viewProj
+        if (!config.enabled || viewProj == null || viewProj.size < 16 ||
+            !filter.enableOcclusionCulling || filter.isolatedLocalId != null || candidates.isEmpty()
+        ) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        val width = config.width
+        val height = config.height
+        val hizFloats = KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(width, height)
+        val maxOccluders = config.maxOccluders.coerceIn(1, 128)
+        if (hizFloats <= 0) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        scratch.ensureOcclusionBuffers(hizFloats, maxOccluders, candidates.size)
+        val occScores = scratch.occluderScores
+        val occCandIdx = scratch.occluderCandidateIndices
+        val occMeshProxies = scratch.occluderMeshProxies
+        var selectedOccluders = 0
+
+        // 1. Select conservative opaque box prim and solid mesh proxy occluders sorted by screen coverage.
+        for (i in 0 until candidates.size) {
+            val c = candidates[i]
+            if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+            if (c.ownerAvatar != null || c.obj.isAvatar) continue
+            val isBox = SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
+                o = c.obj,
+                pbrAlphaModeForFace = config.pbrAlphaModeForFace,
+                textureHasAlpha = config.textureHasAlpha,
+            )
+            val meshProxy = if (isBox) {
+                null
+            } else {
+                SoftwareOcclusionPolicy.resolveEligibleOpaqueMeshOccluderProxyBox(
+                    o = c.obj,
+                    pbrAlphaModeForFace = config.pbrAlphaModeForFace,
+                    textureHasAlpha = config.textureHasAlpha,
+                    meshOccluderProxyBox = config.meshOccluderProxyBox,
+                ) ?: continue
+            }
+            val sx = if (meshProxy != null) abs(c.obj.scale.x) * meshProxy.extentX else abs(c.obj.scale.x)
+            val sy = if (meshProxy != null) abs(c.obj.scale.y) * meshProxy.extentY else abs(c.obj.scale.y)
+            val sz = if (meshProxy != null) abs(c.obj.scale.z) * meshProxy.extentZ else abs(c.obj.scale.z)
+            val maxFaceArea = maxOf(sx * sy, maxOf(sy * sz, sx * sz))
+            val score = maxFaceArea / maxOf(c.distSq, 1f)
+
+            if (selectedOccluders < maxOccluders) {
+                var pos = selectedOccluders
+                while (pos > 0 && score > occScores[pos - 1]) {
+                    occScores[pos] = occScores[pos - 1]
+                    occCandIdx[pos] = occCandIdx[pos - 1]
+                    occMeshProxies[pos] = occMeshProxies[pos - 1]
+                    pos--
+                }
+                occScores[pos] = score
+                occCandIdx[pos] = i
+                occMeshProxies[pos] = meshProxy
+                selectedOccluders++
+            } else if (score > occScores[selectedOccluders - 1]) {
+                var pos = selectedOccluders - 1
+                while (pos > 0 && score > occScores[pos - 1]) {
+                    occScores[pos] = occScores[pos - 1]
+                    occCandIdx[pos] = occCandIdx[pos - 1]
+                    occMeshProxies[pos] = occMeshProxies[pos - 1]
+                    pos--
+                }
+                occScores[pos] = score
+                occCandIdx[pos] = i
+                occMeshProxies[pos] = meshProxy
+            }
+        }
+
+        val terrainMinHeights = if (filter.showTerrain) {
+            config.heightmapSnapshot?.let { snapshot ->
+                val regionSize = Heightmap.SIZE.toFloat()
+                val inRegionBounds = camX.isFinite() && camY.isFinite() && camZ.isFinite() &&
+                    camX >= 0f && camX < regionSize && camY >= 0f && camY < regionSize
+                val surfaceHeight = if (inRegionBounds) snapshot.at(camX, camY) else null
+                if (surfaceHeight != null && surfaceHeight.isFinite() &&
+                    camZ <= surfaceHeight + HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M
+                ) {
+                    null
+                } else {
+                    snapshot.conservativeOcclusionMinHeights()
+                }
+            }
+        } else {
+            null
+        }
+        if (selectedOccluders == 0 && terrainMinHeights == null) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 2. Pack selected occluders and rasterize terrain + occluders -> Hi-Z pyramid.
+        val occBoxes = scratch.occluderBoxes
+        for (k in 0 until selectedOccluders) {
+            val c = candidates[occCandIdx[k]]
+            val o = c.obj
+            val proxy = occMeshProxies[k]
+            occMeshProxies[k] = null
+            if (proxy != null) {
+                val localCenter = Vec3(
+                    proxy.centerX * o.scale.x,
+                    proxy.centerY * o.scale.y,
+                    proxy.centerZ * o.scale.z,
+                )
+                val worldCenter = c.pos + c.rot.rotate(localCenter)
+                OcclusionViewProj.packObb(
+                    center = worldCenter,
+                    rot = c.rot,
+                    hx = abs(o.scale.x) * proxy.halfExtentX,
+                    hy = abs(o.scale.y) * proxy.halfExtentY,
+                    hz = abs(o.scale.z) * proxy.halfExtentZ,
+                    out = occBoxes,
+                    offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
+                )
+            } else {
+                OcclusionViewProj.packObb(
+                    center = c.pos,
+                    rot = c.rot,
+                    hx = abs(o.scale.x) * 0.5f,
+                    hy = abs(o.scale.y) * 0.5f,
+                    hz = abs(o.scale.z) * 0.5f,
+                    out = occBoxes,
+                    offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
+                )
+            }
+        }
+
+        val rasterized = if (terrainMinHeights != null) {
+            config.backend.rasterizeWithTerrainAndBuildHiZ(
+                width = width,
+                height = height,
+                viewProj = viewProj,
+                occluderBoxes = occBoxes,
+                occluderCount = selectedOccluders,
+                terrainMinHeights = terrainMinHeights,
+                terrainGridDim = HeightmapSnapshot.OCCLUSION_GRID_DIM,
+                terrainCellSize = HeightmapSnapshot.OCCLUSION_CELL_SIZE_M,
+                terrainSkirtDepth = HeightmapSnapshot.OCCLUSION_SKIRT_DEPTH_M,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                cameraClearance = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
+                hizPyramid = scratch.hizPyramid,
+            )
+        } else {
+            config.backend.rasterizeAndBuildHiZ(
+                width = width,
+                height = height,
+                viewProj = viewProj,
+                occluderBoxes = occBoxes,
+                occluderCount = selectedOccluders,
+                hizPyramid = scratch.hizPyramid,
+            )
+        }
+        if (rasterized <= 0) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 3. Gather non-exempt main-pass candidates to test against the Hi-Z pyramid.
+        // Note: occluders themselves cannot self-occlude because their minZ <= frontFaceZ <= maxOccluderZ + bias,
+        // while distant box prims behind closer walls can still be occluded cleanly.
+        val testBoxes = scratch.testBoxes
+        val testCandIdx = scratch.testCandidateIndices
+        val cullPosBuf = scratch.cullPos
+        var testCount = 0
+        for (i in 0 until candidates.size) {
+            val c = candidates[i]
+            // Preserve reflection-pass, near-guard, self, exempt, and functional exemptions.
+            if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+            if (c.distSq <= NEAR_GUARD_DIST_SQ) continue
+            val o = c.obj
+            if (selfLocalId != null) {
+                if (o.localId == selfLocalId) continue
+                if (c.ownerAvatar?.localId == selfLocalId) continue
+            }
+            if (exemptLocalIds.isNotEmpty() && o.localId in exemptLocalIds) continue
+            if (isSizeCullExemptFunctional(o)) continue
+
+            val boxOff = testCount * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (o.isAvatar) {
+                OcclusionViewProj.packAabb(
+                    cx = c.pos.x,
+                    cy = c.pos.y,
+                    cz = c.pos.z,
+                    hx = maxOf(abs(o.scale.x) * 0.5f, 0.6f),
+                    hy = maxOf(abs(o.scale.y) * 0.5f, 0.6f),
+                    hz = maxOf(abs(o.scale.z) * 0.5f, 1.1f),
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            } else if (c.ownerAvatar != null) {
+                val r = maxOf(rawBoundingRadius(o), 0.75f)
+                OcclusionViewProj.packAabb(
+                    cx = c.pos.x,
+                    cy = c.pos.y,
+                    cz = c.pos.z,
+                    hx = r,
+                    hy = r,
+                    hz = maxOf(r, 1.2f),
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            } else {
+                val animeshRoot = scene.animeshRoot(o)
+                if (o.isAnimesh || animeshRoot != null) {
+                    val useAnimeshRootBounds =
+                        animeshRoot != null && (animeshRoot.localId == o.localId || o.sculpt?.kind == SculptKind.MESH)
+                    val cx: Float
+                    val cy: Float
+                    val cz: Float
+                    val r: Float
+                    if (useAnimeshRootBounds) {
+                        if (animeshRoot.localId != o.localId && scene.worldPosition(animeshRoot, cullPosBuf, 0)) {
+                            cx = cullPosBuf[0]
+                            cy = cullPosBuf[1]
+                            cz = cullPosBuf[2]
+                        } else {
+                            cx = c.pos.x
+                            cy = c.pos.y
+                            cz = c.pos.z
+                        }
+                        r = scene.spatialBoundingRadius(o, animeshRoot)
+                    } else {
+                        cx = c.pos.x
+                        cy = c.pos.y
+                        cz = c.pos.z
+                        r = worldObjectRadius(o)
+                    }
+                    OcclusionViewProj.packAabb(
+                        cx = cx,
+                        cy = cy,
+                        cz = cz,
+                        hx = r,
+                        hy = r,
+                        hz = r,
+                        out = testBoxes,
+                        offset = boxOff,
+                    )
+                } else {
+                    OcclusionViewProj.packObb(
+                        center = c.pos,
+                        rot = c.rot,
+                        hx = maxOf(abs(o.scale.x) * 0.5f, 0.05f),
+                        hy = maxOf(abs(o.scale.y) * 0.5f, 0.05f),
+                        hz = maxOf(abs(o.scale.z) * 0.5f, 0.05f),
+                        out = testBoxes,
+                        offset = boxOff,
+                    )
+                }
+            }
+            testCandIdx[testCount] = i
+            testCount++
+        }
+
+        if (testCount == 0) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        val testResults = scratch.testResults
+        val rawOccludedCount = config.backend.testBoxes(
+            width = width,
+            height = height,
+            viewProj = viewProj,
+            hizPyramid = scratch.hizPyramid,
+            testBoxes = testBoxes,
+            testCount = testCount,
+            outOccluded = testResults,
+        )
+        if (rawOccludedCount < 0) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 4. Apply 2-frame hide hysteresis with immediate unhide on first visible frame.
+        val requiredFrames = config.hysteresisFrames.coerceAtLeast(1)
+        val occFlags = scratch.occludedCandidateFlags
+        for (i in 0 until candidates.size) {
+            occFlags[i] = false
+        }
+        var confirmedOccluded = 0
+        var pendingOccluded = 0
+        scratch.occlusionHysteresis.beginFrame()
+        for (i in 0 until testCount) {
+            val candIdx = testCandIdx[i]
+            val c = candidates[candIdx]
+            val rawOccluded = testResults[i].toInt() != 0
+            val streak = scratch.occlusionHysteresis.recordResult(c.obj.localId, rawOccluded)
+            if (streak >= requiredFrames) {
+                occFlags[candIdx] = true
+                confirmedOccluded++
+            } else if (streak > 0) {
+                pendingOccluded++
+            }
+        }
+        scratch.occlusionHysteresis.endFrame()
+
+        if (confirmedOccluded == 0) {
+            return OcclusionPassOutcome(0, emptySet(), pendingOccluded)
+        }
+
+        // 5. Compact candidates in-place and collect confirmed-occluded IDs.
+        val occludedIds = HashSet<Long>(confirmedOccluded * 2)
+        var writeIdx = 0
+        for (readIdx in 0 until candidates.size) {
+            val c = candidates[readIdx]
+            if (occFlags[readIdx]) {
+                val _ = occludedIds.add(c.obj.localId)
+            } else {
+                if (writeIdx != readIdx) {
+                    candidates[writeIdx] = c
+                }
+                writeIdx++
+            }
+        }
+        for (i in candidates.size - 1 downTo writeIdx) {
+            val _ = candidates.removeAt(i)
+        }
+        return OcclusionPassOutcome(confirmedOccluded, occludedIds, pendingOccluded)
     }
 
     /**
@@ -1103,7 +1582,44 @@ object LocalLightBudgeter {
     const val DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS = 24
     const val DEFAULT_GLES_MAX_LOCAL_LIGHTS = 24
     const val DEFAULT_GLES_ES2_MAX_LOCAL_LIGHTS = 8
+    internal const val FORWARD_WEIGHT_MAX_PENALTY = 1.0f
+    internal const val HYSTERESIS_SCORE_MULTIPLIER = 0.85f
     private const val INSERTION_SORT_THRESHOLD = 16
+
+    /**
+     * Bounded directional score penalty (`[1.0, 1.0 + FORWARD_WEIGHT_MAX_PENALTY]`) applied to
+     * lights whose influence spheres do not contain the camera position. Lower score = higher
+     * priority, so forward-facing lights (`dot = +1`) receive `1.0` while grazing and
+     * rear-overlapping lights are penalized without ever dropping camera-enclosing lights.
+     */
+    internal fun forwardPenaltyMultiplier(
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        distSq: Float,
+        radius: Float,
+        fwdX: Float,
+        fwdY: Float,
+        fwdZ: Float,
+    ): Float {
+        if (distSq <= radius * radius) return 1f
+        val dist = sqrt(distSq)
+        if (dist <= 1e-6f) return 1f
+        val dot = ((dx * fwdX + dy * fwdY + dz * fwdZ) / dist).coerceIn(-1f, 1f)
+        return 1f + (1f - dot) * 0.5f * FORWARD_WEIGHT_MAX_PENALTY
+    }
+
+    /** Allocation-free membership check over the first [count] entries of [ids]. */
+    internal fun containsId(ids: LongArray?, count: Int, target: Long): Boolean {
+        if (ids == null || count <= 0) return false
+        val limit = minOf(count, ids.size)
+        var i = 0
+        while (i < limit) {
+            if (ids[i] == target) return true
+            i++
+        }
+        return false
+    }
 
     /**
      * Reusable primitive scratch buffers for [selectTopLightsInto] to avoid per-frame `Pair`
@@ -1132,6 +1648,14 @@ object LocalLightBudgeter {
     /**
      * Select up to [maxLights] highest-priority lights within [maxRangeMeters] of [cameraPos].
      * Preserves deterministic ordering (best-scored first, tie-broken by [idOf]).
+     *
+     * When [frustumCuller] is provided, candidates whose influence spheres (`posOf`, `radiusOf`)
+     * lie completely outside the frustum are discarded. When [cameraForward] is provided,
+     * frustum-intersecting lights whose influence spheres do not contain [cameraPos] receive a
+     * bounded directional penalty so lights in front of the camera rank ahead of grazing or
+     * rear-overlapping lights at equal distance and intensity. When [previousActiveIds] is
+     * provided, previously selected lights receive a small priority hysteresis bonus to avoid
+     * slot thrashing at the cap boundary.
      */
     fun <T> selectTopLights(
         candidates: List<T>,
@@ -1142,6 +1666,10 @@ object LocalLightBudgeter {
         posOf: (T) -> Vec3,
         radiusOf: (T) -> Float,
         intensityOf: (T) -> Float,
+        frustumCuller: FrustumCuller? = null,
+        cameraForward: Vec3? = null,
+        previousActiveIds: LongArray? = null,
+        previousActiveCount: Int = previousActiveIds?.size ?: 0,
     ): List<T> {
         if (candidates.isEmpty() || maxLights <= 0) return emptyList()
         val out = ArrayList<T>(minOf(candidates.size, maxLights))
@@ -1156,6 +1684,10 @@ object LocalLightBudgeter {
             posOf = posOf,
             radiusOf = radiusOf,
             intensityOf = intensityOf,
+            frustumCuller = frustumCuller,
+            cameraForward = cameraForward,
+            previousActiveIds = previousActiveIds,
+            previousActiveCount = previousActiveCount,
         )
         return out
     }
@@ -1175,6 +1707,10 @@ object LocalLightBudgeter {
         posOf: (T) -> Vec3,
         radiusOf: (T) -> Float,
         intensityOf: (T) -> Float,
+        frustumCuller: FrustumCuller? = null,
+        cameraForward: Vec3? = null,
+        previousActiveIds: LongArray? = null,
+        previousActiveCount: Int = previousActiveIds?.size ?: 0,
     ) {
         out.clear()
         if (candidates.isEmpty() || maxLights <= 0) return
@@ -1183,6 +1719,24 @@ object LocalLightBudgeter {
         val ids = scratch.ids
         val candidateIndices = scratch.candidateIndices
         val order = scratch.order
+        var hasForward = false
+        var fwdX = 0f
+        var fwdY = 0f
+        var fwdZ = 0f
+        if (cameraForward != null) {
+            val lenSq =
+                cameraForward.x * cameraForward.x +
+                    cameraForward.y * cameraForward.y +
+                    cameraForward.z * cameraForward.z
+            if (lenSq > 1e-12f) {
+                val invLen = 1f / sqrt(lenSq)
+                fwdX = cameraForward.x * invLen
+                fwdY = cameraForward.y * invLen
+                fwdZ = cameraForward.z * invLen
+                hasForward = true
+            }
+        }
+        val prevCount = if (previousActiveIds != null) minOf(previousActiveCount, previousActiveIds.size) else 0
         var count = 0
         for (i in 0 until candidates.size) {
             val c = candidates[i]
@@ -1196,11 +1750,19 @@ object LocalLightBudgeter {
             val distSq = dx * dx + dy * dy + dz * dz
             val reach = maxRangeMeters + radius
             if (distSq > reach * reach) continue
+            if (frustumCuller != null && !frustumCuller.intersectsSphere(p.x, p.y, p.z, radius)) continue
             // Lower score = higher priority: reward closer lights, larger radius, and higher intensity.
             val effectiveDistSq = (distSq - radius * radius * 0.5f).coerceAtLeast(0f)
-            val score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
+            var score = effectiveDistSq / intensity.coerceAtLeast(0.1f)
+            if (hasForward) {
+                score *= forwardPenaltyMultiplier(dx, dy, dz, distSq, radius, fwdX, fwdY, fwdZ)
+            }
+            val id = idOf(c)
+            if (prevCount > 0 && containsId(previousActiveIds, prevCount, id)) {
+                score *= HYSTERESIS_SCORE_MULTIPLIER
+            }
             scores[count] = score
-            ids[count] = idOf(c)
+            ids[count] = id
             candidateIndices[count] = i
             order[count] = count
             count++

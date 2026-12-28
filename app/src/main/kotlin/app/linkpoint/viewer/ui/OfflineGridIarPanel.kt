@@ -9,18 +9,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,10 +47,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -59,7 +60,9 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.UUID
@@ -78,6 +81,20 @@ internal fun OfflineGridIarPanel(
     var inspectedIar by remember { mutableStateOf<IarInspectResult?>(null) }
     var selectedFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var iarNotice by remember { mutableStateOf<String?>(null) }
+    var inspectionGeneration by remember { mutableLongStateOf(0L) }
+    var inspectionJob by remember { mutableStateOf<Job?>(null) }
+
+    fun releaseInspection() {
+        inspectionGeneration++
+        if (inspectionJob != null) {
+            inspectionJob?.cancel()
+            inspectionJob = null
+            iarWorking = false
+        }
+        inspectedIar = null
+        selectedFolderIds = emptySet()
+        inspectedFileName = null
+    }
 
     DisposableEffect(ctx) {
         val callbackContext = ctx.applicationContext ?: ctx
@@ -88,9 +105,7 @@ internal fun OfflineGridIarPanel(
                     deviceTier = LocalGridRuntime.resolveDeviceTierDefaults(callbackContext).tier,
                 )
                 if (tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE) {
-                    inspectedIar = null
-                    selectedFolderIds = emptySet()
-                    inspectedFileName = null
+                    releaseInspection()
                 }
             }
 
@@ -98,14 +113,13 @@ internal fun OfflineGridIarPanel(
 
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
-                inspectedIar = null
-                selectedFolderIds = emptySet()
-                inspectedFileName = null
+                releaseInspection()
             }
         }
         callbackContext.registerComponentCallbacks(trimCallbacks)
         onDispose {
             callbackContext.unregisterComponentCallbacks(trimCallbacks)
+            inspectionJob?.cancel()
         }
     }
 
@@ -113,10 +127,12 @@ internal fun OfflineGridIarPanel(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        releaseInspection()
+        val generation = inspectionGeneration
         iarWorking = true
         iarNotice = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
+        inspectionJob = scope.launch {
+            val result = runInterruptible(Dispatchers.IO) {
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val readLimits = LocalGridRuntime.resolveDeviceTierDefaults(ctx).iarReadLimits
@@ -130,6 +146,8 @@ internal fun OfflineGridIarPanel(
                     Result.failure(e)
                 }
             }
+            if (generation != inspectionGeneration) return@launch
+            inspectionJob = null
             iarWorking = false
             result.fold(
                 onSuccess = { (fileName, parsed) ->
@@ -339,47 +357,36 @@ internal fun OfflineGridIarPanelContent(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                enabled = !iarWorking,
-                onClick = onInspectIarClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_iar_inspect_button"),
-                variant = if (inspectedIar == null) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                selected = inspectedIar != null,
-            ) {
-                Icon(LinkpointIcons.Inventory.FolderArchive, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(density.listSpacing))
-                Text(
-                    text = stringResource(R.string.offline_grid_iar_inspect_btn),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val iarActions = buildList {
+            add(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.offline_grid_iar_inspect_btn),
+                    onClick = onInspectIarClick,
+                    enabled = !iarWorking,
+                    variant = if (inspectedIar == null) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    selected = inspectedIar != null,
+                    icon = LinkpointIcons.Inventory.FolderArchive,
+                    testTag = "offline_grid_iar_inspect_button",
+                ),
+            )
+            if (inspectedIar != null) {
+                add(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_grid_iar_import_btn),
+                        onClick = onImportSelectedClick,
+                        enabled = serverRunning && !iarWorking && (selectedFolderIds.isNotEmpty() || inspectedIar.folders.isEmpty()),
+                        icon = LinkpointIcons.Action.UploadFile,
+                        testTag = "offline_grid_iar_import_button",
+                    ),
                 )
             }
-            if (inspectedIar != null) {
-                ThemedButton(
-                    enabled = serverRunning && !iarWorking && (selectedFolderIds.isNotEmpty() || inspectedIar.folders.isEmpty()),
-                    onClick = onImportSelectedClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_grid_iar_import_button"),
-                ) {
-                    Icon(LinkpointIcons.Action.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(density.listSpacing))
-                    Text(
-                        text = stringResource(R.string.offline_grid_iar_import_btn),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
+        AdaptiveCardActionBar(
+            actions = iarActions,
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        )
         iarNotice?.let { msg ->
             Text(
                 text = msg,
@@ -421,6 +428,16 @@ internal fun formatIarImportError(context: Context, error: Throwable): String {
 
             IarLimitType.MAX_ITEMS -> context.getString(
                 R.string.offline_grid_iar_limit_items,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_BYTES -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_bytes,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_COUNT -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_count,
                 LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
             )
         }

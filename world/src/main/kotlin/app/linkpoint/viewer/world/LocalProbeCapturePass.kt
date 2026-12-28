@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -213,6 +214,7 @@ class LocalProbeCapturePass(
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val prefilterMaterialProvider: () -> Material? = { null },
     sharedPrefilterPass: CubemapGgxPrefilterPass? = null,
+    private val isVulkanBackend: Boolean = false,
 ) {
     private val ownsPrefilterPass: Boolean = sharedPrefilterPass == null
     private val prefilterPass: CubemapGgxPrefilterPass = sharedPrefilterPass ?: CubemapGgxPrefilterPass(
@@ -268,6 +270,8 @@ class LocalProbeCapturePass(
     private val pendingShByProbe = HashMap<Long, FloatArray>()
     private val readyShByTexture = IdentityHashMap<Texture, FloatArray>()
     private val directReadbackExecutor = Executor { runnable -> runnable.run() }
+    private val standardProjMatrixBuf = DoubleArray(16)
+    private val yFlippedProjMatrixBuf = DoubleArray(16)
 
     /** Active local probe cubemap face dimension (64, 128, or 256). */
     val cubemapSize: Int get() = activeCubemapSize
@@ -295,6 +299,35 @@ class LocalProbeCapturePass(
             prefilterStaging != null ||
             scheduler.cachedCount > 0
 
+    /** Estimated GPU bytes for allocated local-probe depth, staging, prefilter, and cached cubemap targets. */
+    val allocatedTargetBytes: Long
+        get() {
+            var total = 0L
+            val size = activeCubemapSize.toLong().coerceAtLeast(0L)
+            if (depthTexture != null) {
+                total += size * size * 4L
+            }
+            val cubemapBytes = ReflectionsManager.estimateCubemapGpuBytes(activeCubemapSize, activeCubemapLevels)
+            val colorBytesPerTexel = if (resolvedColorFormat == Texture.InternalFormat.RGBA16F) 8L else 4L
+            val scaledCubemapBytes = (cubemapBytes / 4L) * colorBytesPerTexel
+            if (stagingCubemap != null) {
+                total += scaledCubemapBytes
+            }
+            val prefilter = prefilterStaging
+            if (prefilter != null) {
+                if (prefilter.sourceCubemap !== stagingCubemap) {
+                    total += scaledCubemapBytes
+                }
+                if (prefilter.session.destCubemap !== stagingCubemap &&
+                    prefilter.session.destCubemap !== prefilter.sourceCubemap
+                ) {
+                    total += scaledCubemapBytes
+                }
+            }
+            total += scheduler.cachedCount.toLong().coerceAtLeast(0L) * scaledCubemapBytes
+            return total.coerceAtLeast(0L)
+        }
+
     init {
         view.scene = scene
         view.camera = camera
@@ -319,6 +352,11 @@ class LocalProbeCapturePass(
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+        if (isVulkanBackend) {
+            // Pair with the Y-negated custom projection on Vulkan so negative-determinant clip
+            // coordinates preserve front-face culling and gl_FrontFacing.
+            view.isFrontFaceWindingInverted = true
+        }
         view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
     }
 
@@ -405,6 +443,29 @@ class LocalProbeCapturePass(
         val readyTexture = scheduler.readyTextureFor(probeLocalId) ?: return null
         return readyShByTexture[readyTexture]
     }
+
+    /** Ready cubemap + optional SH irradiance for [probeLocalId], or `null` if not yet ready. */
+    fun readyResultFor(probeLocalId: Long): LocalProbeReady? {
+        drainCompletedSh()
+        return readyResultFor(scheduler.readyTextureFor(probeLocalId))
+    }
+
+    /**
+     * Select the next probe from [candidates] that needs capture or GGX prefilter work on this
+     * frame, amortizing the 1-face/1-mip per-frame budget across up to [MAX_CACHED_PROBES] active
+     * probes.
+     */
+    fun selectNextCaptureCandidate(
+        candidates: List<LocalProbeCaptureScheduler.ProbeCaptureCandidate>,
+        structuralVersion: Long,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): LocalProbeCaptureScheduler.ProbeCaptureCandidate? = scheduler.selectNextCandidate(
+        candidates = candidates,
+        structuralVersion = structuralVersion,
+        allowCapture = allowCapture,
+        allowDynamicRecapture = allowDynamicRecapture,
+    )
 
     private fun retireTexture(texture: Texture) {
         if (textureDestroyer != null) {
@@ -613,7 +674,12 @@ class LocalProbeCapturePass(
                 }
                 floats
             }
-            DynamicSH.projectCubemapMip(faceSize = job.faceSize, facesLinear = floatFaces, stride = 4)
+            DynamicSH.projectCubemapMip(
+                faceSize = job.faceSize,
+                facesLinear = floatFaces,
+                stride = 4,
+                flipY = isVulkanBackend,
+            )
         } else {
             val byteFaces = Array(CUBEMAP_FACES.size) { face ->
                 val buf = job.faceBuffers[face].duplicate()
@@ -622,7 +688,11 @@ class LocalProbeCapturePass(
                 buf.get(bytes)
                 bytes
             }
-            DynamicSH.projectCubemapMipRgba8(faceSize = job.faceSize, facesRgbaBytes = byteFaces)
+            DynamicSH.projectCubemapMipRgba8(
+                faceSize = job.faceSize,
+                facesRgbaBytes = byteFaces,
+                flipY = isVulkanBackend,
+            )
         }
 
         if (sh != null && !job.cancelled.get()) {
@@ -801,13 +871,33 @@ class LocalProbeCapturePass(
 
                 val near = max(params.clipDistance, cameraNear).coerceAtLeast(MIN_CAPTURE_NEAR)
                 val far = max(cameraFar, near + 1f)
-                camera.setProjection(
-                    90.0,
-                    1.0,
-                    near.toDouble(),
-                    far.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
+                if (isVulkanBackend) {
+                    val standardProj = PlanarMirrorMath.buildPerspectiveProjectionMatrix(
+                        fovYDegrees = 90.0,
+                        aspect = 1.0,
+                        near = near.toDouble(),
+                        far = far.toDouble(),
+                        out = standardProjMatrixBuf,
+                    )
+                    val yFlippedProj = PlanarMirrorMath.buildYFlippedProjectionMatrix(
+                        standardProjection = standardProj,
+                        out = yFlippedProjMatrixBuf,
+                    )
+                    camera.setCustomProjection(
+                        yFlippedProj,
+                        standardProj,
+                        near.toDouble(),
+                        far.toDouble(),
+                    )
+                } else {
+                    camera.setProjection(
+                        90.0,
+                        1.0,
+                        near.toDouble(),
+                        far.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                }
                 applyFaceLookAt(center, action.faceIndex)
                 renderer.render(view)
                 destroyFaceRenderTarget()

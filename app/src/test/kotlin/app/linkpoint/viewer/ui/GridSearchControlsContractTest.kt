@@ -1,21 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.model.GridSearchFilter
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
 
 class GridSearchControlsContractTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
-
     @Test
     fun gridSearchScreenWiresKeyboardSubmitClearFiltersPaginationAndZeroResults() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "GridSearchScreen")
 
         // Keyboard Search IME submit and trailing Clear button
         assertTrue("Search input must configure ImeAction.Search", src.contains("ImeAction.Search"))
@@ -69,7 +69,7 @@ class GridSearchControlsContractTest {
         )
         assertFalse(
             "GridSearchScreen must not use raw CircularProgressIndicator",
-            src.contains("CircularProgressIndicator"),
+            Regex("""\bCircularProgressIndicator\b""").containsMatchIn(src),
         )
 
         // Pagination footer bar
@@ -88,5 +88,30 @@ class GridSearchControlsContractTest {
 
         // Accessibility: no sub-48dp buttons
         assertFalse("GridSearchScreen must not use 40dp buttons", src.contains("minHeight = 40.dp"))
+    }
+
+    @Test
+    fun formatEventSearchDateSltUsesPacificTimeZoneAndDayOffset() {
+        // 2026-12-25T03:00:00Z is still Thu, Dec 24 in America/Los_Angeles (UTC-8),
+        // verifying that SLT is used rather than UTC.
+        val fixedClock = Clock.fixed(Instant.parse("2026-12-25T03:00:00Z"), ZoneOffset.UTC)
+        assertEquals("America/Los_Angeles", SECOND_LIFE_TIME_ZONE.id)
+        assertEquals("Wed, Dec 23", formatEventSearchDateSlt(dayOffset = -1, clock = fixedClock, locale = Locale.ENGLISH))
+        assertEquals("Thu, Dec 24", formatEventSearchDateSlt(dayOffset = 0, clock = fixedClock, locale = Locale.ENGLISH))
+        assertEquals("Fri, Dec 25", formatEventSearchDateSlt(dayOffset = 1, clock = fixedClock, locale = Locale.ENGLISH))
+    }
+
+    @Test
+    fun stepEventDayOffsetClampsWithinSafeWindow() {
+        assertEquals(-1, stepEventDayOffset(currentOffset = 0, deltaDays = -1))
+        assertEquals(1, stepEventDayOffset(currentOffset = 0, deltaDays = 1))
+        assertEquals(
+            GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+            stepEventDayOffset(currentOffset = GridSearchFilter.EVENT_DAY_OFFSET_MIN, deltaDays = -1),
+        )
+        assertEquals(
+            GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+            stepEventDayOffset(currentOffset = GridSearchFilter.EVENT_DAY_OFFSET_MAX, deltaDays = 1),
+        )
     }
 }
