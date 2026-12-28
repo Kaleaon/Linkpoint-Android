@@ -288,11 +288,18 @@ private fun BuildStudioLinksetOutlinerRow(
     }
     val textColor = if (isSelected) cs.primary else cs.onSurface
     val indexColor = if (isSelected) cs.primary else cs.onSurfaceVariant
+    val isNarrowViewport = currentLinkpointWindowClass().widthDp < 360f
     val startPadding = if (part.isChildInLinkset) {
-        densityTokens.sectionSpacing + densityTokens.listSpacing
+        if (isNarrowViewport) {
+            densityTokens.listSpacing
+        } else {
+            densityTokens.sectionSpacing + densityTokens.listSpacing
+        }
     } else {
         densityTokens.microSpacing
     }
+    val showRootBadge = part.isRoot && part.groupSize >= 2
+    val hasBadges = showRootBadge || part.isScripted || part.isLocked
 
     Row(
         modifier = Modifier
@@ -332,46 +339,63 @@ private fun BuildStudioLinksetOutlinerRow(
             }
         }
 
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = densityTokens.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
-            Text(
-                text = "#${part.linkIndex}",
-                style = MaterialTheme.typography.labelMedium,
-                color = indexColor,
-                maxLines = 1,
-            )
-            Text(
-                text = part.name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (part.isRoot && part.groupSize >= 2) {
-                ThemedStatusBadge(
-                    label = stringResource(R.string.world_inspector_linkset_root_badge),
-                    tone = StatusBadgeTone.NEUTRAL,
-                    modifier = Modifier.testTag("build_linkset_outliner_badge_root_${part.localId}"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = "#${part.linkIndex}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = indexColor,
+                    maxLines = 1,
+                )
+                Text(
+                    text = part.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("build_linkset_outliner_name_${part.localId}"),
                 )
             }
-            if (part.isScripted) {
-                ThemedStatusBadge(
-                    label = stringResource(R.string.world_area_search_scripted),
-                    tone = StatusBadgeTone.PRIMARY,
-                    modifier = Modifier.testTag("build_linkset_outliner_badge_scripted_${part.localId}"),
-                )
-            }
-            if (part.isLocked) {
-                ThemedStatusBadge(
-                    label = stringResource(R.string.world_build_studio_flag_locked),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier.testTag("build_linkset_outliner_badge_locked_${part.localId}"),
-                )
+            if (hasBadges) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    if (showRootBadge) {
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.world_inspector_linkset_root_badge),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            modifier = Modifier.testTag("build_linkset_outliner_badge_root_${part.localId}"),
+                        )
+                    }
+                    if (part.isScripted) {
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.world_area_search_scripted),
+                            tone = StatusBadgeTone.PRIMARY,
+                            modifier = Modifier.testTag("build_linkset_outliner_badge_scripted_${part.localId}"),
+                        )
+                    }
+                    if (part.isLocked) {
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.world_build_studio_flag_locked),
+                            tone = StatusBadgeTone.WARNING,
+                            modifier = Modifier.testTag("build_linkset_outliner_badge_locked_${part.localId}"),
+                        )
+                    }
+                }
             }
         }
 
