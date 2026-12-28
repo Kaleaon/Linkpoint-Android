@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import java.util.Locale
@@ -294,7 +295,9 @@ internal fun WorldGesturesSheetContent(
                 Text(
                     text = stringResource(R.string.world_gestures_disabled_banner),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(
+                    modifier = Modifier
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .padding(
                         horizontal = LocalLinkpointDensity.current.screenPadding,
                         vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                     ),
