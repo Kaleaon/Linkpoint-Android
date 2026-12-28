@@ -381,6 +381,7 @@ class WorldRenderer(
     internal val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
+    internal var jellyDollSilhouetteFaces: List<GpuFace>? = null
     internal val riggedMeshCache = createRiggedMeshCache()
     internal val sculptCache = createSculptCache()
     internal val particleStepCoordinator = SharedParticleStepCoordinator()

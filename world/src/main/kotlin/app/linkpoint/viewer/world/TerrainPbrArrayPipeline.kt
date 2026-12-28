@@ -52,14 +52,21 @@ private val TERRAIN_DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.r
 
 /**
  * Resolve effective terrain PBR enablement by gating the user PBR setting against the active
- * adaptive budget's [allowSecondaryMaterialMaps] flag (false under `BudgetTier.CONSERVE`) and
- * Battery Saver.
+ * adaptive budget's [allowSecondaryMaterialMaps] flag (false under `BudgetTier.CONSERVE`),
+ * Battery Saver, thermal throttling (including `ThermalHeadroomTier.PRE_THROTTLE`), and GPU
+ * overload.
  */
 internal fun resolveTerrainPbrEnabled(
     pbrMaterialsEnabled: Boolean,
     allowSecondaryMaterialMaps: Boolean,
     batterySaverEnabled: Boolean,
-): Boolean = pbrMaterialsEnabled && allowSecondaryMaterialMaps && !batterySaverEnabled
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+): Boolean = pbrMaterialsEnabled &&
+    allowSecondaryMaterialMaps &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !gpuOverloaded
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,

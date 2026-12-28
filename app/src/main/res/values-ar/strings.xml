@@ -2315,6 +2315,14 @@
     <string name="outfits_diagnostics_section_title">تشخيصات المظهر</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <string name="outfits_favorites_action_add_cd">إضافة %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">إرفاق %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">فصل %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">إزالة %1$s من المفضلة</string>
+    <string name="outfits_favorites_action_take_off_cd">خلع %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">ارتداء %1$s</string>
+    <string name="outfits_favorites_filter_label">تصفية الملبوسات المفضلة</string>
+    <string name="outfits_favorites_status_dismiss_cd">إغلاق رسالة الحالة</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="zero">%1$d زي</item>
         <item quantity="one">%1$d زي</item>
@@ -2787,6 +2795,7 @@
     <string name="script_dialog_tab_history">السجل (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">إلغاء تثبيت %1$s</string>
     <string name="service_action_disconnect">قطع الاتصال</string>
+    <string name="service_action_disconnect_all">قطع جميع الاتصالات</string>
     <string name="service_action_mute_readout">كتم القراءة</string>
     <string name="service_action_return">عودة</string>
     <string name="service_action_skip_readout">تخطي القراءة</string>

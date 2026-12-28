@@ -1945,6 +1945,14 @@
     <string name="outfits_diagnostics_section_title">외형 진단</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_favorites_action_add_cd">%1$s 추가</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s 부착</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s 분리</string>
+    <string name="outfits_favorites_action_remove_cd">즐겨찾기에서 %1$s 제거</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s 벗기</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s 착용</string>
+    <string name="outfits_favorites_filter_label">즐겨찾는 착용 아이템 필터링</string>
+    <string name="outfits_favorites_status_dismiss_cd">상태 메시지 닫기</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="other">의상 %1$d개</item>
     </plurals>
@@ -2327,6 +2335,7 @@
     <string name="script_dialog_tab_history">기록 (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s 고정 해제</string>
     <string name="service_action_disconnect">연결 해제</string>
+    <string name="service_action_disconnect_all">모두 연결 해제</string>
     <string name="service_action_mute_readout">읽기 음소거</string>
     <string name="service_action_return">돌아가기</string>
     <string name="service_action_skip_readout">읽기 건너뛰기</string>

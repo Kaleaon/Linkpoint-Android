@@ -1945,6 +1945,14 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_favorites_action_add_cd">添加 %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">附加 %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">卸下 %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">从收藏夹中移除 %1$s</string>
+    <string name="outfits_favorites_action_take_off_cd">脱下 %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">穿戴 %1$s</string>
+    <string name="outfits_favorites_filter_label">筛选收藏的穿戴物品</string>
+    <string name="outfits_favorites_status_dismiss_cd">关闭状态消息</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="other">%1$d 套服装</item>
     </plurals>
@@ -2327,6 +2335,7 @@
     <string name="script_dialog_tab_history">历史（%1$d）</string>
     <string name="script_dialog_unpin_action_cd">取消置顶 %1$s</string>
     <string name="service_action_disconnect">断开连接</string>
+    <string name="service_action_disconnect_all">全部断开</string>
     <string name="service_action_mute_readout">静音朗读</string>
     <string name="service_action_return">返回</string>
     <string name="service_action_skip_readout">跳过朗读</string>

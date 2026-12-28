@@ -2093,6 +2093,14 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_favorites_action_add_cd">Aggiungi %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Indossa allegato %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Rimuovi allegato %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Rimuovi %1$s dai preferiti</string>
+    <string name="outfits_favorites_action_take_off_cd">Togli %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Indossa %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtra capi preferiti</string>
+    <string name="outfits_favorites_status_dismiss_cd">Chiudi messaggio di stato</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d completo</item>
         <item quantity="many">%1$d completi</item>
@@ -2511,6 +2519,7 @@
     <string name="script_dialog_tab_history">Cronologia (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Rimuovi fissaggio di %1$s</string>
     <string name="service_action_disconnect">Disconnetti</string>
+    <string name="service_action_disconnect_all">Disconnetti tutto</string>
     <string name="service_action_mute_readout">Silenzia lettura</string>
     <string name="service_action_return">Torna</string>
     <string name="service_action_skip_readout">Salta lettura</string>

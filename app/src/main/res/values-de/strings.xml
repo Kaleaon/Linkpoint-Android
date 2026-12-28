@@ -2019,6 +2019,14 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_favorites_action_add_cd">%1$s hinzufügen</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s anhängen</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s abnehmen</string>
+    <string name="outfits_favorites_action_remove_cd">%1$s aus Favoriten entfernen</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s ausziehen</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s tragen</string>
+    <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
+    <string name="outfits_favorites_status_dismiss_cd">Statusmeldung schließen</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d Kleidungsset</item>
         <item quantity="other">%1$d Kleidungssets</item>
@@ -2419,6 +2427,7 @@
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_disconnect_all">Alle trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
     <string name="service_action_skip_readout">Vorlesen überspringen</string>

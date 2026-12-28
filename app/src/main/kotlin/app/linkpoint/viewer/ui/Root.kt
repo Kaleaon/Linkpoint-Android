@@ -4,40 +4,24 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,12 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -71,7 +51,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -83,21 +62,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.ViewerNotice
-import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
@@ -105,12 +78,8 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -122,14 +91,9 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ParcelAudioBar
-import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
-import app.linkpoint.viewer.ui.components.QuickReplyToastHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -139,13 +103,10 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
-import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun LinkpointApp(
@@ -502,74 +463,6 @@ internal fun ConnectingScreen(
     }
 }
 
-private suspend fun showViewerErrorNotice(
-    context: android.content.Context,
-    snack: SnackbarHostState,
-    host: ViewerHost,
-    notice: ViewerNotice.Error,
-) {
-    val message = localizedTeleportFailureNotice(
-        context = context,
-        reasonCode = notice.reasonCode,
-        fallbackText = notice.typedReason.formatLocalized(context),
-    )
-    if (notice.reasonCode == ViewerNotice.REASON_BROKEN_OUTFIT_LINKS) {
-        val snackResult = snack.showSnackbar(
-            message = message,
-            actionLabel = context.getString(R.string.link_manager_action_clean_up),
-            duration = SnackbarDuration.Long,
-        )
-        if (snackResult == SnackbarResult.ActionPerformed) {
-            host.openLinkManagerBrokenLinks()
-        }
-    } else {
-        val _ = snack.showSnackbar(message)
-    }
-}
-
-@Composable
-private fun SyncPersistedZenMode(
-    host: ViewerHost,
-    zenMode: Boolean,
-    onZenModeSync: (Boolean) -> Unit,
-) {
-    val persistedLayoutState by host.layoutState.collectAsStateWithLifecycle()
-    var skipInitialZenReport by remember { mutableStateOf(true) }
-    LaunchedEffect(persistedLayoutState.zen) {
-        if (zenMode != persistedLayoutState.zen) onZenModeSync(persistedLayoutState.zen)
-    }
-    LaunchedEffect(zenMode) {
-        if (skipInitialZenReport) {
-            skipInitialZenReport = false
-            return@LaunchedEffect
-        }
-        if (zenMode != host.layoutState.value.zen) {
-            host.reportZenMode(zenMode)
-        }
-    }
-}
-
-@Composable
-private fun DeepLinkNavigationEffect(
-    target: Any?,
-    currentDestination: NavDestination,
-    splitCockpitAvailable: Boolean,
-    desktopFloatersModeActive: Boolean,
-    onNavigate: (DeepLinkNavResult) -> Unit,
-) {
-    LaunchedEffect(target) {
-        if (target != null) {
-            val nav =
-                resolveDeepLinkNavigation(
-                    currentDestination = currentDestination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
-                    desktopFloatersModeActive = desktopFloatersModeActive,
-                )
-            onNavigate(nav)
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
@@ -578,6 +471,7 @@ internal fun Main(
     isInPictureInPictureMode: Boolean = false,
     onFirstViewportFrameReady: () -> Unit = {},
     worldViewportOverride: (@Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
+    onViewportFocusReturnNonceChanged: ((Int) -> Unit)? = null,
 ) {
     val session = host.session
     val layout = LocalLinkpointLayout.current
@@ -612,6 +506,11 @@ internal fun Main(
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
+    val returnFocusToViewport: () -> Unit = {
+        rootFocusManager.clearFocus(force = true)
+        viewportFocusReturnNonce++
+        onViewportFocusReturnNonceChanged?.invoke(viewportFocusReturnNonce)
+    }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -798,25 +697,11 @@ internal fun Main(
         }
     }
 
-    val context = LocalContext.current
-    LaunchedEffect(session) {
-        session.notices.collect { n ->
-            when (n) {
-                is ViewerNotice.Teleport -> Unit
-
-                is ViewerNotice.Info -> {
-                    val _ = snack.showSnackbar(n.typedReason.formatLocalized(context))
-                }
-
-                // Presented in branded TeleportModalSheet
-                is ViewerNotice.Disconnected -> snack.showSnackbar(
-                    context.getString(R.string.shell_root_disconnected_reason, n.typedReason.formatLocalized(context)),
-                )
-
-                is ViewerNotice.Error -> if (session.teleportSession.value == null) showViewerErrorNotice(context, snack, host, n)
-            }
-        }
-    }
+    RootSessionNoticeEffect(
+        session = session,
+        snack = snack,
+        host = host,
+    )
 
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -1320,10 +1205,7 @@ internal fun Main(
                                     onDesktopModalOverlayOpenChanged = { open ->
                                         desktopModalOverlayOpen = open
                                     },
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1338,10 +1220,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
                                     focusRequestNonce = splitCockpitFocusNonce,
-                                    onReturnFocusToViewport = {
-                                        rootFocusManager.clearFocus(force = true)
-                                        viewportFocusReturnNonce++
-                                    },
+                                    onReturnFocusToViewport = returnFocusToViewport,
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1740,10 +1619,8 @@ internal fun Main(
                         hasOpenModal = { hasOpenModalState.value },
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                         menuBarActivationNonce = desktopMenuBarActivationNonce,
-                        onReleaseMenuFocus = {
-                            rootFocusManager.clearFocus(force = true)
-                            viewportFocusReturnNonce++
-                        },
+                        onReleaseMenuFocus = returnFocusToViewport,
+                        onReturnFocusToViewport = returnFocusToViewport,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
@@ -1910,1244 +1787,5 @@ internal fun Main(
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
         InboundShareDestinationSheet(host)
-    }
-}
-
-@Composable
-private fun RootPendingNavigationEffects(
-    host: ViewerHost,
-    onNavigate: (NavDestination) -> Unit,
-) {
-    val currentOnNavigate by rememberUpdatedState(onNavigate)
-    val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
-    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
-    val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingMapRegionQuery) {
-        if (!pendingMapRegionQuery.isNullOrBlank()) {
-            currentOnNavigate(NavDestination.MAP)
-        }
-    }
-    LaunchedEffect(pendingOpenEepEditor) {
-        if (pendingOpenEepEditor) {
-            currentOnNavigate(NavDestination.WORLD)
-        }
-    }
-    LaunchedEffect(pendingOpenLinkManager) {
-        if (pendingOpenLinkManager != null) {
-            currentOnNavigate(NavDestination.INVENTORY)
-        }
-    }
-}
-
-internal fun openSettingsFromWorld(
-    host: ViewerHost,
-    targetKey: String? = null,
-    onSetReturnDestination: (NavDestination) -> Unit,
-    onNavigate: (NavDestination) -> Unit,
-) {
-    onSetReturnDestination(NavDestination.WORLD)
-    if (targetKey != null) {
-        host.openSettingsTargetKey.value = targetKey
-    }
-    host.openSettingsRequested.value = true
-    onNavigate(NavDestination.MORE)
-}
-
-@Composable
-private fun RootNotificationDrawerHost(
-    host: ViewerHost,
-    onOpenSettings: () -> Unit,
-) {
-    val showNotificationDrawer by host.notificationDrawerOpen.collectAsStateWithLifecycle()
-    if (showNotificationDrawer) {
-        NotificationCenterDrawer(
-            host = host,
-            onDismiss = host::closeNotificationDrawer,
-            onOpenFullScreen = {
-                host.notificationDrawerOpen.value = false
-                host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
-            },
-            onOpenNotificationSettings = onOpenSettings,
-        )
-    }
-}
-
-internal fun shouldSuppressFloatingTeleportError(
-    currentDestination: NavDestination,
-    activeMoreSubscreen: String?,
-): Boolean = currentDestination == NavDestination.MAP ||
-    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
-
-@Composable
-private fun BoxScope.RootModalAndStatusOverlays(
-    host: ViewerHost,
-    isZen: Boolean,
-    currentDestination: NavDestination,
-    snack: SnackbarHostState,
-    onOpenSettings: (String?) -> Unit,
-) {
-    val session = host.session
-    val context = LocalContext.current
-    val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
-    val teleportState by session.teleportSession.collectAsStateWithLifecycle()
-    val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
-    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
-        host.hopItineraryController.canSkipAndRetryLater(teleportState)
-    }
-    val suppressFloatingTeleportError = shouldSuppressFloatingTeleportError(
-        currentDestination = currentDestination,
-        activeMoreSubscreen = activeMoreSubscreen,
-    )
-    HingeSafeOverlayFrame(
-        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
-        paneContentAlignment = Alignment.TopCenter,
-        modifier = Modifier.fillMaxSize(),
-        paneTestTag = "teleport_banner_overlay_pane",
-    ) { overlayMetrics ->
-        TeleportModalSheet(
-            session = session,
-            recentLocations = recentTeleportLocations,
-            onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-            onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
-            onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
-            onOpenMaturitySettings = {
-                session.cancelTeleportSession()
-                onOpenSettings(SETTINGS_MATURITY_PANEL_KEY)
-            },
-            canSkipAndRetryLater = canSkipAndRetryLater,
-            onSkipAndRetryLater = {
-                val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
-            },
-            suppressErrorBanner = suppressFloatingTeleportError,
-            maxHeightDp = if (
-                overlayMetrics.isConstrained &&
-                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
-            ) {
-                overlayMetrics.paneHeightDp
-            } else {
-                Dp.Unspecified
-            },
-        )
-    }
-    HingeSafeOverlayFrame(
-        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
-        paneContentAlignment = Alignment.TopCenter,
-        modifier = Modifier.fillMaxSize(),
-        paneTestTag = "autopilot_chip_overlay_pane",
-    ) {
-        RootAutoPilotChipOverlay(
-            isZen = isZen,
-            destination = currentDestination,
-            host = host,
-        )
-    }
-    val posture = LocalWindowPosture.current
-    SystemDialogSheetHost(
-        host = host,
-        modifier = if (posture.isBook || posture.isTabletop) {
-            Modifier.fillMaxSize()
-        } else {
-            Modifier.align(Alignment.BottomCenter)
-        },
-        isZen = isZen,
-        renderPaymentModal = { target ->
-            LindenPaymentModal(
-                host = host,
-                target = target,
-                onDismiss = host::dismissPaymentModal,
-            )
-        },
-    )
-    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
-    mediaFilterSnapshot.activePrompt?.let { prompt ->
-        MediaFilterConsentDialog(
-            prompt = prompt,
-            onDecision = { decision ->
-                host.respondToMediaFilterPrompt(prompt.domain, decision)
-            },
-        )
-    }
-}
-
-@Composable
-private fun RootAutoPilotChipOverlay(
-    isZen: Boolean,
-    destination: NavDestination,
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    if (!shouldShowRootAutoPilotChip(isZen = isZen, destination = destination)) return
-    val session = host.session
-    val autoPilot by session.autoPilot.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    AutoPilotFloatingChip(
-        autoPilot = autoPilot,
-        onStop = { session.stopAutoPilot(context.getString(R.string.world_chat_status_autopilot_stopped)) },
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun RootModalDialogs(
-    host: ViewerHost,
-    abuseReportTarget: ViewerHost.AbuseReportTarget?,
-    inventoryShareTarget: ViewerHost.InventoryShareTarget?,
-) {
-    abuseReportTarget?.let { target ->
-        ReportAbuseDialog(
-            host = host,
-            target = target,
-            onDismiss = host::dismissAbuseReport,
-        )
-    }
-    inventoryShareTarget?.let { target ->
-        InventorySharePickerSheet(
-            host = host,
-            target = target,
-            onDismiss = host::dismissInventorySharePicker,
-        )
-    }
-    ExternalTeleportConfirmDialog(host)
-    PreTeleportReadinessSheet(host)
-    ExternalLocalRegionPairingDialog(host)
-    CrossGridReminderTeleportConfirmDialog(host)
-    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-    hopItineraryState.pendingCrossGridStop?.let { crossGridPrompt ->
-        CrossGridHopStopConfirmDialog(
-            prompt = crossGridPrompt,
-            onConfirm = host.hopItineraryController::confirmCrossGridStopTeleport,
-            onDismiss = host.hopItineraryController::dismissCrossGridStopTeleport,
-        )
-    }
-    UriChatCommandConfirmDialog(host)
-    UriRoutineTriggerConfirmDialog(host)
-    UriGroupInspectorDialog(host)
-    UriParcelInspectorDialog(host)
-    UriAgentActionConfirmSheetHost(host)
-    UriObjectImInfoSheetHost(host)
-    UriExperienceInspectorSheetHost(host)
-    UriClassifiedInspectorSheetHost(host)
-    UriEventInspectorSheetHost(host)
-    UriSpatialPinImportSheetHost(host)
-}
-
-@Composable
-internal fun RootSplitCockpitContent(
-    host: ViewerHost,
-    splitMode: SplitCockpitMode,
-    currentPosture: WindowPostureState,
-    containerOriginInWindow: Offset,
-    containerMaxWidthPx: Float,
-    containerMaxHeightPx: Float,
-    worldWeight: Float,
-    dockedWeight: Float,
-    mountWorldViewport: Boolean,
-    splitPaneTab: SplitCockpitPane,
-    focusRequestNonce: Int = 0,
-    onReturnFocusToViewport: (() -> Unit)? = null,
-    onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
-    onCollapseSplitCockpit: () -> Unit,
-    onNavigateToDestination: (NavDestination) -> Unit,
-    onNavigateToMoreSubscreen: (String) -> Unit,
-    toggleZen: () -> Unit,
-    worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
-) {
-    val dockedNavDest = splitPaneTab.toDockedNavDestination()
-    val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
-    val layoutDirection = LocalLayoutDirection.current
-    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
-    val expandFullScreen: (() -> Unit)? =
-        when {
-            dockedNavDest != null -> {
-                { onNavigateToDestination(dockedNavDest) }
-            }
-
-            moreSubscreenKey != null -> {
-                { onNavigateToMoreSubscreen(moreSubscreenKey) }
-            }
-
-            else -> null
-        }
-    val imeVisible = rememberImeVisible()
-    var primaryPaneHasFocus by remember { mutableStateOf(false) }
-    var secondaryPaneHasFocus by remember { mutableStateOf(false) }
-    val effectiveSplitWeights = resolveSplitPaneWeights(
-        splitMode = splitMode,
-        imeVisible = imeVisible,
-        primaryFocused = primaryPaneHasFocus,
-        secondaryFocused = secondaryPaneHasFocus,
-        defaultPrimaryWeight = worldWeight,
-        defaultSecondaryWeight = dockedWeight,
-    )
-    val secondarySafeAreaEdges = when {
-        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
-        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
-        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
-        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
-    }
-    FoldableTwoPaneScaffold(
-        splitMode = splitMode,
-        posture = currentPosture,
-        containerOriginInWindow = containerOriginInWindow,
-        containerWidthPx = containerMaxWidthPx,
-        containerHeightPx = containerMaxHeightPx,
-        primaryWeight = effectiveSplitWeights.primaryWeight,
-        secondaryWeight = effectiveSplitWeights.secondaryWeight,
-        structuralPrimaryWeight = worldWeight,
-        structuralSecondaryWeight = dockedWeight,
-        tabletopFallbackPrimaryWeight = 0.5f,
-        tabletopFallbackSecondaryWeight = 0.5f,
-        bookFallbackPrimaryWeight = 0.5f,
-        bookFallbackSecondaryWeight = 0.5f,
-        primaryContent = { paneModifier ->
-            val primaryOverlay = LocalShellOverlayInsets.current
-            var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
-            if (primaryOverlay.calculateTopPadding() > 0.dp) {
-                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
-            }
-            if (primaryOverlay.calculateStartPadding(layoutDirection) > 0.dp) {
-                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
-            }
-            if (primaryOverlay.calculateBottomPadding() > 0.dp) {
-                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
-            }
-            val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
-            Box(
-                paneModifier
-                    .testTag("world_split_primary_pane")
-                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
-                    .then(
-                        if (primaryCoveredSafeAreaInsets != null) {
-                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                if (mountWorldViewport) {
-                    worldViewport(true, false, toggleZen) {
-                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
-                    }
-                }
-            }
-        },
-        secondaryContent = { paneModifier ->
-            val secondaryOverlayPadding = LocalShellOverlayInsets.current
-            Box(
-                modifier = paneModifier
-                    .testTag("world_split_secondary_pane")
-                    .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
-                    .padding(secondaryOverlayPadding)
-                    .safeAreaChromePadding(secondarySafeAreaEdges),
-            ) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                    AdaptiveSplitCockpitPane(
-                        host = host,
-                        selected = splitPaneTab,
-                        onSelect = onSelectSplitPaneTab,
-                        onCollapse = onCollapseSplitCockpit,
-                        onExpandFullScreen = expandFullScreen,
-                        isStackedVertical = isVerticalSplit,
-                        focusRequestNonce = focusRequestNonce,
-                        onReturnFocusToViewport = onReturnFocusToViewport,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        },
-    )
-}
-
-internal fun resolveOpenDockedPaneSound(
-    wasZenMode: Boolean,
-    wasSplitCockpitEnabled: Boolean,
-    currentPane: SplitCockpitPane,
-    targetPane: SplitCockpitPane,
-): UiInteractionSound = when {
-    wasZenMode || !wasSplitCockpitEnabled -> UiInteractionSound.DRAWER_OPEN
-    currentPane != targetPane -> UiInteractionSound.TAB_SWITCH
-    else -> UiInteractionSound.SELECTION_TICK
-}
-
-internal fun selectShellDestinationWithAudio(
-    tapped: NavDestination,
-    currentDestination: NavDestination,
-    currentSplitPane: SplitCockpitPane,
-    isSplitCockpitOpen: Boolean,
-    performUiAudio: (UiInteractionSound) -> Unit,
-    performHaptic: (HapticEffect) -> Unit = {},
-): ShellDestinationSelectionResult {
-    val resolved =
-        resolveShellDestinationSelection(
-            tapped = tapped,
-            currentDestination = currentDestination,
-            currentSplitPane = currentSplitPane,
-            isSplitCockpitOpen = isSplitCockpitOpen,
-        )
-    if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
-        performUiAudio(UiInteractionSound.TAB_SWITCH)
-        performHaptic(HapticEffect.SELECTION_TICK)
-    }
-    return resolved
-}
-
-@Composable
-internal fun ShellBodyWithOverlayInsets(
-    host: ViewerHost,
-    destination: NavDestination,
-    shellHeight: Dp,
-    content: @Composable () -> Unit,
-) {
-    val imeVisible = rememberImeVisible()
-    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
-    val overlayInsets = LocalShellOverlayInsets.current
-    val layoutDirection = LocalLayoutDirection.current
-    val isWorld = destination == NavDestination.WORLD
-    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
-        imeVisible = imeVisible,
-        availableHeightDp = shellHeight,
-        audioState = parcelAudioState,
-    )
-    if (isWorld) {
-        var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
-        val density = LocalDensity.current
-        val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
-        val worldOverlayTop = overlayInsets.calculateTopPadding()
-        val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
-        val worldOverlayBottom = overlayInsets.calculateBottomPadding()
-        val effectiveWorldTopInset = if (showParcelAudioBar) {
-            maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
-        } else {
-            worldOverlayTop
-        }
-        val worldContentOverlayInsets = if (effectiveWorldTopInset != worldOverlayTop) {
-            PaddingValues(
-                start = worldOverlayStart,
-                top = effectiveWorldTopInset,
-                end = worldOverlayEnd,
-                bottom = worldOverlayBottom,
-            )
-        } else {
-            overlayInsets
-        }
-        Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
-                content()
-            }
-            if (showParcelAudioBar) {
-                val layout = LocalLinkpointLayout.current
-                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
-                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
-                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
-                } else {
-                    0.dp
-                }
-                Box(
-                    modifier = Modifier.bookLeadingPaneOverlayHost(
-                        boxScope = this,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
-                        bookAlignment = Alignment.TopStart,
-                        defaultAlignment = Alignment.TopStart,
-                        startOffsetDp = worldOverlayStart,
-                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
-                        applySafeAreaPadding = true,
-                        endEdgeCovered = worldOverlayEnd > 0.dp,
-                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
-                    )
-                        .fillMaxWidth()
-                        .padding(
-                            top = worldOverlayTop,
-                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
-                        )
-                        .padding(horizontal = audioBarHorizontalMargin),
-                ) {
-                    ParcelAudioBar(
-                        host = host,
-                        floatingOverlay = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-        return
-    }
-    val nonWorldTopPadding = overlayInsets.calculateTopPadding()
-    val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
-    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
-    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
-    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
-        PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
-    }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
-    ) {
-        if (showParcelAudioBar) {
-            ParcelAudioBar(
-                host = host,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-internal fun RootDestinationBody(
-    host: ViewerHost,
-    currentDestination: NavDestination,
-    isZen: Boolean,
-    canSplit: Boolean,
-    splitMode: SplitCockpitMode,
-    splitCockpitEnabled: Boolean,
-    mountWorldViewport: Boolean,
-    pocketModeEnabled: Boolean = false,
-    returnDestination: NavDestination?,
-    toggleZen: () -> Unit,
-    onExpandSplitCockpit: () -> Unit,
-    onSelectDestination: (NavDestination) -> Unit,
-    onReturnToDestination: (NavDestination) -> Unit,
-    visibleNavDestinations: List<NavDestination>? = null,
-    worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
-            worldViewport(false, false, toggleZen) { onSelectDestination(NavDestination.CHAT) }
-        }
-        when (currentDestination) {
-            NavDestination.CHAT -> {
-                ChatScreen(host)
-            }
-
-            NavDestination.FRIENDS -> {
-                PeopleHubScreen(host)
-            }
-
-            NavDestination.RADAR -> {
-                RadarScreen(host)
-            }
-
-            NavDestination.GROUPS -> {
-                GroupsScreen(host)
-            }
-
-            NavDestination.MAP -> {
-                MapScreen(
-                    host = host,
-                    onOpenMaturitySettings = {
-                        onSelectDestination(NavDestination.MORE)
-                    },
-                )
-            }
-
-            NavDestination.WORLD -> {
-                if (pocketModeEnabled) {
-                    PocketModeCommuterDeck(
-                        host = host,
-                        onOpenRadar = { onSelectDestination(NavDestination.RADAR) },
-                    )
-                } else {
-                    val showCollapsedSplitExpand = !isZen && canSplit && !splitCockpitEnabled
-                    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
-                        splitMode == SplitCockpitMode.PORTRAIT_STACKED
-                    val density = LocalDensity.current
-                    val menuItemVerticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
-                    var measuredExpandChipHeightPx by remember { mutableIntStateOf(0) }
-                    if (!showCollapsedSplitExpand || !isVerticalSplit) {
-                        measuredExpandChipHeightPx = 0
-                    }
-                    val collapsedVerticalExpandClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
-                        isZen = isZen,
-                        canSplit = canSplit,
-                        splitCockpitEnabled = splitCockpitEnabled,
-                        splitMode = splitMode,
-                        menuItemVerticalPadding = menuItemVerticalPadding,
-                        measuredExpandChipHeight = with(density) { measuredExpandChipHeightPx.toDp() },
-                    )
-                    if (mountWorldViewport) {
-                        CompositionLocalProvider(
-                            LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
-                        ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
-                        }
-                    }
-                    if (!isZen && canSplit && !splitCockpitEnabled) {
-                        val performUiAudio = rememberUiAudioPerformer()
-                        val overlayInsets = LocalShellOverlayInsets.current
-                        val layoutDirection = LocalLayoutDirection.current
-                        val bottomOverlayInset = overlayInsets.calculateBottomPadding()
-                        val endOverlayInset = overlayInsets.calculateEndPadding(layoutDirection)
-                        val expandChipModifier = Modifier
-                            .align(
-                                if (isVerticalSplit) {
-                                    Alignment.BottomCenter
-                                } else {
-                                    Alignment.CenterEnd
-                                },
-                            )
-                            .then(
-                                if (isVerticalSplit) {
-                                    Modifier
-                                        .then(
-                                            if (bottomOverlayInset <= 0.dp) {
-                                                Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(
-                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            top = menuItemVerticalPadding,
-                                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            bottom = bottomOverlayInset + menuItemVerticalPadding,
-                                        )
-                                } else {
-                                    Modifier
-                                        .then(
-                                            if (endOverlayInset <= 0.dp) {
-                                                Modifier.safeAreaChromePadding(WindowInsetsSides.End)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(
-                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            top = menuItemVerticalPadding,
-                                            end = endOverlayInset + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            bottom = menuItemVerticalPadding,
-                                        )
-                                },
-                            )
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .onSizeChanged { size ->
-                                if (isVerticalSplit && measuredExpandChipHeightPx != size.height) {
-                                    measuredExpandChipHeightPx = size.height
-                                }
-                            }
-                            .testTag("split_cockpit_expand")
-                        ThemedChip(
-                            label = stringResource(R.string.shell_root_split_cockpit_label),
-                            icon =
-                            if (isVerticalSplit) {
-                                LinkpointIcons.Nav.ChevronUp
-                            } else {
-                                Icons.AutoMirrored.Filled.ViewSidebar
-                            },
-                            onClick = {
-                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
-                                onExpandSplitCockpit()
-                            },
-                            playInteractionSound = false,
-                            accessibilityLabel =
-                            stringResource(
-                                if (isVerticalSplit) {
-                                    R.string.shell_root_open_bottom_cockpit
-                                } else {
-                                    R.string.shell_root_open_split_cockpit
-                                },
-                            ),
-                            modifier = expandChipModifier,
-                        )
-                    }
-                }
-            }
-
-            NavDestination.INVENTORY -> {
-                InventoryScreen(host)
-            }
-
-            NavDestination.OUTFITS -> {
-                OutfitsAppearanceScreen(host)
-            }
-
-            NavDestination.OBJECTS -> {
-                AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = false)
-            }
-
-            NavDestination.PARCEL -> {
-                ParcelAdminScreen(host)
-            }
-
-            NavDestination.TRANSACTIONS -> {
-                TransactionsScreen(host)
-            }
-
-            NavDestination.MUTE_LIST -> {
-                BlockedListScreen(host)
-            }
-
-            NavDestination.MORE -> {
-                MoreScreen(
-                    host = host,
-                    returnDestination = returnDestination,
-                    onReturnToDestination = onReturnToDestination,
-                    visibleNavDestinations = visibleNavDestinations,
-                    onSelectNavDestination = onSelectDestination,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RootZenExitChromePreview(
-    formattedTitle: String,
-    destination: NavDestination,
-    alpha: Float,
-    navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
-) {
-    val look = LocalLinkpointLook.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { this.alpha = alpha }
-            .testTag("zen_exit_chrome_preview"),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
-            shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
-            useDefaultBorder = false,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .safeTopBarPadding()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = formattedTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
-            shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
-            useDefaultBorder = false,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .safeBottomBarPadding()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val compactSelection = navLayout.compactSelectionFor(destination)
-                navLayout.compactItems.forEach { dest ->
-                    Text(
-                        text = stringResource(dest.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (dest == compactSelection) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UriChatCommandConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
-    val cmd = pending ?: return
-    val cs = MaterialTheme.colorScheme
-
-    ThemedDialog(
-        title = stringResource(R.string.uri_chat_confirm_title),
-        subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
-        accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingChatCommand,
-        modifier = Modifier.testTag("uri_chat_command_confirm_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = host::dismissPendingChatCommand,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = host::confirmPendingChatCommand,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
-            ) {
-                Text(stringResource(R.string.uri_chat_confirm_send))
-            }
-        },
-    ) {
-        Text(
-            text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedSurface(
-            shape = LocalLinkpointLook.current.cardShape,
-            containerColor = cs.surfaceContainerLowest,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = cmd.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-            )
-        }
-    }
-}
-
-@Composable
-private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
-    val trigger = pending ?: return
-    UriRoutineTriggerConfirmDialogContent(
-        trigger = trigger,
-        onDismiss = host::dismissPendingRoutineTrigger,
-        onConfirm = host::confirmPendingRoutineTrigger,
-    )
-}
-
-@Composable
-private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
-    val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
-    val payload = pending ?: return
-    val scope = rememberCoroutineScope()
-    val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
-    app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
-        payload = payload,
-        onConfirm = {
-            host.dismissLocalRegionPairing()
-            scope.launch {
-                try {
-                    val _ = host.addCustomGrid(
-                        rawUri = payload.loginUrl,
-                        customLabel = payload.label ?: defaultLocalRegionName,
-                        tlsFingerprintSha256 = payload.tlsFingerprintSha256,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort custom grid save; user can still add manually from LoginScreen.
-                }
-            }
-        },
-        onDismiss = host::dismissLocalRegionPairing,
-    )
-}
-
-@Composable
-private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
-    val prompt by host.pendingCrossGridReminderTeleport.collectAsStateWithLifecycle()
-    val pending = prompt ?: return
-    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-
-    ThemedDialog(
-        title = stringResource(R.string.event_reminder_cross_grid_title),
-        accentColor = cs.error,
-        onDismissRequest = host::dismissCrossGridReminderTeleport,
-        modifier = Modifier.testTag("cross_grid_reminder_teleport_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = host::dismissCrossGridReminderTeleport,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("cross_grid_reminder_teleport_cancel"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = host::confirmCrossGridReminderTeleport,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("cross_grid_reminder_teleport_confirm"),
-            ) {
-                Text(stringResource(R.string.event_reminder_cross_grid_confirm))
-            }
-        },
-    ) {
-        Text(
-            text = stringResource(
-                R.string.event_reminder_cross_grid_body,
-                pending.reminderGridScope,
-                activeGrid.label,
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurface,
-        )
-    }
-}
-
-/**
- * True whenever the on-screen soft keyboard (IME) is open or animating into view.
- * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
- * composers and text fields sit flush above the keyboard without wasting vertical space.
- */
-@Composable
-internal fun rememberImeVisible(): Boolean {
-    val density = LocalDensity.current
-    return WindowInsets.ime.getBottom(density) > 0
-}
-
-/**
- * Applies a [Scaffold]'s inner padding, consumes those insets so system bars are never
- * double-counted, and applies [imePadding] so chat composers and text boxes ALWAYS remain
- * visibly above the on-screen soft keyboard in edge-to-edge mode.
- */
-internal fun Modifier.keyboardSafeScaffoldBody(scaffoldPadding: PaddingValues): Modifier = this
-    .padding(scaffoldPadding)
-    .consumeWindowInsets(scaffoldPadding)
-    .imePadding()
-    .fillMaxSize()
-
-/**
- * Shared top-center overlay container that applies safe-area and IME inset padding once,
- * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
- * active alert toasts, quick-reply toasts, and [PrivacyShieldScreenshotBanner] vertically
- * without overlapping.
- */
-@Composable
-internal fun TopOverlayStack(
-    host: ViewerHost,
-    privacyShield: PrivacyShieldState,
-    modifier: Modifier = Modifier,
-    topChromeInsetDp: Dp = 0.dp,
-    maxHeightDp: Dp = Dp.Unspecified,
-) {
-    val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
-    val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
-    val connectionState by host.session.state.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
-    if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
-
-    val quickReplySendUnavailableReason = remember(
-        host,
-        connectionState,
-        rlvaEnabled,
-        rlvaRestrictions,
-    ) {
-        { item: app.linkpoint.viewer.QuickReplyToastItem ->
-            app.linkpoint.viewer.resolveQuickReplyAvailabilityFailure(
-                item = item,
-                connectionState = connectionState,
-                rlvaEnabled = rlvaEnabled,
-                canSendIm = { targetId -> host.session.rlva.canSendIm(targetId) },
-            )
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .then(
-                if (maxHeightDp != Dp.Unspecified) {
-                    Modifier.heightIn(max = maxHeightDp)
-                } else {
-                    Modifier
-                },
-            )
-            .then(
-                if (topChromeInsetDp > 0.dp) {
-                    Modifier
-                        .safeAreaChromePadding(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                        .padding(top = topChromeInsetDp)
-                } else {
-                    Modifier.safeAreaChromePadding()
-                },
-            )
-            .imePadding()
-            .widthIn(max = 460.dp)
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-            .testTag("top_overlay_stack"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AlertToastHost(
-            host = host,
-            applyTopInsetPadding = false,
-        )
-        QuickReplyToastHost(
-            controller = host.quickReplyToasts,
-            onSend = host::sendQuickReply,
-            onOpen = host::openQuickReply,
-            draftStore = host.chatDrafts,
-            sendUnavailableReason = quickReplySendUnavailableReason,
-            applyTopInsetPadding = false,
-        )
-        if (showScreenshotBanner) {
-            PrivacyShieldScreenshotBanner(
-                onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
-                onDismiss = host::dismissPrivacyShieldScreenshotNotice,
-                applyTopInsetPadding = false,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ShellScaffoldFrame(
-    state: ShellChromeState,
-    modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.background,
-    hideBottomBarOnWide: Boolean = true,
-    hideBottomBarOnIme: Boolean = true,
-    hideTopBarWhenHeaderMerged: Boolean = true,
-    consumeStartInsetForRail: Boolean? = null,
-    topBar: @Composable () -> Unit = {},
-    bottomBar: (@Composable () -> Unit)? = null,
-    showSnackbarHost: Boolean = true,
-    bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
-        Box(Modifier.keyboardSafeScaffoldBody(pad)) { body() }
-    },
-    content: @Composable () -> Unit,
-) {
-    val imeVisible = rememberImeVisible()
-    val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
-    val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
-    val scaffoldModifier = if (shouldConsumeStartInset) {
-        modifier.consumeWindowInsets(safeAreaChromeInsets().only(WindowInsetsSides.Start))
-    } else {
-        modifier
-    }
-    Scaffold(
-        modifier = scaffoldModifier,
-        containerColor = containerColor,
-        contentWindowInsets = safeAreaChromeInsets(),
-        snackbarHost = {
-            if (showSnackbarHost) {
-                LinkpointSnackbarHost(
-                    hostState = state.snack,
-                    windowInsets = WindowInsets.ime
-                        .exclude(safeAreaChromeInsets())
-                        .only(WindowInsetsSides.Bottom),
-                )
-            }
-        },
-        topBar = {
-            if (!mergeHeaderIntoRail) {
-                topBar()
-            }
-        },
-        bottomBar = {
-            val showNavBottomBar = bottomBar != null &&
-                (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
-                (!hideBottomBarOnIme || !imeVisible)
-            val showSoftKeyBar = keypadActive && !imeVisible
-            if (showNavBottomBar && showSoftKeyBar) {
-                Column(Modifier.fillMaxWidth()) {
-                    bottomBar()
-                    SoftKeyBar()
-                }
-            } else if (showNavBottomBar) {
-                bottomBar()
-            } else if (showSoftKeyBar) {
-                SoftKeyBar()
-            }
-        },
-    ) { pad ->
-        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
-            measuredBottomPaddingDp = pad.calculateBottomPadding(),
-            imeVisible = imeVisible,
-            state.layout.key,
-            state.packGeometry,
-            compactPolicy,
-            keypadActive,
-            bottomBar != null,
-            hideBottomBarOnWide,
-            hideBottomBarOnIme,
-            LocalDensity.current,
-        )
-        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
-            bodyWrapper(pad) {
-                ShellCompactMergedHeaderContent(
-                    host = state.host,
-                    merged = mergeHeaderIntoRail,
-                    content = content,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ShellHeaderRow(
-    state: ShellChromeState,
-    modifier: Modifier = Modifier,
-    titleText: String = state.title,
-    titleContentDescription: String? = null,
-    titleSemanticText: String? = null,
-    subtitleText: String = state.subtitle,
-    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
-    titleColor: Color = Color.Unspecified,
-    titleFontWeight: FontWeight? = null,
-    titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
-    titleTextAlign: TextAlign? = null,
-    subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
-    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    subtitleFontWeight: FontWeight? = null,
-    leadingContent: (@Composable () -> Unit)? = null,
-    trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
-    minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
-    collapseToSingleLine: Boolean = state.isCompactHeight,
-) {
-    val compactHeight = collapseToSingleLine
-    val density = LocalDensity.current
-    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
-    val scaledTitleLineHeightDp = with(density) {
-        val lineHeight = titleStyle.lineHeight
-        when {
-            lineHeight.isSp -> lineHeight.toDp()
-            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
-            else -> 0.dp
-        }
-    }
-    val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-        .coerceAtLeast(scaledTitleLineHeightDp)
-    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
-        .coerceAtLeast(compactMinHeight)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (compactHeight) {
-                    modifier.heightIn(
-                        min = compactMinHeight,
-                        max = compactMaxHeight,
-                    )
-                } else {
-                    Modifier
-                        .heightIn(min = minHeight)
-                        .then(modifier)
-                },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leadingContent?.invoke()
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clipToBounds()
-                .testTag("shell_header_title_slot"),
-        ) {
-            ShellTitleHeading(
-                text = titleText,
-                modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
-                style = titleStyle,
-                color = titleColor,
-                fontWeight = titleFontWeight,
-                letterSpacing = titleLetterSpacing,
-                textAlign = titleTextAlign,
-                contentDescription = titleContentDescription,
-                semanticText = titleSemanticText,
-            )
-            if (!compactHeight && subtitleText.isNotBlank()) {
-                Text(
-                    text = subtitleText,
-                    style = subtitleStyle,
-                    color = subtitleColor,
-                    fontWeight = subtitleFontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
-        trailingActions()
-    }
-}
-
-/** Dispatches the active [NavChrome] to its corresponding Linkpoint layout shell. */
-@Composable
-internal fun LinkpointNavChromeShell(
-    navChrome: NavChrome,
-    state: ShellChromeState,
-    content: @Composable () -> Unit,
-) {
-    val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
-    val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
-    if (
-        effectiveState.isDesktopMode &&
-        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
-        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
-    ) {
-        DesktopWorkspaceShell(state = effectiveState, content = content)
-        return
-    }
-    when (effectiveNavChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
-            state = effectiveState,
-            host = effectiveState.host,
-            content = content,
-        )
-
-        NavChrome.TOP_PIVOT -> MetroPivotShell(state = effectiveState, content = content)
-
-        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = effectiveState, content = content)
-
-        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = effectiveState, content = content)
-
-        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = effectiveState, content = content)
-
-        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = effectiveState, content = content)
-
-        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = effectiveState, content = content)
-
-        NavChrome.COMPACT_DOCK -> CompactDockShell(state = effectiveState, content = content)
-
-        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = effectiveState, content = content)
-
-        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = effectiveState, content = content)
-
-        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = effectiveState, content = content)
-
-        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = effectiveState, content = content)
-
-        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = effectiveState, content = content)
-
-        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = effectiveState, content = content)
-
-        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = effectiveState, content = content)
-
-        NavChrome.PSP_XMB -> PspXmbShell(state = effectiveState, content = content)
-
-        NavChrome.MAC_AQUA -> MacAquaShell(state = effectiveState, content = content)
-
-        NavChrome.SWISS_GRID -> SwissGridShell(state = effectiveState, content = content)
-
-        NavChrome.BRUTALIST -> BrutalistShell(state = effectiveState, content = content)
-
-        NavChrome.SKEUOMORPH -> SkeuomorphShell(state = effectiveState, content = content)
-
-        NavChrome.CYBERPUNK -> CyberpunkShell(state = effectiveState, content = content)
     }
 }
