@@ -37,7 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
@@ -519,8 +519,8 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "en")
     fun dropPinChipExposesActionableAccessibilityLabel() {
+        RuntimeEnvironment.setQualifiers("+en")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
