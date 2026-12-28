@@ -671,6 +671,7 @@
     <string name="my_land_tier_heading">土地配额</string>
     <string name="my_land_tier_percent_used">已使用 %1$s%%</string>
     <string name="my_land_tier_used_of_total">已使用 %1$s / %2$s m²</string>
+    <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -2336,6 +2337,7 @@
     <string name="world_build_studio_pbr_base_color">基色</string>
     <string name="world_build_studio_pbr_base_material">基础材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
+    <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
     <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
     <string name="world_build_studio_pbr_clear">清除</string>

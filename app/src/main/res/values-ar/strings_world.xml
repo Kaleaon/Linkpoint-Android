@@ -706,6 +706,7 @@
     <string name="my_land_tier_heading">حصة مستوى الأرض</string>
     <string name="my_land_tier_percent_used">مستخدم %1$s%%</string>
     <string name="my_land_tier_used_of_total">مستخدم %1$s من %2$s م²</string>
+    <string name="offline_build_asset_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
@@ -2866,6 +2867,7 @@
     <string name="world_build_studio_pbr_base_color">بلور القاعدة</string>
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
     <string name="world_build_studio_pbr_base_material_uuid">المادة الأساسية UUID</string>
+    <string name="world_build_studio_pbr_blank_material">مادة فارغة</string>
     <string name="world_build_studio_pbr_blue">الأزرق</string>
     <string name="world_build_studio_pbr_capability_unavailable">غير متاح تحرير مادة PBR في المنطقة الحالية (فقدت قدرة شركة ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">خالي</string>

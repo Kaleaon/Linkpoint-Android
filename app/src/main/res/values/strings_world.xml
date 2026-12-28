@@ -678,6 +678,7 @@
     <string name="my_land_tier_heading">Land Tier Allowance</string>
     <string name="my_land_tier_percent_used">%1$s%% used</string>
     <string name="my_land_tier_used_of_total">%1$s of %2$s m² used</string>
+    <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -2536,6 +2537,7 @@
     <string name="world_build_studio_pbr_base_color">Base Color</string>
     <string name="world_build_studio_pbr_base_material">Base Material</string>
     <string name="world_build_studio_pbr_base_material_uuid">Base Material UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Blank Material</string>
     <string name="world_build_studio_pbr_blue">Blue</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR material editing is unavailable on the current region (ModifyMaterialParams capability missing).</string>
     <string name="world_build_studio_pbr_clear">Clear</string>
