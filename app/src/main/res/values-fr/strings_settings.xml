@@ -2282,6 +2282,7 @@
         <item quantity="other">%1$d sur %2$d visibles · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">Disposition de la navigation</string>
+    <string name="settings_nav_layout_pivot_preview_title">Aperçu du pivot</string>
     <string name="settings_nav_layout_preset_builder">Constructeur</string>
     <string name="settings_nav_layout_preset_custom">Personnalisé</string>
     <string name="settings_nav_layout_preset_default">Par défaut</string>
@@ -2295,12 +2296,16 @@
     <string name="settings_nav_layout_show_cd">Afficher %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
     <string name="settings_nav_layout_status_hidden">Masqué</string>
+    <string name="settings_nav_layout_status_pivot_bar">Barre pivot et rail</string>
+    <string name="settings_nav_layout_status_pivot_overflow">Plus et rail large</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
+    <string name="settings_nav_layout_status_wide_rail">Rail large</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">Aperçu du rail large</string>
     <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>
     <string name="settings_notifications_allow_button">Autoriser les notifications</string>

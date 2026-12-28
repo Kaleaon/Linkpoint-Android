@@ -43,6 +43,7 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -702,6 +703,13 @@ private fun LindenPaymentConfirmActionsRow(
             when (result) {
                 is PaymentSubmissionResult.Sent -> {
                     submitRejectedReason = null
+                    if (target is PaymentTarget.InWorldObject) {
+                        val _ = host.shoppingWishlistController.onVendorPurchased(
+                            vendorObjectId = target.id.toString(),
+                            objectName = recipientName,
+                            salePrice = confirmedAmount,
+                        )
+                    }
                     onDismiss()
                 }
 
@@ -709,6 +717,11 @@ private fun LindenPaymentConfirmActionsRow(
                     submitRejectedReason = result.reason
                     submitError = LindenPaymentModalDefaults.validationMessage(result.reason, context)
                         ?: context.getString(R.string.commerce_linden_payment_error_rejected_locally)
+                }
+
+                is PaymentSubmissionResult.BlockedByRlva -> {
+                    submitRejectedReason = null
+                    submitError = result.typedReason.formatLocalized(context)
                 }
 
                 PaymentSubmissionResult.Disconnected -> {

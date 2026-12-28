@@ -402,6 +402,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Il collegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">Il collegamento a %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Il collegamento della cartella condivisa %1$s è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">L\'acquisto di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Questo allegato è bloccato dalle restrizioni RLVa e non può essere scollegato.</string>
     <string name="core_notice_rlva_detach_point_restricted">Lo scollegamento da %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Lo scollegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
@@ -412,7 +413,9 @@
     <string name="core_notice_rlva_gesture_restricted">La riproduzione delle gesture è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restrizione RLVa attiva: i messaggi istantanei sono bloccati</string>
+    <string name="core_notice_rlva_interact_restricted">L\'interazione con il mondo è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">Il cambio di outfit è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">Il pagamento di oggetti o residenti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrizione RLVa attiva: la chat pubblica è bloccata</string>
     <string name="core_notice_rlva_remove_wearable_restricted">La rimozione di %1$s è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Il riordino dei livelli di %1$s è bloccato dalle restrizioni RLVa.</string>
@@ -1377,6 +1380,154 @@
     <string name="inventory_folder_meta_folder">Cartella · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Libreria (sola lettura) · %1$s</string>
     <string name="inventory_folder_meta_system">Cartella di sistema · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Alcune operazioni non sono riuscite. Riprova dopo la sincronizzazione.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Cartella protetta</string>
+    <string name="inventory_hygiene_badge_keep">Mantieni</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Non copiabile · Protetto</string>
+    <string name="inventory_hygiene_badge_worn_protected">Indossato · Protetto</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Nessuna cartella personale popolata da classificare.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Collegamento circolare</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">Rimosso %1$d collegamento interrotto.</item>
+        <item quantity="many">Rimossi %1$d collegamenti interrotti.</item>
+        <item quantity="other">Rimossi %1$d collegamenti interrotti.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Nessun collegamento interrotto trovato.</string>
+    <string name="inventory_hygiene_broken_links_caption">I collegamenti interrotti vengono rimossi direttamente</string>
+    <string name="inventory_hygiene_broken_null_target">ID destinazione mancante</string>
+    <string name="inventory_hygiene_broken_target_missing">Destinazione mancante</string>
+    <string name="inventory_hygiene_clean_badge">Pulito</string>
+    <string name="inventory_hygiene_confirm_action">Conferma</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Eliminare definitivamente %1$d collegamento interrotto?</item>
+        <item quantity="many">Eliminare definitivamente %1$d collegamenti interrotti?</item>
+        <item quantity="other">Eliminare definitivamente %1$d collegamenti interrotti?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Spostare %1$d elemento demo nel Cestino?</item>
+        <item quantity="many">Spostare %1$d elementi demo nel Cestino?</item>
+        <item quantity="other">Spostare %1$d elementi demo nel Cestino?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Spostare %1$d copia duplicata nel Cestino? Puoi ripristinarla o annullare.</item>
+        <item quantity="many">Spostare %1$d copie duplicate nel Cestino? Puoi ripristinarle o annullare.</item>
+        <item quantity="other">Spostare %1$d copie duplicate nel Cestino? Puoi ripristinarle o annullare.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Spostare %1$d cartella vuota nel Cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle vuote nel Cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle vuote nel Cestino?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Conferma pulizia</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d copia</item>
+        <item quantity="many">%1$d copie</item>
+        <item quantity="other">%1$d copie</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d link · Copiabile</item>
+        <item quantity="many">%1$d link · Copiabile</item>
+        <item quantity="other">%1$d link · Copiabile</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">Scansionate %1$d di %2$d cartelle personali. Scansiona le restanti per risultati completi.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Elimina %1$d link interrotto</item>
+        <item quantity="many">Elimina %1$d link interrotti</item>
+        <item quantity="other">Elimina %1$d link interrotti</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Nessun elemento o cartella demo trovata.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Nessun duplicato trovato nelle cartelle caricate.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Scansiona le cartelle restanti prima di procedere per evitare falsi positivi sui rami non caricati.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Scansione cartelle vuote in pausa</string>
+    <string name="inventory_hygiene_empty_folders_none">Nessuna cartella utente vuota trovata.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="many">%1$d risultati</item>
+        <item quantity="other">%1$d risultati</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">Scansionata %1$d cartella personale</item>
+        <item quantity="many">Scansionate tutte le %1$d cartelle personali</item>
+        <item quantity="other">Scansionate tutte le %1$d cartelle personali</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Apri cartella nell\'inventario</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Vai all\'elemento nell\'inventario</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Mantieni · %1$d link</item>
+        <item quantity="many">Mantieni · %1$d link</item>
+        <item quantity="other">Mantieni · %1$d link</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Mantieni · %1$d link outfit</item>
+        <item quantity="many">Mantieni · %1$d link outfit</item>
+        <item quantity="other">Mantieni · %1$d link outfit</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Elemento protetto</string>
+    <string name="inventory_hygiene_menu_item">Igiene inventario…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Sposta %1$d copia nel Cestino</item>
+        <item quantity="many">Sposta %1$d copie nel Cestino</item>
+        <item quantity="other">Sposta %1$d copie nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Sposta %1$d demo nel Cestino</item>
+        <item quantity="many">Sposta %1$d demo nel Cestino</item>
+        <item quantity="other">Sposta %1$d demo nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Sposta %1$d cartella nel Cestino</item>
+        <item quantity="many">Sposta %1$d cartelle nel Cestino</item>
+        <item quantity="other">Sposta %1$d cartelle nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Include %1$d sottocartella vuota</item>
+        <item quantity="many">Include %1$d sottocartelle vuote</item>
+        <item quantity="other">Include %1$d sottocartelle vuote</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Apri igiene completa inventario</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+        <item quantity="many">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+        <item quantity="other">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Reversibile — spostato nel Cestino</string>
+    <string name="inventory_hygiene_scanning">Scansione inventario…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d sottocartella</item>
+        <item quantity="many">%1$d sottocartelle</item>
+        <item quantity="other">%1$d sottocartelle</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d copia extra selezionata</item>
+        <item quantity="many">%1$d copie extra selezionate</item>
+        <item quantity="other">%1$d copie extra selezionate</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Peso</string>
+    <string name="inventory_hygiene_tab_broken">Interrotti</string>
+    <string name="inventory_hygiene_tab_demos">Demo</string>
+    <string name="inventory_hygiene_tab_duplicates">Duplicati</string>
+    <string name="inventory_hygiene_tab_empty">Vuote</string>
+    <string name="inventory_hygiene_title">Igiene inventario</string>
+    <string name="inventory_hygiene_type_animation">Animazione</string>
+    <string name="inventory_hygiene_type_body_part">Parte del corpo</string>
+    <string name="inventory_hygiene_type_clothing">Abbigliamento</string>
+    <string name="inventory_hygiene_type_gesture">Gesto</string>
+    <string name="inventory_hygiene_type_item">Elemento</string>
+    <string name="inventory_hygiene_type_landmark">Segnaposto</string>
+    <string name="inventory_hygiene_type_mesh">Modello 3D</string>
+    <string name="inventory_hygiene_type_notecard">Biglietto</string>
+    <string name="inventory_hygiene_type_object">Oggetto</string>
+    <string name="inventory_hygiene_type_script">Codice LSL</string>
+    <string name="inventory_hygiene_type_sound">Suono</string>
+    <string name="inventory_hygiene_type_texture">Trama</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d elemento indicizzato</item>
         <item quantity="many">%1$d elementi indicizzati</item>

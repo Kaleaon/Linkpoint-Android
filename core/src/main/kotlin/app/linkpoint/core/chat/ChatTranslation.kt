@@ -103,6 +103,15 @@ interface ChatTranslationEngine {
     suspend fun identifyLanguage(text: String): String?
 
     /**
+     * Identifies the BCP-47 language code for [text], optionally allowing slash-prefixed
+     * non-chat reader content when [excludeSlashCommands] is `false`.
+     */
+    suspend fun identifyLanguage(
+        text: String,
+        excludeSlashCommands: Boolean,
+    ): String? = identifyLanguage(text)
+
+    /**
      * Translates [text] into [targetLanguage] (BCP-47 two-letter code).
      *
      * When [allowDownload] is `false` and a required offline model is not yet installed, returns
@@ -115,6 +124,25 @@ interface ChatTranslationEngine {
         allowDownload: Boolean = false,
         requireWifi: Boolean = true,
     ): TranslationResult
+
+    /**
+     * Translates [text] into [targetLanguage] (BCP-47 two-letter code), optionally allowing
+     * slash-prefixed non-chat reader content when [excludeSlashCommands] is `false`.
+     */
+    suspend fun translate(
+        text: String,
+        targetLanguage: String,
+        sourceLanguageHint: String? = null,
+        allowDownload: Boolean = false,
+        requireWifi: Boolean = true,
+        excludeSlashCommands: Boolean,
+    ): TranslationResult = translate(
+        text = text,
+        targetLanguage = targetLanguage,
+        sourceLanguageHint = sourceLanguageHint,
+        allowDownload = allowDownload,
+        requireWifi = requireWifi,
+    )
 
     /** Returns `true` if the offline translation pack for [languageCode] is downloaded on device. */
     suspend fun isModelDownloaded(languageCode: String): Boolean
@@ -281,7 +309,7 @@ object TranslationExclusionPolicy {
      * - system notices
      * - RLVa-restricted chat
      * - active gesture triggers
-     * - slash commands (`/tp`, `/home`, `/channel`, `/123 ...`, etc.)
+     * - slash commands (`/tp`, `/home`, `/channel`, `/123 ...`, etc.) when [excludeSlashCommands] is `true`
      * - messages containing only SLURLs/URLs or punctuation with no translatable letters
      */
     fun shouldExclude(
@@ -289,11 +317,12 @@ object TranslationExclusionPolicy {
         isSystemMessage: Boolean = false,
         isRlvaRestricted: Boolean = false,
         matchesGestureTrigger: Boolean = false,
+        excludeSlashCommands: Boolean = true,
     ): Boolean {
         if (isSystemMessage || isRlvaRestricted || matchesGestureTrigger) return true
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return true
-        if (trimmed.startsWith("/")) return true
+        if (excludeSlashCommands && trimmed.startsWith("/")) return true
         val withoutUrls = PROTECTED_URI_REGEX.replace(trimmed, " ").trim()
         if (withoutUrls.isEmpty()) return true
         if (withoutUrls.none { it.isLetter() }) return true

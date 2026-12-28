@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.ViewerSession
@@ -19,10 +21,13 @@ import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -170,8 +175,8 @@ class MeshFetcherNonBlockingIntegrationTest {
     }
 
     @Test
-    fun `SharedWorldPickingSupport uses non-blocking cpuFacesForPick and cache-only isRiggedMeshObject`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `SharedWorldPickingSupport uses non-blocking cpuFacesForPick and cache-only isRiggedMeshObject`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val http = fakeHttp(twoLodAsset())
         val scene = SceneStore()
         val pool = SharedRenderResourcePool()
@@ -204,7 +209,7 @@ class MeshFetcherNonBlockingIntegrationTest {
 
             // isRiggedMeshObject must be cache-only and must not schedule a high_lod decode.
             assertFalse(support.isRiggedMeshObject(attach))
-            delay(50L)
+            advanceUntilIdle()
             assertNull(
                 "isRiggedMeshObject must not start a background high_lod decode",
                 meshes.peekCached(meshId, "high_lod"),
@@ -224,8 +229,8 @@ class MeshFetcherNonBlockingIntegrationTest {
     }
 
     @Test
-    fun `SharedSceneDiagnostics reports MESH_PENDING without triggering decode work`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun `SharedSceneDiagnostics reports MESH_PENDING without triggering decode work`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val http = fakeHttp(twoLodAsset())
         val session = ViewerSession(http = http, scope = scope)
         val meshes = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
@@ -280,7 +285,7 @@ class MeshFetcherNonBlockingIntegrationTest {
 
             val diag = snapshot.objects.single { it.localId == 300L }
             assertEquals("MESH_PENDING", diag.renderState)
-            delay(50L)
+            advanceUntilIdle()
             assertNull(
                 "SharedSceneDiagnostics must not start or run high_lod decodes",
                 meshes.peekCached(meshId, "high_lod"),

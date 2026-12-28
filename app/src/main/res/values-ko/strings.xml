@@ -378,6 +378,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">오브젝트 부착이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_attach_point_restricted">%1$s에 부착하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">공유 폴더 %1$s 부착이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_buy_restricted">오브젝트 구매가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_locked_restricted">이 부착물은 RLVa 제한으로 잠겨 있어 해제할 수 없습니다.</string>
     <string name="core_notice_rlva_detach_point_restricted">%1$s에서 해제하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_detach_restricted">오브젝트 해제가 RLVa 제한으로 차단되었습니다.</string>
@@ -388,7 +389,9 @@
     <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_im_restricted">RLVa 제한 활성화됨: 인스턴트 메시지가 차단되었습니다</string>
+    <string name="core_notice_rlva_interact_restricted">월드 상호작용이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_pay_restricted">오브젝트 또는 주민에 대한 결제가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_remove_wearable_restricted">%1$s 제거가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s 레이어 순서 변경이 RLVa 제한으로 차단되었습니다.</string>
@@ -1285,6 +1288,114 @@
     <string name="inventory_folder_meta_folder">폴더 · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">라이브러리(읽기 전용) · %1$s</string>
     <string name="inventory_folder_meta_system">시스템 폴더 · %1$s</string>
+    <string name="inventory_hygiene_action_failed">일부 정리 작업에 실패했습니다. 동기화 후 다시 시도하세요.</string>
+    <string name="inventory_hygiene_badge_folder_protected">보호된 폴더</string>
+    <string name="inventory_hygiene_badge_keep">유지</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">복사 불가 · 보호됨</string>
+    <string name="inventory_hygiene_badge_worn_protected">착용 중 · 보호됨</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">순위를 매길 항목이 있는 개인 폴더가 없습니다.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">순환 링크</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="other">깨진 링크 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">깨진 인벤토리 링크가 없습니다.</string>
+    <string name="inventory_hygiene_broken_links_caption">깨진 링크는 바로 삭제됩니다</string>
+    <string name="inventory_hygiene_broken_null_target">대상 ID가 없음</string>
+    <string name="inventory_hygiene_broken_target_missing">대상을 찾을 수 없음</string>
+    <string name="inventory_hygiene_clean_badge">깨끗함</string>
+    <string name="inventory_hygiene_confirm_action">확인</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="other">깨진 링크 %1$d개를 영구 삭제할까요?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="other">데모 항목 %1$d개를 휴지통으로 이동할까요?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="other">중복 사본 %1$d개를 휴지통으로 이동할까요? 휴지통에서 복원하거나 실행 취소할 수 있습니다.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="other">빈 폴더 %1$d개를 휴지통으로 이동할까요?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">정리 확인</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="other">사본 %1$d개</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="other">링크 %1$d개 · 복사 가능</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">개인 폴더 %2$d개 중 %1$d개 스캔됨. 전체 결과를 보려면 남은 폴더를 스캔하세요.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="other">깨진 링크 %1$d개 삭제</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">데모 항목이나 폴더가 없습니다.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">불러온 폴더에서 중복 에셋을 찾지 못했습니다.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">불러오지 않은 폴더가 비어 있는 것으로 오인되지 않도록 남은 폴더를 먼저 스캔하세요.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">빈 폴더 정리 일시 중지됨</string>
+    <string name="inventory_hygiene_empty_folders_none">빈 사용자 폴더가 없습니다.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="other">개인 폴더 %1$d개 모두 스캔 완료</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">인벤토리에서 폴더 열기</string>
+    <string name="inventory_hygiene_jump_to_item_cd">인벤토리에서 항목으로 이동</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="other">유지 · 링크 %1$d개</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="other">유지 · 의상 링크 %1$d개</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">보호된 항목</string>
+    <string name="inventory_hygiene_menu_item">인벤토리 정리…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="other">사본 %1$d개 휴지통으로 이동</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="other">데모 %1$d개 휴지통으로 이동</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="other">폴더 %1$d개 휴지통으로 이동</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="other">하위 빈 폴더 %1$d개 포함</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">전체 인벤토리 정리 열기</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="other">이동 전 링크 %1$d개를 유지할 사본으로 재연결</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">되돌릴 수 있음 — 휴지통으로 이동합니다</string>
+    <string name="inventory_hygiene_scanning">인벤토리 스캔 중…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="other">하위 폴더 %1$d개</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="other">중복 %1$d개 선택됨</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">대용량</string>
+    <string name="inventory_hygiene_tab_broken">깨진 링크</string>
+    <string name="inventory_hygiene_tab_demos">데모</string>
+    <string name="inventory_hygiene_tab_duplicates">중복</string>
+    <string name="inventory_hygiene_tab_empty">빈 폴더</string>
+    <string name="inventory_hygiene_title">인벤토리 정리</string>
+    <string name="inventory_hygiene_type_animation">애니메이션</string>
+    <string name="inventory_hygiene_type_body_part">신체 부위</string>
+    <string name="inventory_hygiene_type_clothing">의상</string>
+    <string name="inventory_hygiene_type_gesture">제스처</string>
+    <string name="inventory_hygiene_type_item">항목</string>
+    <string name="inventory_hygiene_type_landmark">랜드마크</string>
+    <string name="inventory_hygiene_type_mesh">메시</string>
+    <string name="inventory_hygiene_type_notecard">노트카드</string>
+    <string name="inventory_hygiene_type_object">오브젝트</string>
+    <string name="inventory_hygiene_type_script">스크립트</string>
+    <string name="inventory_hygiene_type_sound">사운드</string>
+    <string name="inventory_hygiene_type_texture">텍스처</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 항목 인덱스</item>
     </plurals>

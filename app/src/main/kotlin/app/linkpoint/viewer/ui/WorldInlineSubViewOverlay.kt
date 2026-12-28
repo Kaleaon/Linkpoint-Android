@@ -149,6 +149,35 @@ internal fun resolveWorldInlineMacroStripHeightDp(
     return resolveHudMacroStripFallbackDimensions(macroStripScale = macroStripScale).heightDp
 }
 
+/**
+ * Resolves the effective vertical height available to [WorldInlineSubViewOverlay] for bottom
+ * padding safety caps and vertical clearance checks: during `TABLETOP` posture the inline strip
+ * is hosted in the lower pane, so calculations run against [WorldHudFoldableSafePaneMetrics.bottomPaneHeightDp]
+ * instead of the full [viewportHeightDp].
+ */
+internal fun resolveWorldInlineEffectiveViewportHeightDp(
+    viewportHeightDp: Dp,
+    foldableSafePanes: WorldHudFoldableSafePaneMetrics,
+): Dp = if (foldableSafePanes.isTabletopConstrained) {
+    foldableSafePanes.bottomPaneHeightDp
+} else {
+    viewportHeightDp
+}
+
+/**
+ * Resolves the effective top clearance for [WorldInlineSubViewOverlay]: during `TABLETOP` posture
+ * top chrome (top bar, banner, minimap) sits in the upper pane above the hinge, so the lower pane
+ * has `0.dp` top clearance inside its own bounds.
+ */
+internal fun resolveWorldInlineEffectiveTopClearanceDp(
+    topClearanceDp: Dp,
+    foldableSafePanes: WorldHudFoldableSafePaneMetrics,
+): Dp = if (foldableSafePanes.isTabletopConstrained) {
+    0.dp
+} else {
+    topClearanceDp
+}
+
 /** Computes the remaining vertical clearance (in dp) between top HUD/banners and the inline strip bottom. */
 internal fun computeWorldInlineAvailableVerticalClearance(
     viewportHeightDp: Dp,

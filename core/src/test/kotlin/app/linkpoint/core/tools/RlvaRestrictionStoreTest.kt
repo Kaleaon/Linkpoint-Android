@@ -72,13 +72,16 @@ class RlvaRestrictionStoreTest {
 
         val expectedBehaviours = setOf(
             "accepttp",
+            "accepttprequest",
             "tplure",
+            "tprequest",
             "sendchannel",
             "sendchannel_except",
             "recvchat",
             "recvemote",
             "sendim",
             "recvim",
+            "startim",
             "share",
             "touchhud",
             "touchworld",
@@ -86,6 +89,8 @@ class RlvaRestrictionStoreTest {
             "touchattach",
             "touchattachother",
             "edit",
+            "editworld",
+            "editattach",
         )
         assertEquals(expectedBehaviours, RlvaRestrictionStore.EXCEPTION_CAPABLE_BEHAVIOURS)
 

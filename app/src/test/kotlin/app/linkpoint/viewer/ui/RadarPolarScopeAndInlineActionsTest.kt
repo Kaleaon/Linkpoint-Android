@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -70,6 +71,17 @@ class RadarPolarScopeAndInlineActionsTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setAutoPilotState(session: ViewerSession, value: AutoPilotState) {
+        val stateField = ViewerSession::class.java.getDeclaredField("teleportState")
+        stateField.isAccessible = true
+        val teleportState = stateField.get(session)
+        val flowField = teleportState.javaClass.getDeclaredField("_autoPilot")
+        flowField.isAccessible = true
+        val flow = flowField.get(teleportState) as MutableStateFlow<AutoPilotState>
         flow.value = value
     }
 
@@ -260,19 +272,20 @@ class RadarPolarScopeAndInlineActionsTest {
         val _ = composeRule.onNodeWithTag("radar_action_offer").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("radar_moderation_bar_$targetId").assertDoesNotExist()
 
-        // Activating the accessible moderation toggle reveals the red-accented moderation bar.
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$targetId").performScrollTo().performClick()
+        // Activating the More chip opens the modal overflow sheet containing moderation actions.
+        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("radar_moderation_bar_$targetId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_action_block").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_action_derender").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_action_report_abuse").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_sheet_$targetId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_moderation_bar_$targetId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_action_block").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_action_derender").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_action_report_abuse").assertIsDisplayed()
 
         // Land moderation actions are gated disabled when disconnected / lacking parcel permissions.
-        val _ = composeRule.onNodeWithTag("radar_action_freeze").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("radar_action_eject").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("radar_action_ban").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("radar_action_freeze").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("radar_action_eject").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("radar_action_ban").assertIsNotEnabled()
     }
 
     @Test
@@ -306,26 +319,28 @@ class RadarPolarScopeAndInlineActionsTest {
             }.getOrDefault(false)
         }
 
-        // Tap object row to expand inline everyday object actions.
+        // Tap object row to expand capped 4 primary object actions + More.
         val _ = composeRule.onNodeWithTag("radar_object_row_$objLocalId").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("radar_object_inspect_$objLocalId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_touch_$objLocalId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_object_derender_$objLocalId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_track_$objLocalId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_focus_$objLocalId").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_object_derender_$objLocalId").assertDoesNotExist()
         composeRule.onNodeWithTag("radar_object_moderation_bar_$objLocalId").assertDoesNotExist()
 
-        // Reveal object moderation bar.
-        val _ = composeRule.onNodeWithTag("radar_object_moderation_toggle_$objLocalId").performScrollTo().performClick()
+        // Tapping More opens the object overflow sheet with Derender and moderation actions.
+        val _ = composeRule.onNodeWithTag("radar_object_action_more_$objLocalId").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("radar_object_moderation_bar_$objLocalId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_object_return_$objLocalId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_object_mute_owner_$objLocalId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_object_block_$objLocalId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_object_report_$objLocalId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_overflow_sheet_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_derender_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_moderation_bar_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_return_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_mute_owner_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_block_$objLocalId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_object_report_$objLocalId").assertIsDisplayed()
     }
 
     @Test
@@ -829,7 +844,7 @@ class RadarPolarScopeAndInlineActionsTest {
             "radar_action_mark",
         )
 
-        // Default expansion shows the 5 primary chips plus More and Moderation toggles.
+        // Default expansion shows the 5 primary chips plus More (no inline secondary or moderation chips).
         val _ = composeRule.onNodeWithTag("radar_row_$targetId").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -837,21 +852,22 @@ class RadarPolarScopeAndInlineActionsTest {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
         val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$targetId").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_moderation_toggle_$targetId").assertDoesNotExist()
         for (tag in secondaryTags) {
             composeRule.onNodeWithTag(tag).assertDoesNotExist()
         }
 
-        // Tapping More reveals all 7 secondary chips.
+        // Tapping More opens the modal overflow sheet revealing all 7 secondary chips.
         val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_sheet_$targetId").assertIsDisplayed()
         for (tag in secondaryTags) {
-            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
         }
 
-        // Tapping More again collapses secondary chips.
-        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
+        // Closing the overflow sheet hides secondary chips again.
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_close").performClick()
         composeRule.waitForIdle()
 
         for (tag in secondaryTags) {
@@ -862,28 +878,27 @@ class RadarPolarScopeAndInlineActionsTest {
         // necessary to stop local autopilot, and the shared chip retains its touch target.
         val originalAutoPilot = app.host.session.autoPilot.value
         try {
-            setSessionFlow<AutoPilotState>(app.host.session, "_autoPilot", AutoPilotState.Following(targetId, "Maya Vance", 6f))
+            setAutoPilotState(app.host.session, AutoPilotState.Following(targetId, "Maya Vance", 6f))
             composeRule.waitForIdle()
             val stop = composeRule.onNodeWithTag("radar_action_follow")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-            val _ = stop.assertTextContains(app.getString(R.string.social_people_stop))
+            val _ = stop.assertContentDescriptionContains(
+                app.getString(R.string.social_people_stop),
+                substring = true,
+            )
             composeRule.onNodeWithTag("radar_action_request").assertDoesNotExist()
             val _ = stop.performClick()
             composeRule.waitForIdle()
             assertEquals(AutoPilotState.Idle, app.host.session.autoPilot.value)
             composeRule.onNodeWithTag("radar_action_follow").assertDoesNotExist()
         } finally {
-            setSessionFlow(app.host.session, "_autoPilot", originalAutoPilot)
+            setAutoPilotState(app.host.session, originalAutoPilot)
         }
 
-        // Expanding More and switching to another avatar resets secondary actions to collapsed.
-        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_action_request").performScrollTo().assertIsDisplayed()
-
+        // Switching to another avatar starts with overflow sheet closed.
         val _ = composeRule.onNodeWithTag("radar_row_$otherId").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_action_more_$otherId").performScrollTo().assertIsDisplayed()
