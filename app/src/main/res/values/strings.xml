@@ -498,6 +498,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Cannot replace locked attachment on %1$s due to RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_point_restricted">Replacing attachments on %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_rez_restricted">Rezzing objects is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_setgroup_restricted">Changing your active group or title is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_shape_restricted">Editing your shape is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_share_restricted">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Too far to sit (RLVa limit: %1$s).</string>
@@ -507,6 +508,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Teleporting to landmarks is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa restriction active: teleporting to locations is blocked</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa restriction active: teleport lures are blocked</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa restriction active: teleport requests are blocked</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
     <string name="core_notice_rlva_touch_restricted">Touching this object is blocked by RLVa restrictions.</string>
