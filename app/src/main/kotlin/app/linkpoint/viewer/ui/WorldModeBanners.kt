@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,8 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -74,7 +70,10 @@ internal fun HudAdjustModeBanner(
             .testTag("world_hud_adjust_bar"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -107,7 +106,7 @@ internal fun HudAdjustModeBanner(
                         text = "$hudScalePercent%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -155,7 +154,7 @@ internal fun DiagnosticPickModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.borderStroke(
@@ -173,7 +172,10 @@ internal fun DiagnosticPickModeBanner(
             .testTag("world_diagnostic_pick_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -181,7 +183,7 @@ internal fun DiagnosticPickModeBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(Icons.Filled.TouchApp, contentDescription = null)
+                Icon(LinkpointIcons.Action.TouchInteract, contentDescription = null)
                 Text(
                     text = stringResource(R.string.world_world_tap_any_3d_object_or),
                     style = MaterialTheme.typography.labelLarge,
@@ -196,7 +198,10 @@ internal fun DiagnosticPickModeBanner(
                 ThemedButton(
                     onClick = onInspectReticle,
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_diagnostic_pick_reticle"),
@@ -225,12 +230,12 @@ internal fun RenderFallbackModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = LocalDensity.current
-    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val compactBanner = currentEffectiveFontScale() >= 1.5f ||
-        containerWidthDp < 340.dp ||
-        (containerHeightDp > 0.dp && containerHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT)
+    val windowClass = currentLinkpointWindowClass()
+    val compactBanner = shouldUseCompactWorldBanner(
+        windowClass = windowClass,
+        effectiveFontScale = currentEffectiveFontScale(),
+        shortViewportMaxHeight = HUD_SHORT_VIEWPORT_MAX_HEIGHT,
+    )
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(
@@ -263,7 +268,7 @@ internal fun RenderFallbackModeBanner(
         Column(
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = if (compactBanner) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                vertical = if (compactBanner) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(
                 if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -282,7 +287,7 @@ internal fun RenderFallbackModeBanner(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.render_fallback_title),

@@ -393,10 +393,48 @@ int32_t rasterize_occluders_and_build_hiz(
     int32_t occluder_count,
     float* hiz_pyramid,
     int32_t hiz_capacity) {
-    if (view_proj_col_major == nullptr || hiz_pyramid == nullptr || occluder_count < 0) {
+    return rasterize_terrain_and_occluders_and_build_hiz(
+        width,
+        height,
+        view_proj_col_major,
+        occluder_boxes,
+        occluder_count,
+        nullptr,
+        0,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        hiz_pyramid,
+        hiz_capacity);
+}
+
+int32_t rasterize_terrain_and_occluders_and_build_hiz(
+    int32_t width,
+    int32_t height,
+    const float* view_proj_col_major,
+    const float* occluder_boxes,
+    int32_t occluder_count,
+    const float* terrain_min_heights,
+    int32_t terrain_grid_dim,
+    float terrain_cell_size,
+    float terrain_skirt_depth,
+    float cam_x,
+    float cam_y,
+    float cam_z,
+    float camera_clearance,
+    float* hiz_pyramid,
+    int32_t hiz_capacity) {
+    if (view_proj_col_major == nullptr || hiz_pyramid == nullptr || occluder_count < 0 || terrain_grid_dim < 0) {
         return -1;
     }
     if (occluder_count > 0 && occluder_boxes == nullptr) {
+        return -1;
+    }
+    if (terrain_grid_dim > 0 &&
+        (terrain_min_heights == nullptr || terrain_cell_size <= 0.0f || terrain_skirt_depth <= 0.0f)) {
         return -1;
     }
     const int32_t required = hiz_pyramid_float_count(width, height);
@@ -422,6 +460,107 @@ int32_t rasterize_occluders_and_build_hiz(
     ClipVert face_clipped[kMaxClippedVerts];
     ScreenVert screen_verts[kMaxClippedVerts];
 
+    auto rasterize_corners = [&](bool check_frustum_reject) -> bool {
+        if (check_frustum_reject) {
+            bool all_pos_w = true;
+            bool all_left = true;
+            bool all_right = true;
+            bool all_bottom = true;
+            bool all_top = true;
+            bool all_far = true;
+            for (int32_t c = 0; c < 8; ++c) {
+                const float cw = corners[c].w;
+                if (cw <= 0.0f) {
+                    all_pos_w = false;
+                    break;
+                }
+                if (corners[c].x >= -cw) all_left = false;
+                if (corners[c].x <= cw) all_right = false;
+                if (corners[c].y >= -cw) all_bottom = false;
+                if (corners[c].y <= cw) all_top = false;
+                if (corners[c].z <= cw) all_far = false;
+            }
+            if (all_pos_w && (all_left || all_right || all_bottom || all_top || all_far)) {
+                return false;
+            }
+        }
+
+        bool wrote_face = false;
+        for (int32_t f = 0; f < 6; ++f) {
+            face_in[0] = corners[kCubeFaces[f][0]];
+            face_in[1] = corners[kCubeFaces[f][1]];
+            face_in[2] = corners[kCubeFaces[f][2]];
+            face_in[3] = corners[kCubeFaces[f][3]];
+
+            const int32_t clipped_count = clip_poly_near_w(face_in, 4, face_clipped);
+            if (clipped_count < 3) continue;
+
+            for (int32_t v = 0; v < clipped_count; ++v) {
+                const float inv_w = 1.0f / face_clipped[v].w;
+                screen_verts[v] = ScreenVert{
+                    (face_clipped[v].x * inv_w + 1.0f) * half_w,
+                    (1.0f - face_clipped[v].y * inv_w) * half_h,
+                    face_clipped[v].z * inv_w,
+                };
+            }
+            rasterize_convex_poly_conservative(screen_verts, clipped_count, width, height, hiz_pyramid);
+            wrote_face = true;
+        }
+        return wrote_face;
+    };
+
+    // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells and underground cameras).
+    if (terrain_grid_dim > 0) {
+        bool skip_terrain = false;
+        if (std::isfinite(cam_x) && std::isfinite(cam_y) && std::isfinite(cam_z) &&
+            std::isfinite(camera_clearance)) {
+            const float gx_f = std::floor(cam_x / terrain_cell_size);
+            const float gy_f = std::floor(cam_y / terrain_cell_size);
+            const float grid_dim_f = static_cast<float>(terrain_grid_dim);
+            if (gx_f >= 0.0f && gx_f < grid_dim_f && gy_f >= 0.0f && gy_f < grid_dim_f) {
+                const int32_t cam_gx = static_cast<int32_t>(gx_f);
+                const int32_t cam_gy = static_cast<int32_t>(gy_f);
+                if (cam_gx >= 0 && cam_gx < terrain_grid_dim && cam_gy >= 0 && cam_gy < terrain_grid_dim) {
+                    const float cam_min_h = terrain_min_heights[cam_gy * terrain_grid_dim + cam_gx];
+                    if (std::isfinite(cam_min_h) && cam_z <= cam_min_h + camera_clearance) {
+                        skip_terrain = true;
+                    }
+                }
+            }
+        }
+        if (!skip_terrain) {
+            for (int32_t gy = 0; gy < terrain_grid_dim; ++gy) {
+                const float y0 = static_cast<float>(gy) * terrain_cell_size;
+                const float y1 = y0 + terrain_cell_size;
+                const int32_t row_off = gy * terrain_grid_dim;
+                for (int32_t gx = 0; gx < terrain_grid_dim; ++gx) {
+                    const float min_h = terrain_min_heights[row_off + gx];
+                    if (!std::isfinite(min_h)) continue;
+                    const float x0 = static_cast<float>(gx) * terrain_cell_size;
+                    const float x1 = x0 + terrain_cell_size;
+                    const float z1 = min_h;
+                    const float z0 = min_h - terrain_skirt_depth;
+
+                    bool any_in_front = false;
+                    for (int32_t c = 0; c < 8; ++c) {
+                        const float px = (c & 1) ? x1 : x0;
+                        const float py = (c & 2) ? y1 : y0;
+                        const float pz = (c & 4) ? z1 : z0;
+                        corners[c] = transform_point(view_proj_col_major, px, py, pz);
+                        if (corners[c].w >= kNearClipW) {
+                            any_in_front = true;
+                        }
+                    }
+                    if (!any_in_front) continue;
+                    if (rasterize_corners(true)) {
+                        rasterized++;
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Rasterize conservative opaque oriented box occluders.
     for (int32_t b = 0; b < occluder_count; ++b) {
         const float* box = occluder_boxes + b * kBoxStrideFloats;
         const float cx = box[0], cy = box[1], cz = box[2];
@@ -444,28 +583,7 @@ int32_t rasterize_occluders_and_build_hiz(
         }
         if (!any_in_front) continue;
 
-        bool box_wrote_face = false;
-        for (int32_t f = 0; f < 6; ++f) {
-            face_in[0] = corners[kCubeFaces[f][0]];
-            face_in[1] = corners[kCubeFaces[f][1]];
-            face_in[2] = corners[kCubeFaces[f][2]];
-            face_in[3] = corners[kCubeFaces[f][3]];
-
-            const int32_t clipped_count = clip_poly_near_w(face_in, 4, face_clipped);
-            if (clipped_count < 3) continue;
-
-            for (int32_t v = 0; v < clipped_count; ++v) {
-                const float inv_w = 1.0f / face_clipped[v].w;
-                screen_verts[v] = ScreenVert{
-                    (face_clipped[v].x * inv_w + 1.0f) * half_w,
-                    (1.0f - face_clipped[v].y * inv_w) * half_h,
-                    face_clipped[v].z * inv_w,
-                };
-            }
-            rasterize_convex_poly_conservative(screen_verts, clipped_count, width, height, hiz_pyramid);
-            box_wrote_face = true;
-        }
-        if (box_wrote_face) {
+        if (rasterize_corners(false)) {
             rasterized++;
         }
     }

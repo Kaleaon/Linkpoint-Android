@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -31,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -45,6 +53,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -595,5 +605,190 @@ class ThemedDropdownMenuComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Abydos", selectedTarget)
         assertFalse(exposedExpanded)
+    }
+
+    private fun collectDropdownModifierInfos(tag: String): List<androidx.compose.ui.layout.ModifierInfo> = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo.getModifierInfo()
+
+    private fun collectDropdownPointerHoverIcons(tag: String): List<PointerIcon> = collectDropdownModifierInfos(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+        val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+        iconField.isAccessible = true
+        iconField.get(mod) as? PointerIcon
+    }
+
+    private fun hasDropdownHoverableElement(tag: String): Boolean = collectDropdownModifierInfos(tag).any { it.modifier.javaClass.simpleName == "HoverableElement" }
+
+    private fun collectDropdownInteractiveOverlayShapes(tag: String): List<Shape?> = collectDropdownModifierInfos(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) capturedShape else null
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedDropdownMenuItemWiresInteractiveStateOverlayAndPointerIconAcrossPacks() {
+        val interactivePacks = listOf("metro", "skeuomorph", "brutalist", "cyberpunk", "liquid_glass")
+        var activePack by mutableStateOf(interactivePacks.first())
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        val enabledInteraction = MutableInteractionSource()
+        val disabledInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            WithPackTheme(activePack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        modifier = Modifier.testTag("interactive_dropdown_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text("Enabled Action") },
+                            onClick = {},
+                            enabled = true,
+                            interactionSource = enabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("dropdown_interactive_enabled"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("Disabled Action") },
+                            onClick = {},
+                            enabled = false,
+                            interactionSource = disabledInteraction,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("dropdown_interactive_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (packKey in interactivePacks) {
+            activePack = packKey
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertTrue(
+                "$packKey enabled dropdown item must attach HoverableElement",
+                hasDropdownHoverableElement("dropdown_interactive_enabled"),
+            )
+            assertEquals(
+                "$packKey enabled dropdown item must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectDropdownPointerHoverIcons("dropdown_interactive_enabled"),
+            )
+            assertFalse(
+                "$packKey disabled dropdown item must not attach HoverableElement",
+                hasDropdownHoverableElement("dropdown_interactive_disabled"),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must not attach pointer hover icon",
+                collectDropdownPointerHoverIcons("dropdown_interactive_disabled").isEmpty(),
+            )
+            assertTrue(
+                "$packKey resting enabled dropdown item must not attach interactive overlay",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+            )
+
+            // Hover via shared MutableInteractionSource activates overlay on enabled item only.
+            val enabledHover = HoverInteraction.Enter()
+            val disabledHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledInteraction.emit(enabledHover)
+                disabledInteraction.emit(disabledHover)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredShapes = collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled")
+            assertEquals(
+                "$packKey hovered enabled dropdown item must attach one interactive overlay",
+                1,
+                hoveredShapes.size,
+            )
+            assertEquals(
+                "$packKey hovered enabled dropdown item overlay shape must match tileShape",
+                look.tileShape,
+                hoveredShapes.single(),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must remain visually inert on hover",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_disabled").isEmpty(),
+            )
+
+            // Press via shared MutableInteractionSource keeps overlay active on enabled item only.
+            val enabledPress = PressInteraction.Press(Offset.Zero)
+            val disabledPress = PressInteraction.Press(Offset.Zero)
+            scope.launch {
+                enabledInteraction.emit(enabledPress)
+                disabledInteraction.emit(disabledPress)
+            }
+            composeRule.waitForIdle()
+
+            val pressedShapes = collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled")
+            assertEquals(
+                "$packKey pressed enabled dropdown item must attach one interactive overlay",
+                1,
+                pressedShapes.size,
+            )
+            assertEquals(
+                "$packKey pressed enabled dropdown item overlay shape must match tileShape",
+                look.tileShape,
+                pressedShapes.single(),
+            )
+            assertTrue(
+                "$packKey disabled dropdown item must remain visually inert on press",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_disabled").isEmpty(),
+            )
+
+            scope.launch {
+                enabledInteraction.emit(PressInteraction.Release(enabledPress))
+                enabledInteraction.emit(HoverInteraction.Exit(enabledHover))
+                disabledInteraction.emit(PressInteraction.Release(disabledPress))
+                disabledInteraction.emit(HoverInteraction.Exit(disabledHover))
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "$packKey enabled dropdown item must clear interactive overlay after release and exit",
+                collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+            )
+
+            // Exercise real pointer hover input on non-chamfered packs.
+            if (packKey !in chamferedPackKeys) {
+                val _ = composeRule.onNodeWithTag("dropdown_interactive_enabled").performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$packKey pointer-hovered dropdown item must attach one interactive overlay",
+                    1,
+                    collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").size,
+                )
+                val _ = composeRule.onNodeWithTag("dropdown_interactive_enabled").performMouseInput {
+                    exit()
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$packKey pointer-exited dropdown item must clear interactive overlay",
+                    collectDropdownInteractiveOverlayShapes("dropdown_interactive_enabled").isEmpty(),
+                )
+            }
+        }
     }
 }

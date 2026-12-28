@@ -43,11 +43,18 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -664,5 +671,53 @@ class CustomGridManagementComposeTest {
         composeRule.waitForIdle()
         assertEquals(1, savedCalls)
         assertFalse("Dialog should close after successful save", dialogOpen)
+    }
+
+    @Test
+    fun loginScreenDisablesGridEditAndDeleteAndDismissesEditDialogDuringAutoReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val customGrid = Grid(
+            key = "custom-reconnect-lock-grid",
+            label = "Reconnect Lock Grid",
+            loginUrl = "https://reconnect-lock.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+
+        val controllerField = ViewerHost::class.java.getDeclaredField("autoReconnectController")
+        controllerField.isAccessible = true
+        val controller = controllerField.get(host) as AutoReconnectController
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LoginScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open Edit Custom Grid dialog while disconnected.
+        val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertIsDisplayed()
+
+        // Start auto-reconnect backoff; dialog must dismiss and edit/delete buttons must disable.
+        controller.start(
+            shouldContinue = { true },
+            attemptReconnect = { ReconnectAttemptResult.RETRY },
+        )
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.autoReconnectState.value.isActive
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(app.getString(R.string.custom_grid_edit_title)).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("login_edit_grid_${customGrid.key}").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("login_delete_grid_${customGrid.key}").assertIsNotEnabled()
+        } finally {
+            controller.cancel()
+        }
     }
 }

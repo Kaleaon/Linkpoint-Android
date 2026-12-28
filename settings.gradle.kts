@@ -37,6 +37,9 @@ val hasLocalTestSuites =
         file("viewer-data/src/test").isDirectory ||
         file("media-audio/src/test").isDirectory ||
         file("viewer-host/src/test").isDirectory ||
+        file("viewer-theme/src/test").isDirectory ||
+        file("viewer-ui-state/src/test").isDirectory ||
+        file("wear-contract/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory
 val isImportBuild =
@@ -53,6 +56,8 @@ if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":viewer-data")
     include(":media-audio")
     include(":viewer-host")
+    include(":viewer-theme")
+    include(":viewer-ui-state")
     include(":app")
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")

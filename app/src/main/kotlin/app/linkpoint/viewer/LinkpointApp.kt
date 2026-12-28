@@ -127,7 +127,7 @@ open class LinkpointApp : Application() {
         deviceHardwareProfile = hardwareProfile
         deviceTier = resolvedTier
         deviceTierDefaults = tierDefaults
-        val prefs = Prefs(this, tierDefaults)
+        val prefs = createPrefs(tierDefaults)
         appPrefs = prefs
         val initialLocaleTag = AppLocaleController.readInitialTag(this, prefs)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && initialLocaleTag.isNotEmpty()) {
@@ -147,7 +147,7 @@ open class LinkpointApp : Application() {
 
     private fun ensureHostInitialized(): ViewerHost = synchronized(hostLock) {
         _host?.let { return it }
-        val prefs = if (::appPrefs.isInitialized) appPrefs else Prefs(this, deviceTierDefaults)
+        val prefs = if (::appPrefs.isInitialized) appPrefs else createPrefs(deviceTierDefaults)
         val _ = installNativeJ2kDecoder()
         val created = try {
             ViewerHost(this, prefs, bugReporter)
@@ -177,6 +177,8 @@ open class LinkpointApp : Application() {
         _host = created
         created
     }
+
+    protected open fun createPrefs(tierDefaults: DeviceTierDefaults): Prefs = Prefs(this, tierDefaults)
 
     /**
      * Hook invoked immediately after [ViewerHost] is created in [ensureHostInitialized].

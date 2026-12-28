@@ -5,8 +5,12 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -40,7 +44,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -99,27 +102,21 @@ class WorldChatBarTest {
         assertEquals(LocalChatRange.SAY, LocalChatRange.WHISPER.next())
     }
 
+    private fun readUiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+
+    private fun readUiDeclaration(symbol: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbol)
+
+    private fun readAppTestSource(relPath: String): String {
+        if (File(relPath).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
+    }
+
     @Test
     fun worldScreenWiresBottomChatBarWithKeyboardFocusAndSendSupport() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                    File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                    File(file.parentFile, "WorldViewportFocus.kt"),
-                    File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
 
         assertTrue("WorldScreen must render WorldChatBar", worldScreen.contains("WorldChatBar("))
         assertTrue("WorldChatBar must be anchored at BottomCenter", worldScreen.contains(".align(Alignment.BottomCenter)"))
@@ -294,7 +291,7 @@ class WorldChatBarTest {
     fun dispatchChatOrSlashCommandResultReturnsStructuredStatusAndErrorWithoutClearingUnmatchedQuery() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-slash-result-test").toFile()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -347,7 +344,7 @@ class WorldChatBarTest {
     @Test
     fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
@@ -402,21 +399,7 @@ class WorldChatBarTest {
 
     @Test
     fun stopSlashCommandRoutesThroughHostStopWalkToWaypoint() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readUiPackageSource()
         assertTrue(
             "dispatchChatOrSlashCommand(host, ...) must wire onStopAutoPilot to host.stopWalkToWaypoint",
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
@@ -429,22 +412,8 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val worldScreen = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldChatBar must expose compactLayout parameter", chatBar.contains("compactLayout: Boolean = false"))
         assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
         assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
@@ -481,23 +450,9 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val manifest = read("src/main/AndroidManifest.xml")
-        val settings = read("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val chatBar = readUiPackageSource()
+        val manifest = readAppTestSource("src/main/AndroidManifest.xml")
+        val settings = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
 
         assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
         assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
@@ -688,26 +643,14 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresUnreadBadgeOverlayStripReducedMotionAndTalkBackDeduplication() {
-        fun read(relPath: String): String {
-            val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
-            val files = when (file.name) {
-                "WorldScreen.kt" -> listOf(
-                    file,
-                    File(file.parentFile, "WorldScreenStateHost.kt"),
-                    File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                )
-
-                else -> listOf(file)
-            }
-            return files.joinToString("\n") { it.readText() }
-        }
-
-        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readUiPackageSource()
+        val worldChatBarBlock = readUiDeclaration("WorldChatBar")
+        val miniFeed = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
         val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
-        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
-        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in chatBar)
+        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in worldChatBarBlock)
+        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in worldChatBarBlock)
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
@@ -715,10 +658,11 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
-        val stripStart = chatBar.indexOf("private fun NearbyChatOverlayStrip(")
-        val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
-        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
-        val stripBody = chatBar.substring(stripStart, miniFeedStart)
+        assertTrue(
+            "WorldChatMiniFeed must exist in WorldChatMiniFeed.kt",
+            miniFeed.contains("fun WorldChatMiniFeed("),
+        )
+        val stripBody = readUiDeclaration("NearbyChatOverlayStrip")
         assertFalse("NearbyChatOverlayStrip must not use linkpointPoliteStatus", stripBody.contains("linkpointPoliteStatus"))
         assertFalse("NearbyChatOverlayStrip must not use linkpointAssertiveAlert", stripBody.contains("linkpointAssertiveAlert"))
         assertFalse("NearbyChatOverlayStrip must not set liveRegion", stripBody.contains("liveRegion"))
@@ -1109,6 +1053,15 @@ class WorldChatBarTest {
             sampleBorder,
             worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = false, border = sampleBorder),
         )
+        assertNull(
+            "PSP_XMB chat bar must omit duplicate Surface border while frosted shader backdrop is active",
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "PSP_XMB chat bar must restore Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = false, border = sampleBorder),
+        )
         assertEquals(
             "Non-frosted chrome must preserve its Surface border",
             sampleBorder,
@@ -1345,6 +1298,14 @@ class WorldChatBarTest {
             "NearbyChatOverlayStrip must keep applySurfaceTreatment disabled under SKEUOMORPH",
             resolveNearbyChatToastApplySurfaceTreatment(NavChrome.SKEUOMORPH),
         )
+        assertFalse(
+            "NearbyChatOverlayStrip must disable inner surface treatment for active PSP_XMB frosted toasts",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = true),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip must restore surface treatment for PSP_XMB toasts when glass is disabled",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = false),
+        )
 
         val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
         assertEquals(64, Palettes.ALL.size)
@@ -1463,7 +1424,26 @@ class WorldChatBarTest {
                         glassEnabled,
                         toastPolicy.useShaderBackdrop,
                     )
-                    assertEquals("$tag toast tier $ageFromNewest border", pillBorder, toastPolicy.surfaceBorder)
+                    val suppliedBorder = requireNotNull(pillBorder)
+                    val contrastToken = look.borderStroke(
+                        color = (suppliedBorder.brush as SolidColor).value,
+                        width = suppliedBorder.width,
+                        containerColor = pillContainerColor,
+                        clampOpaque = true,
+                    )
+                    val displayedBackground = pillContainerColor.compositeOver(cs.surface)
+                    val expectedBorder = look.borderStroke(
+                        color = (contrastToken.brush as SolidColor).value,
+                        width = contrastToken.width,
+                        containerColor = displayedBackground,
+                        clampOpaque = true,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest border", expectedBorder, toastPolicy.surfaceBorder)
+                    val renderedColor = (requireNotNull(toastPolicy.surfaceBorder).brush as SolidColor).value
+                    assertTrue(
+                        "$tag toast tier $ageFromNewest rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(renderedColor, displayedBackground) >= ColorContrast.WCAG_AA_CHROME,
+                    )
                 }
 
                 // WCAG 2.2 AA contrast verification against both base and peak-glossed panelSurface.
@@ -1670,19 +1650,36 @@ class WorldChatBarTest {
                     borderAlpha = 0.55f,
                 ),
             )
-            assertNotNull(
-                "Non-Stargate nearby chat toast must retain its border",
-                resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.DEFAULT,
-                    look = stargateLook,
-                    borderAlpha = 0.55f,
-                ),
+            for (borderedPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.SKEUOMORPH)) {
+                val borderedScheme = buildLinkpointColorScheme(palette, borderedPack)
+                val borderedLook = LookResolver.resolve(
+                    borderedPack,
+                    borderedScheme,
+                    buildLinkpointExtraColors(palette, borderedPack),
+                )
+                assertNotNull(
+                    "${borderedPack.key} nearby chat toast must retain its border",
+                    resolveNearbyChatToastBorder(
+                        pack = borderedPack,
+                        look = borderedLook,
+                        borderAlpha = 0.55f,
+                    ),
+                )
+            }
+            // DEFAULT is now M3 Expressive, with an intentional borderless tonal treatment.
+            val defaultPack = LayoutPacks.DEFAULT
+            val defaultScheme = buildLinkpointColorScheme(palette, defaultPack)
+            val defaultLook = LookResolver.resolve(
+                defaultPack,
+                defaultScheme,
+                buildLinkpointExtraColors(palette, defaultPack),
             )
-            assertNotNull(
-                "Skeuomorph nearby chat toast must retain its border",
+            assertEquals(NavChrome.M3_EXPRESSIVE, defaultPack.navChrome)
+            assertNull(
+                "M3 Expressive nearby chat toast must remain borderless",
                 resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.SKEUOMORPH,
-                    look = stargateLook,
+                    pack = defaultPack,
+                    look = defaultLook,
                     borderAlpha = 0.55f,
                 ),
             )
@@ -2619,6 +2616,153 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun pspXmbWorldChatAndToastsUseSingleFrostedPassAndKeepOpaqueFallback() {
+        val palette = Palettes.ALL.first()
+        val pspPack = LayoutPacks.PSP_XMB
+        val colorScheme = buildLinkpointColorScheme(palette, pspPack)
+        val extra = buildLinkpointExtraColors(palette, pspPack)
+        val look = LookResolver.resolve(pspPack, colorScheme, extra)
+        val chrome = LookResolver.worldChatChromeFor(pspPack.navChrome)
+
+        assertEquals(WorldChatBarChromeStyle.PSP_XMB_FROSTED, chrome.barChromeStyle)
+        assertEquals(NearbyChatToastChromeStyle.PSP_XMB_FROSTED, chrome.toastChromeStyle)
+        assertFalse(worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle))
+        assertFalse(nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle))
+
+        // Active frosted PSP_XMB chat bar (unfocused & focused): keeps non-pill inputShape, transparent inner surface,
+        // no duplicate inner border or surface treatment, and restores focused glass rim tint.
+        for (inputFocused in listOf(false, true)) {
+            val activeConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = true,
+            )
+            assertEquals(look.inputShape, activeConfig.shape)
+            assertNotEquals(CircleShape, activeConfig.shape)
+            assertEquals(Color.Transparent, activeConfig.containerColor)
+            assertNull(activeConfig.border)
+            assertFalse(activeConfig.applySurfaceTreatment)
+            assertEquals(look.liquidGlassForeground, activeConfig.contentColor)
+            assertEquals(
+                if (inputFocused) look.inputFocusedBorder else null,
+                activeConfig.liquidGlassBorderColor,
+            )
+
+            val activePolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = true,
+                resolvedContainerColor = activeConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = activeConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(
+                "Active PSP_XMB chat bar must not run a second frosted shader pass inside ThemedSurface",
+                activePolicy.useShaderBackdrop,
+            )
+            assertEquals(Color.Transparent, activePolicy.surfaceColor)
+            assertNull(activePolicy.surfaceBorder)
+        }
+
+        // Opaque fallback (glassEnabled = false): preserves inputShape, opaque panelSurface, focus/unfocus border, and surface treatment.
+        for (inputFocused in listOf(false, true)) {
+            val noGlassConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = false,
+            )
+            val expectedBorder = look.borderStroke(
+                color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+            )
+            assertEquals(look.inputShape, noGlassConfig.shape)
+            assertEquals(look.panelSurface.copy(alpha = 1f), noGlassConfig.containerColor)
+            assertEquals(1f, noGlassConfig.containerColor.alpha, 0.001f)
+            assertEquals(expectedBorder, noGlassConfig.border)
+            assertTrue(noGlassConfig.applySurfaceTreatment)
+            assertNull(noGlassConfig.contentColor)
+            assertNull(noGlassConfig.liquidGlassBorderColor)
+
+            val noGlassPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = false,
+                resolvedContainerColor = noGlassConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = noGlassConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(noGlassPolicy.useShaderBackdrop)
+            assertEquals(noGlassConfig.containerColor.copy(alpha = 1f), noGlassPolicy.surfaceColor)
+            assertEquals(expectedBorder, noGlassPolicy.surfaceBorder)
+        }
+
+        // Recessed mode returns early and keeps recessed colors/shape intact.
+        val recessedConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.PSP_XMB,
+            look = look,
+            inputFocused = false,
+            glassEnabled = true,
+            colorScheme = colorScheme,
+            recessed = true,
+        )
+        assertEquals(look.inputShape, recessedConfig.shape)
+        assertNotEquals(Color.Transparent, recessedConfig.containerColor)
+        assertFalse(recessedConfig.applySurfaceTreatment)
+        assertNull(recessedConfig.liquidGlassBorderColor)
+
+        // NearbyChatOverlayStrip toast policy: single frosted pass when glassEnabled=true, opaque fallback when glassEnabled=false.
+        assertFalse(resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB))
+        assertFalse(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = true,
+            ),
+        )
+        assertTrue(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = false,
+            ),
+        )
+
+        val toastBorder = look.borderStroke(color = look.inputUnfocusedBorder)
+        val activeToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = true,
+            resolvedContainerColor = Color.Transparent,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(
+            "Active PSP_XMB frosted toast must not run a second frosted shader pass inside ThemedSurface",
+            activeToastPolicy.useShaderBackdrop,
+        )
+        assertEquals(Color.Transparent, activeToastPolicy.surfaceColor)
+        assertEquals(toastBorder, activeToastPolicy.surfaceBorder)
+
+        val opaqueToastContainer = look.panelSurface.copy(alpha = 0.88f)
+        val noGlassToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = false,
+            resolvedContainerColor = opaqueToastContainer,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(noGlassToastPolicy.useShaderBackdrop)
+        assertEquals(opaqueToastContainer.copy(alpha = 1f), noGlassToastPolicy.surfaceColor)
+        assertEquals(toastBorder, noGlassToastPolicy.surfaceBorder)
+    }
+
+    @Test
     fun buildResidentCameraFocusTargetResolvesSeatedAvatarWorldTransformAndFallbacks() {
         val nowNanos = 1_000_000_000L
         val scene = SceneStore(clockNanos = { nowNanos })
@@ -2717,7 +2861,7 @@ class WorldChatBarTest {
     @Test
     fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,

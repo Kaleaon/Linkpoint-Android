@@ -58,6 +58,7 @@ data class CanonicalWorkloadTier(
     val sculptCount: Int,
     val pbrMaterialCount: Int,
     val textureBudgetPerRegion: Int,
+    val textureDimensions: List<Int>,
     val animeshCount: Int,
     val particleEmitterCount: Int,
     val remoteAvatarCount: Int,
@@ -81,6 +82,12 @@ data class CanonicalWorkloadTier(
 
     val usesWearableBakedVisualParams: Boolean
         get() = bomAppearanceMode == BOM_MODE_WEARABLE_BAKED_VISUAL_PARAMS
+
+    val baseTextureDimension: Int
+        get() = textureDimensions.first()
+
+    val highResTextureDimension: Int
+        get() = textureDimensions.last()
 
     init {
         require(id.isNotBlank()) { "Canonical workload tier id must not be blank" }
@@ -119,6 +126,15 @@ data class CanonicalWorkloadTier(
         require(textureBudgetPerRegion >= 1) {
             "Tier '$id' textureBudgetPerRegion must be >= 1 (was $textureBudgetPerRegion)"
         }
+        require(textureDimensions.isNotEmpty()) {
+            "Tier '$id' textureDimensions must not be empty"
+        }
+        require(textureDimensions.all { it > 0 && (it and (it - 1)) == 0 }) {
+            "Tier '$id' textureDimensions must contain positive power-of-two sizes (was $textureDimensions)"
+        }
+        require(textureDimensions == textureDimensions.sorted().distinct()) {
+            "Tier '$id' textureDimensions must be strictly ascending and distinct (was $textureDimensions)"
+        }
         require(animeshCount in 0..rootMeshCount) {
             "Tier '$id' animeshCount ($animeshCount) must be in 0..rootMeshCount ($rootMeshCount)"
         }
@@ -145,13 +161,25 @@ data class CanonicalWorkloadTier(
     }
 }
 
+@Serializable
+data class CanonicalWorkloadContract(
+    val manifest: String = CanonicalWorkloads.MANIFEST_REPO_PATH,
+    val schemaVersion: Int,
+    val tierId: String,
+    val manifestSha256: String,
+    val tierFingerprint: String,
+)
+
 object CanonicalWorkloads {
     const val SCHEMA_VERSION: Int = 1
+    const val MANIFEST_REPO_PATH: String = "tools/ci/canonical_workloads.json"
     const val MANIFEST_RESOURCE_PATH: String = "/app/linkpoint/core/benchmark/canonical_workloads.json"
     const val SPARSE_BASELINE_ID: String = "sparse-baseline"
     const val DENSE_PBR_ID: String = "dense-pbr"
     const val CROWDED_AVATARS_ID: String = "crowded-avatars"
     const val TELEPORT_CHURN_ID: String = "teleport-churn"
+    const val EXECUTION_MODE_HEADLESS_JVM_PROTOCOL: String = "headless-jvm-protocol"
+    const val EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING: String = "android-device-frame-timing"
 
     private val json = Json {
         ignoreUnknownKeys = false
@@ -181,12 +209,33 @@ object CanonicalWorkloads {
         tiers.associateBy { it.id }
     }
 
+    private val cachedManifestSha256: String by lazy {
+        manifestSha256(rawManifestText)
+    }
+
+    private val cachedTierFingerprints: Map<String, String> by lazy {
+        tierFingerprints(rawManifestText)
+    }
+
     fun tierById(id: String): CanonicalWorkloadTier {
         val key = id.trim().lowercase()
         return tiersByIdMap[key]
             ?: throw IllegalArgumentException(
                 "Unknown canonical workload tier '$id'. Expected one of: ${tierIds.joinToString(", ")}",
             )
+    }
+
+    fun contractFor(tierId: String): CanonicalWorkloadContract {
+        val tier = tierById(tierId)
+        val fingerprint = cachedTierFingerprints[tier.id]
+            ?: error("Missing canonical tier fingerprint for '${tier.id}'")
+        return CanonicalWorkloadContract(
+            manifest = MANIFEST_REPO_PATH,
+            schemaVersion = manifest.schemaVersion,
+            tierId = tier.id,
+            manifestSha256 = cachedManifestSha256,
+            tierFingerprint = fingerprint,
+        )
     }
 
     fun parseManifest(rawJson: String): CanonicalWorkloadManifest = json.decodeFromString(CanonicalWorkloadManifest.serializer(), rawJson)

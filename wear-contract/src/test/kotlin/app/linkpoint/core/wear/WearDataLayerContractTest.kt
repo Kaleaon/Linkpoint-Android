@@ -295,6 +295,41 @@ class WearDataLayerContractTest {
         assertTrue(decoded.connected)
         assertEquals("Morris", decoded.regionName)
         assertEquals("", decoded.appLanguageTag)
+        assertTrue(decoded.uiSoundsEnabled)
+        assertTrue(decoded.hapticFeedbackEnabled)
+    }
+
+    @Test
+    fun `snapshot round-trips audio and haptic preference flags and preserves them offline`() {
+        val connectedMuted = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            updatedAtMs = 123_000L,
+            uiSoundsEnabled = false,
+            hapticFeedbackEnabled = false,
+        )
+        val encoded = connectedMuted.toPayloadMap()
+        assertEquals(false, encoded[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED])
+        assertEquals(false, encoded[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED])
+
+        val decoded = WearPresenceSnapshot.fromPayloadMap(encoded)
+        assertTrue(decoded.connected)
+        assertFalse(decoded.uiSoundsEnabled)
+        assertFalse(decoded.hapticFeedbackEnabled)
+
+        val offlinePrefs = WearPresenceSnapshot(
+            connected = false,
+            regionName = "Ignored",
+            updatedAtMs = 124_000L,
+            uiSoundsEnabled = false,
+            hapticFeedbackEnabled = true,
+        )
+        val offlineDecoded = WearPresenceSnapshot.fromPayloadMap(offlinePrefs.toPayloadMap())
+        assertFalse(offlineDecoded.connected)
+        assertNull(offlineDecoded.regionName)
+        assertFalse(offlineDecoded.uiSoundsEnabled)
+        assertTrue(offlineDecoded.hapticFeedbackEnabled)
     }
 
     @Test

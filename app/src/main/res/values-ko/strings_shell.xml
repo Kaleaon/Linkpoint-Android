@@ -221,6 +221,7 @@
         <item quantity="other">친구 %1$s명</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_empty_title">초대할 친구가 없습니다</string>
     <string name="event_ready_kit_friends_label">초대할 친구</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
     <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
@@ -429,7 +430,7 @@
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>
     <string name="more_outfits_short">의상</string>
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
-    <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
+    <string name="more_parcel_label">토지 및 구획 관리</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
     <string name="more_performance_deck_label">퍼포먼스 데크</string>
     <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
@@ -441,7 +442,7 @@
     <string name="more_settings_label">설정 및 외관</string>
     <string name="more_settings_subtitle">테마, 레이아웃 팩 &amp; 그래픽</string>
     <string name="more_sound_label">소리, 목소리 및 미디어</string>
-    <string name="more_sound_subtitle">오디오 믹스, 소포 스트림 및 WebRTC</string>
+    <string name="more_sound_subtitle">오디오 믹스, 구획 스트림 및 WebRTC</string>
     <string name="more_teleport_label">텔레포트</string>
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
@@ -503,7 +504,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">프림 생성</string>
     <string name="offline_build_edit_kind_delete">프림 삭제</string>
-    <string name="offline_build_edit_kind_nudge">미세 이동</string>
     <string name="offline_build_edit_kind_position">위치</string>
     <string name="offline_build_edit_kind_prim_params">모양 매개변수</string>
     <string name="offline_build_edit_kind_rotation">회전</string>
@@ -759,7 +759,7 @@
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
     <string name="offline_outbox_status_syncing">동기화 중…</string>
-    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
+    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다. 항목을 편집하거나 수동으로 조정하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
@@ -822,7 +822,7 @@
     <string name="parcel_audio_bar_play_cd">구획 음악 재생</string>
     <string name="parcel_audio_bar_retry_cd">구획 음악 스트림 다시 시도</string>
     <string name="parcel_audio_bar_unmuted_state">음소거 해제됨</string>
-    <string name="parcel_audio_no_stream">소포 음악 스트림 구성</string>
+    <string name="parcel_audio_no_stream">구성된 구획 음악 스트림이 없습니다</string>
     <string name="parcel_audio_play">재생</string>
     <string name="parcel_audio_status_stopped">정지됨</string>
     <string name="parcel_audio_status_streaming_live">실시간 스트리밍</string>
@@ -867,6 +867,8 @@
     <string name="parcel_prim_usage_label">형 %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="parcel_shared_media_title">공유 미디어</string>
+    <string name="parcel_traffic_label">트래픽: %1$s</string>
+    <string name="parcel_traffic_loading">트래픽: 불러오는 중…</string>
     <string name="persistent_map_mini_footer">북쪽 고정 · 가시거리 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
     <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
@@ -1050,6 +1052,7 @@
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
+    <string name="shell_bug_report_clear_staging_failed">보고서를 안전하게 지울 수 없습니다. 복구 가능한 진단 파일을 보존했습니다.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</item>
     </plurals>
@@ -1172,6 +1175,7 @@
     <string name="shell_bug_report_replace_snapshot">스냅샷 교체</string>
     <string name="shell_bug_report_reporting">보고: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D 에셋 다시 스캔</string>
+    <string name="shell_bug_report_restore_staging_failed">모든 파일을 복원할 수 없습니다. 기존 진단 파일과 임시 보관 파일을 보존했습니다.</string>
     <string name="shell_bug_report_save">저장</string>
     <string name="shell_bug_report_save_all">모두 저장</string>
     <string name="shell_bug_report_save_all_downloads_cd">캡처된 모든 버그 보고서를 다운로드 폴더에 저장</string>
@@ -1409,6 +1413,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">메뉴 모음 포커스</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
@@ -1424,6 +1429,7 @@
     <string name="shell_desktop_shortcut_preferences">환경 설정</string>
     <string name="shell_desktop_shortcut_radar">레이더</string>
     <string name="shell_desktop_shortcut_search">검색</string>
+    <string name="shell_desktop_shortcut_show_friends_only">친구만 표시 전환</string>
     <string name="shell_desktop_shortcut_sit_stand">앉기 / 서기</string>
     <string name="shell_desktop_shortcut_take_snapshot">스냅샷 찍기</string>
     <string name="shell_desktop_shortcut_teleport">텔레포트</string>
@@ -1558,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">실시간 그리드 상태</string>
     <string name="shell_help_no_region">지역 없음</string>
     <string name="shell_help_no_support_links">이 그리드는 외부 지원 링크를 제공하지 않습니다.</string>
+    <string name="shell_help_no_support_links_title">지원 링크가 없습니다</string>
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
@@ -1668,6 +1675,7 @@
     <string name="shell_login_password_not_saved_disclosure">비밀번호는 그리드 로그인 서비스로만 전송되며 이 기기에 저장되지 않습니다.</string>
     <string name="shell_login_password_optional">암호 (선택)</string>
     <string name="shell_login_password_saved_disclosure">저장된 비밀번호와 MFA 해시는 Android Keystore에 암호화되어 저장되며 선택한 그리드로만 전송됩니다.</string>
+    <string name="shell_login_proxy">프록시</string>
     <string name="shell_login_qr_destination_set">목적지 설정됨: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">스캔한 그룹 초대를 열려면 로그인하세요.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR 코드는 외부 AI 클라이언트에서 스캔합니다.</string>
@@ -1850,10 +1858,14 @@
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
     <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
     <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
+    <string name="shell_reader_typography_large">Aa 크게</string>
+    <string name="shell_reader_typography_normal">Aa 보통</string>
+    <string name="shell_reader_typography_state_large">큰 텍스트</string>
+    <string name="shell_reader_typography_state_normal">보통 텍스트</string>
+    <string name="shell_reader_typography_toggle_cd">리더 텍스트 크기</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
-    <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
     <string name="shell_root_auto_reply">자동 리플라이</string>
@@ -1876,7 +1888,6 @@
     <string name="shell_root_group_invite_only">초대 전용</string>
     <string name="shell_root_group_open_enrollment">자유 가입</string>
     <string name="shell_root_ignore">무시</string>
-    <string name="shell_root_lcars_47">LCARS-47의 장점</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">관련 기사</string>
     <string name="shell_root_log_out">계정 관리</string>
@@ -2017,6 +2028,7 @@
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>
+    <string name="shell_update_cancel_download">다운로드 취소</string>
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
@@ -2052,7 +2064,6 @@
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트가 다운로드되었지만 Linkpoint를 설치하려면 Android의 승인이 필요합니다. 설정을 열어 Linkpoint의 \"이 출처 허용\"을 켠 다음 여기로 돌아와 설치를 탭하세요.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
-    <string name="shell_update_please_wait">자주 묻는 질문</string>
     <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
     <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
@@ -2108,7 +2119,11 @@
     <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
-    <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
+    <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
+    <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
+    <string name="split_detail_object_task_inventory_refresh">새로고침</string>
+    <string name="split_detail_object_task_inventory_title">오브젝트 인벤토리</string>
     <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
     <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
     <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
@@ -2131,6 +2146,7 @@
     <string name="tab_chat">채팅</string>
     <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
+    <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>

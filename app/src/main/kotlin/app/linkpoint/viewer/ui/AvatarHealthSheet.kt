@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,10 +62,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -118,6 +118,7 @@ fun AvatarHealthSheet(
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val isTryOnActive = tryOnSession != null
@@ -273,7 +274,7 @@ fun AvatarHealthSheet(
         // Recovery action rows
         Column(modifier = Modifier.fillMaxWidth()) {
             AvatarHealthActionRow(
-                icon = Icons.Filled.Animation,
+                icon = LinkpointIcons.Avatar.Animation,
                 title = stringResource(R.string.world_avatar_health_animation_explorer_title),
                 subtitle = stringResource(R.string.world_avatar_health_animation_explorer_subtitle),
                 onClick = onOpenAnimationExplorer,
@@ -334,7 +335,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.Security,
+                icon = LinkpointIcons.System.Security,
                 title = stringResource(R.string.world_avatar_health_experiences_title),
                 subtitle = stringResource(R.string.world_avatar_health_experiences_subtitle),
                 onClick = onOpenExperiences,
@@ -356,6 +357,25 @@ fun AvatarHealthSheet(
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
+            )
+        }
+
+        // Show Friends Only crowd-control toggle
+        ThemedCard(
+            containerColor = cs.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                checked = renderFriendsOnly,
+                onCheckedChange = host::setRenderFriendsOnly,
+                modifier = Modifier
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.cardPadding,
+                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                    )
+                    .testTag("avatar_health_show_friends_only_toggle"),
             )
         }
 
@@ -441,7 +461,7 @@ fun AvatarHealthSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = shedItem.name,
+                                        text = shedItem.name.ifBlank { stringResource(R.string.enum_attachment_point_generic) },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         color = cs.onSurface,

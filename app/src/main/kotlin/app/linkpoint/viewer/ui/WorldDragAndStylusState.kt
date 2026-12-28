@@ -372,7 +372,11 @@ private fun evaluateWorldDrop(
         activeGroupId = host.session.activeGroupId.value,
         rlvaEnabled = rlvaOn,
         rlvaAllowsRez = rlvaEngine.canRez(),
-        rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
+        rlvaAllowsEdit = host.session.canEditObjectByRlva(
+            localId = hit?.obj?.localId,
+            objectId = targetId,
+            rlvaEnabled = rlvaOn,
+        ),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
         terrainPoint = terrainPoint,

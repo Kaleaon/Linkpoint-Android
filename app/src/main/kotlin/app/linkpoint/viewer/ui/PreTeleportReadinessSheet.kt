@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -423,10 +424,10 @@ internal fun SafeArrivalHudBanner(
         stringResource(R.string.teleport_safe_arrival_banner_body)
     }
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        accentBarColor = cs.primary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,
@@ -523,12 +524,18 @@ internal fun CrowdDietHudBanner(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
+    val containerColor = cs.surfaceContainer
+    val isTransparentBanner = containerColor == Color.Transparent || containerColor.alpha == 0f
     ThemedCard(
-        containerColor = cs.surfaceContainer,
+        containerColor = containerColor,
         contentColor = cs.onSurface,
         accentBarColor = cs.primary,
         contentPadding = PaddingValues(
-            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            horizontal = when (look.look.card) {
+                CardStyle.RULE -> 2.dp
+                CardStyle.QUIET -> if (isTransparentBanner) 0.dp else density.cardPadding
+                else -> density.cardPadding
+            },
             vertical = density.listSpacing,
         ),
         modifier = modifier

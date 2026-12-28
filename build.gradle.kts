@@ -4,7 +4,6 @@ import app.linkpoint.buildlogic.ResolveVerificationDependenciesTask
 import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME
 import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_TASK_NAME
 import app.linkpoint.buildlogic.isImportBuild
-import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
@@ -17,6 +16,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.roborazzi) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
+    alias(libs.plugins.firebase.appdistribution) apply false
+    id("linkpoint.spotless")
 }
 
 val isImportBuild = isImportBuild(project)
@@ -61,56 +64,6 @@ if (!isImportBuild && !isJvmOnly) {
                 }.files,
         )
         outputs.upToDateWhen { false }
-    }
-}
-
-val enableSpotless =
-    !isImportBuild &&
-        providers
-            .gradleProperty("linkpoint.enableSpotless")
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .map { it.equals("true", ignoreCase = true) }
-            .orElse(true)
-            .get()
-
-if (enableSpotless) {
-    apply(plugin = libs.plugins.spotless.get().pluginId)
-
-    val ktlintVersion =
-        the<VersionCatalogsExtension>()
-            .named("libs")
-            .findVersion("ktlint")
-            .get()
-            .requiredVersion
-
-    extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
-        if (layout.projectDirectory
-                .file(".git")
-                .asFile
-                .exists()
-        ) {
-            val spotlessRatchetFrom =
-                providers
-                    .gradleProperty("spotlessRatchetFrom")
-                    .map(String::trim)
-                    .filter(String::isNotEmpty)
-                    .orElse("origin/main")
-                    .get()
-            if (!spotlessRatchetFrom.equals("none", ignoreCase = true)) {
-                ratchetFrom(spotlessRatchetFrom)
-            }
-        }
-        kotlin {
-            target("**/*.kt")
-            targetExclude("**/build/**", "**/GeneratedCanonical*.kt")
-            ktlint(ktlintVersion)
-        }
-        kotlinGradle {
-            target("**/*.kts")
-            targetExclude("**/build/**")
-            ktlint(ktlintVersion)
-        }
     }
 }
 

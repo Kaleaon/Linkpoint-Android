@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.rememberImeVisible
  * D-pad or keyboard stop.
  */
 fun Modifier.consumeModalSurfaceTaps(): Modifier = pointerInput(Unit) {
+    // ui-audio-quiet: consumes interior modal surface taps without dismissing or triggering action
     detectTapGestures { /* consume taps inside modal surface */ }
 }
 
@@ -107,6 +108,7 @@ fun AccessibleModalOverlayHost(
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
 
+    // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
@@ -137,15 +139,23 @@ fun AccessibleModalOverlayHost(
                     focusKey = focusKey,
                 )
 
-                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                val imeVisible = rememberImeVisible()
+                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !imeVisible
                 val overlayView = LocalView.current
                 Box(
                     modifier = modifier
                         .fillMaxSize()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
+                        // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = overlayView) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = overlayView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()
@@ -165,6 +175,7 @@ fun AccessibleModalOverlayHost(
                             .fillMaxSize()
                             .background(scrimColor)
                             .pointerInput(Unit) {
+                                // ui-audio-quiet: modal backdrop scrim dismisses via host onDismissRequest audio path
                                 detectTapGestures {
                                     if (currentCanDismiss) {
                                         handleDismiss()
