@@ -164,4 +164,141 @@ class WardrobeHygieneScannerTest {
         assertEquals(1, report.brokenLinks.size)
         assertEquals("Deleted Boots", report.brokenLinks.single().linkItem.name)
     }
+
+    @Test
+    fun scanMatchesFullInventoryBrokenLinksAndScalesOnLargeSyntheticInventory() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val outfitAId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+        val outfitBId = UUID.fromString("00000000-0000-4000-8000-000000000505")
+        val realJacketId = UUID.fromString("10000000-0000-4000-8000-000000000501")
+        val missingHatId = UUID.fromString("10000000-0000-4000-8000-000000000599")
+
+        val folders = LinkedHashMap<UUID, InventoryFolder>().apply {
+            put(rootId, InventoryFolder(rootId, null, "My Inventory", 8, 1))
+            put(myOutfitsId, InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1))
+            put(clothingId, InventoryFolder(clothingId, rootId, "Clothing", 5, 1))
+            put(outfitAId, InventoryFolder(outfitAId, myOutfitsId, "Daily Street", 47, 1))
+            put(outfitBId, InventoryFolder(outfitBId, myOutfitsId, "Broken Gala", 47, 1))
+        }
+        val items = LinkedHashMap<UUID, List<InventoryItem>>().apply {
+            put(
+                clothingId,
+                listOf(
+                    InventoryItem(
+                        id = realJacketId,
+                        parentId = clothingId,
+                        name = "Leather Jacket",
+                        description = "",
+                        assetId = UUID.fromString("20000000-0000-4000-8000-000000000501"),
+                        invType = 18,
+                        assetType = 5,
+                    ),
+                ),
+            )
+            put(
+                outfitAId,
+                listOf(
+                    InventoryItem(
+                        id = UUID.fromString("30000000-0000-4000-8000-000000000501"),
+                        parentId = outfitAId,
+                        name = "Leather Jacket",
+                        description = "",
+                        assetId = realJacketId,
+                        invType = 24,
+                        assetType = 24,
+                    ),
+                ),
+            )
+            put(
+                outfitBId,
+                listOf(
+                    InventoryItem(
+                        id = UUID.fromString("30000000-0000-4000-8000-000000000502"),
+                        parentId = outfitBId,
+                        name = "Missing Gala Hat",
+                        description = "",
+                        assetId = missingHatId,
+                        invType = 24,
+                        assetType = 24,
+                    ),
+                ),
+            )
+        }
+
+        val unrelatedFolders = 500
+        val itemsPerFolder = 20 // 10,000 unrelated items
+        for (f in 0 until unrelatedFolders) {
+            val fid = UUID(0x0000000000040000L, f.toLong() + 1L)
+            folders[fid] = InventoryFolder(fid, rootId, "Archive Folder $f", -1, 1)
+            val list = ArrayList<InventoryItem>(itemsPerFolder)
+            for (i in 0 until itemsPerFolder) {
+                list += InventoryItem(
+                    id = UUID(0x0000000000050000L + f.toLong(), i.toLong() + 1L),
+                    parentId = fid,
+                    name = "Archive Item $f-$i",
+                    description = "",
+                    assetId = UUID(0x0000000000060000L + f.toLong(), i.toLong() + 1L),
+                    invType = 6,
+                    assetType = 6,
+                )
+            }
+            items[fid] = list
+        }
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        val fullReferenceBroken = app.linkpoint.core.inventory.InventoryLinkScanner.findBrokenLinks(
+            state = state,
+            scope = app.linkpoint.core.inventory.BrokenLinkScope.ALL_INVENTORY,
+            isCrawlComplete = true,
+        ).filter { it.isInMyOutfits }
+
+        val report = WardrobeHygieneScanner.scan(
+            state = state,
+            isCrawlComplete = true,
+        )
+        assertEquals(fullReferenceBroken, report.brokenLinks)
+        assertEquals(1, report.brokenLinks.size)
+        assertEquals("Missing Gala Hat", report.brokenLinks.single().linkItem.name)
+
+        val iterations = 40
+        val fullStartNs = System.nanoTime()
+        var fullCount = 0
+        repeat(iterations) {
+            fullCount += app.linkpoint.core.inventory.InventoryLinkScanner.findBrokenLinks(
+                state = state,
+                scope = app.linkpoint.core.inventory.BrokenLinkScope.ALL_INVENTORY,
+                isCrawlComplete = true,
+            ).size
+        }
+        val fullElapsedNs = System.nanoTime() - fullStartNs
+
+        val hygieneStartNs = System.nanoTime()
+        var hygieneCount = 0
+        repeat(iterations) {
+            hygieneCount += WardrobeHygieneScanner.scan(
+                state = state,
+                isCrawlComplete = true,
+            ).brokenLinks.size
+        }
+        val hygieneElapsedNs = System.nanoTime() - hygieneStartNs
+
+        assertEquals(iterations, fullCount)
+        assertEquals(iterations, hygieneCount)
+        println(
+            "WardrobeHygieneScanner.scan (500 unrelated folders, 10,000 unrelated items, $iterations iters): " +
+                "ALL_INVENTORY_brokenLinks=${fullElapsedNs / 1_000_000.0}ms, WardrobeHygieneScanner.scan=${hygieneElapsedNs / 1_000_000.0}ms",
+        )
+        assertTrue(
+            "Expected WardrobeHygieneScanner.scan (${hygieneElapsedNs}ns) to be faster than full-inventory broken-link scan (${fullElapsedNs}ns)",
+            hygieneElapsedNs < fullElapsedNs,
+        )
+    }
 }

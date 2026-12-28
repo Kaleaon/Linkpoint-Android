@@ -30,6 +30,9 @@ internal interface OutfitsRecompositionObserver {
     fun onTryOnSandboxBannerHostComposed() {}
     fun onTryOnDiffRefreshed() {}
     fun onWorldWornHudSheetComposed() {}
+    fun onOutfitLookbookSheetComposed() {}
+    fun onLookbookThumbnailBoxComposed() {}
+    fun onWardrobeHygieneScanExecuted(totalIssueCount: Int) {}
 }
 
 internal val LocalOutfitsRecompositionObserver =
