@@ -105,6 +105,13 @@ internal fun countFilteredInventoryCandidates(
  * - rejects any item present in [beforeIds]
  * - rejects [Messages.NULL_UUID] item IDs when [rejectNullItemId] is true
  * - requires exact [assetType]
+ * - when [folderId] is provided, rejects explicit mismatched `parentId` values while accepting
+ *   [Messages.NULL_UUID] as omitted metadata
+ * - when [ownerId] is provided, rejects explicit mismatched `ownerId` values while accepting
+ *   [Messages.NULL_UUID] as omitted metadata
+ * - when matching wearables with [folderId] or [ownerId] constraints, requires a non-blank [name]
+ *   and an unambiguous single name match per tier (multi-match ambiguity returns `null` immediately
+ *   without falling through to lower tiers)
  *
  * Matching tiers:
  * 1. Exact `assetType`, `invType`, wearable `flags`, and `name`.
@@ -127,25 +134,19 @@ internal fun matchCreatedInventoryCandidateInternal(
     val eligible = items.filter { candidate ->
         candidate.id !in beforeIds &&
             (!rejectNullItemId || candidate.id != Messages.NULL_UUID) &&
-            candidate.assetType == assetType
+            candidate.assetType == assetType &&
+            (folderId == null || candidate.parentId == folderId || candidate.parentId == Messages.NULL_UUID) &&
+            (ownerId == null || candidate.ownerId == ownerId || candidate.ownerId == Messages.NULL_UUID)
     }
     if (eligible.isEmpty()) return null
-    if (invType == INV_TYPE_WEARABLE && (folderId != null || ownerId != null)) {
-        // A cache snapshot is not a correlated creation response. Do not bind
-        // an ambiguous, foreign-owned, wrong-folder or wrong-slot wearable.
-        return eligible.singleOrNull {
-            it.invType == invType &&
-                (folderId == null || it.parentId == folderId) &&
-                (ownerId == null || it.ownerId == ownerId) &&
-                (it.flags and 0xFF) == (wearableType and 0xFF) &&
-                name.isNotBlank() && it.name.equals(name, ignoreCase = true)
-        }
-    }
 
-    fun List<InventoryItem>.pickByName(): InventoryItem? = if (name.isNotBlank()) {
-        firstOrNull { it.name.equals(name, ignoreCase = true) }
+    val requireConstrainedWearableMatch = invType == INV_TYPE_WEARABLE && (folderId != null || ownerId != null)
+    if (requireConstrainedWearableMatch && name.isBlank()) return null
+
+    fun List<InventoryItem>.matchingName(): List<InventoryItem> = if (name.isNotBlank()) {
+        filter { it.name.equals(name, ignoreCase = true) }
     } else {
-        firstOrNull()
+        this
     }
 
     val expectedWearableFlag = wearableType and 0xFF
@@ -162,11 +163,17 @@ internal fun matchCreatedInventoryCandidateInternal(
 
         else -> exactInvType
     }
-    tier1.pickByName()?.let { return it }
+    val tier1Matches = tier1.matchingName()
+    if (tier1Matches.isNotEmpty()) {
+        return if (requireConstrainedWearableMatch) tier1Matches.singleOrNull() else tier1Matches.first()
+    }
 
     // Tier 2: exact assetType + invType + name with omitted wearable flags (0).
     if (expectedWearableFlag != 0) {
-        exactInvType.filter { (it.flags and 0xFF) == 0 }.pickByName()?.let { return it }
+        val tier2Matches = exactInvType.filter { (it.flags and 0xFF) == 0 }.matchingName()
+        if (tier2Matches.isNotEmpty()) {
+            return if (requireConstrainedWearableMatch) tier2Matches.singleOrNull() else tier2Matches.first()
+        }
     }
 
     // Tier 3: simulator omitted inv_type (<= 0) and/or wearable flags (0) in FetchInventoryDescendents2.
@@ -176,12 +183,24 @@ internal fun matchCreatedInventoryCandidateInternal(
         val omittedInvType = eligible.filter { it.invType <= 0 }
         if (omittedInvType.isNotEmpty()) {
             if (expectedWearableFlag != 0) {
-                omittedInvType.filter { (it.flags and 0xFF) == expectedWearableFlag }.pickByName()?.let { return it }
-                omittedInvType.filter { (it.flags and 0xFF) == 0 }.pickByName()?.let { return it }
+                val tier3ExactFlagMatches = omittedInvType.filter { (it.flags and 0xFF) == expectedWearableFlag }.matchingName()
+                if (tier3ExactFlagMatches.isNotEmpty()) {
+                    return if (requireConstrainedWearableMatch) tier3ExactFlagMatches.singleOrNull() else tier3ExactFlagMatches.first()
+                }
+                val tier3OmittedFlagMatches = omittedInvType.filter { (it.flags and 0xFF) == 0 }.matchingName()
+                if (tier3OmittedFlagMatches.isNotEmpty()) {
+                    return if (requireConstrainedWearableMatch) tier3OmittedFlagMatches.singleOrNull() else tier3OmittedFlagMatches.first()
+                }
             } else if (invType == INV_TYPE_WEARABLE) {
-                omittedInvType.filter { (it.flags and 0xFF) == 0 }.pickByName()?.let { return it }
+                val tier3ShapeMatches = omittedInvType.filter { (it.flags and 0xFF) == 0 }.matchingName()
+                if (tier3ShapeMatches.isNotEmpty()) {
+                    return if (requireConstrainedWearableMatch) tier3ShapeMatches.singleOrNull() else tier3ShapeMatches.first()
+                }
             } else {
-                omittedInvType.pickByName()?.let { return it }
+                val tier3Matches = omittedInvType.matchingName()
+                if (tier3Matches.isNotEmpty()) {
+                    return tier3Matches.first()
+                }
             }
         }
     }
@@ -423,7 +442,6 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                 if (created != null) break
                 // An empty folder snapshot cannot prove the first non-idempotent
                 // create did not commit. Never send a fresh transaction here.
-
             }
         }
     } finally {
