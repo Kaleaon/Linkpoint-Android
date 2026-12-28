@@ -304,6 +304,45 @@ class StylusStrokeEngineTest {
                 }
             }
         }
+
+        // Canonical top-down SL UPPER layout: arms & hands in top half (v < 0.45), torso in bottom half (v > 0.45).
+        val upperPolylines = SecondLifeUvTemplates.polylinesFor(SecondLifeUvOverlay.UPPER)
+        val topHalfPolylines = upperPolylines.filter { poly -> poly.points.all { it.v < 0.45f } }
+        val bottomHalfPolylines = upperPolylines.filter { poly -> poly.points.all { it.v > 0.45f } }
+        assertEquals(
+            "Every UPPER wireframe polyline must belong strictly to either the top arm/hand half or bottom torso half",
+            upperPolylines.size,
+            topHalfPolylines.size + bottomHalfPolylines.size,
+        )
+        assertTrue("Expected arm and hand polylines above v=0.45", topHalfPolylines.size >= 5)
+        assertTrue("Expected front and back torso polylines below v=0.45", bottomHalfPolylines.size >= 8)
+        assertTrue(
+            "Expected arm wireframe to span top-left island (u <= 0.60, v in 0.02..0.42)",
+            topHalfPolylines.any { poly -> poly.closed && poly.points.any { it.u <= 0.06f } && poly.points.any { it.u >= 0.58f } },
+        )
+        assertTrue(
+            "Expected hand wireframe to span top-right island (u >= 0.64, v in 0.02..0.42)",
+            topHalfPolylines.any { poly -> poly.closed && poly.points.all { it.u >= 0.64f } },
+        )
+        assertTrue(
+            "Expected front torso wireframe to reach bottom waist seam (v = 0.96)",
+            bottomHalfPolylines.any { poly -> poly.closed && poly.points.all { it.u <= 0.48f } && poly.points.any { it.v >= 0.96f } },
+        )
+        assertTrue(
+            "Expected back torso wireframe to reach bottom waist seam (v = 0.96)",
+            bottomHalfPolylines.any { poly -> poly.closed && poly.points.all { it.u >= 0.52f } && poly.points.any { it.v >= 0.96f } },
+        )
+
+        // LOWER foot wireframes must extend to p.v = 0.99 (v_gl = 0.01 toes).
+        val lowerFootPolylines = SecondLifeUvTemplates.polylinesFor(SecondLifeUvOverlay.LOWER)
+            .filter { poly -> poly.closed && poly.points.all { it.v >= 0.80f } }
+        assertEquals("Expected left and right foot wireframe polygons", 2, lowerFootPolylines.size)
+        lowerFootPolylines.forEach { foot ->
+            assertTrue(
+                "Expected foot wireframe to extend to p.v = 0.99",
+                foot.points.any { it.v >= 0.99f },
+            )
+        }
     }
 
     @Test

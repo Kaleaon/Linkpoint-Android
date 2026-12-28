@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -856,8 +857,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     } else {
         defaultMaxWidth
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+    ThemedViewportOverlay(
         containerColor = captionSurfaceColor,
         contentColor = recessedColors?.content,
         shape = MaterialTheme.shapes.small,

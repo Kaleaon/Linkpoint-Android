@@ -142,6 +142,7 @@ internal fun GroupsActiveTitleBanner(
     titlesMap: Map<UUID, List<GroupTitle>>,
     onCreateGroup: () -> Unit,
     onClearActiveGroup: () -> Unit,
+    canSetGroup: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -210,6 +211,27 @@ internal fun GroupsActiveTitleBanner(
                     }
                 }
             }
+            if (!canSetGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("groups_active_title_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_rlva_group_locked_notice),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                    )
+                }
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -226,7 +248,9 @@ internal fun GroupsActiveTitleBanner(
                 if (activeGroupId != null) {
                     ThemedChip(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
-                        icon = LinkpointIcons.Avatar.Badge,
+                        icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
+                        enabled = canSetGroup,
+                        stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                         onClick = onClearActiveGroup,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -250,6 +274,7 @@ internal fun GroupListCard(
     onOpenRoles: () -> Unit,
     onToggleNotices: () -> Unit,
     memberCount: Int? = null,
+    canSetGroup: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -357,8 +382,10 @@ internal fun GroupListCard(
                             R.string.social_info_set_tag
                         },
                     ),
-                    icon = LinkpointIcons.Avatar.Badge,
+                    icon = if (canSetGroup) LinkpointIcons.Avatar.Badge else LinkpointIcons.System.Locked,
                     checked = isTagActive,
+                    enabled = canSetGroup,
+                    stateDescription = if (!canSetGroup) stringResource(R.string.social_rlva_flag_setgroup_locked) else null,
                     onClick = onToggleActiveTag,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
