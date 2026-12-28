@@ -18,6 +18,9 @@ import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -705,28 +708,47 @@ class RenderBackendCapabilitiesTest {
 
         // When the shared probe completes with a verified non-denylisted GPU, planet pre-flight selects Vulkan.
         var sharedStatus = coldStatus
+        val probeStarted = CompletableDeferred<Unit>()
+        val probeGate = CompletableDeferred<Unit>()
         val completingProbeJob = launch(liveIoTestDispatcher()) {
+            probeStarted.complete(Unit)
+            probeGate.await()
             sharedStatus = coldStatus.copy(
                 vulkanCapability = coldStatus.vulkanCapability.copy(gpuRenderer = "Adreno (TM) 740"),
             )
         }
-        val (readyMajor, readyMinor, readyCap) = awaitSharedRenderBackendProbe(
-            probeJob = completingProbeJob,
-            statusProvider = { sharedStatus },
-            timeoutMs = SHARED_RENDER_PROBE_TIMEOUT_MS,
-        )
-        val readyDecision = evaluatePlanetPreFlight(
-            vulkanCapability = readyCap,
-            glesMajor = readyMajor,
-            glesMinor = readyMinor,
-            requestedBackend = RenderEngineBackend.FILAMENT,
-            filamentApiPreference = FilamentGraphicsApi.AUTO,
-            filamentInitError = null,
-        )
-        assertEquals(RenderEngineBackend.FILAMENT, readyDecision.activeBackend)
-        assertEquals(FilamentBackendApi.VULKAN, readyDecision.activeFilamentApi)
-        assertTrue(readyDecision.isFilamentSupported)
-        assertNull(readyDecision.fallbackReason)
+        var waiter: Deferred<Triple<Int, Int, VulkanCapabilityInfo>>? = null
+        try {
+            probeStarted.await()
+            val activeWaiter = async(start = CoroutineStart.UNDISPATCHED) {
+                awaitSharedRenderBackendProbe(
+                    probeJob = completingProbeJob,
+                    statusProvider = { sharedStatus },
+                    timeoutMs = SHARED_RENDER_PROBE_TIMEOUT_MS,
+                )
+            }
+            waiter = activeWaiter
+            assertTrue("Waiter should remain active while probe job is gated", activeWaiter.isActive)
+            assertFalse("Waiter should not complete before probe job finishes", activeWaiter.isCompleted)
+            probeGate.complete(Unit)
+            val (readyMajor, readyMinor, readyCap) = activeWaiter.await()
+            val readyDecision = evaluatePlanetPreFlight(
+                vulkanCapability = readyCap,
+                glesMajor = readyMajor,
+                glesMinor = readyMinor,
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                filamentInitError = null,
+            )
+            assertEquals(RenderEngineBackend.FILAMENT, readyDecision.activeBackend)
+            assertEquals(FilamentBackendApi.VULKAN, readyDecision.activeFilamentApi)
+            assertTrue(readyDecision.isFilamentSupported)
+            assertNull(readyDecision.fallbackReason)
+        } finally {
+            probeGate.complete(Unit)
+            completingProbeJob.cancel()
+            waiter?.cancel()
+        }
     }
 
     @Test

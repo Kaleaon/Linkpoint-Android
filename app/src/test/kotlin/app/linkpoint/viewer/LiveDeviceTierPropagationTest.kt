@@ -52,13 +52,17 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -735,6 +739,7 @@ class LiveDeviceTierPropagationTest {
         assertFalse(registry.dispatchUpdateDeviceTier(DeviceTier.STANDARD))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `awaitSharedRenderBackendProbe awaits completing probe job and falls back cleanly on bounded timeout`() = runTest {
         // 1. Completing job: awaits until finished and reuses the updated RenderBackendStatus.
@@ -745,7 +750,11 @@ class LiveDeviceTierPropagationTest {
                 vulkanCapability = VulkanCapabilityInfo(gpuRenderer = ""),
             ),
         )
+        val probeStarted = CompletableDeferred<Unit>()
+        val probeGate = CompletableDeferred<Unit>()
         val probeJob = launch {
+            probeStarted.complete(Unit)
+            probeGate.await()
             statusFlow.value = RenderBackendStatus(
                 detectedGlesMajor = 3,
                 detectedGlesMinor = 2,
@@ -757,14 +766,31 @@ class LiveDeviceTierPropagationTest {
                 ),
             )
         }
-        val (major, minor, capability) = awaitSharedRenderBackendProbe(
-            probeJob = probeJob,
-            statusProvider = { statusFlow.value },
-            timeoutMs = 500L,
-        )
-        assertEquals(3, major)
-        assertEquals(2, minor)
-        assertEquals("PowerVR Rogue GE8320", capability.gpuRenderer)
+        var waiter: Deferred<Triple<Int, Int, VulkanCapabilityInfo>>? = null
+        try {
+            probeStarted.await()
+            val activeWaiter = async {
+                awaitSharedRenderBackendProbe(
+                    probeJob = probeJob,
+                    statusProvider = { statusFlow.value },
+                    timeoutMs = 500L,
+                )
+            }
+            waiter = activeWaiter
+            runCurrent()
+            assertTrue("Waiter should remain active while probe job is gated", activeWaiter.isActive)
+            assertFalse("Waiter should not complete before probe job finishes", activeWaiter.isCompleted)
+            probeGate.complete(Unit)
+            runCurrent()
+            val (major, minor, capability) = activeWaiter.await()
+            assertEquals(3, major)
+            assertEquals(2, minor)
+            assertEquals("PowerVR Rogue GE8320", capability.gpuRenderer)
+        } finally {
+            probeGate.complete(Unit)
+            probeJob.cancel()
+            waiter?.cancel()
+        }
 
         // 2. Stalled job: returns after bounded timeout with existing non-blocking status.
         val gate = CompletableDeferred<Unit>()
