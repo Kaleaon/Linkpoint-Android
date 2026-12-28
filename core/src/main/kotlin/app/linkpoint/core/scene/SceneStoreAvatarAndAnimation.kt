@@ -123,6 +123,43 @@ internal fun SceneStore.withAuthoritativeBakeGenerationHelper(
     return accepted
 }
 
+internal fun SceneStore.publishLegacyBakedTexturesHelper(
+    avatarId: UUID,
+    generation: Long,
+    publish: () -> ByteArray,
+): Boolean {
+    var accepted = false
+    var appliedTe: TextureEntry? = null
+    avatarStates.compute(avatarId) { _, prev ->
+        if ((prev?.authoritativeBakeGeneration ?: 0L) != generation) {
+            return@compute prev
+        }
+        val teBytes = publish()
+        accepted = true
+        val parsedTe = teBytes.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { TextureEntry.parse(it) }.getOrNull() }
+            ?: return@compute prev
+        appliedTe = parsedTe
+        val base = prev ?: AvatarAppearanceState(avatarId)
+        base.copy(
+            textures = parsedTe,
+            textureEntryBytes = teBytes.copyOf(),
+            revision = base.revision + 1L,
+        )
+    }
+    appliedTe?.let { parsedTe ->
+        fullIdToLocalId[avatarId]?.let { localId ->
+            objects.computeIfPresent(localId) { _, obj ->
+                if (obj.isAvatar && obj.fullId == avatarId) obj.copy(textures = parsedTe) else obj
+            }
+        }
+        _appearanceRevision.update { it + 1L }
+        bumpStructuralVersion()
+        version++
+    }
+    return accepted
+}
+
 internal fun SceneStore.setAvatarHoverHeightHelper(avatarId: UUID, hoverZMeters: Float) {
     val clamped = if (hoverZMeters.isFinite()) hoverZMeters.coerceIn(-2.0f, 2.0f) else 0f
     var changed = false

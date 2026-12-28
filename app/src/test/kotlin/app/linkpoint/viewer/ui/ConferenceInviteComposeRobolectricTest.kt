@@ -3,6 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,11 +23,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -358,6 +368,92 @@ class ConferenceInviteComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(listOf(firstId), confirmedIds)
         } finally {
+            friendsFlow.value = emptyList()
+        }
+    }
+
+    @Test
+    fun participantPickerSheetExposesMergedCheckboxRowRemovalChipButtonAndPoliteEmptyRegion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val elenaId = UUID.fromString("22222222-5555-4000-8000-000000000002")
+
+        val nearbyField = app.host.session.javaClass.getDeclaredField("_nearby").apply { isAccessible = true }
+        val friendsField = app.host.session.javaClass.getDeclaredField("_friends").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val nearbyFlow = nearbyField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<NearbyAvatar>>
+
+        @Suppress("UNCHECKED_CAST")
+        val friendsFlow = friendsField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<Friend>>
+
+        nearbyFlow.value = listOf(
+            NearbyAvatar(id = elenaId, name = "Elena Vance", x = 10, y = 10, z = 25, distance = 5.0),
+        )
+        friendsFlow.value = emptyList()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ConferenceParticipantPickerSheet(
+                        host = app.host,
+                        isConnected = true,
+                        title = "Add participants",
+                        subtitle = "Invite residents to this conference",
+                        confirmLabel = { count -> if (count == 0) "Invite" else "Invite ($count)" },
+                        excludedIds = emptySet(),
+                        onDismiss = {},
+                        onConfirm = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Participant row exposes a single merged Role.Checkbox with ToggleableState.Off.
+            val rowNodeBefore = composeRule.onNodeWithTag("conference_picker_row_$elenaId").fetchSemanticsNode()
+            assertEquals(Role.Checkbox, rowNodeBefore.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(ToggleableState.Off, rowNodeBefore.config.getOrNull(SemanticsProperties.ToggleableState))
+
+            // Trailing checkbox indicator must not create a separate interactive toggleable focus stop.
+            val checkboxNode = composeRule.onNodeWithTag(
+                "conference_picker_checkbox_$elenaId",
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            assertNull(checkboxNode.config.getOrNull(SemanticsProperties.ToggleableState))
+            assertNull(checkboxNode.config.getOrNull(SemanticsProperties.Role))
+            assertFalse(SemanticsActions.OnClick in checkboxNode.config)
+
+            // Toggling the row updates ToggleableState to On and shows a removal button chip.
+            val _ = composeRule.onNodeWithTag("conference_picker_row_$elenaId").performClick()
+            composeRule.waitForIdle()
+
+            val rowNodeAfter = composeRule.onNodeWithTag("conference_picker_row_$elenaId").fetchSemanticsNode()
+            assertEquals(ToggleableState.On, rowNodeAfter.config.getOrNull(SemanticsProperties.ToggleableState))
+
+            val chipNode = composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").fetchSemanticsNode()
+            assertEquals(Role.Button, chipNode.config.getOrNull(SemanticsProperties.Role))
+            assertFalse(SemanticsProperties.Selected in chipNode.config)
+            val expectedRemoveCd = app.getString(
+                R.string.chat_conference_picker_remove_chip_cd,
+                LocaleFormatters.isolateBidi("Elena Vance"),
+            )
+            assertEquals(
+                listOf(expectedRemoveCd),
+                chipNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            // Clicking the removal chip unselects the resident row.
+            val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").performClick()
+            composeRule.waitForIdle()
+            val rowNodeUnchecked = composeRule.onNodeWithTag("conference_picker_row_$elenaId").fetchSemanticsNode()
+            assertEquals(ToggleableState.Off, rowNodeUnchecked.config.getOrNull(SemanticsProperties.ToggleableState))
+
+            // Zero-match filter empty state exposes LiveRegionMode.Polite.
+            composeRule.onNodeWithTag("conference_picker_search_input").performTextInput("NoMatchingResident")
+            composeRule.waitForIdle()
+            val emptyNode = composeRule.onNodeWithTag("conference_picker_empty").fetchSemanticsNode()
+            assertEquals(LiveRegionMode.Polite, emptyNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        } finally {
+            nearbyFlow.value = emptyList()
             friendsFlow.value = emptyList()
         }
     }
