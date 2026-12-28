@@ -694,7 +694,7 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
-    pendingDownloadPrompt?.let { prompt ->
+    pendingDownloadPrompt?.takeIf { it.contentKey == null }?.let { prompt ->
         ModelDownloadConfirmationDialog(
             prompt = prompt,
             onConfirm = { host.chatTranslationController.confirmPendingModelDownload(allowMetered = true) },

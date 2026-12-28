@@ -45,6 +45,16 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
 /** Activate a group title/tag (`groupId = null` activates "none"). */
 internal fun ViewerSession.activateGroupImpl(groupId: UUID?) {
     requireConnected()
+    if (!rlva.canSetGroup()) {
+        val reason = "Changing active group is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.Generic(reason),
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
@@ -1646,6 +1656,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
 
             is SceneStore.AttachmentLifecycleEvent.Detached -> {
                 if (event.isTemporary) {
+                    if (_state.value != ConnectionState.CONNECTED || teleportOrHandoffInFlight()) continue
                     val stillWornBySelf = event.fullId?.let { fullId ->
                         scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
                     } == true

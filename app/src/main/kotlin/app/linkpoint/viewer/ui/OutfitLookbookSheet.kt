@@ -348,6 +348,7 @@ fun OutfitLookbookSheet(
     var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
     var showColorMatcher by remember { mutableStateOf(false) }
     var hygieneOpen by rememberSaveable { mutableStateOf(false) }
+    var showFullInventoryHygiene by rememberSaveable { mutableStateOf(false) }
     var isHygieneCleaning by remember { mutableStateOf(false) }
     var hygieneRefreshRevision by remember { mutableIntStateOf(0) }
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
@@ -1151,6 +1152,10 @@ fun OutfitLookbookSheet(
                         host.session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
                     }
                 },
+                onOpenFullInventoryHygiene = {
+                    hygieneOpen = false
+                    showFullInventoryHygiene = true
+                },
                 onConfirmCleanBrokenLinks = { entries ->
                     if (!isConnected || isHygieneCleaning || entries.isEmpty()) return@WardrobeHygieneDrawer
                     isHygieneCleaning = true
@@ -1261,6 +1266,42 @@ fun OutfitLookbookSheet(
         },
         onDismiss = { showColorMatcher = false },
     )
+
+    if (showFullInventoryHygiene) {
+        val fullInv by host.session.inventory.collectAsStateWithLifecycle()
+        val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+        InventoryHygieneSheet(
+            host = host,
+            inv = fullInv,
+            crawlProgress = crawlProgress,
+            isConnected = isConnected,
+            isMutationBusy = isHygieneCleaning || isOutfitMutationBusy,
+            onJumpToFolder = { showFullInventoryHygiene = false },
+            onJumpToItem = { showFullInventoryHygiene = false },
+            onTrashTargetsWithUndo = { folderIds, itemIds ->
+                if (!isConnected || isHygieneCleaning || (folderIds.isEmpty() && itemIds.isEmpty())) {
+                    return@InventoryHygieneSheet
+                }
+                isHygieneCleaning = true
+                scope.launch {
+                    try {
+                        val _ = host.session.trashInventoryTargetsBulkAsync(
+                            folderIds = folderIds,
+                            itemIds = itemIds,
+                        )
+                        hygieneRefreshRevision += 1
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        status = OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
+                    } finally {
+                        isHygieneCleaning = false
+                    }
+                }
+            },
+            onDismiss = { showFullInventoryHygiene = false },
+        )
+    }
 
     editTagsTarget?.let { target ->
         OutfitTagEditorDialog(

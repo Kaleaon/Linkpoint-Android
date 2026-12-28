@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
@@ -274,7 +275,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     isOneHandedActive = isOneHandedActive,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
-                val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
+                val effectiveInlineViewportHeight = resolveWorldInlineEffectiveViewportHeightDp(
+                    viewportHeightDp = maxHeight,
+                    foldableSafePanes = foldableSafePanes,
+                )
+                val maxSafeInlineBottomPadding = (effectiveInlineViewportHeight - 120.dp).coerceAtLeast(0.dp)
                 val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
                     with(density) { macroStripHeightPx.toDp() }
                 } else {
@@ -299,8 +304,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     minimapHeightDp = minimapClearance.minimapBudget.totalHeightDp,
                 )
                 val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
-                    viewportHeightDp = maxHeight,
-                    topClearanceDp = effectiveInlineTopClearance,
+                    viewportHeightDp = effectiveInlineViewportHeight,
+                    topClearanceDp = resolveWorldInlineEffectiveTopClearanceDp(
+                        topClearanceDp = effectiveInlineTopClearance,
+                        foldableSafePanes = foldableSafePanes,
+                    ),
                     inlineBottomPaddingDp = inlineBottomPadding,
                 )
                 val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
@@ -349,6 +357,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     } else {
                         maxOf(inlineStartPad, trailingDrawerClearance)
                     }
+                    val isTabletopConstrained = overlayMetrics.isConstrained &&
+                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                    val effectiveInlineBottomPadding = clampTabletopOverlayBottomPaddingDp(
+                        bottomPaddingDp = resolvedInlineLayout.inlineBottomPadding,
+                        paneHeightDp = overlayMetrics.paneHeightDp,
+                        isTabletopConstrained = isTabletopConstrained,
+                    )
                     WorldInlineSubViewOverlayHost(
                         host = host,
                         worldSubView = worldSubView,
@@ -377,7 +392,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             .padding(
                                 start = inlineStartPad,
                                 end = inlineEndPad,
-                                bottom = resolvedInlineLayout.inlineBottomPadding,
+                                bottom = effectiveInlineBottomPadding,
                             )
                             .onSizeChanged { size ->
                                 inlineSubViewWidthPx = size.width
@@ -1659,6 +1674,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
+                        ActiveWorldTool.VENUE_PROFILE -> stringResource(R.string.venue_profile_sheet_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
@@ -1744,6 +1760,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onOpenWorldMap = {
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
+                                    },
+                                    onOpenShoppingWishlist = {
+                                        activeTool = ActiveWorldTool.NONE
+                                        host.openShoppingWishlist()
                                     },
                                     onDropSpatialPin = {
                                         val pos = host.session.agentPosition.value
@@ -1873,6 +1893,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.COMBAT_STATUS -> CombatStatusSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.VENUE_PROFILE -> ParcelVenueProfileSheet(
                                         host = host,
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         modifier = Modifier.fillMaxWidth(),
