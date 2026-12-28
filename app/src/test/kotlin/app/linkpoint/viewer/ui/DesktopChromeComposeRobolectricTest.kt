@@ -3811,6 +3811,117 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land-xhdpi")
+    fun macAquaDesktopTaskbar_preservesFloatingDockGeometryAndButtonRadiusInHighContrastWithoutPorcelainSheen() {
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+        val aquaCs = buildLinkpointColorScheme(aquaPalette, LayoutPacks.MAC_AQUA)
+        val aquaExtra = buildLinkpointExtraColors(aquaPalette, LayoutPacks.MAC_AQUA, aquaCs)
+        val aquaHcLook = LookResolver.resolve(
+            LayoutPacks.MAC_AQUA,
+            aquaCs,
+            aquaExtra,
+            aquaPalette.effects,
+            aquaPalette.desktopAdaptation,
+            highContrast = true,
+        )
+        assertEquals(SurfaceTreatment.STANDARD, aquaHcLook.surfaceTreatment)
+        assertTrue(aquaHcLook.usesMacAquaControls)
+        assertTrue(aquaHcLook.usesMacAquaFloatingDock)
+        assertEquals(
+            "High-contrast MAC_AQUA taskbar controls must preserve taskbar.buttonRadius",
+            RoundedCornerShape(aquaHcLook.desktopAdaptation.taskbar.buttonRadius),
+            resolveDesktopTaskbarControlShape(aquaHcLook, RoundedCornerShape(4.dp)),
+        )
+
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(true)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.INV) btn.copy(active = true) else btn
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aquaPalette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = true,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.MAC_AQUA,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                camHudActive = camHudActive,
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Mac Aqua High-Contrast Desktop 3D World")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Taskbar keeps floating inset dock geometry in high-contrast mode
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
+        val _ = taskbarNode.assertIsDisplayed()
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected high-contrast floating MAC_AQUA dock left (${taskbarBounds.left}) to be inset from 0.dp",
+            taskbarBounds.left >= 8.dp,
+        )
+        assertTrue(
+            "Expected high-contrast floating MAC_AQUA dock right (${taskbarBounds.right}) to be inset from 1024.dp",
+            taskbarBounds.right <= 1024.dp - 8.dp,
+        )
+        assertTrue(
+            "Expected high-contrast floating MAC_AQUA dock bottom (${taskbarBounds.bottom}) to be inset from 768.dp",
+            taskbarBounds.bottom <= 768.dp - 4.dp,
+        )
+
+        // Decorative porcelain sheen is suppressed in high-contrast mode
+        val taskbarModifiers = collectModifierNames(taskbarNode.fetchSemanticsNode())
+        assertFalse(
+            "Expected high-contrast MAC_AQUA desktop_taskbar not to apply macAquaPorcelainSurface, got $taskbarModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in taskbarModifiers,
+        )
+
+        // Decorative gel overlays are suppressed in high-contrast mode while interactions remain wired
+        val activePillNode = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val _ = activePillNode.performScrollTo().assertIsDisplayed()
+        assertFalse(
+            "Expected high-contrast MAC_AQUA window pill not to apply macAquaGel",
+            "ThemedMacAquaGelElement" in collectModifierNames(activePillNode.fetchSemanticsNode()),
+        )
+        val camHudNode = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+        val _ = camHudNode.assertIsDisplayed()
+        val activeDockNode = composeRule.onNodeWithTag("desktop_dock_btn_inv")
+        val _ = activeDockNode.performScrollTo().assertIsDisplayed()
+
+        val _ = activePillNode.performClick()
+        val _ = camHudNode.performClick()
+        val _ = activeDockNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("chat"), clickedPills)
+        assertFalse(camHudActive)
+        assertEquals(listOf(DesktopDockButtonId.INV), clickedDockButtons)
+    }
+
+    @Test
     fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
         val palette = Palettes.byKey("stargate_sg1")
 
