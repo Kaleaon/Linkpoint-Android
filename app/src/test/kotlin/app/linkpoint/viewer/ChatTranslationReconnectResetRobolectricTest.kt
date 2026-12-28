@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.TranslationResult
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AutoReconnectController
@@ -12,9 +13,6 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -183,7 +181,7 @@ class ChatTranslationReconnectResetRobolectricTest {
 
     @Test
     fun terminalAutoReconnectCallbacksResetChatTranslationSessionState() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val stub = StubTranslationEngine()
             val controller = ChatTranslationController(

@@ -4,8 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,7 +23,7 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun duplicateInFlightAndActiveTargetsAreSuppressed() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)
@@ -112,7 +110,7 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun differentDestinationCancelsPriorInFlightJobWithoutClearingNewInFlightState() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val coordinator = RegionHandoffCoordinator()
             val firstStarted = CompletableDeferred<Unit>()
@@ -168,7 +166,7 @@ class RegionHandoffCoordinatorTest {
                 val _ = uncaught.add(throwable)
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
+        val scope = CoroutineScope(liveIoTestScope().coroutineContext + exceptionHandler)
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)
@@ -220,7 +218,7 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun resetClearsActiveAndInFlightStateAndCancelsRunningJob() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)
@@ -250,7 +248,7 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun supersededHandoffReturningTrueAfterNewerCompletesDoesNotOverwriteActiveTarget() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val releaseFirst = CountDownLatch(1)
         try {
             val coordinator = RegionHandoffCoordinator()
@@ -293,7 +291,7 @@ class RegionHandoffCoordinatorTest {
 
     @Test
     fun supersededHandoffReturningTrueWhileNewerInFlightPreservesInFlightAndActiveTarget() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val releaseFirst = CountDownLatch(1)
         try {
             val coordinator = RegionHandoffCoordinator()
