@@ -5,6 +5,7 @@ import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 internal class StudioPlanLinksetReconciler(
     private val session: StudioPlanRezSession,
@@ -55,6 +56,7 @@ internal class StudioPlanLinksetReconciler(
     fun collectDelinkIds(
         prims: List<LocalScenePrim>,
         liveLocalIdsByProjectPrim: Map<Long, Long>,
+        expectedIds: Map<Long, UUID>,
     ): List<Long> {
         val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
         for (prim in prims) {
@@ -64,6 +66,7 @@ internal class StudioPlanLinksetReconciler(
         for (prim in prims) {
             val liveId = liveLocalIdsByProjectPrim[prim.localId] ?: continue
             val liveObj = session.scene.get(liveId) ?: continue
+            if (expectedIds[liveId] != liveObj.fullId || liveObj.fullId == null) continue
             if (liveObj.parentId == 0L) continue
             val targetRootProjectId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
             if (targetRootProjectId == prim.localId) {
@@ -156,17 +159,19 @@ internal class StudioPlanLinksetReconciler(
         } ?: false
     }
 
-    fun isPrimDelinkedInScene(localId: Long): Boolean {
-        val live = session.scene.get(localId) ?: return true
-        return live.parentId == 0L
+    fun isPrimDelinkedInScene(localId: Long, expectedIds: Map<Long, UUID>): Boolean {
+        val expected = expectedIds[localId] ?: return false
+        val live = session.scene.get(localId) ?: return false
+        return live.fullId == expected && live.parentId == 0L
     }
 
     suspend fun awaitPrimsDelinked(
         localIds: Collection<Long>,
         expectedRegionId: String,
+        expectedIds: Map<Long, UUID>,
     ): Set<Long> {
         if (localIds.isEmpty()) return emptySet()
-        val allDelinked = { localIds.all { isPrimDelinkedInScene(it) } }
+        val allDelinked = { localIds.all { isPrimDelinkedInScene(it, expectedIds) } }
         if (!allDelinked()) {
             val _ = withTimeoutOrNull(rezObjectTimeoutMs) {
                 val _ = combine(
@@ -187,36 +192,39 @@ internal class StudioPlanLinksetReconciler(
         ) {
             return emptySet()
         }
-        return localIds.filterTo(HashSet()) { isPrimDelinkedInScene(it) }
+        return localIds.filterTo(HashSet()) { isPrimDelinkedInScene(it, expectedIds) }
     }
 
-    fun hasMemberParentedToOtherRoot(rootFirstIds: List<Long>): Boolean {
-        if (rootFirstIds.isEmpty()) return false
-        val rootLiveId = rootFirstIds.first()
-        val liveRoot = session.scene.get(rootLiveId)
-        if (liveRoot != null && liveRoot.parentId != 0L) return true
+    fun hasUnavailableLinksetMember(rootFirstIds: List<Long>, expectedIds: Map<Long, UUID>): Boolean {
+        val rootLiveId = rootFirstIds.firstOrNull() ?: return true
+        val liveRoot = session.scene.get(rootLiveId) ?: return true
+        val rootExpected = expectedIds[rootLiveId] ?: return true
+        if (liveRoot.fullId != rootExpected || liveRoot.parentId != 0L) return true
         for (childLiveId in rootFirstIds.drop(1)) {
-            val liveChild = session.scene.get(childLiveId)
-            if (liveChild != null && liveChild.parentId != 0L && liveChild.parentId != rootLiveId) {
+            val liveChild = session.scene.get(childLiveId) ?: return true
+            val childExpected = expectedIds[childLiveId] ?: return true
+            if (liveChild.fullId != childExpected || (liveChild.parentId != 0L && liveChild.parentId != rootLiveId)) {
                 return true
             }
         }
         return false
     }
 
-    fun isLinksetConfirmedInScene(rootFirstIds: List<Long>): Boolean {
-        if (rootFirstIds.size < 2) return true
+    fun isLinksetConfirmedInScene(rootFirstIds: List<Long>, expectedIds: Map<Long, UUID>): Boolean {
+        if (hasUnavailableLinksetMember(rootFirstIds, expectedIds)) return false
         val rootLiveId = rootFirstIds.first()
         return rootFirstIds.drop(1).all { childLiveId ->
-            session.scene.get(childLiveId)?.parentId == rootLiveId
+            val child = session.scene.get(childLiveId)
+            child != null && child.fullId == expectedIds[childLiveId] && child.parentId == rootLiveId
         }
     }
 
     suspend fun awaitLinksetConfirmed(
         rootFirstIds: List<Long>,
         expectedRegionId: String,
+        expectedIds: Map<Long, UUID>,
     ): Boolean {
-        if (isLinksetConfirmedInScene(rootFirstIds)) return true
+        if (isLinksetConfirmedInScene(rootFirstIds, expectedIds)) return true
         return withTimeoutOrNull(rezObjectTimeoutMs) {
             val _ = combine(
                 session.state,
@@ -227,11 +235,11 @@ internal class StudioPlanLinksetReconciler(
             }.first { (connState, regionInfo) ->
                 connState != ConnectionState.CONNECTED ||
                     canonicalRegionIdentity(regionInfo) != expectedRegionId ||
-                    isLinksetConfirmedInScene(rootFirstIds)
+                    isLinksetConfirmedInScene(rootFirstIds, expectedIds)
             }
             session.state.value == ConnectionState.CONNECTED &&
                 canonicalRegionIdentity(session.region.value) == expectedRegionId &&
-                isLinksetConfirmedInScene(rootFirstIds)
+                isLinksetConfirmedInScene(rootFirstIds, expectedIds)
         } ?: false
     }
 }
