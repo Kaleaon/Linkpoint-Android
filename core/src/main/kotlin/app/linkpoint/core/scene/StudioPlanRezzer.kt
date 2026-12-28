@@ -98,6 +98,9 @@ class StudioPlanRezCoordinator(
         manifest: StudioBuildSyncManifest? = null,
         provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
         anchorOverride: Vec3? = null,
+        targetParcelBudget: Int? = null,
+        rlvaAllowsRez: Boolean = session.rlvaAllowsRez,
+        rlvaAllowsEdit: Boolean = session.rlvaAllowsEdit,
     ): StudioPlanPreflightResult {
         val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
         val requiredNewPrims = if (verifiedManifest != null) {
@@ -112,10 +115,11 @@ class StudioPlanRezCoordinator(
             selfId = session.selfId,
             activeGroupId = session.activeGroupId.value,
             groups = session.groups.value,
-            rlvaAllowsRez = session.rlvaAllowsRez,
-            rlvaAllowsEdit = session.rlvaAllowsEdit,
+            rlvaAllowsRez = rlvaAllowsRez,
+            rlvaAllowsEdit = rlvaAllowsEdit,
             project = project,
             requiredNewPrims = requiredNewPrims,
+            targetParcelBudget = targetParcelBudget,
             anchorAvailable = resolveAnchor(anchorOverride, verifiedManifest) != null,
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
@@ -284,6 +288,7 @@ class StudioPlanRezCoordinator(
         uploadBundledAssets: Boolean = true,
         prequotedTextureUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         prequotedMaterialUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
+        approvedUploadFeeLinden: Int? = null,
         anchorOverride: Vec3? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
         deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
@@ -342,6 +347,7 @@ class StudioPlanRezCoordinator(
             rlvaAllowsEdit = session.rlvaAllowsEdit,
             project = project,
             requiredNewPrims = initialPlan.primsToRezCount,
+            anchorAvailable = true,
             hasModifyMaterialParamsCapability = session.hasModifyMaterialParamsCapability,
             hasRenderMaterialsCapability = session.hasRenderMaterialsCapability,
             hasObjectMediaCapability = session.hasObjectMediaCapability,
@@ -386,6 +392,21 @@ class StudioPlanRezCoordinator(
                     missingTextureIds = preparedUploads.missingTextureIds,
                     missingMaterialIds = preparedUploads.missingMaterialIds,
                 ),
+            )
+        }
+
+        // Fail closed before Phase 1: every queued local asset must have a prequoted
+        // AssetUploadQuote, and any non-zero L$ total must be within an explicit approved cap.
+        val uploadFeeBlocker = assetUploader.validateUploadQuotesAndFeeApproval(
+            textureUploadQueue = textureUploadQueue,
+            materialUploadQueue = materialUploadQueue,
+            prequotedTextureUploads = prequotedTextureUploads,
+            prequotedMaterialUploads = prequotedMaterialUploads,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+        )
+        if (uploadFeeBlocker != null) {
+            return StudioPlanRezOutcome.Blocked(
+                preflight.copy(blockers = preflight.blockers + uploadFeeBlocker),
             )
         }
 
@@ -481,6 +502,7 @@ class StudioPlanRezCoordinator(
                     project = project,
                     textureUploadQueue = textureUploadQueue,
                     prequotedTextureUploads = prequotedTextureUploads,
+                    approvedUploadFeeLinden = approvedUploadFeeLinden,
                     onBeforeUpload = { label ->
                         synchronized(stateLock) {
                             emitProgressLocked(StudioPlanRezPhase.UPLOADING_TEXTURES, label)
@@ -513,6 +535,7 @@ class StudioPlanRezCoordinator(
                     promotedTexturesSnapshot = promotedTexturesSnapshot,
                     bundledTextureIds = bundledTextureIds,
                     prequotedMaterialUploads = prequotedMaterialUploads,
+                    approvedUploadFeeLinden = approvedUploadFeeLinden,
                     onBeforeUpload = { label ->
                         synchronized(stateLock) {
                             emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, label)
@@ -847,55 +870,40 @@ class StudioPlanRezCoordinator(
             // Phase 3.25: Flush cross-prim material batches before Phase 4 delinking, linking, and
             // deferred physics/temporary flag finalization.
             if (pendingMaterials.isNotEmpty()) {
+                fun refreshLiveHashesForPrims(projectPrimIds: Iterable<Long>) {
+                    for (projectPrimId in projectPrimIds) {
+                        val existingRecord = manifestPrims[projectPrimId] ?: continue
+                        val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
+                        val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
+                        val refreshedProps = resolveAppliedObjectPropertiesOrCached(
+                            fullId = liveObj.fullId,
+                            prim = projectPrimsById[projectPrimId],
+                            cachedProps = cachedProps,
+                        )
+                        val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
+                        if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
+                            manifestPrims[projectPrimId] = existingRecord.copy(
+                                lastLivePropertyHash = refreshedLiveHash,
+                                updatedAtUtc = Instant.now().toString(),
+                            )
+                            manifestDirty = true
+                        }
+                    }
+                }
+
                 val flushResult = propertyApplier.flushPendingMaterials(
                     pendingMaterials = pendingMaterials,
                     expectedRegionId = regionId,
-                    onChunkFlushed = { touchedProjectPrimIds ->
-                        var chunkChanged = false
-                        for (projectPrimId in touchedProjectPrimIds) {
-                            val existingRecord = manifestPrims[projectPrimId] ?: continue
-                            val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
-                            val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
-                            val refreshedProps = resolveAppliedObjectPropertiesOrCached(
-                                fullId = liveObj.fullId,
-                                prim = projectPrimsById[projectPrimId],
-                                cachedProps = cachedProps,
-                            )
-                            val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
-                            if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
-                                manifestPrims[projectPrimId] = existingRecord.copy(
-                                    lastLivePropertyHash = refreshedLiveHash,
-                                    updatedAtUtc = Instant.now().toString(),
-                                )
-                                manifestDirty = true
-                                chunkChanged = true
-                            }
-                        }
-                        if (chunkChanged) {
+                    onChunkFlushed = { touchedPrimIds ->
+                        refreshLiveHashesForPrims(touchedPrimIds)
+                        if (manifestDirty) {
                             persistManifestSnapshot()
                         }
                     },
                 )
                 when (flushResult) {
                     MaterialBatchFlushResult.Disconnected -> {
-                        for (projectPrimId in deferredSyncHashTargets.keys) {
-                            val existingRecord = manifestPrims[projectPrimId] ?: continue
-                            val liveObj = liveLocalIdsByProjectPrim[projectPrimId]?.let { session.scene.get(it) } ?: continue
-                            val cachedProps = liveObj.fullId?.let { session.objectProperties.value[it] }
-                            val refreshedProps = resolveAppliedObjectPropertiesOrCached(
-                                fullId = liveObj.fullId,
-                                prim = projectPrimsById[projectPrimId],
-                                cachedProps = cachedProps,
-                            )
-                            val refreshedLiveHash = computeLiveObjectHash(liveObj, session.scene, refreshedProps)
-                            if (existingRecord.lastLivePropertyHash != refreshedLiveHash) {
-                                manifestPrims[projectPrimId] = existingRecord.copy(
-                                    lastLivePropertyHash = refreshedLiveHash,
-                                    updatedAtUtc = Instant.now().toString(),
-                                )
-                                manifestDirty = true
-                            }
-                        }
+                        refreshLiveHashesForPrims(deferredSyncHashTargets.keys)
                         return StudioPlanRezOutcome.Interrupted(
                             rezzedCount = rezzedCount,
                             localIds = trackedLocalIds.toList(),
@@ -1277,6 +1285,10 @@ class StudioPlanRezCoordinator(
                 rezzedCount = rezzedCount,
                 localIds = trackedLocalIds.toList(),
             )
+        } catch (e: UploadFeeApprovalBlockedException) {
+            StudioPlanRezOutcome.Blocked(
+                preflight.copy(blockers = preflight.blockers + e.blocker),
+            )
         } catch (e: Exception) {
             if (session.state.value != ConnectionState.CONNECTED) {
                 StudioPlanRezOutcome.Interrupted(
@@ -1303,12 +1315,14 @@ class StudioPlanRezCoordinator(
         plan: StudioPlan,
         uploadLocalTextures: Boolean = true,
         prequotedUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
+        approvedUploadFeeLinden: Int? = null,
         anchorOverride: Vec3? = null,
         onProgress: (StudioPlanRezProgress) -> Unit = {},
     ): StudioPlanRezOutcome = rezOrReconcileProject(
         project = plan.toPrimforgeProject(),
         uploadBundledAssets = uploadLocalTextures,
         prequotedTextureUploads = prequotedUploads,
+        approvedUploadFeeLinden = approvedUploadFeeLinden,
         anchorOverride = anchorOverride,
         relativeToRoot = false,
         onProgress = onProgress,

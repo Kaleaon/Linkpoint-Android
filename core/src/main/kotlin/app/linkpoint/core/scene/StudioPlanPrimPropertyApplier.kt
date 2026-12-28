@@ -404,17 +404,17 @@ internal class StudioPlanPrimPropertyApplier(
                 return MaterialBatchFlushResult.Disconnected
             }
             val committed = session.commitLegacyFaceMaterialsBatch(chunk.map { it.entry })
-            if (!committed) {
+            if (committed) {
+                val chunkTouchedPrimIds = LinkedHashSet<Long>(chunk.size)
                 for (itemEntry in chunk) {
-                    val _ = failedMaterialPrimIds.add(itemEntry.projectPrimId)
+                    val _ = chunkTouchedPrimIds.add(itemEntry.projectPrimId)
+                }
+                if (chunkTouchedPrimIds.isNotEmpty()) {
+                    onChunkFlushed(chunkTouchedPrimIds)
                 }
             } else {
-                val chunkPrimIds = LinkedHashSet<Long>(chunk.size)
                 for (itemEntry in chunk) {
-                    val _ = chunkPrimIds.add(itemEntry.projectPrimId)
-                }
-                if (chunkPrimIds.isNotEmpty()) {
-                    onChunkFlushed(chunkPrimIds)
+                    val _ = failedMaterialPrimIds.add(itemEntry.projectPrimId)
                 }
             }
         }
