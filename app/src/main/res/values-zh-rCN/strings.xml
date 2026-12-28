@@ -1348,6 +1348,8 @@
     <string name="inventory_multi_select_done">退出选择模式</string>
     <string name="inventory_multi_select_select_all">全部选择</string>
     <string name="inventory_multi_select_toggle">选择项目</string>
+    <string name="inventory_mutation_busy_notice">另一项物品栏操作正在进行中。请等待其完成。</string>
+    <string name="inventory_mutation_offline_notice">已断开连接 — 请重新连接以应用更改。</string>
     <string name="inventory_nav_back_cd">后退</string>
     <string name="inventory_nav_forward_cd">前进</string>
     <string name="inventory_nav_target_missing">上一个文件夹已不可用。</string>

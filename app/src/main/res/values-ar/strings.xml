@@ -1593,6 +1593,8 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_mutation_busy_notice">هناك إجراء آخر في المخزون قيد التنفيذ. انتظر حتى ينتهي.</string>
+    <string name="inventory_mutation_offline_notice">غير متصل — أعد الاتصال لتطبيق التغييرات.</string>
     <string name="inventory_nav_back_cd">رجوع</string>
     <string name="inventory_nav_forward_cd">تقدم</string>
     <string name="inventory_nav_target_missing">المجلد السابق لم يعد متاحا.</string>
