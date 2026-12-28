@@ -73,12 +73,15 @@ private enum class NavigationLayoutPreviewMode {
 }
 
 private fun resolveNavigationLayoutPreviewMode(
-    useWideRail: Boolean,
-    effectiveNavChrome: NavChrome,
-): NavigationLayoutPreviewMode = when {
-    useWideRail -> NavigationLayoutPreviewMode.WIDE_RAIL
-    effectiveNavChrome == NavChrome.TOP_PIVOT || effectiveNavChrome == NavChrome.PSP_XMB -> NavigationLayoutPreviewMode.PIVOT
-    else -> NavigationLayoutPreviewMode.COMPACT_BAR
+    chromeMode: RenderedNavChromeMode,
+): NavigationLayoutPreviewMode = when (chromeMode) {
+    RenderedNavChromeMode.START_RAIL -> NavigationLayoutPreviewMode.WIDE_RAIL
+
+    RenderedNavChromeMode.PIVOT_ONLY,
+    RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT,
+    -> NavigationLayoutPreviewMode.PIVOT
+
+    RenderedNavChromeMode.COMPACT_BAR -> NavigationLayoutPreviewMode.COMPACT_BAR
 }
 
 @Composable
@@ -94,6 +97,7 @@ internal fun SettingsNavigationLayoutPanel(
         keypadActive = LocalKeypadMode.current.isKeypadActive,
     ),
     useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
+    renderedNavChromeMode: RenderedNavChromeMode? = null,
 ) {
     val navLayout by host.navigationLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -125,6 +129,7 @@ internal fun SettingsNavigationLayoutPanel(
             settings = normalized,
             effectiveNavChrome = effectiveNavChrome,
             useWideRail = useWideRail,
+            renderedNavChromeMode = renderedNavChromeMode,
             onMoveUp = { key -> host.updateNavigationLayoutSettings { it.moveUp(key) } },
             onMoveDown = { key -> host.updateNavigationLayoutSettings { it.moveDown(key) } },
             onSwap = { first, second -> host.updateNavigationLayoutSettings { it.swap(first, second) } },
@@ -161,22 +166,25 @@ internal fun NavigationLayoutEditorContent(
         keypadActive = LocalKeypadMode.current.isKeypadActive,
     ),
     useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
+    renderedNavChromeMode: RenderedNavChromeMode? = null,
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val activeLayout = LocalLinkpointLayout.current
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
-    val previewMode = resolveNavigationLayoutPreviewMode(
-        useWideRail = useWideRail,
+    val resolvedChromeMode = renderedNavChromeMode ?: resolveRenderedNavChromeMode(
         effectiveNavChrome = effectiveNavChrome,
+        useStartRail = useWideRail,
+        isUltraCompact = false,
+        suppressPspPivotStrip = false,
     )
+    val previewMode = resolveNavigationLayoutPreviewMode(resolvedChromeMode)
     val projection = remember(normalized) { normalized.toProjection() }
-    val previewDestinations = remember(projection, useWideRail, effectiveNavChrome) {
+    val previewDestinations = remember(projection, resolvedChromeMode) {
         resolveVisibleNavDestinations(
             navLayout = projection,
-            useWideRail = useWideRail,
-            effectiveNavChrome = effectiveNavChrome,
+            chromeMode = resolvedChromeMode,
         )
     }
     val activePreviewKeys = remember(previewDestinations) {
