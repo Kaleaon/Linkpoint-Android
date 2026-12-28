@@ -390,6 +390,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("phototools_camera_bookmarks_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_UNIFIED_VISUAL_PRESETS, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_PHOTOTOOLS_SKY_STATE, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("snapshot_show_hud", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("snapshot_show_ui", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -608,6 +610,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CONTACTS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
