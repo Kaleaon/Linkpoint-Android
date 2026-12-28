@@ -446,6 +446,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         val crowdBudget = SharedCrowdBudgetPolicy.resolve(
             tierPolicy = RenderTierPolicy.forTier(deviceTier),
             budget = currentBudget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
         SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
             animatedIds = animatedDrawnIds,
@@ -719,6 +720,7 @@ internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = Graphic
             vramBudgetMb = lastResolvedBudget.vramBudgetMb,
             maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
             avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
+            maxNonImpostorAvatars = maxNonImpostorAvatars,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
@@ -841,7 +843,11 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         meshDecodeVersion = meshes.decodeCompletionVersion,
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         jellyDollStateVersion = avatarTracker.jellyDollStateVersion,
-        crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+        crowdBudget = SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            budget = currentBudget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
+        ),
         maxDrawnObjects = effectiveMaxDrawnObjects(),
         reflectionCuller = reflectionCulling.reflectionFrustumCuller,
         waterHeight = session.region.value?.waterHeight ?: lighting.waterHeight,
@@ -906,6 +912,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val crowdBudget = SharedCrowdBudgetPolicy.resolve(
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         budget = budget,
+        userMaxNonImpostorAvatars = maxNonImpostorAvatars,
     )
     val jellyStateVer = avatarTracker.jellyDollStateVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller

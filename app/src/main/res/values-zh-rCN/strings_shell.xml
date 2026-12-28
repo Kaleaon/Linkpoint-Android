@@ -221,6 +221,7 @@
         <item quantity="other">%1$s 位好友</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">没有可邀请的好友</string>
+    <string name="event_ready_kit_friends_empty_title">暂无可邀请的好友</string>
     <string name="event_ready_kit_friends_label">邀请好友</string>
     <string name="event_ready_kit_friends_picker_subtitle">已选择 %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">选择要邀请的好友</string>
@@ -1563,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">实时网格状态</string>
     <string name="shell_help_no_region">无区域</string>
     <string name="shell_help_no_support_links">此网格未发布外部支持链接。</string>
+    <string name="shell_help_no_support_links_title">暂无支持链接</string>
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>

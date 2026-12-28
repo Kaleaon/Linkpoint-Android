@@ -440,6 +440,39 @@ internal fun InventoryActionLandmarkRows(
 }
 
 @Composable
+internal fun InventoryActionFavoriteWearableRow(
+    isFavorited: Boolean,
+    enabled: Boolean,
+    onToggleFavorite: (currentlyFavorited: Boolean) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = {
+            Text(
+                stringResource(
+                    if (isFavorited) {
+                        R.string.inventory_favorite_wearable_remove
+                    } else {
+                        R.string.inventory_favorite_wearable_add
+                    },
+                ),
+            )
+        },
+        leadingContent = {
+            Icon(
+                imageVector = LinkpointIcons.Action.Favorite,
+                contentDescription = null,
+                tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(enabled)
+            .audioClickable(enabled = enabled, role = Role.Button) { onToggleFavorite(isFavorited) }
+            .testTag("inventory_sheet_favorite_wearable"),
+    )
+}
+
+@Composable
 internal fun InventoryActionSheetWornBadge(layerLabel: String) {
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,

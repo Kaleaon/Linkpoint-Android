@@ -567,6 +567,7 @@ enum class ViewerHostStringKey(
     SETTINGS_MCP_HUD_UNTRUSTED_RELAY_IDENTITY("Relay-supplied client name is unverified — confirm the action and arguments carefully."),
     SETTINGS_MCP_HUD_WANTS_TO_RUN("%1\$s wants to run %2\$s (%3\$s)"),
     SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE("Appearance"),
+    SETTINGS_OUTFITS_APPEARANCE_FAVORITES("Favorites"),
     SETTINGS_OUTFITS_APPEARANCE_SAVED("Saved"),
     SETTINGS_OUTFITS_APPEARANCE_STARTERS("Starters"),
     SETTINGS_OUTFITS_APPEARANCE_WORN("Worn"),

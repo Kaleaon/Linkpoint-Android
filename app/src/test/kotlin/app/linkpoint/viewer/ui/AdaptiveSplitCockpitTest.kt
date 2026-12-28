@@ -12,7 +12,7 @@ import org.junit.Test
 
 class AdaptiveSplitCockpitTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun splitCockpitPaneIncludesAllCorePanesInTaskOrder() {
@@ -225,7 +225,7 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
-        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
 
         val deepLinkHelper = rootSrc.substringAfter("private fun DeepLinkNavigationEffect(").substringBefore("private fun Main(")
         assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
@@ -247,11 +247,12 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("onOpenDockedPane ="))
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
-        assertTrue(rootSrc.contains("internal fun SubViewBarHost("))
-        assertTrue(rootSrc.contains("splitMode.isDockedSplitCockpit"))
-        assertTrue(rootSrc.contains("splitCockpitWeights(currentWindowClass)"))
-        assertTrue(rootSrc.contains("resolveShellDestinationSelection("))
-        assertTrue(rootSrc.contains("dockedDestination ="))
+        val uiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        assertTrue(uiSrc.contains("internal fun SubViewBarHost("))
+        assertTrue(uiSrc.contains("splitMode.isDockedSplitCockpit"))
+        assertTrue(uiSrc.contains("splitCockpitWeights(currentWindowClass)"))
+        assertTrue(uiSrc.contains("resolveShellDestinationSelection("))
+        assertTrue(uiSrc.contains("dockedDestination ="))
     }
 
     @Test

@@ -38,8 +38,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -218,20 +221,44 @@ internal fun WorldMapLandmarksPanel(
 
             when {
                 landmarks.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.world_map_landmarks_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding).testTag("world_map_landmarks_empty"),
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.INLINE,
+                        icon = LinkpointIcons.World.LandmarkPin,
+                        title = stringResource(R.string.world_map_landmarks_empty_title),
+                        message = stringResource(R.string.world_map_landmarks_empty),
+                        actionLabel = stringResource(R.string.world_map_landmarks_refresh),
+                        onAction = onRefreshLandmarks,
+                        scrollable = false,
+                        primaryActionTestTag = "world_map_landmarks_empty_refresh",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_map_landmarks_empty"),
                     )
                 }
 
                 filtered.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.world_map_landmarks_empty_filtered, filterQuery),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    val trimmedFilter = filterQuery.trim()
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.INLINE,
+                        icon = LinkpointIcons.Status.NoResults,
+                        title = stringResource(R.string.world_map_landmarks_empty_filtered_title),
+                        message = if (trimmedFilter.isNotEmpty()) {
+                            stringResource(R.string.world_map_landmarks_empty_filtered, trimmedFilter)
+                        } else {
+                            stringResource(R.string.world_map_landmarks_empty_favorites)
+                        },
+                        actionLabel = stringResource(R.string.world_places_clear_filter),
+                        onAction = {
+                            filterQuery = ""
+                            favoritesOnly = false
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "world_map_landmarks_clear_filter",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_map_landmarks_filtered_empty"),
                     )
                 }
 

@@ -1492,6 +1492,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s에 사용할 수없는 그룹 프로필.</string>
     <string name="social_profile_groups_empty">공개 그룹이 없습니다.</string>
+    <string name="social_profile_groups_empty_title">공개 그룹이 없습니다</string>
     <string name="social_profile_groups_header">퍼블릭 그룹 (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">그룹을 검사하는 탭</string>
     <string name="social_profile_hidden_from_search">검색에서 숨김</string>

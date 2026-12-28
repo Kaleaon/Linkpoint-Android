@@ -954,4 +954,82 @@ class LLWearableAndVisualParamsTest {
             assertTrue(applied.contentEquals(baseWire))
         }
     }
+
+    @Test
+    fun projectWearableSlotResetsStaleSlotBytesReplaysLayersAndPreservesOtherSlots() {
+        val defaults = VisualParams.defaultParams()
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        assertTrue("SHIRT must expose at least three curated sliders", shirtSliders.size >= 3)
+        val innerSlider = shirtSliders[0]
+        val outerSlider = shirtSliders[1]
+        val staleSlider = shirtSliders[2]
+        val shirtTint = VisualParams.tintSpecFor(WearableType.SHIRT)!!
+
+        val staleBase = defaults.copyOf().also {
+            it[VisualParams.IDX_HEIGHT] = 211.toByte()
+            it[staleSlider.paramIndex] = 240.toByte()
+            it[shirtTint.redWireIndex] = 40.toByte()
+            it[shirtTint.greenWireIndex] = 60.toByte()
+            it[shirtTint.blueWireIndex] = 80.toByte()
+        }
+
+        // Single sparse shirt omits staleSlider and tint keys -> resets those to defaults while keeping SHAPE intact.
+        val sparseShirt = LLWearable(
+            name = "Sparse Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = mapOf(
+                outerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(outerSlider, 0.75f),
+            ),
+        )
+        val singleProjected = VisualParams.projectWearableSlot(staleBase, WearableType.SHIRT, sparseShirt)
+        assertEquals(211, singleProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            singleProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(255, singleProjected[shirtTint.redWireIndex].toInt() and 0xFF)
+        assertEquals(255, singleProjected[shirtTint.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, singleProjected[shirtTint.blueWireIndex].toInt() and 0xFF)
+        assertEquals(
+            sparseShirt.applyToVisualParams(defaults)[outerSlider.paramIndex].toInt() and 0xFF,
+            singleProjected[outerSlider.paramIndex].toInt() and 0xFF,
+        )
+
+        // Stacked shirts: inner-only param survives, outer param overrides, stale omitted param resets.
+        val innerShirt = LLWearable(
+            name = "Inner Shirt",
+            typeCode = WearableType.SHIRT.code,
+            parameters = mapOf(
+                innerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(innerSlider, 0.20f),
+                outerSlider.wearableParamId to VisualParams.normalizedToWearableFloat(outerSlider, 0.10f),
+            ),
+        )
+        val stackedProjected = VisualParams.projectWearableSlot(
+            base = staleBase,
+            wearableType = WearableType.SHIRT,
+            layers = listOf(innerShirt, sparseShirt),
+        )
+        assertEquals(211, stackedProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(
+            innerShirt.applyToVisualParams(defaults)[innerSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[innerSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(
+            sparseShirt.applyToVisualParams(defaults)[outerSlider.paramIndex].toInt() and 0xFF,
+            stackedProjected[outerSlider.paramIndex].toInt() and 0xFF,
+        )
+
+        // Empty layers resets the target slot to defaults without touching SHAPE.
+        val emptyProjected = VisualParams.projectWearableSlot(staleBase, WearableType.SHIRT, emptyList())
+        assertEquals(211, emptyProjected[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+        assertEquals(
+            defaults[staleSlider.paramIndex].toInt() and 0xFF,
+            emptyProjected[staleSlider.paramIndex].toInt() and 0xFF,
+        )
+        assertEquals(255, emptyProjected[shirtTint.redWireIndex].toInt() and 0xFF)
+    }
 }
