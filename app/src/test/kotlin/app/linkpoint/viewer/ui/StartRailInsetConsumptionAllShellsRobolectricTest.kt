@@ -175,6 +175,16 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                 0.dp
             }
             val baseLiquidOverlayStart = observedOverlayStartDp
+            val baseM3TabBounds = if (chrome == NavChrome.M3_EXPRESSIVE) {
+                composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot()
+            } else {
+                null
+            }
+            val baseM3RailRight = if (chrome == NavChrome.M3_EXPRESSIVE) {
+                composeRule.onNodeWithTag("shell_m3_expressive_rail").getUnclippedBoundsInRoot().right
+            } else {
+                null
+            }
 
             if (chrome == NavChrome.WIN95_CLASSIC) {
                 if (baseContentLeft > 1.dp) {
@@ -225,14 +235,30 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                         .right
                     val contentDelta = insetContentLeft - baseContentLeft
                     val gutterFromRail = insetContentLeft - railRight
-                    if (contentDelta !in SINGLE_INSET_RANGE || gutterFromRail > 2.dp) {
-                        violations += "$chrome (wide/$label): expected rail to absorb 40dp inset with content flush beside rail " +
-                            "(delta=$contentDelta, railRight=$railRight, insetContentLeft=$insetContentLeft)"
+                    // The edge-to-edge rail surface grows by the start inset, while its
+                    // inner adaptive width stays unchanged. Content shifts once, not twice.
+                    val railRightDelta = railRight - checkNotNull(baseM3RailRight)
+                    val baseTab = checkNotNull(baseM3TabBounds)
+                    val insetTab = composeRule
+                        .onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+                        .getUnclippedBoundsInRoot()
+                    val tabStartDelta = insetTab.left - baseTab.left
+                    val tabWidthDelta = (insetTab.right - insetTab.left) - (baseTab.right - baseTab.left)
+                    if (railRightDelta !in SINGLE_INSET_RANGE ||
+                        contentDelta !in SINGLE_INSET_RANGE ||
+                        gutterFromRail !in (-2).dp..2.dp
+                    ) {
+                        violations += "$chrome (wide/$label): expected content flush beside rail shifted exactly once " +
+                            "(railDelta=$railRightDelta, contentDelta=$contentDelta, gutter=$gutterFromRail)"
+                    }
+                    if (tabStartDelta !in SINGLE_INSET_RANGE || tabWidthDelta !in ZERO_DELTA_RANGE) {
+                        violations += "$chrome (wide/$label): expected rail tab to shift once with unchanged width " +
+                            "(startDelta=$tabStartDelta, widthDelta=$tabWidthDelta)"
                     }
                     if (baseHeaderLeft != null && insetHeaderLeft != null) {
                         val headerDelta = insetHeaderLeft - baseHeaderLeft
                         if (headerDelta !in SINGLE_INSET_RANGE) {
-                            violations += "$chrome (wide/$label): expected header start shift in $SINGLE_INSET_RANGE " +
+                            violations += "$chrome (wide/$label): expected header start shift exactly once " +
                                 "(delta=$headerDelta, base=$baseHeaderLeft, inset=$insetHeaderLeft)"
                         }
                     }
@@ -327,6 +353,16 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                 0.dp
             }
             val baseLiquidOverlayStart = observedOverlayStartDp
+            val baseM3TabBounds = if (chrome == NavChrome.M3_EXPRESSIVE) {
+                composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot()
+            } else {
+                null
+            }
+            val baseM3RailRight = if (chrome == NavChrome.M3_EXPRESSIVE) {
+                composeRule.onNodeWithTag("shell_m3_expressive_rail").getUnclippedBoundsInRoot().right
+            } else {
+                null
+            }
 
             if (chrome != NavChrome.LIQUID_GLASS && baseContentLeft <= 1.dp) {
                 violations += "$chrome (compact): expected start rail (baseContentLeft > 1.dp), got $baseContentLeft"
@@ -371,14 +407,30 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
                         .right
                     val contentDelta = insetContentLeft - baseContentLeft
                     val gutterFromRail = insetContentLeft - railRight
-                    if (contentDelta !in SINGLE_INSET_RANGE || gutterFromRail > 2.dp) {
-                        violations += "$chrome (compact/$label): expected rail to absorb 40dp inset with content flush beside rail " +
-                            "(delta=$contentDelta, railRight=$railRight, insetContentLeft=$insetContentLeft)"
+                    // The edge-to-edge rail surface grows by the start inset, while its
+                    // inner adaptive width stays unchanged. Content shifts once, not twice.
+                    val railRightDelta = railRight - checkNotNull(baseM3RailRight)
+                    val baseTab = checkNotNull(baseM3TabBounds)
+                    val insetTab = composeRule
+                        .onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+                        .getUnclippedBoundsInRoot()
+                    val tabStartDelta = insetTab.left - baseTab.left
+                    val tabWidthDelta = (insetTab.right - insetTab.left) - (baseTab.right - baseTab.left)
+                    if (railRightDelta !in SINGLE_INSET_RANGE ||
+                        contentDelta !in SINGLE_INSET_RANGE ||
+                        gutterFromRail !in (-2).dp..2.dp
+                    ) {
+                        violations += "$chrome (compact/$label): expected content flush beside rail shifted exactly once " +
+                            "(railDelta=$railRightDelta, contentDelta=$contentDelta, gutter=$gutterFromRail)"
+                    }
+                    if (tabStartDelta !in SINGLE_INSET_RANGE || tabWidthDelta !in ZERO_DELTA_RANGE) {
+                        violations += "$chrome (compact/$label): expected rail tab to shift once with unchanged width " +
+                            "(startDelta=$tabStartDelta, widthDelta=$tabWidthDelta)"
                     }
                     if (baseHeaderLeft != null && insetHeaderLeft != null) {
                         val headerDelta = insetHeaderLeft - baseHeaderLeft
                         if (headerDelta !in SINGLE_INSET_RANGE) {
-                            violations += "$chrome (compact/$label): expected header start shift in $SINGLE_INSET_RANGE " +
+                            violations += "$chrome (compact/$label): expected header start shift exactly once " +
                                 "(delta=$headerDelta, base=$baseHeaderLeft, inset=$insetHeaderLeft)"
                         }
                     }
@@ -477,5 +529,6 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
     private companion object {
         val START_INSET_DP = 40.dp
         val SINGLE_INSET_RANGE = 38.dp..44.dp
+        val ZERO_DELTA_RANGE = (-1).dp..1.dp
     }
 }

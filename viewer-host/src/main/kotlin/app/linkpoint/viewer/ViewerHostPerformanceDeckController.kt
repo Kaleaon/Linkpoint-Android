@@ -384,7 +384,7 @@ class ViewerHostPerformanceDeckController(
             if (accountToSave.isNotEmpty()) {
                 val scopeKey = PerformanceDeckStore.sanitizeScope(accountToSave)
                 previousJob = pendingSaveJobs.remove(scopeKey)
-                val expectedEpoch = store.currentWriteEpoch(accountToSave)
+                val expectedEpoch = store.reserveWriteEpoch(accountToSave)
                 var createdJob: Job? = null
                 createdJob = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
                     previousJob?.cancelAndJoin()
