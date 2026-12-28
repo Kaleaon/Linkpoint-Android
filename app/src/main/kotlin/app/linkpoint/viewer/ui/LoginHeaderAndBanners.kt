@@ -206,13 +206,16 @@ internal fun ColumnScope.LoginBrandHeader(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.shell_login_linkpoint_os_sign_in),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(
@@ -220,6 +223,8 @@ internal fun ColumnScope.LoginBrandHeader(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 ThemedHorizontalDivider()

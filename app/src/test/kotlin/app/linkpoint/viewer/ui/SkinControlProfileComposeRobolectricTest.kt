@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -2244,6 +2245,153 @@ class SkinControlProfileComposeRobolectricTest {
                     trailingBounds.left >= headerBounds.left - 0.5.dp &&
                         trailingBounds.right <= headerBounds.right + 0.5.dp,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyLoginHeaderStaysSingleLineWithUnclippedCrtBadgeAcrossLocalesAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("pipboy_green")
+        var currentLocaleTag by mutableStateOf("en")
+        var currentFontScale by mutableFloatStateOf(2.0f)
+        var currentLargeType by mutableStateOf(true)
+        var currentWidth by mutableStateOf(320.dp)
+        var currentCrtEnabled by mutableStateOf(true)
+        var capturedListSpacing by mutableStateOf(0.dp)
+
+        fun localizedContextFor(tag: String) = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            },
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val localizedContext = localizedContextFor(currentLocaleTag)
+            val layoutDirection = if (localizedContext.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.PIP_BOY,
+                    largeTypeEnabled = currentLargeType,
+                ) {
+                    CompositionLocalProvider(LocalCrtEffectsEnabled provides currentCrtEnabled) {
+                        capturedListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                        Column(modifier = Modifier.width(currentWidth)) {
+                            LoginBrandHeader(brandHeader = "Linkpoint")
+                        }
+                    }
+                }
+            }
+        }
+
+        val locales = listOf("en", "fr", "es", "ar")
+        val widths = listOf(320.dp, 220.dp)
+        val crtStates = listOf(true, false)
+        for (localeTag in locales) {
+            val expectedCtx = localizedContextFor(localeTag)
+            val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val expectedTitle = expectedCtx.getString(R.string.shell_login_linkpoint_os_sign_in)
+            for (crtEnabled in crtStates) {
+                val expectedBadge = expectedCtx.getString(
+                    if (crtEnabled) R.string.shell_login_crt_on else R.string.shell_login_crt_off,
+                )
+                for (width in widths) {
+                    composeRule.runOnUiThread {
+                        currentLocaleTag = localeTag
+                        currentWidth = width
+                        currentFontScale = 2.0f
+                        currentLargeType = true
+                        currentCrtEnabled = crtEnabled
+                    }
+                    composeRule.waitForIdle()
+
+                    val ctx = "locale=$localeTag width=$width fontScale=2.0 crtEnabled=$crtEnabled rtl=$isRtl"
+                    assertTrue("$ctx expected positive listSpacing (got $capturedListSpacing)", capturedListSpacing > 0.dp)
+
+                    val headerNode = composeRule.onNodeWithTag("login_header_pipboy", useUnmergedTree = true)
+                    val _ = headerNode.assertExists()
+                    val headerBounds = headerNode.getBoundsInRoot()
+                    assertTrue(
+                        "$ctx header width (${headerBounds.right - headerBounds.left}) must fit within $width",
+                        (headerBounds.right - headerBounds.left) <= width + 0.5.dp,
+                    )
+
+                    val leadingNode = composeRule.onNodeWithText(expectedTitle, useUnmergedTree = true)
+                    val trailingNode = composeRule.onNodeWithText(expectedBadge, useUnmergedTree = true)
+                    val _ = leadingNode.assertExists()
+                    val _ = trailingNode.assertExists()
+
+                    val leadingResults = mutableListOf<TextLayoutResult>()
+                    val _ = leadingNode
+                        .fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult]
+                        .action
+                        ?.invoke(leadingResults)
+                    assertEquals("$ctx leading title expected single TextLayoutResult", 1, leadingResults.size)
+                    assertEquals(
+                        "$ctx leading title must stay on a single line",
+                        1,
+                        leadingResults.single().lineCount,
+                    )
+
+                    val trailingResults = mutableListOf<TextLayoutResult>()
+                    val _ = trailingNode
+                        .fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult]
+                        .action
+                        ?.invoke(trailingResults)
+                    assertEquals("$ctx CRT badge expected single TextLayoutResult", 1, trailingResults.size)
+                    val trailingLayout = trailingResults.single()
+                    assertEquals(
+                        "$ctx CRT badge must stay on a single line",
+                        1,
+                        trailingLayout.lineCount,
+                    )
+                    val visibleEnd = trailingLayout.getLineEnd(0, visibleEnd = true)
+                    val lineRight = trailingLayout.getLineRight(0)
+                    assertTrue(
+                        "$ctx CRT badge '$expectedBadge' must render completely without clipping or ellipsis " +
+                            "(ellipsized=${trailingLayout.isLineEllipsized(0)}, " +
+                            "visibleEnd=$visibleEnd/${expectedBadge.length}, " +
+                            "size=${trailingLayout.size}, lineRight=$lineRight)",
+                        !trailingLayout.isLineEllipsized(0) &&
+                            visibleEnd == expectedBadge.length &&
+                            lineRight <= trailingLayout.size.width + 0.5f,
+                    )
+
+                    val leadingBounds = leadingNode.getBoundsInRoot()
+                    val trailingBounds = trailingNode.getBoundsInRoot()
+                    val horizontalGap = if (isRtl) {
+                        leadingBounds.left - trailingBounds.right
+                    } else {
+                        trailingBounds.left - leadingBounds.right
+                    }
+                    assertTrue(
+                        "$ctx labels must not overlap and must preserve >= $capturedListSpacing gap (got $horizontalGap, leading=$leadingBounds, trailing=$trailingBounds)",
+                        horizontalGap >= capturedListSpacing - 0.5.dp,
+                    )
+                    assertTrue(
+                        "$ctx leading title ($leadingBounds) must stay inside header ($headerBounds)",
+                        leadingBounds.left >= headerBounds.left - 0.5.dp &&
+                            leadingBounds.right <= headerBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$ctx CRT badge ($trailingBounds) must stay inside header ($headerBounds)",
+                        trailingBounds.left >= headerBounds.left - 0.5.dp &&
+                            trailingBounds.right <= headerBounds.right + 0.5.dp,
+                    )
+                }
             }
         }
     }
