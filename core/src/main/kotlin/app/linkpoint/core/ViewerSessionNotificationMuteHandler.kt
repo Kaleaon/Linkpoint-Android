@@ -8,6 +8,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -16,6 +17,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
@@ -1759,9 +1761,7 @@ internal suspend fun ViewerSession.confirmAssetUploadImpl(
 internal suspend fun ViewerSession.completeAssetUploadImpl(
     quote: AssetUploadQuote,
     payload: ByteArray,
-): UUID = run {
-    confirmAssetUpload(quote, payload).assetId
-}
+): UUID = confirmAssetUpload(quote, payload).assetId
 
 /** Request a server fee quote for a JPEG2000 (`.j2c`) texture upload. */
 internal suspend fun ViewerSession.requestTextureUploadQuoteImpl(
@@ -1769,19 +1769,17 @@ internal suspend fun ViewerSession.requestTextureUploadQuoteImpl(
     description: String = "Uploaded from Linkpoint",
     targetFolderId: UUID? = null,
     nextOwnerMask: Int? = null,
-): AssetUploadQuote = run {
-    requestAssetUploadQuote(
-        assetType = "texture",
-        inventoryType = "texture",
-        assetTypeCode = 0,
-        invTypeCode = 0,
-        typeDefaultFolder = 0,
-        name = name,
-        description = description,
-        targetFolderId = targetFolderId,
-        nextOwnerMask = nextOwnerMask,
-    )
-}
+): AssetUploadQuote = requestAssetUploadQuote(
+    assetType = "texture",
+    inventoryType = "texture",
+    assetTypeCode = 0,
+    invTypeCode = 0,
+    typeDefaultFolder = 0,
+    name = name,
+    description = description,
+    targetFolderId = targetFolderId,
+    nextOwnerMask = nextOwnerMask,
+)
 
 /**
  * Request a server fee quote for a JPEG2000 (`.j2c`) snapshot upload targeting the resident's
@@ -1792,19 +1790,17 @@ internal suspend fun ViewerSession.requestSnapshotUploadQuoteImpl(
     description: String = "Snapshot from Linkpoint",
     targetFolderId: UUID? = null,
     nextOwnerMask: Int? = null,
-): AssetUploadQuote = run {
-    requestAssetUploadQuote(
-        assetType = "texture",
-        inventoryType = "snapshot",
-        assetTypeCode = 0,
-        invTypeCode = 15,
-        typeDefaultFolder = 15,
-        name = name,
-        description = description,
-        targetFolderId = targetFolderId,
-        nextOwnerMask = nextOwnerMask,
-    )
-}
+): AssetUploadQuote = requestAssetUploadQuote(
+    assetType = "texture",
+    inventoryType = "snapshot",
+    assetTypeCode = 0,
+    invTypeCode = 15,
+    typeDefaultFolder = 15,
+    name = name,
+    description = description,
+    targetFolderId = targetFolderId,
+    nextOwnerMask = nextOwnerMask,
+)
 
 /**
  * Request a server fee quote and Land Impact calculation for a multi-LOD 3D mesh upload.
@@ -1981,6 +1977,9 @@ internal suspend fun ViewerSession.uploadTextureImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
 ): UploadedAssetResult {
+    require(MeshUploadEncoder.isJpeg2000Codestream(imageBytes) && J2kHeader.probe(imageBytes) != null) {
+        "Texture upload payload must be a valid JPEG 2000 (.j2c) codestream"
+    }
     val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     val res = confirmAssetUpload(activeQuote, imageBytes)
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)

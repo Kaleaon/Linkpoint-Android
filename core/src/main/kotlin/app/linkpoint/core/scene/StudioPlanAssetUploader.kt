@@ -1,5 +1,12 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.image.J2kEncodeOptions
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTexturePngCodec
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -9,6 +16,7 @@ import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 internal class PhaseDisconnectedException(
     val interruptionReason: StudioPlanRezInterruptionReason,
@@ -27,7 +35,16 @@ internal data class PreparedStudioAssetUploads(
 internal class StudioPlanAssetUploader(
     private val session: StudioPlanRezSession,
     private val assetBatchConcurrency: Int,
+    private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
 ) {
+    private class CachedTexturePayload(
+        val sourceBundledBytes: ByteArray?,
+        val sourceLocalEntry: LocalTextureEntry?,
+        val sourceContentVersion: Long,
+        val payload: StudioPlanLocalTexture,
+    )
+
+    private val transcodedCache = ConcurrentHashMap<UUID, CachedTexturePayload>()
     private sealed interface AssetQuoteRequest {
         data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest
         data class Material(val localId: UUID) : AssetQuoteRequest
@@ -216,6 +233,7 @@ internal class StudioPlanAssetUploader(
                 localTextureId = payload.localTextureId,
                 serverAssetId = uploaded.assetId,
             )
+            val _ = transcodedCache.remove(payload.localTextureId)
             onUploaded(payload.localTextureId, uploaded.assetId, payload.name)
         }
     }
@@ -270,19 +288,164 @@ internal class StudioPlanAssetUploader(
     ): StudioPlanLocalTexture? {
         val bundled = project.assets[texId]
         if (bundled != null && bundled.kind == PfsAssetKind.TEXTURE && bundled.bytes.isNotEmpty()) {
-            return StudioPlanLocalTexture(
+            val cached = transcodedCache[texId]
+            if (cached != null && cached.sourceBundledBytes === bundled.bytes) {
+                return cached.payload
+            }
+            val j2cBytes = transcodeBytesToJ2c(bundled.bytes) ?: return null
+            val payload = StudioPlanLocalTexture(
                 localTextureId = texId,
                 name = "Texture ${texId.toString().take(8)}",
-                imageBytes = bundled.bytes,
+                imageBytes = j2cBytes,
             )
+            transcodedCache[texId] = CachedTexturePayload(
+                sourceBundledBytes = bundled.bytes,
+                sourceLocalEntry = null,
+                sourceContentVersion = -1L,
+                payload = payload,
+            )
+            return payload
         }
         val entry = session.localTextures.get(texId) ?: return null
-        if (entry.pngBytes.isEmpty()) return null
-        return StudioPlanLocalTexture(
+        val cached = transcodedCache[texId]
+        if (cached != null && cached.sourceLocalEntry === entry && cached.sourceContentVersion == entry.contentVersion) {
+            return cached.payload
+        }
+        val j2cBytes = transcodeLocalEntryToJ2c(entry) ?: return null
+        val payload = StudioPlanLocalTexture(
             localTextureId = texId,
             name = entry.displayName.ifBlank { "Studio Texture" },
-            imageBytes = entry.pngBytes,
+            imageBytes = j2cBytes,
         )
+        transcodedCache[texId] = CachedTexturePayload(
+            sourceBundledBytes = null,
+            sourceLocalEntry = entry,
+            sourceContentVersion = entry.contentVersion,
+            payload = payload,
+        )
+        return payload
+    }
+
+    private fun transcodeLocalEntryToJ2c(entry: LocalTextureEntry): ByteArray? {
+        val textureData = entry.textureData
+        if (
+            textureData.levels.isNotEmpty() &&
+            textureData.pixelFormat == TexturePixelFormat.RGBA8 &&
+            textureData.width > 0 &&
+            textureData.height > 0
+        ) {
+            val raw = textureData.levels.first()
+            val expectedBytes = textureData.width.toLong() * textureData.height.toLong() * 4L
+            if (expectedBytes in 1L..Int.MAX_VALUE.toLong() && raw.size.toLong() >= expectedBytes) {
+                val topDown = if (textureData.isTopDown) {
+                    raw
+                } else {
+                    flipRgbaBottomUpToTopDown(raw, textureData.width, textureData.height)
+                }
+                return encodeRgbaTopDownToJ2c(textureData.width, textureData.height, topDown)
+            }
+        }
+        if (entry.pngBytes.isNotEmpty()) {
+            return transcodeBytesToJ2c(entry.pngBytes)
+        }
+        return null
+    }
+
+    private fun transcodeBytesToJ2c(rawBytes: ByteArray): ByteArray? {
+        if (rawBytes.isEmpty()) return null
+        if (isValidJ2cCodestream(rawBytes)) return rawBytes
+        extractJp2Codestream(rawBytes)?.let { return it }
+        val decoded = try {
+            pngCodec.decodePng(rawBytes, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null
+        val expectedBytes = decoded.width.toLong() * decoded.height.toLong() * 4L
+        if (
+            decoded.width <= 0 ||
+            decoded.height <= 0 ||
+            expectedBytes > Int.MAX_VALUE.toLong() ||
+            decoded.rgbaBottomUp.size.toLong() < expectedBytes
+        ) {
+            return null
+        }
+        val topDown = flipRgbaBottomUpToTopDown(decoded.rgbaBottomUp, decoded.width, decoded.height)
+        return encodeRgbaTopDownToJ2c(decoded.width, decoded.height, topDown)
+    }
+
+    private fun encodeRgbaTopDownToJ2c(width: Int, height: Int, rgbaTopDown: ByteArray): ByteArray? {
+        val encoded = try {
+            J2kEncoder.encode(
+                width = width,
+                height = height,
+                components = 4,
+                pixels = rgbaTopDown,
+                options = J2kEncodeOptions(
+                    maxDimension = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+                    resizeToPowerOfTwo = true,
+                ),
+            ).bytes
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return encoded.takeIf { isValidJ2cCodestream(it) }
+    }
+
+    private fun isValidJ2cCodestream(bytes: ByteArray): Boolean = MeshUploadEncoder.isJpeg2000Codestream(bytes) && J2kHeader.probe(bytes) != null
+
+    private fun extractJp2Codestream(bytes: ByteArray): ByteArray? {
+        if (bytes.size < 12 || MeshUploadEncoder.isJpeg2000Codestream(bytes)) return null
+        fun u32(p: Int): Int = ((bytes[p].toInt() and 0xFF) shl 24) or
+            ((bytes[p + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[p + 2].toInt() and 0xFF) shl 8) or
+            (bytes[p + 3].toInt() and 0xFF)
+
+        fun u32Long(p: Int): Long = u32(p).toLong() and 0xFFFFFFFFL
+
+        var p = 0
+        while (p + 8 <= bytes.size) {
+            val remaining = (bytes.size - p).toLong()
+            var len = u32Long(p)
+            val type = u32(p + 4)
+            var header = 8
+            if (len == 1L) {
+                if (p + 16 > bytes.size) return null
+                len = (u32Long(p + 8) shl 32) or u32Long(p + 12)
+                header = 16
+            } else if (len == 0L) {
+                len = remaining
+            }
+            if (len < header) return null
+            if (type == JP2C_BOX_TYPE) {
+                val payloadStart = p + header
+                val payloadEnd = p + minOf(len, remaining).toInt()
+                if (payloadStart >= payloadEnd) return null
+                val slice = bytes.copyOfRange(payloadStart, payloadEnd)
+                return slice.takeIf { isValidJ2cCodestream(it) }
+            }
+            if (len > remaining) return null
+            p += len.toInt()
+        }
+        return null
+    }
+
+    private fun flipRgbaBottomUpToTopDown(
+        rgbaBottomUp: ByteArray,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val rowBytes = width * 4
+        val out = ByteArray(height * rowBytes)
+        for (y in 0 until height) {
+            val srcOffset = (height - 1 - y) * rowBytes
+            val dstOffset = y * rowBytes
+            System.arraycopy(rgbaBottomUp, srcOffset, out, dstOffset, rowBytes)
+        }
+        return out
+    }
+
+    private companion object {
+        const val JP2C_BOX_TYPE = 0x6A703263
     }
 
     fun resolveMaterialBytesForUpload(

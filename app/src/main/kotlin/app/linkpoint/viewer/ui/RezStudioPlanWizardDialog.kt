@@ -212,6 +212,7 @@ internal fun RezStudioPlanWizardDialog(
             manifestStore = manifestStore,
             accountScope = accountScope,
             assetBatchConcurrency = assetBatchConcurrency,
+            pngCodec = AndroidLocalTexturePngCodec,
         )
     }
 
