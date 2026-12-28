@@ -75,6 +75,22 @@ internal fun ViewerSession.setPocketModeEnabledImpl(enabled: Boolean) {
 }
 
 /**
+ * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+ * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+ * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+ * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+ * [Messages.BACKGROUND_THROTTLE].
+ */
+internal fun ViewerSession.setMaxBandwidthKbpsImpl(kbps: Int) {
+    val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+    if (_maxBandwidthKbps.value == clamped) return
+    _maxBandwidthKbps.value = clamped
+    if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+        sendActiveThrottleToAllCircuits()
+    }
+}
+
+/**
  * Wakes suspended background keepalive and liveness loops after an OS wakeup (such as Android
  * `AlarmManager` `ELAPSED_REALTIME_WAKEUP`) so coroutine timers that paused during CPU sleep
  * immediately flush due `AgentUpdate`s, `StartPingCheck` probes, watchdog checks, and

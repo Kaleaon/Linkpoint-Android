@@ -3696,18 +3696,7 @@ class ViewerSession(
         fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks()
 
         /** Sort region search matches: exact match first, prefix match second, then alphabetical. */
-        fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {
-            val q = query.trim()
-            return blocks.sortedWith(
-                compareBy<MapBlockInfo>(
-                    { !it.name.equals(q, ignoreCase = true) },
-                    { !it.name.startsWith(q, ignoreCase = true) },
-                    { it.name.lowercase() },
-                    { it.x },
-                    { it.y },
-                ),
-            )
-        }
+        fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> = sortRegionSearchResultsImpl(blocks, query)
         const val MAX_RESOLVED_LURES = 64
         const val MAX_FRIEND_LOCATION_CACHE_ENTRIES = 256
         const val FRIEND_LOCATION_STALE_TTL_MS = 30_000L
@@ -3724,21 +3713,7 @@ class ViewerSession(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = onBackgroundHeartbeatAndFlushImpl(timeoutMs)
 
-    /**
-     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
-     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
-     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
-     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
-     * [Messages.BACKGROUND_THROTTLE].
-     */
-    fun setMaxBandwidthKbps(kbps: Int) {
-        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
-        if (_maxBandwidthKbps.value == clamped) return
-        _maxBandwidthKbps.value = clamped
-        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
-            sendActiveThrottleToAllCircuits()
-        }
-    }
+    fun setMaxBandwidthKbps(kbps: Int) = setMaxBandwidthKbpsImpl(kbps)
 
     fun setForeground(inForeground: Boolean) = setForegroundImpl(inForeground)
 
