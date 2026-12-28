@@ -58,39 +58,54 @@ object J2kHeader {
         return (value + step - 1L) ushr shift.coerceAtMost(30)
     }
 
-    private fun parseHeader(b: ByteArray): HeaderInfo? {
+    private data class CodestreamRange(
+        val start: Int,
+        val end: Int,
+    )
+
+    private fun findCodestreamRange(b: ByteArray): CodestreamRange? {
+        if (b.size < 4) return null
         fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
         fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
         fun u32Long(p: Int) = u32(p).toLong() and 0xFFFFFFFFL
-        var p = 0
-        var end = b.size
-        if (b.size > 4 && u16(0) != 0xFF4F) {
-            // JP2: find the codestream box.
-            var foundJp2c = false
-            while (p + 8 <= b.size) {
-                val remaining = (b.size - p).toLong()
-                var len = u32Long(p)
-                val type = u32(p + 4)
-                var header = 8
-                if (len == 1L) {
-                    if (p + 16 > b.size) return null
-                    len = (u32Long(p + 8) shl 32) or u32Long(p + 12)
-                    header = 16
-                } else if (len == 0L) {
-                    len = remaining
-                }
-                if (len < header) return null
-                if (type == 0x6A703263) {
-                    end = p + minOf(len, remaining).toInt()
-                    p += header
-                    foundJp2c = true
-                    break
-                }
-                if (len > remaining) return null
-                p += len.toInt()
-            }
-            if (!foundJp2c) return null
+        if (u16(0) == 0xFF4F) {
+            return CodestreamRange(0, b.size)
         }
+        // JP2: find the codestream box ("jp2c").
+        var p = 0
+        while (p + 8 <= b.size) {
+            val remaining = (b.size - p).toLong()
+            var len = u32Long(p)
+            val type = u32(p + 4)
+            var header = 8
+            if (len == 1L) {
+                if (p + 16 > b.size) return null
+                len = (u32Long(p + 8) shl 32) or u32Long(p + 12)
+                header = 16
+            } else if (len == 0L) {
+                len = remaining
+            }
+            if (len < header) return null
+            if (type == 0x6A703263) {
+                val end = p + minOf(len, remaining).toInt()
+                return CodestreamRange(p + header, end)
+            }
+            if (len > remaining) return null
+            p += len.toInt()
+        }
+        return null
+    }
+
+    private fun parseHeader(b: ByteArray): HeaderInfo? {
+        val range = findCodestreamRange(b) ?: return null
+        return parseHeaderRange(b, range.start, range.end)
+    }
+
+    private fun parseHeaderRange(b: ByteArray, start: Int, end: Int): HeaderInfo? {
+        fun u16(p: Int) = ((b[p].toInt() and 0xFF) shl 8) or (b[p + 1].toInt() and 0xFF)
+        fun u32(p: Int) = (u16(p) shl 16) or u16(p + 2)
+        fun u32Long(p: Int) = u32(p).toLong() and 0xFFFFFFFFL
+        val p = start
         if (p + 2 + 40 > end || u16(p) != 0xFF4F || u16(p + 2) != 0xFF51) return null
         val lsiz = u16(p + 4)
         val csiz = u16(p + 40)
@@ -189,6 +204,21 @@ object J2kHeader {
             height = it.height,
             components = it.components,
         )
+    }
+
+    /**
+     * Extracts a valid raw ISO 15444-1 `.j2c` codestream from either a raw codestream (returned
+     * directly without copying) or a `.jp2` container (`jp2c` box slice). Returns `null` when
+     * the input does not contain a valid SIZ codestream header.
+     */
+    fun extractCodestream(b: ByteArray): ByteArray? {
+        val range = findCodestreamRange(b) ?: return null
+        if (parseHeaderRange(b, range.start, range.end) == null) return null
+        return if (range.start == 0 && range.end == b.size) {
+            b
+        } else {
+            b.copyOfRange(range.start, range.end)
+        }
     }
 
     fun size(b: ByteArray): Pair<Int, Int>? = parseHeader(b)?.let { it.width to it.height }

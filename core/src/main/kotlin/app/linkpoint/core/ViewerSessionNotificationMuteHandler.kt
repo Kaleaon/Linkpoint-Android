@@ -8,6 +8,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -16,6 +17,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
@@ -30,13 +32,11 @@ internal fun ViewerSession.stopAndRevokeAnimationSourceImpl(
     animationId: UUID,
     sourceObjectId: UUID?,
     permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
-): AvatarHealthActionResult = run {
-    avatarHealthCoordinator.stopAndRevokeAnimationSource(
-        animationId = animationId,
-        sourceObjectId = sourceObjectId,
-        permissionsMask = permissionsMask,
-    )
-}
+): AvatarHealthActionResult = avatarHealthCoordinator.stopAndRevokeAnimationSource(
+    animationId = animationId,
+    sourceObjectId = sourceObjectId,
+    permissionsMask = permissionsMask,
+)
 
 /** Bounded recent animation history (up to 100 entries, newest-first) for the self avatar. */
 internal fun ViewerSession.recentSelfAnimationsImpl(): List<SceneStore.RecentAnimationEntry> {
@@ -1759,9 +1759,7 @@ internal suspend fun ViewerSession.confirmAssetUploadImpl(
 internal suspend fun ViewerSession.completeAssetUploadImpl(
     quote: AssetUploadQuote,
     payload: ByteArray,
-): UUID = run {
-    confirmAssetUpload(quote, payload).assetId
-}
+): UUID = confirmAssetUpload(quote, payload).assetId
 
 /** Request a server fee quote for a JPEG2000 (`.j2c`) texture upload. */
 internal suspend fun ViewerSession.requestTextureUploadQuoteImpl(
@@ -1981,6 +1979,9 @@ internal suspend fun ViewerSession.uploadTextureImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
 ): UploadedAssetResult {
+    require(MeshUploadEncoder.isJpeg2000Codestream(imageBytes) && J2kHeader.probe(imageBytes) != null) {
+        "Texture upload payload must be a valid JPEG 2000 (.j2c) codestream"
+    }
     val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     val res = confirmAssetUpload(activeQuote, imageBytes)
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)

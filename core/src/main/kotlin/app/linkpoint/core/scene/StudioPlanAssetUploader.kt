@@ -1,11 +1,18 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.image.J2kEncodeOptions
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.LocalTexturePngCodec
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.util.mapBoundedParallel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.UUID
@@ -27,7 +34,27 @@ internal data class PreparedStudioAssetUploads(
 internal class StudioPlanAssetUploader(
     private val session: StudioPlanRezSession,
     private val assetBatchConcurrency: Int,
+    private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
 ) {
+    private data class TextureSourceFingerprint(
+        val isBundled: Boolean,
+        val name: String,
+        val primarySize: Int,
+        val primaryHash: Int,
+        val contentVersion: Long = 0L,
+        val width: Int = 0,
+        val height: Int = 0,
+    )
+
+    private data class CachedTranscodedTexture(
+        val fingerprint: TextureSourceFingerprint,
+        val payload: StudioPlanLocalTexture,
+    )
+
+    private val transcodeCacheLock = Any()
+    private var cachedProjectId: String? = null
+    private val transcodedTextures = HashMap<UUID, CachedTranscodedTexture>()
+
     private sealed interface AssetQuoteRequest {
         data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest
         data class Material(val localId: UUID) : AssetQuoteRequest
@@ -216,6 +243,9 @@ internal class StudioPlanAssetUploader(
                 localTextureId = payload.localTextureId,
                 serverAssetId = uploaded.assetId,
             )
+            synchronized(transcodeCacheLock) {
+                val _ = transcodedTextures.remove(payload.localTextureId)
+            }
             onUploaded(payload.localTextureId, uploaded.assetId, payload.name)
         }
     }
@@ -268,21 +298,158 @@ internal class StudioPlanAssetUploader(
         texId: UUID,
         project: PrimforgeProject,
     ): StudioPlanLocalTexture? {
+        val projectId = project.manifest.projectId
         val bundled = project.assets[texId]
         if (bundled != null && bundled.kind == PfsAssetKind.TEXTURE && bundled.bytes.isNotEmpty()) {
-            return StudioPlanLocalTexture(
-                localTextureId = texId,
-                name = "Texture ${texId.toString().take(8)}",
-                imageBytes = bundled.bytes,
+            val name = "Texture ${texId.toString().take(8)}"
+            val fingerprint = TextureSourceFingerprint(
+                isBundled = true,
+                name = name,
+                primarySize = bundled.bytes.size,
+                primaryHash = bundled.bytes.contentHashCode(),
             )
+            lookupCachedTexture(projectId, texId, fingerprint)?.let { return it }
+            val j2cBytes = transcodeBytesToJ2c(bundled.bytes) ?: return null
+            val payload = StudioPlanLocalTexture(
+                localTextureId = texId,
+                name = name,
+                imageBytes = j2cBytes,
+            )
+            storeCachedTexture(projectId, texId, fingerprint, payload)
+            return payload
         }
         val entry = session.localTextures.get(texId) ?: return null
-        if (entry.pngBytes.isEmpty()) return null
-        return StudioPlanLocalTexture(
-            localTextureId = texId,
-            name = entry.displayName.ifBlank { "Studio Texture" },
-            imageBytes = entry.pngBytes,
+        val name = entry.displayName.ifBlank { "Studio Texture" }
+        val td = entry.textureData
+        val usableLevel0 = td.levels.firstOrNull()?.takeIf {
+            td.pixelFormat == TexturePixelFormat.RGBA8 &&
+                td.width > 0 &&
+                td.height > 0 &&
+                it.size >= td.width * td.height * 4
+        }
+        val fingerprint = TextureSourceFingerprint(
+            isBundled = false,
+            name = name,
+            primarySize = usableLevel0?.size ?: entry.pngBytes.size,
+            primaryHash = usableLevel0?.contentHashCode() ?: entry.pngBytes.contentHashCode(),
+            contentVersion = entry.contentVersion,
+            width = td.width,
+            height = td.height,
         )
+        lookupCachedTexture(projectId, texId, fingerprint)?.let { return it }
+        val j2cBytes = when {
+            usableLevel0 != null -> encodeRgbaPixelsToJ2c(
+                rgba = usableLevel0,
+                width = td.width,
+                height = td.height,
+                isTopDown = td.isTopDown,
+            )
+
+            entry.pngBytes.isNotEmpty() -> transcodeBytesToJ2c(entry.pngBytes)
+
+            else -> null
+        } ?: return null
+        val payload = StudioPlanLocalTexture(
+            localTextureId = texId,
+            name = name,
+            imageBytes = j2cBytes,
+        )
+        storeCachedTexture(projectId, texId, fingerprint, payload)
+        return payload
+    }
+
+    private fun lookupCachedTexture(
+        projectId: String,
+        texId: UUID,
+        fingerprint: TextureSourceFingerprint,
+    ): StudioPlanLocalTexture? = synchronized(transcodeCacheLock) {
+        if (cachedProjectId != projectId) {
+            transcodedTextures.clear()
+            cachedProjectId = projectId
+            return@synchronized null
+        }
+        transcodedTextures[texId]?.takeIf { it.fingerprint == fingerprint }?.payload
+    }
+
+    private fun storeCachedTexture(
+        projectId: String,
+        texId: UUID,
+        fingerprint: TextureSourceFingerprint,
+        payload: StudioPlanLocalTexture,
+    ) {
+        synchronized(transcodeCacheLock) {
+            if (cachedProjectId != projectId) {
+                transcodedTextures.clear()
+                cachedProjectId = projectId
+            }
+            transcodedTextures[texId] = CachedTranscodedTexture(fingerprint, payload)
+        }
+    }
+
+    private fun transcodeBytesToJ2c(bytes: ByteArray): ByteArray? {
+        if (bytes.isEmpty()) return null
+        if (MeshUploadEncoder.isJpeg2000Codestream(bytes)) {
+            return bytes.takeIf { J2kHeader.probe(it) != null }
+        }
+        J2kHeader.extractCodestream(bytes)?.let { extracted ->
+            if (MeshUploadEncoder.isJpeg2000Codestream(extracted) && J2kHeader.probe(extracted) != null) {
+                return extracted
+            }
+        }
+        val decoded = try {
+            pngCodec.decodePng(bytes, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        if (decoded.width <= 0 || decoded.height <= 0) return null
+        if (decoded.rgbaBottomUp.size < decoded.width * decoded.height * 4) return null
+        return encodeRgbaPixelsToJ2c(
+            rgba = decoded.rgbaBottomUp,
+            width = decoded.width,
+            height = decoded.height,
+            isTopDown = false,
+        )
+    }
+
+    private fun encodeRgbaPixelsToJ2c(
+        rgba: ByteArray,
+        width: Int,
+        height: Int,
+        isTopDown: Boolean,
+    ): ByteArray? = try {
+        val topDown = if (isTopDown) rgba else flipRgbaBottomUpToTopDown(rgba, width, height)
+        val encoded = J2kEncoder.encode(
+            width = width,
+            height = height,
+            components = 4,
+            pixels = topDown,
+            options = J2kEncodeOptions(
+                maxDimension = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
+                resizeToPowerOfTwo = true,
+            ),
+        ).bytes
+        encoded.takeIf { MeshUploadEncoder.isJpeg2000Codestream(it) && J2kHeader.probe(it) != null }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun flipRgbaBottomUpToTopDown(
+        rgba: ByteArray,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val rowBytes = width * 4
+        val dst = ByteArray(height * rowBytes)
+        for (y in 0 until height) {
+            val srcOffset = (height - 1 - y) * rowBytes
+            val dstOffset = y * rowBytes
+            System.arraycopy(rgba, srcOffset, dst, dstOffset, rowBytes)
+        }
+        return dst
     }
 
     fun resolveMaterialBytesForUpload(

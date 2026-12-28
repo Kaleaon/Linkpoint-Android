@@ -1,6 +1,12 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.image.DecodedLocalTextureRgba
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
@@ -2232,7 +2238,7 @@ class StudioPlanRezzerTest {
             assets[texId] = PfsBundledAsset(
                 id = texId,
                 extension = "j2k",
-                bytes = byteArrayOf(1, 2, 3, (idx + 1).toByte()),
+                bytes = testJ2cBytes(seed = idx + 1),
                 kind = PfsAssetKind.TEXTURE,
             )
         }
@@ -2430,15 +2436,18 @@ class StudioPlanRezzerTest {
                 manifestStore = recordingStore,
                 accountScope = "agni_builder",
             )
-            val (project, _, _) = buildMultiAssetProject(
+            val (project, texIds, _) = buildMultiAssetProject(
                 projectId = "proj-mid-failure",
                 textureCount = 6,
                 materialCount = 0,
             )
+            val ordinalByHash = texIds.withIndex().associate { (idx, texId) ->
+                project.assets.getValue(texId).bytes.contentHashCode() to (idx + 1)
+            }
 
             val uploadedNamesFirstRun = Collections.synchronizedList(ArrayList<String>())
             session.onUploadTexture = { name, bytes ->
-                val ordinal = bytes.last().toInt()
+                val ordinal = ordinalByHash[bytes.contentHashCode()] ?: -1
                 if (ordinal == 3) {
                     delay(50L)
                     throw IOException("Simulated capability 503 on $name")
@@ -2493,17 +2502,20 @@ class StudioPlanRezzerTest {
             manifestStore = recordingStore,
             accountScope = "agni_builder",
         )
-        val (project, _, _) = buildMultiAssetProject(
+        val (project, texIds, _) = buildMultiAssetProject(
             projectId = "proj-mid-cancel",
             textureCount = 6,
             materialCount = 0,
         )
+        val ordinalByHash = texIds.withIndex().associate { (idx, texId) ->
+            project.assets.getValue(texId).bytes.contentHashCode() to (idx + 1)
+        }
 
         val twoSucceeded = CompletableDeferred<Unit>()
         val succeededCount = AtomicInteger(0)
         val holdOthers = CompletableDeferred<Unit>()
         session.onUploadTexture = { _, bytes ->
-            val ordinal = bytes.last().toInt()
+            val ordinal = ordinalByHash[bytes.contentHashCode()] ?: -1
             if (ordinal == 1 || ordinal == 2) {
                 if (succeededCount.incrementAndGet() == 2) {
                     twoSucceeded.complete(Unit)
@@ -4250,12 +4262,12 @@ class StudioPlanRezzerTest {
     private fun registerTestLocalTexture(
         registry: LocalTextureRegistry,
         name: String,
-        pngBytes: ByteArray = byteArrayOf(1, 2, 3),
+        pngBytes: ByteArray = testPngBytes(),
     ): UUID = registry.register(
         displayName = name,
         width = 4,
         height = 4,
-        rgbaBottomUp = ByteArray(4 * 4 * 4),
+        rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
         hasAlpha = false,
         pngBytes = pngBytes,
     ).first.id
@@ -4378,8 +4390,8 @@ class StudioPlanRezzerTest {
                 ),
             ),
             assets = linkedMapOf(
-                diffuseId to PfsBundledAsset(diffuseId, "png", byteArrayOf(1, 2, 3), PfsAssetKind.TEXTURE),
-                bundledNormId to PfsBundledAsset(bundledNormId, "png", byteArrayOf(4, 5, 6), PfsAssetKind.TEXTURE),
+                diffuseId to PfsBundledAsset(diffuseId, "png", testPngBytes(1), PfsAssetKind.TEXTURE),
+                bundledNormId to PfsBundledAsset(bundledNormId, "png", testPngBytes(2), PfsAssetKind.TEXTURE),
             ),
         )
 
@@ -4613,8 +4625,8 @@ class StudioPlanRezzerTest {
                 ),
             ),
             assets = linkedMapOf(
-                diffuseId to PfsBundledAsset(diffuseId, "png", byteArrayOf(1, 2), PfsAssetKind.TEXTURE),
-                legacyOnlyNormId to PfsBundledAsset(legacyOnlyNormId, "png", byteArrayOf(3, 4), PfsAssetKind.TEXTURE),
+                diffuseId to PfsBundledAsset(diffuseId, "png", testPngBytes(1), PfsAssetKind.TEXTURE),
+                legacyOnlyNormId to PfsBundledAsset(legacyOnlyNormId, "png", testPngBytes(2), PfsAssetKind.TEXTURE),
             ),
         )
 
@@ -4833,7 +4845,7 @@ class StudioPlanRezzerTest {
         val overrideTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000101")
         val normTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000102")
         val specTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000103")
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        val pngBytes = testPngBytes(3)
 
         val project = PrimforgeProject(
             manifest = PfsManifest(projectId = "quote-surface-maps", projectName = "Surface Maps"),
@@ -4885,7 +4897,7 @@ class StudioPlanRezzerTest {
         val overrideLocalTex = UUID.fromString("4c504c54-4c54-4000-8000-000000000201")
         val normLocalTex = UUID.fromString("4c504c54-4c54-4000-8000-000000000202")
         val specLocalTex = UUID.fromString("4c504c54-4c54-4000-8000-000000000203")
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 9, 8, 7, 6)
+        val pngBytes = testPngBytes(4)
         val mediaEntry = MediaEntry(
             homeUrl = "https://example.invalid/kiosk",
             currentUrl = "https://example.invalid/kiosk",
@@ -5478,8 +5490,8 @@ class StudioPlanRezzerTest {
             // Deliberately empty pbrMaterials so resolveMaterialBytesForUpload takes the project.assets path.
             pbrMaterials = emptyMap(),
             assets = mapOf(
-                promotedBundledTex to PfsBundledAsset(promotedBundledTex, "png", byteArrayOf(10, 11), PfsAssetKind.TEXTURE),
-                unpromotedBundledTex to PfsBundledAsset(unpromotedBundledTex, "png", byteArrayOf(12, 13), PfsAssetKind.TEXTURE),
+                promotedBundledTex to PfsBundledAsset(promotedBundledTex, "png", testPngBytes(5), PfsAssetKind.TEXTURE),
+                unpromotedBundledTex to PfsBundledAsset(unpromotedBundledTex, "png", testPngBytes(6), PfsAssetKind.TEXTURE),
                 rawAssetMatId to PfsBundledAsset(
                     id = rawAssetMatId,
                     extension = "gltf",
@@ -5659,7 +5671,7 @@ class StudioPlanRezzerTest {
         val transmissionTexId = UUID.fromString("cccccccc-1001-4000-8000-000000000001")
         val thicknessTexId = UUID.fromString("cccccccc-1002-4000-8000-000000000002")
         val assetOnlyTexId = UUID.fromString("cccccccc-1003-4000-8000-000000000003")
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        val pngBytes = testPngBytes(7)
 
         val pbrMat = GltfMaterial(
             transmissionFactor = 0.7f,
@@ -5749,7 +5761,7 @@ class StudioPlanRezzerTest {
         val overrideOnlyTexId = UUID.fromString("dddddddd-1002-4000-8000-000000000002")
         val sharedFaceTexId = UUID.fromString("dddddddd-1003-4000-8000-000000000003")
         val sharedSpotlightTexId = UUID.fromString("dddddddd-1004-4000-8000-000000000004")
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        val pngBytes = testPngBytes(8)
 
         val project = PrimforgeProject(
             manifest = PfsManifest(projectId = "proj-no-pbr-cap", projectName = "No PBR Cap"),
@@ -6759,7 +6771,7 @@ class StudioPlanRezzerTest {
                     id = localTexId,
                     kind = PfsAssetKind.TEXTURE,
                     extension = "png",
-                    bytes = byteArrayOf(1, 2, 3, 4),
+                    bytes = testPngBytes(9),
                 ),
             ),
         )
@@ -6821,6 +6833,343 @@ class StudioPlanRezzerTest {
         // Promoted material UUID mapping is persisted on disk so retries do not re-upload.
         val afterPhase2Manifest = requireNotNull(coordinator.findMatchingManifest(matProject))
         assertTrue(afterPhase2Manifest.promotedMaterials.containsKey(localMatId.toString()))
+    }
+
+    @Test
+    fun bundledPngTranscodesToValidJ2cWithTopDownOrientationAndCachesAcrossQuoteAndUpload() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedBytes = LinkedHashMap<String, ByteArray>()
+        session.onUploadTexture = { name, bytes -> uploadedBytes[name] = bytes }
+        var decodeCount = 0
+        val countingCodec = object : LocalTexturePngCodec {
+            override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+            override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                decodeCount += 1
+                return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+            }
+        }
+
+        // Bottom-up 4x4 RGBA8: bottom row (y=0) is blue, top row (y=3) is red.
+        val bottomUpRgba = ByteArray(4 * 4 * 4)
+        for (y in 0 until 4) {
+            val isTopRow = y == 3
+            for (x in 0 until 4) {
+                val off = (y * 4 + x) * 4
+                bottomUpRgba[off] = if (isTopRow) 240.toByte() else 10.toByte()
+                bottomUpRgba[off + 1] = 20.toByte()
+                bottomUpRgba[off + 2] = if (isTopRow) 10.toByte() else 240.toByte()
+                bottomUpRgba[off + 3] = 255.toByte()
+            }
+        }
+        val pngBytes = MinimalRgbaPngCodec.encodePng(bottomUpRgba, 4, 4)
+        val texId = UUID.fromString("4c504c54-4c54-4000-8000-000000001001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-png-transcode", projectName = "PNG Transcode"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Poster",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(texId to PfsBundledAsset(texId, "png", pngBytes, PfsAssetKind.TEXTURE)),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session, pngCodec = countingCodec)
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(setOf(texId), quote.quotesByLocalId.keys)
+        assertTrue(quote.missingPayloadIds.isEmpty())
+        assertEquals("Expected single decode during quote", 1, decodeCount)
+
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals("Expected cached transcode reused during upload", 1, decodeCount)
+
+        val j2cPayload = requireNotNull(uploadedBytes["Texture ${texId.toString().take(8)}"])
+        assertTrue("Uploaded payload must start with J2C SOC marker", MeshUploadEncoder.isJpeg2000Codestream(j2cPayload))
+        val header = requireNotNull(J2kHeader.probe(j2cPayload))
+        assertEquals(4, header.width)
+        assertEquals(4, header.height)
+        assertEquals(4, header.components)
+
+        // J2kDecoder.decode returns top-down pixels; row 0 must be red (the original top row).
+        val decoded = J2kDecoder.decode(j2cPayload)
+        assertEquals(240, decoded.data[0].toInt() and 0xFF)
+        assertEquals(10, decoded.data[2].toInt() and 0xFF)
+        val lastRowOffset = (3 * 4) * 4
+        assertEquals(10, decoded.data[lastRowOffset].toInt() and 0xFF)
+        assertEquals(240, decoded.data[lastRowOffset + 2].toInt() and 0xFF)
+    }
+
+    @Test
+    fun bundledJ2cPassesThroughUnchangedAndJp2ExtractsCodestream() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedBytes = LinkedHashMap<String, ByteArray>()
+        session.onUploadTexture = { name, bytes -> uploadedBytes[name] = bytes }
+
+        val rawJ2c = testJ2cBytes(seed = 42)
+        val jp2Wrapped = wrapCodestreamInJp2(rawJ2c)
+        assertFalse(MeshUploadEncoder.isJpeg2000Codestream(jp2Wrapped))
+        assertNotNull(J2kHeader.probe(jp2Wrapped))
+
+        val j2cTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000001002")
+        val jp2TexId = UUID.fromString("4c504c54-4c54-4000-8000-000000001003")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-j2c-jp2", projectName = "J2C and JP2"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "DualFace",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(j2cTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            0 to FaceAppearance(jp2TexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                j2cTexId to PfsBundledAsset(j2cTexId, "j2k", rawJ2c, PfsAssetKind.TEXTURE),
+                jp2TexId to PfsBundledAsset(jp2TexId, "jp2", jp2Wrapped, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+
+        val uploadedJ2c = requireNotNull(uploadedBytes["Texture ${j2cTexId.toString().take(8)}"])
+        val uploadedFromJp2 = requireNotNull(uploadedBytes["Texture ${jp2TexId.toString().take(8)}"])
+        assertArrayEquals("Raw .j2c must pass through unchanged", rawJ2c, uploadedJ2c)
+        assertArrayEquals("JP2 container must upload extracted inner jp2c codestream", rawJ2c, uploadedFromJp2)
+    }
+
+    @Test
+    fun localTextureEntryEncodesFromTextureDataWhenPngBytesEmptyAndFallsBackToPngBytes() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedBytes = LinkedHashMap<String, ByteArray>()
+        session.onUploadTexture = { name, bytes -> uploadedBytes[name] = bytes }
+
+        // Entry 1: registerBitmap-style entry with empty pngBytes and populated bottom-up textureData.
+        val (bitmapOnlyEntry, _) = session.localTextures.register(
+            displayName = "BitmapOnly",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0x80.toByte() },
+            hasAlpha = false,
+            pngBytes = ByteArray(0),
+        )
+        assertTrue(bitmapOnlyEntry.pngBytes.isEmpty())
+
+        // Entry 2: entry whose textureData has no pixel levels, falling back to pngBytes.
+        val (pngFallbackEntry, _) = session.localTextures.register(
+            displayName = "PngFallback",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0x40.toByte() },
+            hasAlpha = false,
+            pngBytes = testPngBytes(11),
+        )
+        // Verify direct textureData encoding when levels are absent via StudioPlanAssetUploader.
+        val emptyLevelsProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-local-tex-data", projectName = "Local TextureData"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Panel",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(bitmapOnlyEntry.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            0 to FaceAppearance(pngFallbackEntry.id, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(emptyLevelsProject)
+        assertEquals(setOf(bitmapOnlyEntry.id, pngFallbackEntry.id), quote.quotesByLocalId.keys)
+        assertTrue(quote.missingPayloadIds.isEmpty())
+
+        val outcome = coordinator.rezOrReconcileProject(emptyLevelsProject, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val bitmapPayload = requireNotNull(uploadedBytes["BitmapOnly"])
+        val fallbackPayload = requireNotNull(uploadedBytes["PngFallback"])
+        assertTrue(MeshUploadEncoder.isJpeg2000Codestream(bitmapPayload))
+        assertNotNull(J2kHeader.probe(bitmapPayload))
+        assertTrue(MeshUploadEncoder.isJpeg2000Codestream(fallbackPayload))
+        assertNotNull(J2kHeader.probe(fallbackPayload))
+    }
+
+    @Test
+    fun corruptAndUnsupportedTgaTexturesAreRejectedBeforeQuotingAndUploading() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val corruptTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000001004")
+        val tgaTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000001005")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-corrupt-tex", projectName = "Corrupt Textures"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "BrokenSign",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(corruptTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            0 to FaceAppearance(tgaTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                corruptTexId to PfsBundledAsset(corruptTexId, "png", byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3), PfsAssetKind.TEXTURE),
+                tgaTexId to PfsBundledAsset(tgaTexId, "tga", ByteArray(32) { it.toByte() }, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(project)
+        assertTrue("Corrupt/TGA textures must not be quoted", quote.quotesByLocalId.isEmpty())
+        assertEquals(0, quote.totalUploadPrice)
+        assertEquals(setOf(corruptTexId, tgaTexId), quote.missingPayloadIds.toSet())
+        assertTrue("Expected zero quote calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Failed, got $outcome", outcome is StudioPlanRezOutcome.Failed)
+        val failed = outcome as StudioPlanRezOutcome.Failed
+        val reason = failed.failureReason as StudioPlanRezFailureReason.MissingBundledAssetPayload
+        assertEquals(setOf(corruptTexId, tgaTexId), reason.missingTextureIds.toSet())
+        assertTrue("Expected zero upload calls, got ${session.callLog}", session.callLog.isEmpty())
+    }
+
+    @Test
+    fun nonPowerOfTwoBundledPngResizesToPowerOfTwoWithinSlMaxDimension() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val uploadedBytes = LinkedHashMap<String, ByteArray>()
+        session.onUploadTexture = { name, bytes -> uploadedBytes[name] = bytes }
+
+        val nonPotPng = MinimalRgbaPngCodec.encodePng(
+            rgbaBottomUp = ByteArray(6 * 10 * 4) { 0xCC.toByte() },
+            width = 6,
+            height = 10,
+        )
+        val texId = UUID.fromString("4c504c54-4c54-4000-8000-000000001006")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-non-pot", projectName = "Non-POT"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Banner",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(texId to PfsBundledAsset(texId, "png", nonPotPng, PfsAssetKind.TEXTURE)),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val j2c = requireNotNull(uploadedBytes["Texture ${texId.toString().take(8)}"])
+        val meta = requireNotNull(J2kHeader.probe(j2c))
+        assertTrue("Width ${meta.width} must be power-of-two", meta.width > 0 && (meta.width and (meta.width - 1)) == 0)
+        assertTrue("Height ${meta.height} must be power-of-two", meta.height > 0 && (meta.height and (meta.height - 1)) == 0)
+        assertTrue(meta.width <= J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
+        assertTrue(meta.height <= J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
+    }
+
+    private fun testPngBytes(seed: Int = 1): ByteArray {
+        val rgba = ByteArray(4 * 4 * 4) { idx ->
+            when (idx % 4) {
+                0 -> ((seed * 37 + idx) and 0xFF).toByte()
+                1 -> ((seed * 73 + idx) and 0xFF).toByte()
+                2 -> ((seed * 19 + idx) and 0xFF).toByte()
+                else -> 0xFF.toByte()
+            }
+        }
+        return MinimalRgbaPngCodec.encodePng(rgba, 4, 4)
+    }
+
+    private fun testJ2cBytes(seed: Int = 1): ByteArray {
+        val rgba = ByteArray(4 * 4 * 4) { idx ->
+            when (idx % 4) {
+                0 -> ((seed * 53 + idx) and 0xFF).toByte()
+                1 -> ((seed * 29 + idx) and 0xFF).toByte()
+                2 -> ((seed * 89 + idx) and 0xFF).toByte()
+                else -> 0xFF.toByte()
+            }
+        }
+        return J2kEncoder.encode(width = 4, height = 4, components = 4, pixels = rgba).bytes
+    }
+
+    private fun wrapCodestreamInJp2(codestream: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        // JP2 Signature box (12 bytes): length=12, type="jP  ", content=0x0D0A870A
+        out.write(
+            byteArrayOf(
+                0x00,
+                0x00,
+                0x00,
+                0x0C,
+                0x6A,
+                0x50,
+                0x20,
+                0x20,
+                0x0D,
+                0x0A,
+                0x87.toByte(),
+                0x0A,
+            ),
+        )
+        // Contiguous codestream box ("jp2c"): 8-byte header + codestream payload
+        val boxLen = 8 + codestream.size
+        out.write((boxLen ushr 24) and 0xFF)
+        out.write((boxLen ushr 16) and 0xFF)
+        out.write((boxLen ushr 8) and 0xFF)
+        out.write(boxLen and 0xFF)
+        out.write(byteArrayOf(0x6A, 0x70, 0x32, 0x63))
+        out.write(codestream)
+        return out.toByteArray()
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
