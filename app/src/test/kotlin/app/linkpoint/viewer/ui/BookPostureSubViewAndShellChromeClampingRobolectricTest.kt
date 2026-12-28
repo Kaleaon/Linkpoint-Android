@@ -30,6 +30,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -51,7 +52,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,6 +61,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Compose Robolectric tests verifying that in BOOK posture:
@@ -1024,5 +1025,215 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
         val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("LCARS top bar frame", lcarsBarBounds, 480f, 480f, LayoutDirection.Ltr)
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookPosture840dp_lcarsSplitFrameShell_clampsTopBarTo420dpOnFrameOneWithoutRailJump() {
+        RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(
+                    viewportWidthDp = 840,
+                    viewportHeightDp = 700,
+                    density = density,
+                    hingeWidthDp = 0f,
+                )
+                val compactPolicy = resolveShellCompactHeightPolicy(
+                    isWide = true,
+                    isCompactHeight = false,
+                    windowWidthDp = 840.dp,
+                    posture = posture,
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalShellCompactHeightPolicy provides compactPolicy,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("lcars_classic"),
+                        layout = LayoutPacks.LCARS,
+                    ) {
+                        val state = makeShellState(
+                            pack = LayoutPacks.LCARS,
+                            isWide = true,
+                            viewportWidthDp = 840.dp,
+                            selected = NavDestination.CHAT,
+                        )
+                        LcarsSplitFrameShell(state = state, host = state.host) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+
+            val frameOneBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("LCARS top bar frame (frame 1)", frameOneBounds, 420f, 420f, LayoutDirection.Ltr)
+            assertEquals(
+                "LCARS top bar frame on 840dp Book foldable must be 420dp on frame 1 without fallback rail subtraction",
+                420f,
+                frameOneBounds.width.value,
+                1.5f,
+            )
+            val _ = composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val settledBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+            assertEquals(
+                "LCARS top bar frame width must not jump after frame 1",
+                frameOneBounds.width.value,
+                settledBounds.width.value,
+                1.5f,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun bookPosture600dp_lcarsSplitFrameShell_publishesClampedMaxWidthAndCompactsHeaderActions() {
+        RuntimeEnvironment.setQualifiers("w600dp-h700dp-land")
+        val host = testApp().host
+        val pocketModeLabel = testApp().getString(R.string.pocket_mode_topbar_pill_label)
+        host.setPocketModeEnabled(true)
+        try {
+            composeRule.setContent {
+                val density = LocalDensity.current.density
+                val posture = buildCenteredBookPosture(
+                    viewportWidthDp = 600,
+                    viewportHeightDp = 700,
+                    density = density,
+                    hingeWidthDp = 0f,
+                )
+                val compactPolicy = resolveShellCompactHeightPolicy(
+                    isWide = false,
+                    isCompactHeight = false,
+                    windowWidthDp = 600.dp,
+                    posture = posture,
+                )
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalShellCompactHeightPolicy provides compactPolicy,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("lcars_classic"),
+                        layout = LayoutPacks.LCARS,
+                    ) {
+                        val state = makeShellState(
+                            pack = LayoutPacks.LCARS,
+                            isWide = false,
+                            viewportWidthDp = 600.dp,
+                            selected = NavDestination.CHAT,
+                        )
+                        LcarsSplitFrameShell(state = state, host = state.host) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val lcarsBarBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("LCARS narrow 600dp top bar frame", lcarsBarBounds, 300f, 300f, LayoutDirection.Ltr)
+            assertEquals(
+                "LCARS top bar frame on 600dp Book foldable must clamp to 300dp leading pane",
+                300f,
+                lcarsBarBounds.width.value,
+                1.5f,
+            )
+            val pocketPillBounds = composeRule
+                .onNodeWithTag("topbar_pocket_mode_pill")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("LCARS narrow 600dp pocket pill", pocketPillBounds, 300f, 300f, LayoutDirection.Ltr)
+            composeRule.onNodeWithText(pocketModeLabel, useUnmergedTree = true).assertDoesNotExist()
+            val accountBounds = composeRule
+                .onNodeWithTag("topbar_account_hub_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromHinge("LCARS narrow 600dp account hub", accountBounds, 300f, 300f, LayoutDirection.Ltr)
+        } finally {
+            host.setPocketModeEnabled(false)
+        }
+    }
+
+    @Test
+    fun bookPosture840dp_lcarsSplitFrameShell_subtractsStartDisplayCutoutInset_ltrAndRtl() {
+        RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current.density
+            val posture = buildCenteredBookPosture(
+                viewportWidthDp = 840,
+                viewportHeightDp = 700,
+                density = density,
+                hingeWidthDp = 0f,
+            )
+            val compactPolicy = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = posture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+                LocalShellCompactHeightPolicy provides compactPolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_classic"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    val state = makeShellState(
+                        pack = LayoutPacks.LCARS,
+                        isWide = true,
+                        viewportWidthDp = 840.dp,
+                        selected = NavDestination.CHAT,
+                    )
+                    LcarsSplitFrameShell(state = state, host = state.host) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTopPx = (24f * density).toInt(),
+                cutoutLeftPx = (36f * density).toInt(),
+                cutoutRightPx = (28f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val ltrBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("LCARS top bar frame (LTR cutout)", ltrBounds, 420f, 420f, LayoutDirection.Ltr)
+        assertEquals(
+            "LCARS LTR top bar frame width must equal 420dp - 36dp = 384dp",
+            384f,
+            ltrBounds.width.value,
+            1.5f,
+        )
+
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+
+        val rtlBounds = composeRule.onNodeWithTag("shell_lcars_top_bar_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("LCARS top bar frame (RTL cutout)", rtlBounds, 420f, 420f, LayoutDirection.Rtl)
+        assertEquals(
+            "LCARS RTL top bar frame width must equal 420dp - 28dp = 392dp",
+            392f,
+            rtlBounds.width.value,
+            1.5f,
+        )
     }
 }

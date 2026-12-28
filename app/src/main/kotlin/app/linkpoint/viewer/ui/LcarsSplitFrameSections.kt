@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -281,6 +282,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                         )
                         .testTag("shell_lcars_top_bar_frame"),
                     applyStatusBarsPadding = false,
+                    clampToBookLeadingPane = false,
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
@@ -440,7 +442,9 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.TopStart,
                 ) {
-                    lcarsTopBarFrame()
+                    CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookTopHeaderMaxWidthDp) {
+                        lcarsTopBarFrame()
+                    }
                 }
             } else {
                 lcarsTopBarFrame()
