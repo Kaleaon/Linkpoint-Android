@@ -1582,7 +1582,6 @@ class ViewerSession(
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID = createInventoryFolderAsyncImpl(parentId, name, folderType)
     fun createInventoryFolder(parentId: UUID, name: String): UUID = createInventoryFolderImpl(parentId, name)
     suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = renameInventoryFolderAsyncImpl(folderId, newName)
-    fun renameInventoryFolder(folderId: UUID, newName: String) = renameInventoryFolderImpl(folderId, newName)
 
     /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
     val isAisThumbnailSupported: Boolean
@@ -1607,7 +1606,6 @@ class ViewerSession(
 
     fun removeInventoryFolder(folderId: UUID) = removeInventoryFolderImpl(folderId)
     suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) = renameInventoryItemAsyncImpl(itemId, newName)
-    fun renameInventoryItem(itemId: UUID, newName: String) = renameInventoryItemImpl(itemId, newName)
     suspend fun updateInventoryItemPropertiesAsync(
         itemId: UUID,
         update: InventoryItemPropertiesUpdate,
@@ -1726,8 +1724,6 @@ class ViewerSession(
     fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) = giveInventoryItemImpl(item, toAgentId)
 
     suspend fun purgeInventoryFolderAsync(folderId: UUID) = purgeInventoryFolderAsyncImpl(folderId)
-
-    fun purgeInventoryFolder(folderId: UUID) = purgeInventoryFolderImpl(folderId)
 
     /**
      * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
@@ -1974,7 +1970,6 @@ class ViewerSession(
     fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     fun takeOffOrDetachItemResult(item: InventoryItem): OutfitActionResult = takeOffOrDetachItemResultImpl(item)
-    suspend fun takeOffWearableItemAsync(itemId: UUID): Boolean = takeOffWearableItemAsyncImpl(itemId)
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
@@ -2104,7 +2099,6 @@ class ViewerSession(
     fun wornShapeItem(): InventoryItem? = findLoadedWornItem(WearableType.SHAPE)
 
     fun canModifyWornShape(): Boolean = canModifyWornShapeImpl()
-    suspend fun fetchWornShapeAsset(): LLWearable? = fetchWornShapeAssetImpl()
     suspend fun saveWornShapeAs(
         name: String,
         visualParams: ByteArray,
@@ -3007,9 +3001,6 @@ class ViewerSession(
 
     /** Queries `AgentState` to update `can_modify_navmesh` permission. */
     suspend fun fetchPathfindingAgentState(): Boolean = pathfindingHandler.fetchAgentState()
-
-    /** Queries `NavMeshGenerationStatus` for the current region. */
-    suspend fun fetchPathfindingNavMeshStatus(): NavMeshStatus? = pathfindingHandler.fetchNavMeshStatus()
 
     /** Requests a region navmesh rebuild (`POST NavMeshGenerationStatus` with `command: "rebuild"`). */
     suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> = pathfindingHandler.requestRebakeNavMesh()

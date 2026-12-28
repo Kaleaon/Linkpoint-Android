@@ -17,6 +17,7 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
         val gen = capsGeneration.incrementAndGet()
         capsJob?.cancel()
         capsJob = null
+        cancelRegionEntryParcelPropertiesFallback()
         val voiceGen = if (!reuseExistingCaps) {
             voiceRegionEntryJob?.cancel()
             voiceRegionEntryJob = null
@@ -183,6 +184,9 @@ internal fun ViewerSession.startCaps(seed: String, preserveEnvironment: Boolean 
                     minHeldPollMs = eventQueueMinHeldPollMs,
                 )
                 activeEventQueue = eventQueue
+                if (_parcel.value == null) {
+                    scheduleRegionEntryParcelPropertiesFallback(expectedCapsGen = myCapsGen)
+                }
                 val exit = try {
                     eventQueue.run(
                         this,
@@ -885,6 +889,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                         _parcelObjectOwners.value = emptyList()
                     }
                     _parcel.value = info.copy(dwell = if (sameParcel) prev.dwell else null)
+                    cancelRegionEntryParcelPropertiesFallback()
                     _parcelPropertiesRevision.update { it + 1L }
                     val banKind = ParcelPropertiesProtocol.classifyOverlayBanKind(
                         sequenceId = parsed.sequenceId,

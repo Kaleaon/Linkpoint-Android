@@ -170,13 +170,6 @@ class BoxUnpackCoordinator(
         _unpackProgress.value = UnpackProgressState.Idle
     }
 
-    fun recordDelivery(itemName: String, summary: UiText) {
-        synchronized(activeJobLock) {
-            if (activeJob?.isActive == true) return
-        }
-        _unpackProgress.value = UnpackProgressState.Done(itemName, summary)
-    }
-
     /**
      * Unpacks a boxed Inventory object (`assetType == 6`) by rezzing it briefly in front of the
      * avatar, matching only a newly rezzed object owned by the resident, fetching its task

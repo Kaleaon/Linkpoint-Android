@@ -37,6 +37,7 @@ internal suspend fun ViewerSession.enterSimulator(
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         wornWearablesStore.resetServerSerialForRegionChange()
         regionTransitionReconcileJob.getAndSet(null)?.cancel()
+        cancelRegionEntryParcelPropertiesFallback()
         val attachmentTransitionEpoch = attachmentStateReconciler.beginRegionTransition(
             scene = scene,
             selfId = selfId,

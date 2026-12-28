@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +17,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import baseline_common
@@ -754,6 +757,190 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertEqual(
             (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
             original_pdl,
+        )
+
+    def test_physical_profile_scope_promotes_art_profiles_with_physical_workflow_provenance(self) -> None:
+        self._write_candidate(
+            "physical-baseline-profile",
+            "baseline-prof.txt",
+            _build_valid_baseline_profile_text(),
+        )
+        self._write_candidate(
+            "physical-baseline-profile",
+            "startup-prof.txt",
+            _build_valid_startup_profile_text(),
+        )
+        original_physical_macro = (
+            self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+        ).read_text(encoding="utf-8")
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical-profile",
+            artifacts_dir=self.artifacts_dir,
+        )
+
+        self.assertEqual(
+            [v.artifact_key for v in validated],
+            ["baseline_profile", "startup_profile"],
+        )
+        self.assertTrue(
+            all(v.workflow == "Physical Device Lab (Vulkan & OpenGL ES)" for v in validated)
+        )
+        self.assertIn("Physical Device Lab (Vulkan & OpenGL ES)", summary)
+        self.assertIn("physical-profile", summary)
+
+        baseline_prof = (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8")
+        startup_prof = (self.root / "app/src/main/startup-prof.txt").read_text(encoding="utf-8")
+        self.assertNotIn("->**(**)**", baseline_prof)
+        self.assertNotIn("->**(**)**", startup_prof)
+        self.assertIn("LinkpointApp;->onCreate()V", startup_prof)
+
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-1}"', guardrails)
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"', guardrails)
+        self.assertEqual(ratchets, ["check_repo_guardrails.sh: STRICT_BASELINE_PROFILE=1"])
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
+            original_physical_macro,
+        )
+
+    def test_physical_and_profile_scope_promotes_all_five_artifacts_and_flips_all_five_ratchets(self) -> None:
+        self._populate_all_valid_candidates()
+        original_emulator = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        summary_path = self.root / "build/reports/physical-and-profile-summary.md"
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical-and-profile",
+            artifacts_dir=self.artifacts_dir,
+            summary_out=summary_path,
+        )
+
+        self.assertEqual(
+            [v.artifact_key for v in validated],
+            [
+                "physical_macrobenchmark",
+                "physical_pss_soak",
+                "physical_thermal_stability",
+                "baseline_profile",
+                "startup_profile",
+            ],
+        )
+        self.assertTrue(
+            all(v.workflow == "Physical Device Lab (Vulkan & OpenGL ES)" for v in validated)
+        )
+        self.assertTrue(summary_path.is_file())
+        self.assertIn("456789012", summary)
+        self.assertIn("physical-and-profile", summary)
+        self.assertTrue((self.root / "tools/ci/macrobenchmark_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
+        self.assertNotIn(
+            "->**(**)**",
+            (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8"),
+        )
+
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-1}"', guardrails)
+        self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-1}"', guardrails)
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-1}"', guardrails)
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
+
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertFalse(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertTrue(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
+            original_emulator,
+        )
+        self.assertEqual(len(ratchets), 5)
+
+    def test_physical_and_profile_atomic_validation_rejects_wildcard_profile_without_modifying_repo(self) -> None:
+        self._populate_all_valid_candidates()
+        self._write_candidate(
+            "profile",
+            "baseline-prof.txt",
+            _build_valid_baseline_profile_text() + "HSPLapp/linkpoint/viewer/Bad;->**(**)**\n",
+        )
+        original_physical_macro = (
+            self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+        ).read_text(encoding="utf-8")
+        original_baseline_prof = (
+            self.root / "app/src/main/baseline-prof.txt"
+        ).read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.promote_baselines(
+                repo_root=self.root,
+                scope="physical-and-profile",
+                artifacts_dir=self.artifacts_dir,
+            )
+
+        self.assertIn("wildcard", str(ctx.exception).lower())
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
+            original_physical_macro,
+        )
+        self.assertFalse((self.root / "tools/ci/pss_soak_baseline_physical.json").exists())
+        self.assertFalse((self.root / "tools/ci/thermal_stability_baseline_physical.json").exists())
+        self.assertEqual(
+            (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8"),
+            original_baseline_prof,
+        )
+        self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet,
+        )
+
+    def test_physical_and_profile_dry_run_validates_without_modifying_repo(self) -> None:
+        self._populate_all_valid_candidates()
+        original_physical_macro = (
+            self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+        ).read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+
+        rc = promote_device_baselines.main(
+            [
+                "--repo-root",
+                str(self.root),
+                "--scope",
+                "physical-and-profile",
+                "--artifacts-dir",
+                str(self.artifacts_dir),
+                "--dry-run",
+            ]
+        )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
+            original_physical_macro,
+        )
+        self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet,
         )
 
     def test_opensim_scope_promotes_both_baselines_and_activates_opensim_ratchets(self) -> None:
@@ -1726,7 +1913,9 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             '- emulator-and-profile',
             '- physical-macrobenchmark',
             '- physical-instrumentation',
+            '- physical-profile',
             '- physical',
+            '- physical-and-profile',
             '- opensim-live-latency',
             '- opensim-workload',
             '- opensim',
@@ -1745,15 +1934,18 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'SCOPES+=("physical-macrobenchmark")',
             'has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"',
             'SCOPES+=("physical-instrumentation")',
+            'has_verified_candidate "physical-device-lab.yml" "physical-lab-baseline-profile-candidate-"',
+            'SCOPES+=("physical-profile")',
             'has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"',
             'SCOPES+=("opensim-live-latency")',
             'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
             'SCOPES+=("opensim-workload")',
-            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
+            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|all)',
             'if [ "${SCOPE}" = "macrobenchmark" ] || [ "${SCOPE}" = "emulator-macrobenchmark" ]',
             'if [ "${SCOPE}" = "pss-soak" ]',
             'if [ "${SCOPE}" = "thermal-stability" ]',
-            'if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]',
+            'if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical-profile" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "physical-and-profile" ] || [ "${SCOPE}" = "all" ]',
+            'if [ "${SCOPE}" = "physical-profile" ] || [ "${SCOPE}" = "physical-and-profile" ]',
             'if [ "${SCOPE}" = "opensim-live-latency" ]',
             'if [ "${SCOPE}" = "opensim-workload" ]',
             '.workflow_id == $workflow_id',
@@ -1766,6 +1958,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'Unsafe candidate archive entry',
             'physical-lab-macrobenchmark-reports-',
             'physical-lab-instrumentation-reports-',
+            'physical-lab-baseline-profile-candidate-',
             'tools/ci/pss_soak_baseline_physical.json',
             'tools/ci/thermal_stability_baseline_physical.json',
             'tools/ci/device_baseline_ratchet.json',
@@ -2043,6 +2236,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         ("profile", "baseline-profile-refresh.yml", "baseline-profile-candidate-"),
         ("physical-macrobenchmark", "physical-device-lab.yml", "physical-lab-macrobenchmark-reports-"),
         ("physical-instrumentation", "physical-device-lab.yml", "physical-lab-instrumentation-reports-"),
+        ("physical-profile", "physical-device-lab.yml", "physical-lab-baseline-profile-candidate-"),
         ("opensim-live-latency", "opensim-live-latency-baseline-refresh.yml", "opensim-live-latency-baseline-candidate-"),
         ("opensim-workload", "opensim-workload-baseline-refresh.yml", "opensim-workload-baseline-candidate-"),
     )
@@ -2219,6 +2413,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
             "pss-soak",
             "thermal-stability",
             "physical-instrumentation",
+            "physical-profile",
             "opensim-live-latency",
         ):
             self.assertIn(f"::notice::Skipping scheduled '{skipped}' promotion", proc.stdout)
@@ -2306,7 +2501,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
     def test_workflow_dispatch_accepts_valid_scope_and_rejects_invalid_scope(self) -> None:
         state = self._build_state(enabled_scopes=set())
 
-        for valid_scope in ("opensim", "macrobenchmark"):
+        for valid_scope in ("opensim", "macrobenchmark", "physical-profile", "physical-and-profile"):
             proc_ok, outputs_ok, _ = self._run_resolve_scopes(
                 state=state,
                 event_name="workflow_dispatch",
@@ -2323,6 +2518,353 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         )
         self.assertNotEqual(proc_bad.returncode, 0)
         self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
+
+
+def _extract_workflow_step_script(step_name: str) -> str:
+    """Extract the bash run script for a named step in promote-device-baselines.yml."""
+    workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+        encoding="utf-8"
+    )
+    lines = workflow_text.splitlines()
+    in_step = False
+    run_indent: int | None = None
+    script_lines: list[str] = []
+    for line in lines:
+        if not in_step:
+            if line.strip() == f"- name: {step_name}":
+                in_step = True
+            continue
+        if run_indent is None:
+            if line.strip() == "run: |":
+                run_indent = len(line) - len(line.lstrip(" "))
+            continue
+        if line.strip() == "":
+            script_lines.append("")
+            continue
+        current_indent = len(line) - len(line.lstrip(" "))
+        if current_indent <= run_indent:
+            break
+        script_lines.append(line)
+    if not script_lines:
+        raise AssertionError(f"Could not extract run script for step {step_name!r}")
+    return textwrap.dedent("\n".join(script_lines)) + "\n"
+
+
+_FAKE_GH_WITH_ZIP_SCRIPT = """#!/usr/bin/env python3
+import base64
+import json
+import os
+import sys
+
+with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
+    state = json.load(handle)
+
+args = sys.argv[1:]
+if len(args) >= 2 and args[0] == "run" and args[1] == "list":
+    workflow = args[args.index("--workflow") + 1]
+    run_id = state.get("latest_run_by_workflow", {}).get(workflow, "")
+    print(str(run_id) if run_id else "")
+    sys.exit(0)
+
+if args and args[0] == "api":
+    endpoint = None
+    jq_expr = None
+    idx = 1
+    while idx < len(args):
+        token = args[idx]
+        if token == "--paginate":
+            idx += 1
+        elif token == "--jq":
+            jq_expr = args[idx + 1]
+            idx += 2
+        elif token.startswith("-"):
+            idx += 2
+        else:
+            endpoint = token
+            idx += 1
+    if endpoint is None:
+        sys.exit(2)
+    if "/actions/artifacts/" in endpoint and endpoint.endswith("/zip"):
+        artifact_id = endpoint.split("/actions/artifacts/")[1].split("/")[0]
+        encoded = state.get("artifact_zips_b64", {}).get(artifact_id)
+        if encoded is None:
+            sys.exit(1)
+        sys.stdout.buffer.write(base64.b64decode(encoded))
+        sys.exit(0)
+    if "/actions/runs/" in endpoint and endpoint.endswith("/artifacts?per_page=100"):
+        run_id = endpoint.split("/actions/runs/")[1].split("/")[0]
+        payload = {"artifacts": state.get("artifacts_by_run", {}).get(run_id, [])}
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/runs/" in endpoint:
+        run_id = endpoint.split("/actions/runs/")[1]
+        payload = state.get("runs", {}).get(run_id)
+        if payload is None:
+            sys.exit(1)
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/workflows/" in endpoint:
+        workflow_file = endpoint.split("/actions/workflows/")[1]
+        wf_id = state.get("workflow_ids", {}).get(workflow_file)
+        if wf_id is None:
+            sys.exit(1)
+        print(json.dumps({"id": wf_id}))
+        sys.exit(0)
+    if "/compare/" in endpoint:
+        spec = endpoint.split("/compare/")[1]
+        status = state.get("compare_status", {}).get(spec, "ahead")
+        if jq_expr == ".status":
+            print(status)
+        else:
+            print(json.dumps({"status": status}))
+        sys.exit(0)
+
+sys.stderr.write(f"Unsupported fake gh invocation: {args}\\n")
+sys.exit(2)
+"""
+
+
+def _make_zip_bytes(files: dict[str, bytes]) -> tuple[bytes, str]:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, data in files.items():
+            zf.writestr(name, data)
+    raw = buf.getvalue()
+    return raw, hashlib.sha256(raw).hexdigest()
+
+
+class CollectCandidatesPhysicalProfileBehaviorTest(unittest.TestCase):
+    """Behavioral tests executing the collect-candidates download/extract step for physical profile scopes."""
+
+    REPO = "Kaleaon/Linkpoint-Android"
+    GITHUB_SHA = "b2c3d4e5f60718293a4b5c6d7e8f901234567890"
+    RUN_ID = "456789012"
+    WORKFLOW_NAME = "Physical Device Lab (Vulkan & OpenGL ES)"
+
+    def setUp(self) -> None:
+        if shutil.which("bash") is None or shutil.which("jq") is None or shutil.which("sha256sum") is None:
+            self.skipTest("bash, jq, and sha256sum are required for collect-candidates behavioral tests")
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="collect-physical-profile-test-"))
+        self.workdir = self.tmpdir / "repo"
+        self.workdir.mkdir()
+        self.bin_dir = self.tmpdir / "bin"
+        self.bin_dir.mkdir()
+        self.fake_gh = self.bin_dir / "gh"
+        self.fake_gh.write_text(_FAKE_GH_WITH_ZIP_SCRIPT, encoding="utf-8")
+        self.fake_gh.chmod(self.fake_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        self.script_path = self.tmpdir / "collect_candidates.sh"
+        self.script_path.write_text(
+            _extract_workflow_step_script("Download verified refresh workflow artifacts"),
+            encoding="utf-8",
+        )
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _build_physical_lab_state(self, *, include_startup_profile: bool = True) -> dict:
+        import base64
+
+        macro_bytes = (
+            json.dumps(
+                _build_valid_macrobenchmark_candidate(
+                    physical=True,
+                    workflow=self.WORKFLOW_NAME,
+                    run_id=self.RUN_ID,
+                ),
+                indent=2,
+            )
+            + "\n"
+        ).encode("utf-8")
+        pss_bytes = (
+            json.dumps(
+                _build_valid_pss_soak_candidate(
+                    physical=True,
+                    workflow=self.WORKFLOW_NAME,
+                    run_id=self.RUN_ID,
+                ),
+                indent=2,
+            )
+            + "\n"
+        ).encode("utf-8")
+        thermal_bytes = (
+            json.dumps(
+                _build_valid_thermal_candidate(
+                    physical=True,
+                    workflow=self.WORKFLOW_NAME,
+                    run_id=self.RUN_ID,
+                ),
+                indent=2,
+            )
+            + "\n"
+        ).encode("utf-8")
+
+        profile_files = {
+            "baseline-prof.txt": _build_valid_baseline_profile_text().encode("utf-8"),
+        }
+        if include_startup_profile:
+            profile_files["startup-prof.txt"] = _build_valid_startup_profile_text().encode("utf-8")
+
+        macro_zip, macro_sha = _make_zip_bytes(
+            {"macrobenchmark_baseline_physical_candidate.json": macro_bytes}
+        )
+        inst_zip, inst_sha = _make_zip_bytes(
+            {
+                "pss_soak_baseline_physical_candidate.json": pss_bytes,
+                "thermal_stability_baseline_physical_candidate.json": thermal_bytes,
+            }
+        )
+        prof_zip, prof_sha = _make_zip_bytes(profile_files)
+
+        return {
+            "workflow_ids": {"physical-device-lab.yml": 901},
+            "latest_run_by_workflow": {"physical-device-lab.yml": self.RUN_ID},
+            "runs": {
+                self.RUN_ID: {
+                    "id": int(self.RUN_ID),
+                    "workflow_id": 901,
+                    "name": self.WORKFLOW_NAME,
+                    "path": ".github/workflows/physical-device-lab.yml",
+                    "repository": {"full_name": self.REPO},
+                    "head_repository": {"full_name": self.REPO},
+                    "head_branch": "main",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "event": "workflow_dispatch",
+                    "head_sha": VALID_COMMIT_SHA,
+                    "run_attempt": 1,
+                }
+            },
+            "artifacts_by_run": {
+                self.RUN_ID: [
+                    {
+                        "id": 7001,
+                        "name": "physical-lab-macrobenchmark-reports-1",
+                        "expired": False,
+                        "digest": f"sha256:{macro_sha}",
+                        "workflow_run": {"id": int(self.RUN_ID), "head_sha": VALID_COMMIT_SHA},
+                    },
+                    {
+                        "id": 7002,
+                        "name": "physical-lab-instrumentation-reports-1",
+                        "expired": False,
+                        "digest": f"sha256:{inst_sha}",
+                        "workflow_run": {"id": int(self.RUN_ID), "head_sha": VALID_COMMIT_SHA},
+                    },
+                    {
+                        "id": 7003,
+                        "name": "physical-lab-baseline-profile-candidate-1",
+                        "expired": False,
+                        "digest": f"sha256:{prof_sha}",
+                        "workflow_run": {"id": int(self.RUN_ID), "head_sha": VALID_COMMIT_SHA},
+                    },
+                ]
+            },
+            "artifact_zips_b64": {
+                "7001": base64.b64encode(macro_zip).decode("ascii"),
+                "7002": base64.b64encode(inst_zip).decode("ascii"),
+                "7003": base64.b64encode(prof_zip).decode("ascii"),
+            },
+            "compare_status": {},
+        }
+
+    def _run_collect(self, *, scope: str, state: dict, physical_lab_run_id: str = "") -> subprocess.CompletedProcess[str]:
+        state_file = self.tmpdir / "state.json"
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        env = os.environ.copy()
+        env.update(
+            {
+                "PATH": f"{self.bin_dir}:{env.get('PATH', '')}",
+                "FAKE_GH_STATE": str(state_file),
+                "GH_TOKEN": "fake-token",
+                "REPO": self.REPO,
+                "SCOPE": scope,
+                "GITHUB_SHA": self.GITHUB_SHA,
+                "JVM_BENCHMARK_RUN_ID": "",
+                "MACROBENCHMARK_RUN_ID": "",
+                "PSS_SOAK_RUN_ID": "",
+                "THERMAL_STABILITY_RUN_ID": "",
+                "BASELINE_PROFILE_RUN_ID": "",
+                "PHYSICAL_LAB_RUN_ID": physical_lab_run_id,
+                "OPENSIM_LATENCY_RUN_ID": "",
+                "OPENSIM_WORKLOAD_RUN_ID": "",
+            }
+        )
+        return subprocess.run(
+            ["bash", str(self.script_path)],
+            cwd=str(self.workdir),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_physical_profile_downloads_extracts_and_validates_candidate_archive(self) -> None:
+        state = self._build_physical_lab_state()
+        proc = self._run_collect(scope="physical-profile", state=state, physical_lab_run_id=self.RUN_ID)
+
+        self.assertEqual(proc.returncode, 0, msg=f"stdout={proc.stdout}\nstderr={proc.stderr}")
+        candidates_dir = self.workdir / "build/reports/promotion-candidates"
+        self.assertTrue((candidates_dir / "physical-baseline-profile/baseline-prof.txt").is_file())
+        self.assertTrue((candidates_dir / "physical-baseline-profile/startup-prof.txt").is_file())
+        self.assertFalse((candidates_dir / "physical-macrobenchmark").exists())
+        identities = (candidates_dir / "verified-artifact-identities.txt").read_text(encoding="utf-8")
+        self.assertIn(f"physical-device-lab.yml | run {self.RUN_ID} attempt 1", identities)
+        self.assertIn("artifact 7003", identities)
+
+        validated, _, summary = promote_device_baselines.promote_baselines(
+            repo_root=REPO_ROOT,
+            scope="physical-profile",
+            artifacts_dir=candidates_dir,
+            dry_run=True,
+        )
+        self.assertEqual([v.artifact_key for v in validated], ["baseline_profile", "startup_profile"])
+        self.assertIn(self.WORKFLOW_NAME, summary)
+
+    def test_physical_and_profile_downloads_all_three_physical_artifacts_from_same_run(self) -> None:
+        state = self._build_physical_lab_state()
+        proc = self._run_collect(scope="physical-and-profile", state=state)
+
+        self.assertEqual(proc.returncode, 0, msg=f"stdout={proc.stdout}\nstderr={proc.stderr}")
+        candidates_dir = self.workdir / "build/reports/promotion-candidates"
+        self.assertTrue(
+            (candidates_dir / "physical-macrobenchmark/macrobenchmark_baseline_physical_candidate.json").is_file()
+        )
+        self.assertTrue(
+            (candidates_dir / "physical-instrumentation/pss_soak_baseline_physical_candidate.json").is_file()
+        )
+        self.assertTrue(
+            (candidates_dir / "physical-instrumentation/thermal_stability_baseline_physical_candidate.json").is_file()
+        )
+        self.assertTrue((candidates_dir / "physical-baseline-profile/baseline-prof.txt").is_file())
+        self.assertTrue((candidates_dir / "physical-baseline-profile/startup-prof.txt").is_file())
+        identities = (candidates_dir / "verified-artifact-identities.txt").read_text(encoding="utf-8")
+        for artifact_id in ("7001", "7002", "7003"):
+            self.assertIn(f"artifact {artifact_id}", identities)
+
+        validated, _, summary = promote_device_baselines.promote_baselines(
+            repo_root=REPO_ROOT,
+            scope="physical-and-profile",
+            artifacts_dir=candidates_dir,
+            dry_run=True,
+        )
+        self.assertEqual(
+            [v.artifact_key for v in validated],
+            [
+                "physical_macrobenchmark",
+                "physical_pss_soak",
+                "physical_thermal_stability",
+                "baseline_profile",
+                "startup_profile",
+            ],
+        )
+        self.assertIn(self.RUN_ID, summary)
+
+    def test_physical_profile_fails_closed_when_startup_profile_missing_from_archive(self) -> None:
+        state = self._build_physical_lab_state(include_startup_profile=False)
+        proc = self._run_collect(scope="physical-profile", state=state, physical_lab_run_id=self.RUN_ID)
+
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Missing or ambiguous candidate: startup-prof.txt", proc.stderr)
 
 
 def _load_promote_workflow() -> dict:

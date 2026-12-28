@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -69,9 +71,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -89,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -508,20 +511,24 @@ internal fun GroupInlineLoaderStateView(
     errorTestTag: String,
     retryTestTag: String,
     modifier: Modifier = Modifier,
+    skeletonCount: Int = 3,
+    skeletonMinHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     if (state.status == GroupInlineLoadStatus.LOADING) {
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            size = 16.dp,
-            label = loadingText,
-            labelStyle = MaterialTheme.typography.bodySmall,
-            labelColor = cs.onSurfaceVariant,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside parent section
+        Box(
             modifier = modifier
                 .fillMaxWidth()
+                .linkpointPoliteStatus()
                 .testTag(loadingTestTag),
-        )
+        ) {
+            SkeletonCardList(
+                count = skeletonCount,
+                contentDescription = loadingText,
+                minHeight = skeletonMinHeight,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     } else {
         Column(
             modifier = modifier
@@ -889,18 +896,12 @@ internal fun LazyListScope.groupBansTabContent(
 
     if (banListState.loading && banListState.entries.isEmpty()) {
         item(key = "grp_bans_loading") {
-            Row(
+            SkeletonCardList(
+                contentDescription = stringResource(R.string.group_bans_loading),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    size = 20.dp,
-                    label = stringResource(R.string.group_bans_loading),
-                )
-            }
+            )
         }
     } else if (banListState.entries.isEmpty()) {
         item(key = "grp_bans_empty") {

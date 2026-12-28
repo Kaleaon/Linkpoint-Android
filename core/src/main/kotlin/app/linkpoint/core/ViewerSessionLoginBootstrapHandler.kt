@@ -61,6 +61,7 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     setDisplayNameWait = null
     _groups.value = emptyList()
     _parcel.value = null
+    cancelRegionEntryParcelPropertiesFallback()
     parcelPropertiesState.clearOnRegionChangeOrDisconnect()
     _parcelOverlay.value = ParcelOverlayGrid.EMPTY
     _offers.value = emptyList()

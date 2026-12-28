@@ -27,12 +27,38 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 
 /**
+ * Visual placeholder rendered by [LinkpointAsyncStateContainer] while [AsyncLoadState.Loading]
+ * is active and no custom `loadingContent` lambda is supplied.
+ */
+enum class LinkpointLoadingPlaceholder {
+    /** Structured card list skeleton ([SkeletonCardList]) — default for [LinkpointLoadingLayout.Block]. */
+    CardList,
+
+    /** Structured detail card skeleton ([SkeletonDetail]) for detail panes, profiles, and editors. */
+    Detail,
+
+    /** Structured hierarchical tree skeleton ([SkeletonTree]) for folder trees. */
+    Tree,
+
+    /** Compact branded spinner ([LinkpointLoadingState]) — default for [LinkpointLoadingLayout.Inline]. */
+    Spinner,
+}
+
+/**
  * Shared sizing, accessibility, and message resolution defaults for
  * [LinkpointAsyncStateContainer] and [LinkpointInlineStatusBanner].
  */
 object LinkpointAsyncStateDefaults {
     val MIN_ACTION_TOUCH_TARGET: Dp = 48.dp
     val DEFAULT_LIVE_REGION: LiveRegionMode = LiveRegionMode.Polite
+
+    fun resolveLoadingPlaceholder(
+        layout: LinkpointLoadingLayout,
+        placeholder: LinkpointLoadingPlaceholder? = null,
+    ): LinkpointLoadingPlaceholder = placeholder ?: when (layout) {
+        LinkpointLoadingLayout.Block -> LinkpointLoadingPlaceholder.CardList
+        LinkpointLoadingLayout.Inline -> LinkpointLoadingPlaceholder.Spinner
+    }
 
     fun resolveMessage(
         primary: String?,
@@ -48,9 +74,11 @@ object LinkpointAsyncStateDefaults {
 }
 
 /**
- * Reusable container for [AsyncLoadState] that wraps [LinkpointLoadingState] and [ThemedButton],
- * announces status updates politely to TalkBack via [linkpointPoliteStatus], and enforces a
- * 48.dp minimum touch target on recovery actions.
+ * Reusable container for [AsyncLoadState] that defaults block loading states to structured
+ * skeletons ([SkeletonCardList], [SkeletonDetail], [SkeletonTree]), retains [LinkpointLoadingState]
+ * for inline layouts or explicit [LinkpointLoadingPlaceholder.Spinner], announces status updates
+ * politely to TalkBack via [linkpointPoliteStatus], and enforces a 48.dp minimum touch target on
+ * recovery actions.
  */
 @Composable
 fun <T> LinkpointAsyncStateContainer(
@@ -58,6 +86,7 @@ fun <T> LinkpointAsyncStateContainer(
     modifier: Modifier = Modifier,
     loadingLabel: String? = null,
     loadingLayout: LinkpointLoadingLayout = LinkpointLoadingLayout.Block,
+    loadingPlaceholder: LinkpointLoadingPlaceholder? = null,
     loadingContent: (@Composable (String?) -> Unit)? = null,
     idleContent: (@Composable () -> Unit)? = null,
     emptyMessage: String? = null,
@@ -96,11 +125,42 @@ fun <T> LinkpointAsyncStateContainer(
                     loadingContent(resolvedLoadingLabel)
                 }
             } else {
-                LinkpointLoadingState(
-                    modifier = loadingModifier,
-                    layout = loadingLayout,
-                    label = resolvedLoadingLabel,
-                )
+                when (LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(loadingLayout, loadingPlaceholder)) {
+                    LinkpointLoadingPlaceholder.CardList -> {
+                        Box(modifier = loadingModifier) {
+                            SkeletonCardList(
+                                contentDescription = resolvedLoadingLabel,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    LinkpointLoadingPlaceholder.Detail -> {
+                        Box(modifier = loadingModifier) {
+                            SkeletonDetail(
+                                contentDescription = resolvedLoadingLabel,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    LinkpointLoadingPlaceholder.Tree -> {
+                        Box(modifier = loadingModifier) {
+                            SkeletonTree(
+                                contentDescription = resolvedLoadingLabel,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    LinkpointLoadingPlaceholder.Spinner -> {
+                        LinkpointLoadingState(
+                            modifier = loadingModifier,
+                            layout = loadingLayout,
+                            label = resolvedLoadingLabel,
+                        )
+                    }
+                }
             }
         }
 

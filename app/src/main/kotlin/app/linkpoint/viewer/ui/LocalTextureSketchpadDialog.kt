@@ -149,7 +149,6 @@ internal fun resolveSketchpadCanvasDimension(maxDimension: Int): Int {
  *   duplicate synthetic UUIDs.
  * - One-tap Promote to Upload Studio via [onPromoteToUpload].
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun LocalTextureSketchpadDialog(
     host: ViewerHost,
