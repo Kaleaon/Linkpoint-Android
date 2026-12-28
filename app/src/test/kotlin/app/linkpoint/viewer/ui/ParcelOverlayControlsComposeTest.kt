@@ -63,6 +63,9 @@ class ParcelOverlayControlsComposeTest {
             }
         }
 
+        composeRule.onNodeWithTag("quick_prefs_accordion_parcel").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("quick_prefs_property_lines").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(host.showPropertyLines.value)
@@ -105,6 +108,11 @@ class ParcelOverlayControlsComposeTest {
                 )
             }
         }
+
+        composeRule.onNodeWithTag("quick_prefs_accordion_camera_motion").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_prefs_accordion_graphics_advanced").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_prefs_accordion_parcel").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val constraintsNode = composeRule.onNodeWithTag("quick_prefs_disable_camera_constraints")
             .performScrollTo()

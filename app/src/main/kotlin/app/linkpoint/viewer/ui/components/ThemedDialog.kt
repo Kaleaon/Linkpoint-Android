@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,8 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -41,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -144,8 +148,9 @@ internal fun resolveThemedDialogFooterChrome(
 }
 
 /**
- * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
- * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
+ * Resolves WCAG-verified modal chrome tokens (`>= resolved.textFloor` text, `>= resolved.chromeFloor`
+ * border, drag-handle, and close-icon contrast) from [panelChromeStyle] and [ResolvedLook] for any
+ * palette × layout pair.
  */
 internal fun modalChromeTokens(
     pack: LayoutPack,
@@ -362,7 +367,11 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
-        else -> headerFg
+        else -> ColorContrast.ensureMinContrast(
+            fg = headerFg,
+            bg = headerBgRef,
+            minRatio = textFloor,
+        )
     }
 
     val subtitleBgRef = when {
@@ -496,7 +505,11 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
-        else -> BorderStroke(borderWidth, borderColor)
+        else -> resolved.borderStroke(
+            color = borderColor,
+            width = borderWidth,
+            containerColor = opaqueSurfaceRef,
+        )
     }
 
     val rawDragHandleColor = when {
@@ -953,6 +966,9 @@ fun ThemedDialog(
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = true,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     equalWidthButtons: Boolean = false,
     archetype: AdaptiveDialogArchetype = AdaptiveDialogArchetype.STANDARD,
     maxWidth: Dp? = null,
@@ -1004,6 +1020,9 @@ fun ThemedDialog(
         modifier = modifier,
         accentColor = accentColor,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        compactMinBodyHeight = compactMinBodyHeight,
+        compactBodyHeaderReserve = compactBodyHeaderReserve,
         equalWidthButtons = equalWidthButtons,
         archetype = archetype,
         maxWidth = maxWidth,
@@ -1052,6 +1071,9 @@ internal fun ThemedDialog(
     contentColor: Color = Color.Unspecified,
     tonalElevation: Dp = Dp.Unspecified,
     scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = true,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     equalWidthButtons: Boolean = false,
     archetype: AdaptiveDialogArchetype = AdaptiveDialogArchetype.STANDARD,
     maxWidth: Dp? = null,
@@ -1279,16 +1301,81 @@ internal fun ThemedDialog(
                         glassEnabled = glassEnabled,
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
+                        frameSurfaceBackground = tokens.surfaceColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
-                        Column(
-                            modifier = colModifier.then(
-                                if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
-                            ),
-                        ) {
-                            headerContent(style, headerFocusRequester, handleDismiss)
-
+                        val hasFooter = dismissButton != null || confirmButton != null
+                        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+                        var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
+                        val bodyScrollState = rememberScrollState()
+                        val measuredHeaderSlot: @Composable () -> Unit = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+                            ) {
+                                headerContent(style, headerFocusRequester, handleDismiss)
+                            }
+                        }
+                        val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
+                            {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged { measuredFooterHeightPx = it.height },
+                                ) {
+                                    val footerChrome = resolveThemedDialogFooterChrome(
+                                        headStyle = pack.look.head,
+                                        chromeProfile = resolvedLook.chromeProfile,
+                                        colorScheme = cs,
+                                    )
+                                    if (footerChrome.showDivider) {
+                                        val footerRule = resolveThemedDividerStyle(
+                                            look = resolvedLook,
+                                            style = ThemedDividerStyle.SINGLE,
+                                            surfaceColor = tokens.opaqueSurfaceRef,
+                                            highContrast = resolvedLook.highContrast,
+                                        )
+                                        ThemedHorizontalDivider(
+                                            modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                            thickness = footerRule.thickness,
+                                            color = footerRule.color,
+                                        )
+                                    }
+                                    val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+                                    ThemedFlowActionRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+                                            .then(
+                                                if (footerChrome.backgroundColor != Color.Transparent) {
+                                                    Modifier.background(footerChrome.backgroundColor)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .padding(
+                                                PaddingValues(
+                                                    start = dialogPad + 2.dp,
+                                                    end = dialogPad + 2.dp,
+                                                    top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
+                                                    bottom = dialogPad,
+                                                ),
+                                            ),
+                                        horizontalSpacing = footerSpacing,
+                                        verticalSpacing = 8.dp,
+                                        horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                                    ) {
+                                        dismissButton?.invoke(this)
+                                        confirmButton?.invoke(this)
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                        val bodySlot: @Composable ColumnScope.(Boolean, Boolean) -> Unit = { enableBodyScroll, applyWeight ->
                             if (content != null) {
                                 val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
                                     bodyHorizontalPadding
@@ -1298,8 +1385,8 @@ internal fun ThemedDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .weight(1f, fill = fillMaxHeight)
-                                        .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                        .then(if (applyWeight) Modifier.weight(1f, fill = fillMaxHeight) else Modifier)
+                                        .then(if (enableBodyScroll) Modifier.verticalScroll(bodyScrollState) else Modifier)
                                         .padding(
                                             horizontal = resolvedBodyHorizontalPad,
                                             vertical = if (pack.look.head == HeadStyle.SWEEP) {
@@ -1315,52 +1402,54 @@ internal fun ThemedDialog(
                                     }
                                 }
                             }
-
-                            if (dismissButton != null || confirmButton != null) {
-                                val footerChrome = resolveThemedDialogFooterChrome(
-                                    headStyle = pack.look.head,
-                                    chromeProfile = resolvedLook.chromeProfile,
-                                    colorScheme = cs,
+                        }
+                        Column(
+                            modifier = colModifier.then(
+                                if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+                            ),
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = fillMaxHeight),
+                            ) {
+                                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                    compactMinBodyHeight = compactMinBodyHeight,
+                                    compactBodyHeaderReserve = compactBodyHeaderReserve,
                                 )
-                                if (footerChrome.showDivider) {
-                                    val footerRule = resolveThemedDividerStyle(
-                                        look = resolvedLook,
-                                        style = ThemedDividerStyle.SINGLE,
-                                        surfaceColor = tokens.opaqueSurfaceRef,
-                                        highContrast = resolvedLook.highContrast,
-                                    )
-                                    ThemedHorizontalDivider(
-                                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                        thickness = footerRule.thickness,
-                                        color = footerRule.color,
-                                    )
-                                }
-                                val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-                                ThemedFlowActionRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
-                                        .then(
-                                            if (footerChrome.backgroundColor != Color.Transparent) {
-                                                Modifier.background(footerChrome.backgroundColor)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(
-                                            PaddingValues(
-                                                start = dialogPad + 2.dp,
-                                                end = dialogPad + 2.dp,
-                                                top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
-                                                bottom = dialogPad,
-                                            ),
-                                        ),
-                                    horizontalSpacing = footerSpacing,
-                                    verticalSpacing = 8.dp,
-                                    horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+                                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                                val hasBoundedHeight = constraints.hasBoundedHeight
+                                val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                                    content != null &&
+                                    hasBoundedHeight &&
+                                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                CompositionLocalProvider(
+                                    LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
                                 ) {
-                                    dismissButton?.invoke(this)
-                                    confirmButton?.invoke(this)
+                                    if (shouldUnpinChrome) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                                .verticalScroll(bodyScrollState),
+                                        ) {
+                                            measuredHeaderSlot()
+                                            bodySlot(false, false)
+                                            measuredFooterSlot?.invoke()
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
+                                        ) {
+                                            measuredHeaderSlot()
+                                            bodySlot(scrollableBody && hasBoundedHeight, true)
+                                            measuredFooterSlot?.invoke()
+                                        }
+                                    }
                                 }
                             }
 

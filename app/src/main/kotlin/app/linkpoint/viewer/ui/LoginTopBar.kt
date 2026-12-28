@@ -39,7 +39,6 @@ internal fun LoginTopBar(
     layoutKey: String,
     appLanguageTag: String,
     onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -89,26 +88,6 @@ internal fun LoginTopBar(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = languagePillCode,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    val soundButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSound,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_sound_button"),
-        ) {
-            Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_sound),
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -186,7 +165,7 @@ internal fun LoginTopBar(
             )
         }
     }
-    // Six chips need ~640dp single-row; below that the weighted
+    // Five chips need ~480dp single-row; below that the weighted
     // appearance chip collapses under the 48dp touch minimum.
     if (wrapTopBar || shouldWrapLoginTopBar(containerWidth = maxWidth)) {
         FlowRow(
@@ -196,7 +175,6 @@ internal fun LoginTopBar(
         ) {
             masterMuteButton()
             languageButton()
-            soundButton()
             appearanceButton(Modifier)
             proxyButton()
             settingsButton()
@@ -209,7 +187,6 @@ internal fun LoginTopBar(
         ) {
             masterMuteButton()
             languageButton()
-            soundButton()
             appearanceButton(Modifier.weight(1f, fill = false))
             proxyButton()
             settingsButton()

@@ -88,6 +88,19 @@ class PreCastUrlValidator(
         val queue = ArrayDeque<QueuedCandidate>()
         queue.addLast(QueuedCandidate(url = cleanUrl, playlistDepth = 0))
         val visited = HashSet<String>()
+        val discovered = hashSetOf(cleanUrl)
+        fun enqueueFirst(url: String, playlistDepth: Int): Boolean {
+            if (url in visited) return true
+            if (url !in discovered && discovered.size >= MAX_CANDIDATES) return false
+            val _ = discovered.add(url)
+            queue.removeAll { it.url == url }
+            queue.addFirst(QueuedCandidate(url = url, playlistDepth = playlistDepth))
+            return true
+        }
+        fun candidateLimitRejection() = PreCastValidationResult.Rejected(
+            reason = PreCastRejectionReason.NETWORK_OR_HTTP_ERROR,
+            detail = "Too many media playlist candidates",
+        )
         var redirectHops = 0
         var requestsExecuted = 0
         var discoveredTitle: String? = null
@@ -164,13 +177,8 @@ class PreCastUrlValidator(
                             )
                         }
                         redirectHops++
-                        if (resolvedStr !in visited) {
-                            queue.addFirst(
-                                QueuedCandidate(
-                                    url = resolvedStr,
-                                    playlistDepth = candidate.playlistDepth,
-                                ),
-                            )
+                        if (!enqueueFirst(resolvedStr, candidate.playlistDepth)) {
+                            return@use candidateLimitRejection()
                         }
                         null
                     } else if (!resp.isSuccessful) {
@@ -205,6 +213,8 @@ class PreCastUrlValidator(
                             if (parsed.playlistTitle != null && discoveredTitle == null) {
                                 discoveredTitle = parsed.playlistTitle
                             }
+                            // A playlist can point to a separate HLS URL. That target must
+                            // receive the same guarded request/DNS check as every other entry.
                             if (parsed.isHls && parsed.streamUrl == finalUrl) {
                                 if (!ParcelMediaHttpGuard.isAllowedParcelMediaUrl(finalUrl)) {
                                     PreCastValidationResult.Rejected(
@@ -233,12 +243,9 @@ class PreCastUrlValidator(
                                     var enqueuedAny = false
                                     for (entry in entries.asReversed()) {
                                         if (entry !in visited) {
-                                            queue.addFirst(
-                                                QueuedCandidate(
-                                                    url = entry,
-                                                    playlistDepth = nextDepth,
-                                                ),
-                                            )
+                                            if (!enqueueFirst(entry, nextDepth)) {
+                                                return@use candidateLimitRejection()
+                                            }
                                             enqueuedAny = true
                                         }
                                     }
@@ -336,6 +343,7 @@ class PreCastUrlValidator(
     companion object {
         private const val DEFAULT_USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
         private const val DEFAULT_MAX_REDIRECT_HOPS = 5
+        private const val MAX_CANDIDATES = 16
         private const val DEFAULT_MAX_REQUESTS = 16
         private const val DEFAULT_MAX_PLAYLIST_DEPTH = 3
         private const val DEFAULT_MAX_PLAYLIST_ENTRIES = 8

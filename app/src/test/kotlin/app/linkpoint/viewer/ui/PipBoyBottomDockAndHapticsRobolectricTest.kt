@@ -300,7 +300,7 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
             }
         }
 
-        val expectedShort = app.getString(R.string.tab_inventory_rail).uppercase()
+        val expectedShort = app.getString(R.string.tab_inventory).uppercase()
         val expectedFull = app.getString(R.string.tab_inventory)
         val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
         assertEquals(

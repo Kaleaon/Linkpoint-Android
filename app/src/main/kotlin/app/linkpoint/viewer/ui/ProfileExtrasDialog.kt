@@ -7,11 +7,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -55,6 +53,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -520,6 +519,7 @@ internal fun ProfileExtrasDialog(
             maxWidth = 540.dp,
             maxHeight = 660.dp,
             scrollableBody = false,
+            compactBodyHeaderReserve = 128.dp,
             headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                 {
                     ThemedButton(
@@ -571,13 +571,21 @@ internal fun ProfileExtrasDialog(
                 )
             }
 
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val imeVisible = rememberImeVisible()
             // Scrollable body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (isUnifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 when (tab) {
@@ -1397,7 +1405,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                 .testTag("profile_add_pick_toggle"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.World.AddLocation, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
@@ -2044,7 +2052,7 @@ private fun ProfileLocationDetailPanel(
                         AdaptiveCardButtonAction(
                             label = teleportLabel,
                             onClick = { onTeleport(d.simName, lx, ly, lz) },
-                            icon = Icons.Filled.TravelExplore,
+                            icon = LinkpointIcons.World.TravelExplore,
                             testTag = teleportTestTag,
                         ),
                     )

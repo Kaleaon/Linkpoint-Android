@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -30,6 +32,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
+import app.linkpoint.viewer.ui.LocalWindowLayoutClass
+import app.linkpoint.viewer.ui.WindowLayoutClass
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 
 /**
  * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
@@ -114,6 +120,124 @@ internal fun Modifier.viewportBoundedHeightIn(
         maxHeight = maxHeight,
     )
     return heightIn(min = clampedMin, max = clampedMax)
+}
+
+/**
+ * Resolved maximum width and height for a viewport-bounded aspect-ratio canvas.
+ *
+ * When [maxHeight] and [maxWidth] are [Dp.Unspecified], the canvas stays uncapped so portrait
+ * phone and tablet layouts keep their full-width or multi-column proportions.
+ */
+internal data class ViewportBoundedCanvasBounds(
+    val maxWidth: Dp,
+    val maxHeight: Dp,
+) {
+    val isBounded: Boolean
+        get() = maxHeight.isSpecified && maxWidth.isSpecified
+}
+
+/**
+ * Computes the maximum height for an aspect-ratio canvas (such as a 1:1 parcel grid or 16:9
+ * media canvas) on compact-height viewports (`windowHeightDp < compactHeightThreshold`).
+ *
+ * Returns [Dp.Unspecified] when [windowHeightDp] is unspecified, infinite, or at least
+ * [compactHeightThreshold] (`COMPACT_HEIGHT_MIN_DP.dp`), leaving portrait phones and tablets
+ * uncapped. On compact-height landscape viewports, scales [windowHeightDp] by
+ * [compactHeightFraction], clamps to at least [minHeight], and never exceeds [windowHeightDp].
+ */
+internal fun resolveViewportBoundedCanvasMaxHeight(
+    windowHeightDp: Dp,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
+    compactHeightThreshold: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+): Dp {
+    if (!windowHeightDp.isSpecified || windowHeightDp == Dp.Infinity) {
+        return Dp.Unspecified
+    }
+    val safeWindowHeight = windowHeightDp.coerceAtLeast(0.dp)
+    if (safeWindowHeight >= compactHeightThreshold.coerceAtLeast(0.dp)) {
+        return Dp.Unspecified
+    }
+    val safeFraction = if (compactHeightFraction.isFinite()) {
+        compactHeightFraction.coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val safeMinHeight = if (minHeight.isSpecified) {
+        minHeight.coerceAtLeast(0.dp).coerceAtMost(safeWindowHeight)
+    } else {
+        0.dp
+    }
+    val scaledHeight = (safeWindowHeight.value * safeFraction).dp
+    return scaledHeight.coerceAtLeast(safeMinHeight).coerceAtMost(safeWindowHeight)
+}
+
+/**
+ * Resolves paired `(maxWidth, maxHeight)` bounds for an aspect-ratio canvas so applying
+ * `aspectRatio(aspectRatio)` scales both dimensions proportionally without cropping.
+ */
+internal fun resolveViewportBoundedCanvasBounds(
+    windowHeightDp: Dp,
+    aspectRatio: Float,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
+    compactHeightThreshold: Dp = COMPACT_HEIGHT_MIN_DP.dp,
+): ViewportBoundedCanvasBounds {
+    val safeAspectRatio = if (aspectRatio.isFinite() && aspectRatio > 0f) aspectRatio else 1f
+    val maxHeight = resolveViewportBoundedCanvasMaxHeight(
+        windowHeightDp = windowHeightDp,
+        compactHeightFraction = compactHeightFraction,
+        minHeight = minHeight,
+        compactHeightThreshold = compactHeightThreshold,
+    )
+    if (!maxHeight.isSpecified) {
+        return ViewportBoundedCanvasBounds(
+            maxWidth = Dp.Unspecified,
+            maxHeight = Dp.Unspecified,
+        )
+    }
+    return ViewportBoundedCanvasBounds(
+        maxWidth = (maxHeight.value * safeAspectRatio).dp,
+        maxHeight = maxHeight,
+    )
+}
+
+/**
+ * Sizes an aspect-ratio canvas (`1:1`, `16:9`, etc.) so it stays full-width (or [widthFraction]
+ * in multi-column layouts) on portrait phones and tablets, while capping height to a compact
+ * fraction of the window height on compact-height landscape viewports (`< COMPACT_HEIGHT_MIN_DP`)
+ * and deriving the matching maximum width from `maxHeight * ratio`.
+ */
+@Composable
+internal fun Modifier.viewportBoundedAspectRatio(
+    ratio: Float,
+    compactHeightFraction: Float,
+    minHeight: Dp = 140.dp,
+    widthFraction: Float = 1f,
+): Modifier {
+    val ambientLayout = LocalWindowLayoutClass.current
+    val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+        ambientLayout.heightDp.dp
+    } else {
+        currentLinkpointWindowClass().heightDp.dp
+    }
+    val bounds = resolveViewportBoundedCanvasBounds(
+        windowHeightDp = effectiveWindowHeightDp,
+        aspectRatio = ratio,
+        compactHeightFraction = compactHeightFraction,
+        minHeight = minHeight,
+    )
+    return if (bounds.isBounded) {
+        this
+            .widthIn(max = bounds.maxWidth)
+            .fillMaxWidth(widthFraction)
+            .heightIn(max = bounds.maxHeight)
+            .aspectRatio(ratio)
+    } else {
+        this
+            .fillMaxWidth(widthFraction)
+            .aspectRatio(ratio)
+    }
 }
 
 /**

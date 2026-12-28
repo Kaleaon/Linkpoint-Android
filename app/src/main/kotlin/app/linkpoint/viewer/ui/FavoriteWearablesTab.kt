@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -85,6 +86,29 @@ internal enum class FavoriteWearablesSortMode {
     NAME,
     RECENT,
     TYPE,
+}
+
+/**
+ * Decides whether the Favorites tab's subfolder strip, search/sort controls, and inline banners
+ * should scroll inside the results list instead of staying pinned above it.
+ *
+ * Keeps the controls pinned on tall portrait/tablet screens, while folding them into the list
+ * when the IME is open, available vertical space is compact (< 420dp), or large accessibility
+ * font scaling (>= 1.3x) squeezes a shorter viewport (< 560dp).
+ */
+internal fun shouldScrollFavoriteWearablesChrome(
+    availableHeight: Dp,
+    effectiveFontScale: Float,
+    imeVisible: Boolean,
+): Boolean {
+    if (imeVisible) return true
+    if (availableHeight < 420.dp) return true
+    val safeFontScale = if (effectiveFontScale.isFinite() && effectiveFontScale > 0f) {
+        effectiveFontScale
+    } else {
+        1f
+    }
+    return safeFontScale >= 1.3f && availableHeight < 560.dp
 }
 
 /**
@@ -268,200 +292,199 @@ internal fun FavoriteWearablesTab(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = densityTokens.screenPadding)
             .testTag("outfits_favorites_tab"),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
-        Spacer(modifier = Modifier.height(densityTokens.microSpacing))
+        val imeVisible = rememberImeVisible()
+        val scrollChromeWithList = shouldScrollFavoriteWearablesChrome(
+            availableHeight = maxHeight,
+            effectiveFontScale = effectiveFontScale,
+            imeVisible = imeVisible,
+        )
 
-        // Subfolder filter chips group + separate "+ Folder" action
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
-            val filterChips: @Composable (Modifier) -> Unit = { stripModifier ->
-                LazyRow(
-                    modifier = stripModifier
-                        .selectableGroup()
-                        .testTag("outfits_favorites_subfolder_row"),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item(key = "all") {
-                        ThemedChip(
-                            label = stringResource(R.string.outfits_favorites_chip_all),
-                            active = selectedSubfolderId == null,
-                            selected = selectedSubfolderId == null,
-                            onClick = { selectedSubfolderIdText = null },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("outfits_favorites_chip_all"),
-                        )
-                    }
-                    items(snapshot.subfolders, key = { it.id }) { folder ->
-                        val isSelected = selectedSubfolderId == folder.id
-                        ThemedChip(
-                            label = folder.name,
-                            active = isSelected,
-                            selected = isSelected,
-                            onClick = { selectedSubfolderIdText = folder.id.toString() },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("outfits_favorites_chip_folder_${folder.id}"),
-                        )
-                    }
-                }
-            }
-            val newFolderAction: @Composable () -> Unit = {
-                ThemedChip(
-                    label = stringResource(R.string.outfits_favorites_action_new_folder),
-                    icon = LinkpointIcons.Action.Add,
-                    selected = null,
-                    enabled = isConnected && !creatingFolder,
-                    onClick = {
-                        newFolderName = ""
-                        createFolderError = null
-                        showCreateFolderDialog = true
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("outfits_favorites_new_folder_chip"),
-                )
-            }
-            if (isCompactFilterStrip) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
-                    filterChips(Modifier.fillMaxWidth())
-                    newFolderAction()
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    filterChips(Modifier.weight(1f))
-                    newFolderAction()
-                }
-            }
-        }
-
-        // Search input + Sort dropdown button (stacks on compact widths or large font scale)
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompactControls = isCompactActionBarSpace(maxWidth, effectiveFontScale)
-            val searchAccessibilityLabel = stringResource(R.string.outfits_favorites_filter_label)
-            val sortLabel = stringResource(sortMode.labelRes())
-            val sortButtonCd = stringResource(R.string.outfits_favorites_sort_cd, sortLabel)
-
-            val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
-                ThemedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },
-                    accessibilityLabel = searchAccessibilityLabel,
-                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                    trailingIcon = if (searchQuery.isNotEmpty()) {
-                        {
-                            ThemedIconButton(
-                                onClick = { searchQuery = "" },
+        val subfolderStripContent: @Composable () -> Unit = {
+            // Subfolder filter chips group + separate "+ Folder" action
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
+                val filterChips: @Composable (Modifier) -> Unit = { stripModifier ->
+                    LazyRow(
+                        modifier = stripModifier
+                            .selectableGroup()
+                            .testTag("outfits_favorites_subfolder_row"),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item(key = "all") {
+                            ThemedChip(
+                                label = stringResource(R.string.outfits_favorites_chip_all),
+                                active = selectedSubfolderId == null,
+                                selected = selectedSubfolderId == null,
+                                onClick = { selectedSubfolderIdText = null },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("outfits_favorites_search_clear"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.outfits_search_clear_cd),
-                                )
-                            }
+                                    .testTag("outfits_favorites_chip_all"),
+                            )
                         }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    modifier = fieldModifier.testTag("outfits_favorites_search_input"),
-                )
-            }
-
-            val sortButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                Box(modifier = buttonModifier) {
-                    ThemedButton(
-                        onClick = { sortMenuExpanded = true },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = densityTokens.buttonContentPadding,
-                        modifier = Modifier
-                            .then(if (isCompactControls) Modifier.fillMaxWidth() else Modifier)
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = sortButtonCd }
-                            .linkpointExpandableSemantics(expanded = sortMenuExpanded)
-                            .testTag("outfits_favorites_sort_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.SlidersHorizontal,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.size(densityTokens.microSpacing))
-                        Text(
-                            text = sortLabel,
-                            maxLines = if (isCompactControls) 2 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    }
-                    ThemedDropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                    ) {
-                        FavoriteWearablesSortMode.entries.forEach { mode ->
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(mode.labelRes())) },
-                                selected = mode == sortMode,
-                                onClick = {
-                                    sortModeName = mode.name
-                                    sortMenuExpanded = false
-                                },
+                        items(snapshot.subfolders, key = { it.id }) { folder ->
+                            val isSelected = selectedSubfolderId == folder.id
+                            ThemedChip(
+                                label = folder.name,
+                                active = isSelected,
+                                selected = isSelected,
+                                onClick = { selectedSubfolderIdText = folder.id.toString() },
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_favorites_sort_${mode.name.lowercase(Locale.ROOT)}"),
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("outfits_favorites_chip_folder_${folder.id}"),
                             )
                         }
                     }
                 }
-            }
-
-            if (isCompactControls) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
-                    searchField(Modifier.fillMaxWidth())
-                    sortButton(Modifier.fillMaxWidth())
+                val newFolderAction: @Composable () -> Unit = {
+                    ThemedChip(
+                        label = stringResource(R.string.outfits_favorites_action_new_folder),
+                        icon = LinkpointIcons.Action.Add,
+                        selected = null,
+                        enabled = isConnected && !creatingFolder,
+                        onClick = {
+                            newFolderName = ""
+                            createFolderError = null
+                            showCreateFolderDialog = true
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("outfits_favorites_new_folder_chip"),
+                    )
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    searchField(Modifier.weight(1f))
-                    sortButton(Modifier)
+                if (isCompactFilterStrip) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        filterChips(Modifier.fillMaxWidth())
+                        newFolderAction()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        filterChips(Modifier.weight(1f))
+                        newFolderAction()
+                    }
                 }
             }
         }
 
-        if (loading) {
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("outfits_favorites_loading"),
-            )
+        val searchSortContent: @Composable () -> Unit = {
+            // Search input + Sort dropdown button (stacks on compact widths or large font scale)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactControls = isCompactActionBarSpace(maxWidth, effectiveFontScale)
+                val searchAccessibilityLabel = stringResource(R.string.outfits_favorites_filter_label)
+                val sortLabel = stringResource(sortMode.labelRes())
+                val sortButtonCd = stringResource(R.string.outfits_favorites_sort_cd, sortLabel)
+
+                val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },
+                        accessibilityLabel = searchAccessibilityLabel,
+                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("outfits_favorites_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.outfits_search_clear_cd),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        modifier = fieldModifier.testTag("outfits_favorites_search_input"),
+                    )
+                }
+
+                val sortButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    Box(modifier = buttonModifier) {
+                        ThemedButton(
+                            onClick = { sortMenuExpanded = true },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = densityTokens.buttonContentPadding,
+                            modifier = Modifier
+                                .then(if (isCompactControls) Modifier.fillMaxWidth() else Modifier)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = sortButtonCd }
+                                .linkpointExpandableSemantics(expanded = sortMenuExpanded)
+                                .testTag("outfits_favorites_sort_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.SlidersHorizontal,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.size(densityTokens.microSpacing))
+                            Text(
+                                text = sortLabel,
+                                maxLines = if (isCompactControls) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false },
+                        ) {
+                            FavoriteWearablesSortMode.entries.forEach { mode ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(mode.labelRes())) },
+                                    selected = mode == sortMode,
+                                    onClick = {
+                                        sortModeName = mode.name
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("outfits_favorites_sort_${mode.name.lowercase(Locale.ROOT)}"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isCompactControls) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        searchField(Modifier.fillMaxWidth())
+                        sortButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        searchField(Modifier.weight(1f))
+                        sortButton(Modifier)
+                    }
+                }
+            }
         }
 
-        statusMessage?.let { msg ->
+        val statusBannerContent: (@Composable (String) -> Unit) = { msg ->
             ThemedInlineStatusBanner(
                 message = msg,
                 tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
@@ -488,125 +511,173 @@ internal fun FavoriteWearablesTab(
             )
         }
 
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("outfits_favorites_list"),
+        Column(
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = densityTokens.sectionSpacing),
         ) {
-            if (displayedEntries.isEmpty() && !loading) {
-                item(key = "empty") {
-                    LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
-                        title = if (snapshot.entries.isEmpty()) {
-                            stringResource(R.string.outfits_favorites_empty_title)
-                        } else {
-                            null
-                        },
-                        message = if (snapshot.entries.isEmpty()) {
-                            stringResource(R.string.outfits_favorites_empty_body)
-                        } else {
-                            stringResource(R.string.outfits_favorites_empty_filtered)
-                        },
-                        scrollable = false,
+            if (!scrollChromeWithList) {
+                Spacer(modifier = Modifier.height(densityTokens.microSpacing))
+                subfolderStripContent()
+                searchSortContent()
+                if (loading) {
+                    LinkpointLoadingState(
+                        layout = LinkpointLoadingLayout.Inline,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("outfits_favorites_empty_state"),
+                            .testTag("outfits_favorites_loading"),
                     )
                 }
-            } else {
-                items(displayedEntries, key = { it.linkItem.id }) { entry ->
-                    val wornEntry = wornWearableByTargetId[entry.targetItemId]
-                        ?: wornWearableByTargetId[entry.linkItem.id]
-                    val isAttached = entry.targetItemId in wornAttachmentIds || entry.linkItem.id in wornAttachmentIds
-                    val isWorn = !entry.isBroken && (wornEntry != null || isAttached)
-                    val isRemoving = entry.linkItem.id in removingLinkIds
-
-                    FavoriteWearableCard(
-                        entry = entry,
-                        inv = inv,
-                        host = host,
-                        wornEntry = wornEntry,
-                        isAttached = isAttached,
-                        isWorn = isWorn,
-                        canMutateOutfit = canMutateOutfit,
-                        canRemoveFavorite = isConnected && !isRemoving,
-                        onWear = { replace ->
-                            val target = entry.resolvedItem ?: entry.linkItem
-                            val res = host.session.wearItemResult(target, replace = replace)
-                            val fallback = if (replace) {
-                                ctx.getString(R.string.outfits_item_wearing, entry.displayName)
-                            } else {
-                                ctx.getString(R.string.outfits_item_added, entry.displayName)
-                            }
-                            handleOutfitResult(res, fallback)
-                        },
-                        onAttach = { add ->
-                            val target = entry.resolvedItem ?: entry.linkItem
-                            val res = host.session.attachInventoryItemResult(target, attachmentPt = 0, add = add)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_wearing, entry.displayName),
-                            )
-                        },
-                        onDetach = {
-                            val pointName = host.session.resolveAttachmentPointName(entry.targetItemId).orEmpty()
-                            val res = host.session.detachInventoryItemResult(entry.targetItemId, pointName)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_detached, entry.displayName),
-                            )
-                        },
-                        onTakeOff = {
-                            val idToTakeOff = wornEntry?.itemId ?: entry.targetItemId
-                            val res = host.session.takeOffWearableItemResult(idToTakeOff)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_took_off, entry.displayName),
-                            )
-                        },
-                        onRemoveFavorite = {
-                            removingLinkIds = removingLinkIds + entry.linkItem.id
-                            scope.launch {
-                                try {
-                                    val _ = host.session.removeFavoriteWearableAsync(entry.linkItem.id)
-                                    statusMessage = ctx.getString(
-                                        R.string.outfits_favorites_removed_notice,
-                                        entry.displayName,
-                                    )
-                                    statusIsError = false
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    statusMessage = e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(
-                                            R.string.outfits_favorites_remove_failed,
-                                            entry.displayName,
-                                        )
-                                    statusIsError = true
-                                } finally {
-                                    removingLinkIds = removingLinkIds - entry.linkItem.id
-                                }
-                            }
-                        },
-                    )
+                statusMessage?.let { msg ->
+                    statusBannerContent(msg)
                 }
             }
 
-            item(key = "sync_footer") {
-                Text(
-                    text = stringResource(R.string.outfits_favorites_sync_footer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = densityTokens.compactSpacing)
-                        .testTag("outfits_favorites_sync_footer"),
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("outfits_favorites_list"),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                contentPadding = PaddingValues(
+                    top = if (scrollChromeWithList) densityTokens.microSpacing else 0.dp,
+                    bottom = densityTokens.sectionSpacing,
+                ),
+            ) {
+                if (scrollChromeWithList) {
+                    item(key = "favorites_subfolder_strip") {
+                        subfolderStripContent()
+                    }
+                    item(key = "favorites_search_sort_row") {
+                        searchSortContent()
+                    }
+                    if (loading) {
+                        item(key = "favorites_loading") {
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Inline,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("outfits_favorites_loading"),
+                            )
+                        }
+                    }
+                    statusMessage?.let { msg ->
+                        item(key = "favorites_status_banner") {
+                            statusBannerContent(msg)
+                        }
+                    }
+                }
+                if (displayedEntries.isEmpty() && !loading) {
+                    item(key = "empty") {
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            title = if (snapshot.entries.isEmpty()) {
+                                stringResource(R.string.outfits_favorites_empty_title)
+                            } else {
+                                null
+                            },
+                            message = if (snapshot.entries.isEmpty()) {
+                                stringResource(R.string.outfits_favorites_empty_body)
+                            } else {
+                                stringResource(R.string.outfits_favorites_empty_filtered)
+                            },
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("outfits_favorites_empty_state"),
+                        )
+                    }
+                } else {
+                    items(displayedEntries, key = { it.linkItem.id }) { entry ->
+                        val wornEntry = wornWearableByTargetId[entry.targetItemId]
+                            ?: wornWearableByTargetId[entry.linkItem.id]
+                        val isAttached = entry.targetItemId in wornAttachmentIds || entry.linkItem.id in wornAttachmentIds
+                        val isWorn = !entry.isBroken && (wornEntry != null || isAttached)
+                        val isRemoving = entry.linkItem.id in removingLinkIds
+
+                        FavoriteWearableCard(
+                            entry = entry,
+                            inv = inv,
+                            host = host,
+                            wornEntry = wornEntry,
+                            isAttached = isAttached,
+                            isWorn = isWorn,
+                            canMutateOutfit = canMutateOutfit,
+                            canRemoveFavorite = isConnected && !isRemoving,
+                            onWear = { replace ->
+                                val target = entry.resolvedItem ?: entry.linkItem
+                                val res = host.session.wearItemResult(target, replace = replace)
+                                val fallback = if (replace) {
+                                    ctx.getString(R.string.outfits_item_wearing, entry.displayName)
+                                } else {
+                                    ctx.getString(R.string.outfits_item_added, entry.displayName)
+                                }
+                                handleOutfitResult(res, fallback)
+                            },
+                            onAttach = { add ->
+                                val target = entry.resolvedItem ?: entry.linkItem
+                                val res = host.session.attachInventoryItemResult(target, attachmentPt = 0, add = add)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_wearing, entry.displayName),
+                                )
+                            },
+                            onDetach = {
+                                val pointName = host.session.resolveAttachmentPointName(entry.targetItemId).orEmpty()
+                                val res = host.session.detachInventoryItemResult(entry.targetItemId, pointName)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_detached, entry.displayName),
+                                )
+                            },
+                            onTakeOff = {
+                                val idToTakeOff = wornEntry?.itemId ?: entry.targetItemId
+                                val res = host.session.takeOffWearableItemResult(idToTakeOff)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_took_off, entry.displayName),
+                                )
+                            },
+                            onRemoveFavorite = {
+                                removingLinkIds = removingLinkIds + entry.linkItem.id
+                                scope.launch {
+                                    try {
+                                        val _ = host.session.removeFavoriteWearableAsync(entry.linkItem.id)
+                                        statusMessage = ctx.getString(
+                                            R.string.outfits_favorites_removed_notice,
+                                            entry.displayName,
+                                        )
+                                        statusIsError = false
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        statusMessage = e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(
+                                                R.string.outfits_favorites_remove_failed,
+                                                entry.displayName,
+                                            )
+                                        statusIsError = true
+                                    } finally {
+                                        removingLinkIds = removingLinkIds - entry.linkItem.id
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+
+                item(key = "sync_footer") {
+                    Text(
+                        text = stringResource(R.string.outfits_favorites_sync_footer),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = densityTokens.compactSpacing)
+                            .testTag("outfits_favorites_sync_footer"),
+                    )
+                }
             }
         }
     }
