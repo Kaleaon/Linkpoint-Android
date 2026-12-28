@@ -1432,7 +1432,7 @@ class AeroGlossContrastContractTest {
                     selected = selected,
                     glassEnabled = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS,
                     minRatio = hcLook.textFloor,
-                    minRimContrast = hcLook.chromeFloor,
+                    minRimRatio = hcLook.chromeFloor,
                     highContrast = true,
                 )
                 assertEquals("$hcTag opaque fallback orbCoreColor alpha", 1f, hcOrb.orbCoreColor.alpha, 0.0001f)

@@ -71,9 +71,9 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossWeights
-import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -574,6 +574,7 @@ internal fun Win95ClassicShell(
                 val isCompressed = fitMetrics.compressionPass > 0
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
+                    val tabInteractionSource = remember(dest) { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -581,11 +582,19 @@ internal fun Win95ClassicShell(
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
+                            .retroBevelChrome(
+                                look = state.look,
+                                polarity = rememberRetroBevelPolarity(
+                                    look = state.look,
+                                    interactionSource = tabInteractionSource,
+                                    selectedOrChecked = active,
+                                ),
+                            )
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
+                                interactionSource = tabInteractionSource,
                             )
                             .shellChatDropTarget(state, dest, navShape)
                             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing)
@@ -666,6 +675,7 @@ internal fun Win95ClassicShell(
                                 }
                             },
                             modifier = Modifier
+                                .padding(3.dp)
                                 .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
@@ -812,13 +822,25 @@ internal fun Win95ClassicShell(
                                             state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
                                         }
                                     val startInteractionSource = remember { MutableInteractionSource() }
+                                    val startBevelPolarity = rememberRetroBevelPolarity(
+                                        look = state.look,
+                                        interactionSource = startInteractionSource,
+                                        selectedOrChecked = startSelected,
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(cs.surface)
-                                            .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = startSelected))
+                                            .retroBevelChrome(look = state.look, polarity = startBevelPolarity)
                                             .semantics { selected = startSelected }
+                                            .themedInteractiveState(
+                                                interactionSource = startInteractionSource,
+                                                enabled = true,
+                                                shape = navShape,
+                                                pointerIcon = PointerIcon.Hand,
+                                                drawBorder = false,
+                                            )
                                             .shellTabFocusRing(startInteractionSource, navShape)
                                             .audioClickable(
                                                 interactionSource = startInteractionSource,
@@ -854,15 +876,24 @@ internal fun Win95ClassicShell(
                                     } else {
                                         state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                     }
+                                val tabInteractionSource = remember(dest) { MutableInteractionSource() }
                                 val tabModifier = itemModifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(navShape)
                                     .background(if (active) cs.surfaceContainerHigh else cs.surface)
-                                    .retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = active))
+                                    .retroBevelChrome(
+                                        look = state.look,
+                                        polarity = rememberRetroBevelPolarity(
+                                            look = state.look,
+                                            interactionSource = tabInteractionSource,
+                                            selectedOrChecked = active,
+                                        ),
+                                    )
                                     .shellTabSelectable(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
+                                        interactionSource = tabInteractionSource,
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
                                     .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp, vertical = LocalLinkpointDensity.current.microSpacing)
@@ -949,7 +980,7 @@ internal fun resolveFrutigerAeroStartOrbColors(
     selected: Boolean,
     glassEnabled: Boolean,
     minRatio: Double = ColorContrast.WCAG_AA_TEXT,
-    minRimContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
 ): FrutigerAeroStartOrbColors {
     val effectiveGlassEnabled = glassEnabled && !highContrast
@@ -963,7 +994,7 @@ internal fun resolveFrutigerAeroStartOrbColors(
         base = orbCoreColor,
         accent = orbGlowColor,
         glassEnabled = effectiveGlassEnabled,
-        minRimContrast = minRimContrast,
+        minRimRatio = minRimRatio,
         highContrast = highContrast,
     )
     val iconTint = ColorContrast.bestOnGlossedColor(
@@ -991,7 +1022,7 @@ internal fun FrutigerAeroStartOrb(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     highContrast: Boolean = LocalLinkpointLook.current.highContrast,
-    minRimContrast: Double = LocalLinkpointLook.current.chromeFloor,
+    minRimRatio: Double = LocalLinkpointLook.current.chromeFloor,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1006,7 +1037,7 @@ internal fun FrutigerAeroStartOrb(
         selected = selected,
         glassEnabled = effectiveGlassEnabled,
         minRatio = look.textFloor,
-        minRimContrast = minRimContrast,
+        minRimRatio = minRimRatio,
         highContrast = highContrast,
     )
     val iconSize = if (size < 40.dp) 16.dp else 18.dp
@@ -1066,7 +1097,7 @@ internal fun FrutigerAeroStartOrb(
                     highlight = orbColors.orbHighlight,
                     glassEnabled = effectiveGlassEnabled,
                     borderWidthPx = rimWidth.toPx(),
-                    minRimContrast = minRimContrast,
+                    minRimRatio = minRimRatio,
                     highContrast = highContrast,
                 )
             }
@@ -1124,7 +1155,14 @@ private fun Win95MenuBarStrip(
                     containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
                     contentColor = cs.onSurface,
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-                    frameModifier = Modifier.retroBevelChrome(look = state.look, polarity = resolveRetroBevelPolarity(selectedOrChecked = expanded)),
+                    frameModifier = Modifier.retroBevelChrome(
+                        look = state.look,
+                        polarity = rememberRetroBevelPolarity(
+                            look = state.look,
+                            interactionSource = interactionSource,
+                            selectedOrChecked = expanded,
+                        ),
+                    ),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
@@ -1323,7 +1361,7 @@ internal fun FrutigerAeroShell(
                         highlight = aeroGlossColors.highlight,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = effectiveGlassEnabled,
-                        minRimContrast = look.chromeFloor,
+                        minRimRatio = look.chromeFloor,
                         highContrast = look.highContrast,
                     )
                     .testTag("shell_frutiger_aero_rail"),
@@ -1383,7 +1421,7 @@ internal fun FrutigerAeroShell(
                             applyMinHeight = false,
                         ),
                         highContrast = look.highContrast,
-                        minRimContrast = look.chromeFloor,
+                        minRimRatio = look.chromeFloor,
                     )
                     aeroRailItems.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -1399,7 +1437,7 @@ internal fun FrutigerAeroShell(
                                         highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
                                         glassEnabled = effectiveGlassEnabled,
-                                        minRimContrast = look.chromeFloor,
+                                        minRimRatio = look.chromeFloor,
                                         highContrast = look.highContrast,
                                     )
                                 } else {
@@ -1472,7 +1510,7 @@ internal fun FrutigerAeroShell(
                                 highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerMedium,
                                 glassEnabled = effectiveGlassEnabled,
-                                minRimContrast = look.chromeFloor,
+                                minRimRatio = look.chromeFloor,
                                 highContrast = look.highContrast,
                             )
                             .padding(
@@ -1521,7 +1559,7 @@ internal fun FrutigerAeroShell(
                                 highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerLarge,
                                 glassEnabled = effectiveGlassEnabled,
-                                minRimContrast = look.chromeFloor,
+                                minRimRatio = look.chromeFloor,
                                 highContrast = look.highContrast,
                             )
                             .testTag("shell_frutiger_aero_dock"),
@@ -1548,7 +1586,7 @@ internal fun FrutigerAeroShell(
                                     rimWidth = chromeRuleWidth,
                                     onClick = { state.onSelectDestination(NavDestination.MORE) },
                                     highContrast = look.highContrast,
-                                    minRimContrast = look.chromeFloor,
+                                    minRimRatio = look.chromeFloor,
                                 )
                             },
                         ) { dest, itemModifier, isScrollable ->
@@ -1565,7 +1603,7 @@ internal fun FrutigerAeroShell(
                                                 highlight = aeroGlossColors.highlight,
                                                 cornerRadius = layout.navIndicatorRadius.topStart,
                                                 glassEnabled = effectiveGlassEnabled,
-                                                minRimContrast = look.chromeFloor,
+                                                minRimRatio = look.chromeFloor,
                                                 highContrast = look.highContrast,
                                             )
                                         } else {

@@ -1566,7 +1566,7 @@ internal fun DesktopTaskbar(
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
                                 highContrast = state.look.highContrast,
-                                minRimContrast = state.look.chromeFloor,
+                                minRimRatio = state.look.chromeFloor,
                             )
                         } else if (isWin95Classic) {
                             val startSelected = if (state.isWide) state.isDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE

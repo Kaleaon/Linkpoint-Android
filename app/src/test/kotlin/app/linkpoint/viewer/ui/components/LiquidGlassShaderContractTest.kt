@@ -755,7 +755,7 @@ class LiquidGlassShaderContractTest {
                         base = base,
                         accent = accent,
                         glassEnabled = glassEnabled,
-                        minRimContrast = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        minRimRatio = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
                         highContrast = true,
                     )
                     val tag = "${palette.key}.$surfaceName(glass=$glassEnabled,hc=true)"

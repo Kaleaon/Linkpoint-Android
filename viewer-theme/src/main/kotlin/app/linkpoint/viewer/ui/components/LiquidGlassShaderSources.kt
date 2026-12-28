@@ -1067,7 +1067,7 @@ fun Modifier.frutigerAeroGloss(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
-    minRimContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
 ): Modifier = drawWithCache {
     val effectiveGlassEnabled = glassEnabled && !highContrast
@@ -1075,7 +1075,7 @@ fun Modifier.frutigerAeroGloss(
     val outerRimColor = resolveFrutigerAeroOuterRimColor(
         base = effectiveBase,
         accent = accent,
-        minRatio = minRimContrast,
+        minRatio = minRimRatio,
     )
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
     val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
@@ -1266,14 +1266,14 @@ fun resolveFrutigerAeroGlossWeights(
     base: Color,
     accent: Color,
     glassEnabled: Boolean,
-    minRimContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
 ): FrutigerAeroGlossWeights {
     val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled && !highContrast)
     val outerRimColor = resolveFrutigerAeroOuterRimColor(
         base = effectiveBase,
         accent = accent,
-        minRatio = minRimContrast,
+        minRatio = minRimRatio,
     )
     if (highContrast) {
         return FrutigerAeroGlossWeights(
@@ -1314,7 +1314,7 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
     drawRim: Boolean = true,
     alphaScale: Float = 1f,
     isChamfered: Boolean = false,
-    minRimContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
@@ -1324,7 +1324,7 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         base = base,
         accent = accent,
         glassEnabled = glassEnabled,
-        minRimContrast = minRimContrast,
+        minRimRatio = minRimRatio,
         highContrast = highContrast,
     )
     val effectiveBase = if (clampedScale < 1f) {
@@ -1683,7 +1683,7 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
     drawRim: Boolean = true,
     drawOuterRim: Boolean = true,
     alphaScale: Float = 1f,
-    minRimContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
@@ -1693,7 +1693,7 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
         base = base,
         accent = accent,
         glassEnabled = glassEnabled,
-        minRimContrast = minRimContrast,
+        minRimRatio = minRimRatio,
         highContrast = highContrast,
     )
     val effectiveBase = if (clampedScale < 1f) {
