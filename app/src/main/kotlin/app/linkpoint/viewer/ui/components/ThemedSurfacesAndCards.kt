@@ -750,6 +750,7 @@ internal fun resolveThemedBorderSpec(
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
     containerColor: Color? = null,
+    enforceMinWidth: Boolean = true,
 ): ThemedBorderSpec {
     val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome()
     val resolvedColor = when {
@@ -768,17 +769,69 @@ internal fun resolveThemedBorderSpec(
 
         else -> look.controlBorder
     }
+    val rawWidth = width ?: look.controlBorderWidth
+    val resolvedWidth = when {
+        suppressForRetroBevel -> 0.dp
+
+        enforceMinWidth && rawWidth > 0.dp && resolvedColor != Color.Transparent ->
+            rawWidth.coerceAtLeast(look.controlBorderWidth)
+
+        else -> rawWidth
+    }
     return ThemedBorderSpec(
-        width = if (suppressForRetroBevel) 0.dp else (width ?: look.controlBorderWidth),
+        width = resolvedWidth,
         color = resolvedColor,
         shape = shape ?: resolveThemedBorderShape(look, role),
     )
+}
+
+internal fun resolveThemedBorderStroke(
+    look: ResolvedLook,
+    border: BorderStroke,
+    enforceContrast: Boolean = true,
+    allowOnRetroBevel: Boolean = false,
+    containerColor: Color? = null,
+    enforceMinWidth: Boolean = true,
+): BorderStroke? {
+    if (!allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor) {
+        return null
+    }
+    val solidColor = (border.brush as? SolidColor)?.value
+    val resolvedColor = if (enforceContrast && solidColor != null) {
+        look.resolveInteractiveBorderColor(
+            color = solidColor,
+            containerColor = containerColor,
+        )
+    } else {
+        solidColor
+    }
+    val isTransparentSolid = resolvedColor == Color.Transparent
+    val resolvedWidth = if (enforceMinWidth && border.width > 0.dp && !isTransparentSolid) {
+        border.width.coerceAtLeast(look.controlBorderWidth)
+    } else {
+        border.width
+    }
+    if (resolvedWidth <= 0.dp) {
+        return null
+    }
+    val brush = if (resolvedColor != null && resolvedColor != solidColor) {
+        SolidColor(resolvedColor)
+    } else {
+        border.brush
+    }
+    return if (resolvedWidth != border.width || brush !== border.brush) {
+        BorderStroke(width = resolvedWidth, brush = brush)
+    } else {
+        border
+    }
 }
 
 /**
  * Draws a look-driven border reading [LocalLinkpointLook.current] border width
  * ([ResolvedLook.controlBorderWidth]), border color ([ResolvedLook.controlBorder]),
  * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
+ * Positive non-[Color.Transparent] widths are clamped to at least
+ * [ResolvedLook.controlBorderWidth] when [enforceMinWidth] is `true`.
  * Active border colors are clamped to at least `3.0:1` against the look's default surfaces
  * and optional [containerColor] unless [enforceContrast] is `false` (for WCAG-exempt disabled
  * states).
@@ -796,6 +849,7 @@ fun Modifier.themedBorder(
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
     containerColor: Color? = null,
+    enforceMinWidth: Boolean = true,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -806,6 +860,7 @@ fun Modifier.themedBorder(
         enforceContrast = enforceContrast,
         allowOnRetroBevel = allowOnRetroBevel,
         containerColor = containerColor,
+        enforceMinWidth = enforceMinWidth,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -818,6 +873,8 @@ fun Modifier.themedBorder(
  * Draws a look-driven border using an explicit [BorderStroke] (for example from
  * [ResolvedLook.borderStroke] or [ResolvedLook.cardBorder]) and semantic shape
  * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
+ * Positive non-[Color.Transparent] widths are clamped to at least
+ * [ResolvedLook.controlBorderWidth] when [enforceMinWidth] is `true`.
  * Active border colors are clamped to at least `3.0:1` against the look's default surfaces
  * and optional [containerColor] unless [enforceContrast] is `false` (for WCAG-exempt disabled
  * states).
@@ -833,31 +890,19 @@ fun Modifier.themedBorder(
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
     containerColor: Color? = null,
+    enforceMinWidth: Boolean = true,
 ): Modifier {
     val look = LocalLinkpointLook.current
-    if (!allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor) {
-        return this
-    }
+    val resolvedBorder = resolveThemedBorderStroke(
+        look = look,
+        border = border,
+        enforceContrast = enforceContrast,
+        allowOnRetroBevel = allowOnRetroBevel,
+        containerColor = containerColor,
+        enforceMinWidth = enforceMinWidth,
+    ) ?: return this
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
-    val resolvedBorder = if (enforceContrast) {
-        val solidColor = (border.brush as? SolidColor)?.value
-        if (solidColor != null) {
-            val clampedColor = look.resolveInteractiveBorderColor(
-                color = solidColor,
-                containerColor = containerColor,
-            )
-            if (clampedColor != solidColor) BorderStroke(border.width, clampedColor) else border
-        } else {
-            border
-        }
-    } else {
-        border
-    }
-    return if (resolvedBorder.width > 0.dp) {
-        this.border(border = resolvedBorder, shape = resolvedShape)
-    } else {
-        this
-    }
+    return this.border(border = resolvedBorder, shape = resolvedShape)
 }
 
 /**

@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
@@ -667,7 +668,12 @@ class StudioPlanCollaboratorsTest {
             prims = listOf(LocalScenePrim(localId = 1L, name = "Box", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f)),
             pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.2f, roughnessFactor = 0.8f)),
             assets = mapOf(
-                texId to PfsBundledAsset(id = texId, extension = "png", bytes = byteArrayOf(1, 2, 3, 4), kind = PfsAssetKind.TEXTURE),
+                texId to PfsBundledAsset(
+                    id = texId,
+                    extension = "png",
+                    bytes = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0xFF.toByte() }, width = 4, height = 4),
+                    kind = PfsAssetKind.TEXTURE,
+                ),
             ),
         )
         val paidTexQuote = AssetUploadQuote(
