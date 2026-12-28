@@ -1,19 +1,39 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -229,5 +250,191 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(megaId, jumpedFolder?.id)
+    }
+
+    @Test
+    fun hygieneSheetInLcarsRendersTitledChromeBadgesAndSegmentedTabsWithTabSwitchAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = lcarsLayout,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    InventoryHygieneSheet(
+                        host = host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // Titled sheet chrome preserves root tag, findings badge in headerActions, and close button.
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_findings_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // All 5 tabs expose Role.Tab, >= 48dp touch targets, and selection semantics.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_row").assertIsDisplayed()
+        for (tab in InventoryHygieneTab.entries) {
+            val node = composeRule.onNodeWithTag(tab.testTag)
+            node.performScrollTo()
+            node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            node.assertHeightIsAtLeast(48.dp)
+        }
+        composeRule.onNodeWithTag("inventory_hygiene_tab_duplicates").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performScrollTo().assertIsNotSelected()
+
+        // Switching tabs updates selection semantics and plays UiInteractionSound.TAB_SWITCH.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").assertIsSelected()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_duplicates").assertIsNotSelected()
+        assertTrue(
+            "Expected UiInteractionSound.TAB_SWITCH on tab change, got $capturedSounds",
+            UiInteractionSound.TAB_SWITCH in capturedSounds,
+        )
+
+        // Close button invokes onDismiss.
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun hygieneSheetAdaptsToPipBoyThemeAndKeepsTabsAccessible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val pipBoyLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.PIP_BOY }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = pipBoyLayout,
+            ) {
+                InventoryHygieneSheet(
+                    host = host,
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_demos")
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_tab_demos").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopPostureUsesBottomSheetAndPreservesVirtualizedListViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folders = baseFolders()
+        val itemsByFolder = linkedMapOf<UUID, MutableList<InventoryItem>>()
+        repeat(8) { idx ->
+            val assetId = UUID.randomUUID()
+            val first = item(parentId = clothingId, name = "Duplicate Jacket $idx", assetId = assetId)
+            val second = item(parentId = receivedId, name = "Duplicate Jacket $idx", assetId = assetId)
+            itemsByFolder.getOrPut(clothingId) { mutableListOf() }.add(first)
+            itemsByFolder.getOrPut(receivedId) { mutableListOf() }.add(second)
+        }
+        val unloadedFolderId = UUID.randomUUID()
+        folders[unloadedFolderId] = InventoryFolder(unloadedFolderId, objectsId, "Pending Box", typeDefault = -1, version = 1)
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = itemsByFolder,
+            loaded = folders.keys - unloadedFolderId,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 400, right = 600, bottom = 420),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    InventoryHygieneSheet(
+                        host = app.host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = 8, totalFolders = 9),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("inventory_hygiene_list")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Lower safe pane is 380dp (< 480dp), so CONTENT_READER falls back to full-width BOTTOM_SHEET
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertDoesNotExist()
+
+        // Virtualized findings list gets generous height (>= 180dp) with only header + tabs pinned
+        val listBounds = composeRule.onNodeWithTag("inventory_hygiene_list").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected virtualized findings list to have >= 180dp visible height in tabletop posture, got ${listBounds.height}",
+            listBounds.height.value >= 180f,
+        )
+
+        // Crawl banner is at the top of the LazyColumn and action footer is reachable by scrolling
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_scan_remaining_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_list")
+            .performScrollToNode(hasTestTag("inventory_hygiene_trash_duplicates_btn"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsDisplayed()
     }
 }

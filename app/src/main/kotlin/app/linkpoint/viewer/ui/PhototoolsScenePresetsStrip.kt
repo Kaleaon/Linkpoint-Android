@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -403,29 +404,28 @@ internal fun PhototoolsScenePresetsStrip(
 
         // Inline Rename card
         renamingPreset?.let { target ->
-            ThemedSurface(
+            ThemedSelectionActionBar(
                 role = ThemedSurfaceRole.CARD,
+                singleRowMinWidth = 420.dp,
+                contentPadding = PaddingValues(density.cardPadding),
+                horizontalSpacing = look.densityTokens.compactSpacing,
+                verticalSpacing = look.densityTokens.compactSpacing,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("phototools_scene_rename_card"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                ) {
+                summary = {
                     ThemedTextField(
                         value = renameInput,
                         onValueChange = { renameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
                         placeholder = { Text(stringResource(R.string.phototools_scene_preset_name_placeholder)) },
                         singleLine = true,
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)
                             .testTag("phototools_scene_rename_input"),
                     )
+                },
+                actions = {
                     ThemedButton(
                         onClick = {
                             if (host.renameUnifiedVisualPreset(target.id, renameInput)) {
@@ -435,7 +435,7 @@ internal fun PhototoolsScenePresetsStrip(
                         enabled = UnifiedVisualPreset.sanitizeName(renameInput).isNotEmpty(),
                         variant = ThemedButtonVariant.PRIMARY,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("phototools_scene_rename_confirm"),
                     ) {
                         Text(stringResource(R.string.phototools_scene_preset_rename_save))
@@ -450,8 +450,8 @@ internal fun PhototoolsScenePresetsStrip(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                }
-            }
+                },
+            )
         }
 
         // Inline notice when any domain was skipped (RLVa lock, thermal throttling, missing asset/rig, etc.)
@@ -521,9 +521,10 @@ private fun SceneDomainToggleRow(
     cameraEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+    val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    ThemedFlowActionRow(
+        horizontalSpacing = compactSpacing,
+        verticalSpacing = compactSpacing,
     ) {
         ThemedChip(
             label = stringResource(R.string.phototools_scene_preset_domain_sky),
@@ -532,8 +533,7 @@ private fun SceneDomainToggleRow(
             accent = cs.primary,
             onClick = onSkyToggle,
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("${tagPrefix}_sky"),
         )
         ThemedChip(
@@ -543,8 +543,7 @@ private fun SceneDomainToggleRow(
             accent = cs.primary,
             onClick = onLookToggle,
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("${tagPrefix}_look"),
         )
         ThemedChip(
@@ -554,8 +553,7 @@ private fun SceneDomainToggleRow(
             accent = cs.primary,
             onClick = onQualityToggle,
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("${tagPrefix}_quality"),
         )
         ThemedChip(
@@ -565,8 +563,7 @@ private fun SceneDomainToggleRow(
             accent = cs.primary,
             onClick = onCameraToggle,
             modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("${tagPrefix}_camera"),
         )
     }
