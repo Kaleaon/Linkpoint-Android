@@ -237,7 +237,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                                 opensDrawer = false,
                             )?.let(performUiAudio)
                         } else {
-                            activeTool = ActiveWorldTool.VOICE_MIXER
+                            openOrToggleVoiceControls(toggle = false)
                             resolveDiscreteWorldActionSound(
                                 action = action,
                                 executed = true,

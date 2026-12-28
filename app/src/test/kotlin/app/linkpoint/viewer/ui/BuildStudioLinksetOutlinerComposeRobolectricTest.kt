@@ -1,18 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -27,6 +32,8 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.Locale
 import java.util.UUID
@@ -362,6 +370,162 @@ class BuildStudioLinksetOutlinerComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("build_linkset_outliner_delink_confirm").performClick()
             composeRule.waitForIdle()
             assertEquals(0L, state.scene.get(chairLeg.localId)?.parentId)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrow320dpComfortableDensityKeepsPartNamesReadableAndBadgesUnclipped() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val comfortableLayout = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+            val rootLocalId = 501L
+            val childLocalId = 502L
+            val rootFullId = UUID(0L, rootLocalId)
+            val childFullId = UUID(0L, childLocalId)
+
+            val parts = listOf(
+                BuildStudioOutlinerPart(
+                    localId = rootLocalId,
+                    fullId = rootFullId,
+                    linkIndex = 1,
+                    isRoot = true,
+                    isChildInLinkset = false,
+                    groupRootLocalId = rootLocalId,
+                    groupSize = 2,
+                    name = "Observatory Dome Root",
+                    isScripted = true,
+                    isLocked = true,
+                    propertiesLoaded = true,
+                    inspectorItem = LinksetPartInspectorItem(
+                        linkIndex = 1,
+                        localId = rootLocalId,
+                        fullId = rootFullId,
+                        isRoot = true,
+                        name = "Observatory Dome Root",
+                        description = "",
+                        creatorId = null,
+                        creatorName = "—",
+                        ownerId = null,
+                        ownerName = "—",
+                        creationDate = 0L,
+                        isScripted = true,
+                        propertiesLoaded = true,
+                    ),
+                ),
+                BuildStudioOutlinerPart(
+                    localId = childLocalId,
+                    fullId = childFullId,
+                    linkIndex = 2,
+                    isRoot = false,
+                    isChildInLinkset = true,
+                    groupRootLocalId = rootLocalId,
+                    groupSize = 2,
+                    name = "Motorized Hatch Panel",
+                    isScripted = true,
+                    isLocked = false,
+                    propertiesLoaded = true,
+                    inspectorItem = LinksetPartInspectorItem(
+                        linkIndex = 2,
+                        localId = childLocalId,
+                        fullId = childFullId,
+                        isRoot = false,
+                        name = "Motorized Hatch Panel",
+                        description = "",
+                        creatorId = null,
+                        creatorName = "—",
+                        ownerId = null,
+                        ownerName = "—",
+                        creationDate = 0L,
+                        isScripted = true,
+                        propertiesLoaded = true,
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = comfortableLayout,
+                ) {
+                    BuildStudioLinksetOutliner(
+                        outlinerKey = "narrow_320dp_test",
+                        parts = parts,
+                        selectedLocalIds = setOf(rootLocalId),
+                        canDelink = true,
+                        showGroupCollapseToggles = true,
+                        onSelectPart = {},
+                        onFocusPart = {},
+                        onDelinkPart = {},
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+
+            // Badged offline root row: Root + Scripted + Locked + group toggle + Focus
+            val rootRowBounds = composeRule.onNodeWithTag("build_linkset_outliner_row_$rootLocalId")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_name_$rootLocalId", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(64.dp)
+            val rootBadgeTags = listOf(
+                "build_linkset_outliner_badge_root_$rootLocalId",
+                "build_linkset_outliner_badge_scripted_$rootLocalId",
+                "build_linkset_outliner_badge_locked_$rootLocalId",
+            )
+            for (badgeTag in rootBadgeTags) {
+                val badgeBounds = composeRule.onNodeWithTag(badgeTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getBoundsInRoot()
+                assertTrue("Expected $badgeTag positive width, got ${badgeBounds.width}", badgeBounds.width > 0.dp)
+                assertTrue("Expected $badgeTag positive height, got ${badgeBounds.height}", badgeBounds.height > 0.dp)
+                assertTrue(
+                    "Expected $badgeTag (${badgeBounds.left}..${badgeBounds.right}) within root row (${rootRowBounds.left}..${rootRowBounds.right})",
+                    badgeBounds.left >= rootRowBounds.left && badgeBounds.right <= rootRowBounds.right,
+                )
+            }
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_group_toggle_$rootLocalId")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_focus_$rootLocalId")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+
+            // Unlocked scripted child row: Scripted + Focus + Delink
+            val childRowBounds = composeRule.onNodeWithTag("build_linkset_outliner_row_$childLocalId")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_name_$childLocalId", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(64.dp)
+            val childBadgeBounds = composeRule.onNodeWithTag(
+                "build_linkset_outliner_badge_scripted_$childLocalId",
+                useUnmergedTree = true,
+            )
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue("Expected child scripted badge positive width", childBadgeBounds.width > 0.dp)
+            assertTrue("Expected child scripted badge positive height", childBadgeBounds.height > 0.dp)
+            assertTrue(
+                "Expected child scripted badge (${childBadgeBounds.left}..${childBadgeBounds.right}) within child row (${childRowBounds.left}..${childRowBounds.right})",
+                childBadgeBounds.left >= childRowBounds.left && childBadgeBounds.right <= childRowBounds.right,
+            )
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_focus_$childLocalId")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_delink_$childLocalId")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
         } finally {
             Locale.setDefault(previousLocale)
         }

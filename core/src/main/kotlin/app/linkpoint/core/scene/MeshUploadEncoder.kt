@@ -50,11 +50,11 @@ object MeshUploadEncoder {
         val normals: FloatArray,
         val uvs: FloatArray,
         val indices: IntArray,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
-        val skinJoints: IntArray? = null,
-        val skinWeights: FloatArray? = null,
     )
 
     /** Canonical material metadata for a single resolved `high_lod` face slot. */
@@ -541,15 +541,6 @@ object MeshUploadEncoder {
                     }
                 }
             }
-            val srcJoints = sm.skinJoints
-            val srcWeights = sm.skinWeights
-            if (outSkinJoints != null && outSkinWeights != null &&
-                srcJoints != null && srcWeights != null &&
-                srcJoints.size >= vCount * 4 && srcWeights.size >= vCount * 4
-            ) {
-                srcJoints.copyInto(outSkinJoints, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-                srcWeights.copyInto(outSkinWeights, destinationOffset = vertCursor * 4, endIndex = vCount * 4)
-            }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
                 outIndices[idxCursor++] = vertCursor + sm.indices[i].coerceIn(0, vCount - 1)
@@ -562,11 +553,11 @@ object MeshUploadEncoder {
             normals = outNormals,
             uvs = outUvs,
             indices = outIndices,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
-            skinJoints = outSkinJoints,
-            skinWeights = outSkinWeights,
         )
     }
 
@@ -1662,7 +1653,7 @@ object MeshUploadEncoder {
                     bufferViews,
                     buffers,
                 )
-                val uvs = MeshUploadSourceDecodeGuards.readMatchingAttribute(
+                val rawUvs = MeshUploadSourceDecodeGuards.readMatchingAttribute(
                     "TEXCOORD_0",
                     2,
                     attrs,
@@ -1670,7 +1661,20 @@ object MeshUploadEncoder {
                     validated.declaredVertices,
                     bufferViews,
                     buffers,
-                ) ?: FloatArray(vertCount * 2)
+                )
+                val uvs = if (rawUvs != null) {
+                    // glTF 2.0 uses top-left UV origin; Second Life LLMesh uses bottom-left UV origin.
+                    FloatArray(rawUvs.size).also { flipped ->
+                        var uvIdx = 0
+                        while (uvIdx + 1 < rawUvs.size) {
+                            flipped[uvIdx] = rawUvs[uvIdx]
+                            flipped[uvIdx + 1] = 1f - rawUvs[uvIdx + 1]
+                            uvIdx += 2
+                        }
+                    }
+                } else {
+                    FloatArray(vertCount * 2)
+                }
                 val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
                 val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }

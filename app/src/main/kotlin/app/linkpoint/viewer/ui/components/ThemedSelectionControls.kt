@@ -260,7 +260,7 @@ fun ThemedChip(
                         .clip(resolvedShape)
                         .roundedTactileBevel(
                             cornerRadius = chipCornerRadius,
-                            raised = selected != true && !isPressed,
+                            raised = !isActiveVisual && !isPressed,
                             drawRim = false,
                             enabled = enabled,
                         )
