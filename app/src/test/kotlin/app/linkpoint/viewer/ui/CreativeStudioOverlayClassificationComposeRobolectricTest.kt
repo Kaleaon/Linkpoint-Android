@@ -110,8 +110,8 @@ class CreativeStudioOverlayClassificationComposeRobolectricTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected PersonaStudioSheet CREATIVE_STUDIO modal width (${modalBounds.width}) to exceed 560.dp and stay <= 860.dp",
-            modalBounds.width > 560.dp && modalBounds.width <= 860.dp + 1.dp,
+            "Expected PersonaStudioSheet CREATIVE_STUDIO modal width (${modalBounds.width}) to exceed 560.dp and stay <= 1040.dp",
+            modalBounds.width > 560.dp && modalBounds.width <= 1040.dp + 1.dp,
         )
     }
 
@@ -163,8 +163,8 @@ class CreativeStudioOverlayClassificationComposeRobolectricTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected PersonaStudioSheet width (${sheetBounds.width}) <= 630.dp at 840dp (>=25% leading clearance)",
-            sheetBounds.width <= 630.dp + 1.dp,
+            "Expected PersonaStudioSheet width (${sheetBounds.width}) <= 808.dp at 840dp (>=32.dp leading clearance)",
+            sheetBounds.width <= 808.dp + 1.dp,
         )
     }
 }

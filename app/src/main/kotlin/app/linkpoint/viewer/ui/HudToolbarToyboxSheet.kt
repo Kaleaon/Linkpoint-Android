@@ -48,7 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -388,8 +388,10 @@ internal fun HudToolbarToyboxSheetBody(
                     modifier = Modifier.testTag("hud_toolbar_no_matches"),
                 )
             } else {
-                AdaptiveTwoColumnGrid(
+                AdaptiveTileGrid(
                     items = availableSpecs,
+                    minColumnWidth = 176.dp,
+                    maxColumns = 4,
                     horizontalSpacing = densityTokens.listSpacing,
                     verticalSpacing = densityTokens.listSpacing,
                 ) { spec, itemModifier ->

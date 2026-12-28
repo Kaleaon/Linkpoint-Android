@@ -126,8 +126,8 @@ enum class AdaptiveSheetArchetype {
     /**
      * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, single-column
      * centered modal capped at `min(640.dp, 85% viewport)` for `600..839.dp`, two-column trailing
-     * side sheet capped at `min(680.dp, 75% viewport)` for `840..1023.dp`, and `860.dp` two-column
-     * centered modal `>= 1024.dp`.
+     * side sheet capped at `min(840.dp, viewport - 32.dp)` for `840..1023.dp` so four `176.dp`
+     * tiles fit at all densities, and `1040.dp` two-column centered modal `>= 1024.dp`.
      */
     CREATIVE_STUDIO,
 }
@@ -247,13 +247,13 @@ fun resolveAdaptiveSheetSpec(
 
             windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = (windowWidthDp * 0.75f).coerceAtMost(680.dp),
+                maxWidth = (windowWidthDp - 32.dp).coerceAtMost(840.dp),
                 twoColumn = true,
             )
 
             else -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = 860.dp,
+                maxWidth = 1040.dp,
                 twoColumn = true,
             )
         }

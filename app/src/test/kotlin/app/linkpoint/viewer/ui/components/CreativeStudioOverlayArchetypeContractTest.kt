@@ -43,30 +43,30 @@ class CreativeStudioOverlayArchetypeContractTest {
             )
         }
 
-        // Wide tablet (840..1023.dp) -> two-column TRAILING_SIDE_SHEET capped at min(680.dp, 75% viewport)
+        // Wide tablet (840..1023.dp) -> two-column TRAILING_SIDE_SHEET capped at min(840.dp, viewport - 32.dp)
         val wideCases = listOf(
-            840.dp to 630.dp,
-            900.dp to 675.dp,
-            920.dp to 680.dp,
-            1023.dp to 680.dp,
+            840.dp to 808.dp,
+            872.dp to 840.dp,
+            920.dp to 840.dp,
+            1023.dp to 840.dp,
         )
         for ((viewportWidth, expectedWidth) in wideCases) {
             val spec = resolveAdaptiveSheetSpec(viewportWidth, AdaptiveSheetArchetype.CREATIVE_STUDIO)
             assertEquals("Expected TRAILING_SIDE_SHEET at $viewportWidth", AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, spec.presentation)
             assertEquals("Expected $expectedWidth maxWidth at $viewportWidth", expectedWidth, spec.maxWidth)
             assertTrue("Expected twoColumn=true at $viewportWidth", spec.twoColumn)
-            val leadingClearanceRatio = (viewportWidth.value - spec.maxWidth.value) / viewportWidth.value
+            val leadingClearance = viewportWidth - spec.maxWidth
             assertTrue(
-                "Expected >= 25% leading viewport clearance at $viewportWidth, got $leadingClearanceRatio",
-                leadingClearanceRatio >= 0.25f - 0.001f,
+                "Expected >= 32.dp leading viewport clearance at $viewportWidth, got $leadingClearance",
+                leadingClearance >= 32.dp,
             )
         }
 
-        // Desktop / large tablet (>= 1024.dp) -> two-column CENTERED_MODAL at 860.dp
+        // Desktop / large tablet (>= 1024.dp) -> two-column CENTERED_MODAL at 1040.dp
         for (viewportWidth in listOf(1024.dp, 1280.dp)) {
             val spec = resolveAdaptiveSheetSpec(viewportWidth, AdaptiveSheetArchetype.CREATIVE_STUDIO)
             assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, spec.presentation)
-            assertEquals(860.dp, spec.maxWidth)
+            assertEquals(1040.dp, spec.maxWidth)
             assertTrue(spec.twoColumn)
         }
     }
@@ -112,11 +112,11 @@ class CreativeStudioOverlayArchetypeContractTest {
             resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CONTENT_READER, lookMeasure = pressMeasure).maxWidth,
         )
         assertEquals(
-            630.dp,
+            808.dp,
             resolveAdaptiveSheetSpec(840.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO, lookMeasure = pressMeasure).maxWidth,
         )
         assertEquals(
-            860.dp,
+            1040.dp,
             resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO, lookMeasure = pressMeasure).maxWidth,
         )
 

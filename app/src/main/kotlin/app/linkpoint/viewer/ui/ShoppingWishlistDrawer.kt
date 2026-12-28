@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,8 +45,8 @@ import app.linkpoint.viewer.teleportToWishlistItem
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -329,7 +327,6 @@ internal fun ShoppingWishlistDrawerContent(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
-    val fontScale = currentEffectiveFontScale()
 
     val comparisons = remember(items) { ShoppingWishlistReducer.compareByCategory(items) }
     var selectedCategory by remember(comparisons) {
@@ -435,50 +432,38 @@ internal fun ShoppingWishlistDrawerContent(
                     }
                 }
 
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val columns = resolveAdaptiveColumnCount(
-                        containerWidth = maxWidth,
-                        effectiveFontScale = fontScale,
-                        maxColumns = 2,
-                        minTwoColumnWidth = 320.dp,
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
-                    ) {
-                        activeComparisons.forEach { group ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.commerce_wishlist_compare_heading, group.category),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                ) {
+                    activeComparisons.forEach { group ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.commerce_wishlist_compare_heading, group.category),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                            )
+                            AdaptiveTileGrid(
+                                items = group.items,
+                                minColumnWidth = 160.dp,
+                                maxColumns = 4,
+                                horizontalSpacing = look.densityTokens.listSpacing,
+                                verticalSpacing = look.densityTokens.listSpacing,
+                            ) { compared, itemModifier ->
+                                ShoppingWishlistComparisonCard(
+                                    compared = compared,
+                                    groupItemCount = group.items.size,
+                                    onWearDemo = onWearDemo,
+                                    onOpenDemoPicker = onOpenDemoPicker,
+                                    onTeleport = onTeleport,
+                                    onToggleDecision = onToggleDecision,
+                                    onRemove = onRemoveItem,
+                                    modifier = itemModifier,
                                 )
-                                group.items.chunked(columns).forEach { rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                                    ) {
-                                        rowItems.forEach { compared ->
-                                            ShoppingWishlistComparisonCard(
-                                                compared = compared,
-                                                groupItemCount = group.items.size,
-                                                onWearDemo = onWearDemo,
-                                                onOpenDemoPicker = onOpenDemoPicker,
-                                                onTeleport = onTeleport,
-                                                onToggleDecision = onToggleDecision,
-                                                onRemove = onRemoveItem,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        repeat(columns - rowItems.size) {
-                                            Spacer(Modifier.weight(1f))
-                                        }
-                                    }
-                                }
                             }
                         }
                     }

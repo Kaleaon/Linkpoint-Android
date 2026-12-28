@@ -13,9 +13,11 @@ import java.io.File
  *    (use `Modifier.adaptiveSheetListHeight(...)` or `Modifier.adaptiveDialogListHeight(...)`
  *    instead) unless opted out with `// guardrail-allow-fixed-sheet-height: <reason>` or
  *    `// guardrail-allow-fixed-dialog-height: <reason>`.
- * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid`) must not clamp container
- *    width to hardcoded `maxWidth = 840.dp` without `PanelContentWidthPolicy.WIDE_GRID` unless
- *    opted out with `// guardrail-allow-grid-width-clamp: <reason>`.
+ * 3. Grid screens (`LazyVerticalGrid` / `CompactChromeAdaptiveGrid` / `AdaptiveTileGrid`) must not
+ *    clamp container width (`ResponsiveScreenContainer` / `ResponsiveLazyColumn` /
+ *    `effectiveResponsiveMaxWidth`) to hardcoded `maxWidth <= 840.dp` without
+ *    `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE` unless opted
+ *    out with `// guardrail-allow-grid-width-clamp: <reason>`.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
  * guardrail tests remain fast, self-contained, and compliant with
@@ -54,12 +56,14 @@ object TabletAdaptiveSizingGuardrailScanner {
     private val UNIFIED_SCROLL_GUARD_RE = Regex(
         """\bif\s*\(\s*(?:is)?[Uu]nified[Ss]croll\s*\)\s*[^:\n]*\bheightIn\s*\(""",
     )
-    private val GRID_CALL_RE = Regex("""\b(LazyVerticalGrid|CompactChromeAdaptiveGrid)\s*\(""")
+    private val GRID_CALL_RE = Regex("""\b(LazyVerticalGrid|CompactChromeAdaptiveGrid|AdaptiveTileGrid)\s*\(""")
     private val WIDTH_CONTAINER_CALL_RE = Regex(
-        """\b(ResponsiveScreenContainer|effectiveResponsiveMaxWidth)\s*\(""",
+        """\b(ResponsiveScreenContainer|ResponsiveLazyColumn|effectiveResponsiveMaxWidth)\s*\(""",
     )
-    private val FIXED_840_MAX_WIDTH_RE = Regex("""\bmaxWidth\s*=\s*840\.dp\b""")
-    private val WIDE_GRID_POLICY_RE = Regex("""\bPanelContentWidthPolicy\s*\.\s*WIDE_GRID\b""")
+    private val FIXED_NARROW_MAX_WIDTH_RE = Regex("""\bmaxWidth\s*=\s*(\d+(?:\.\d+)?)\.dp\b""")
+    private val WIDE_GRID_OR_FULL_WORKSPACE_POLICY_RE = Regex(
+        """\bPanelContentWidthPolicy\s*\.\s*(?:WIDE_GRID|FULL_WORKSPACE)\b""",
+    )
     private val COMPOSABLE_FUN_RE = Regex(
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
     )
@@ -237,13 +241,15 @@ object TabletAdaptiveSizingGuardrailScanner {
             val callName = callMatch.groupValues[1]
             val (args, _, _) = extractCallArgsAndTrailingLambda(masked, callMatch.range.last)
             if (args.isEmpty()) continue
-            val clampMatch = FIXED_840_MAX_WIDTH_RE.find(args) ?: continue
-            if (WIDE_GRID_POLICY_RE.containsMatchIn(args)) continue
+            val clampMatch = FIXED_NARROW_MAX_WIDTH_RE.find(args) ?: continue
+            val maxWidthDp = clampMatch.groupValues[1].toDoubleOrNull() ?: continue
+            if (maxWidthDp > 840.0) continue
+            if (WIDE_GRID_OR_FULL_WORKSPACE_POLICY_RE.containsMatchIn(args)) continue
 
             val line = lineNumberAt(masked, callMatch.range.last + clampMatch.range.first)
             if (hasAllowCommentNearLine(rawLines, line, ALLOW_GRID_WIDTH_COMMENT)) continue
 
-            violations += "$fileName:$line clamps grid container $callName to maxWidth = 840.dp; " +
+            violations += "$fileName:$line clamps grid container $callName to maxWidth = ${clampMatch.groupValues[1]}.dp; " +
                 "use PanelContentWidthPolicy.WIDE_GRID so wide tablets expand past 840dp " +
                 "or document an exception with // $ALLOW_GRID_WIDTH_COMMENT <reason>."
         }

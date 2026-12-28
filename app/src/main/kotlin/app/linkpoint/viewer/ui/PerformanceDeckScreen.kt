@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -138,7 +139,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("performance_deck_screen"),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "set_header") {
@@ -446,6 +447,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                 ThemedToolPanel(
                     title = stringResource(R.string.performance_deck_cue_pad_title),
                     accentColor = MaterialTheme.colorScheme.primary,
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
                     modifier = Modifier.testTag("performance_deck_cue_pad_panel"),
                     headerActions = {
                         ThemedChip(
