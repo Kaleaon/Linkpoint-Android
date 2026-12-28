@@ -1,0 +1,1776 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
+  "schemaVersion": 1,
+  "sourceCommit": "e11a36578ad1d6c4220a038972c2d7d135bb3e50",
+  "contentHash": "sha256:948d058eba137df688d8937dbca95bdb251a4da33c5121af2da5cba4e5830b0c",
+  "sourceContentHash": "sha256:948d058eba137df688d8937dbca95bdb251a4da33c5121af2da5cba4e5830b0c",
+  "screens": [
+    {
+      "id": "Chat",
+      "label": "Chat",
+      "tier": "core",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Chat.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "LOCAL",
+          "code": "· 01"
+        },
+        {
+          "label": "IM",
+          "code": "· 02"
+        },
+        {
+          "label": "GROUP",
+          "code": "· 03"
+        }
+      ]
+    },
+    {
+      "id": "Friends",
+      "label": "Friends",
+      "tier": "core",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Friends.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "ALL",
+          "code": "· 01"
+        },
+        {
+          "label": "ONLINE",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Radar",
+      "label": "Radar",
+      "tier": "core",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Radar.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "AVATAR",
+          "code": "· 01"
+        },
+        {
+          "label": "OBJECT",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Map",
+      "label": "World Map",
+      "tier": "core",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Map.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "WORLD",
+          "code": "· 01"
+        },
+        {
+          "label": "MINI",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "3D View",
+      "label": "3D World",
+      "tier": "core",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/World3D.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "scene",
+      "subViews": [
+        {
+          "label": "CAM",
+          "code": "· 01"
+        },
+        {
+          "label": "GFX",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Inventory",
+      "label": "Inventory",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Inventory.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "ALL",
+          "code": "· 01"
+        },
+        {
+          "label": "RECENT",
+          "code": "· 02"
+        },
+        {
+          "label": "WORN",
+          "code": "· 03"
+        }
+      ]
+    },
+    {
+      "id": "Profile",
+      "label": "Profile",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Profile.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "2ND LIFE",
+          "code": "· 01"
+        },
+        {
+          "label": "PICKS",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Groups",
+      "label": "Groups",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Groups.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "GROUPS",
+          "code": "· 01"
+        },
+        {
+          "label": "ROLES",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Notices",
+      "label": "Notices",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Notices.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "IM",
+          "code": "· 01"
+        },
+        {
+          "label": "SYSTEM",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Teleport",
+      "label": "Teleport",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Teleport.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "LANDMARK",
+          "code": "· 01"
+        },
+        {
+          "label": "HISTORY",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Outfits",
+      "label": "Outfits",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Outfits.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "WORN",
+          "code": "· 01"
+        },
+        {
+          "label": "SAVED",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Objects",
+      "label": "Objects",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Objects.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "NEARBY",
+          "code": "· 01"
+        },
+        {
+          "label": "INSPECT",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Parcel",
+      "label": "Parcel",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Parcel.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "GENERAL",
+          "code": "· 01"
+        },
+        {
+          "label": "MEDIA",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Transactions",
+      "label": "Transactions",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Transactions.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "ALL",
+          "code": "· 01"
+        },
+        {
+          "label": "PAYMENTS",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Mute List",
+      "label": "Mute List",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/MuteList.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": true,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "AVATARS",
+          "code": "· 01"
+        },
+        {
+          "label": "OBJECTS",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Settings",
+      "label": "Settings",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Settings.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "PREFS",
+          "code": "· 01"
+        },
+        {
+          "label": "CACHE",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Cache",
+      "label": "Cache",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Cache.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "PREFS",
+          "code": "· 01"
+        },
+        {
+          "label": "CACHE",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Diagnostics",
+      "label": "Diagnostics",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Diagnostics.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "AGNI",
+          "code": "· 01"
+        },
+        {
+          "label": "ADITI",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Offline Grid",
+      "label": "Offline Grid",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/OfflineGrid.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "STATUS",
+          "code": "· 01"
+        },
+        {
+          "label": "ACCOUNT",
+          "code": "· 02"
+        },
+        {
+          "label": "OAR",
+          "code": "· 03"
+        },
+        {
+          "label": "ASSETS",
+          "code": "· 04"
+        },
+        {
+          "label": "CACHE",
+          "code": "· 05"
+        }
+      ]
+    },
+    {
+      "id": "Grid Console",
+      "label": "Grid Console",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/GridConsole.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "ALL",
+          "code": "· 01"
+        },
+        {
+          "label": "ERRORS",
+          "code": "· 02"
+        }
+      ]
+    },
+    {
+      "id": "Login",
+      "label": "Login",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Login.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "overlay",
+      "subViews": []
+    },
+    {
+      "id": "Search",
+      "label": "Search",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/Search.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": true,
+      "inTabs": false,
+      "inRail": false,
+      "inMoreHub": true,
+      "desktopMode": "floater",
+      "subViews": [
+        {
+          "label": "FRIENDS",
+          "code": "· 01"
+        },
+        {
+          "label": "NEARBY",
+          "code": "· 02"
+        },
+        {
+          "label": "SEARCH",
+          "code": "· 03"
+        }
+      ]
+    },
+    {
+      "id": "More",
+      "label": "More",
+      "tier": "core",
+      "category": "System and Account",
+      "platforms": [
+        "android",
+        "apple",
+        "web",
+        "desktop",
+        "design"
+      ],
+      "reactComponent": "docs/react/src/screens/MoreHub.jsx",
+      "inIndexHtml": true,
+      "inScreenRegistry": false,
+      "inTabs": true,
+      "inRail": true,
+      "inMoreHub": false,
+      "desktopMode": "hub",
+      "subViews": [],
+      "notes": "Canonical 23rd route rendered by MoreHub.jsx; exported via MORE_HUB_ID / MORE_HUB_ENTRY / CANONICAL_ROUTES in constants.js while SCREEN_REGISTRY preserves the 22 resident and tooling screen IDs."
+    }
+  ],
+  "androidUnmodeledScreens": [
+    {
+      "id": "GESTURES",
+      "label": "Gestures",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.GESTURES",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Activate, preview, and bind avatar animation and chat gestures."
+    },
+    {
+      "id": "ASSET_UPLOAD",
+      "label": "Asset Upload",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.ASSET_UPLOAD",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Upload textures, sounds, animations, and mesh assets with L$ fee preview."
+    },
+    {
+      "id": "CONTROLS",
+      "label": "Controls",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.CONTROLS",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Configure touch joystick, camera orbit sensitivity, and hardware gamepad bindings."
+    },
+    {
+      "id": "DESTINATIONS",
+      "label": "Destinations",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.DESTINATIONS",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Browse curated Second Life and OpenSim destination guide regions."
+    },
+    {
+      "id": "SOUND",
+      "label": "Sound",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.SOUND",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Manage parcel audio streams, voice volume, ambient SFX, and media channels."
+    },
+    {
+      "id": "ASSET_BLACKLIST",
+      "label": "Asset Blacklist",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.ASSET_BLACKLIST",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Inspect and manage permanently derendered objects, textures, and sounds."
+    },
+    {
+      "id": "CALENDAR",
+      "label": "Calendar",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.CALENDAR",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "View upcoming in-world events, maturity filters, and teleport reminders."
+    },
+    {
+      "id": "MCP_AGENT",
+      "label": "MCP Agent",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.MCP_AGENT",
+      "androidSource": "MoreScreens.kt",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Configure local Model Context Protocol bridge endpoints, permissions, and tool logs."
+    },
+    {
+      "id": "HELP_GRID_STATUS",
+      "label": "Help & Grid Status",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.HELP_GRID_STATUS",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Display live grid status notices, support documentation, and version diagnostics."
+    },
+    {
+      "id": "REPORT_ABUSE",
+      "label": "Report Abuse",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.REPORT_ABUSE",
+      "androidSource": "MoreScreens.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Submit moderation abuse reports with region coordinates, suspect avatar, and snapshot."
+    },
+    {
+      "id": "DEVELOPER_SETTINGS",
+      "label": "Developer Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.DEVELOPER_SETTINGS",
+      "androidSource": "MoreScreens.kt",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Toggle renderer debug flags, wire packet traces, and experimental viewer features."
+    },
+    {
+      "id": "MY_LAND",
+      "label": "My Land",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.MY_LAND",
+      "androidSource": "MyLandScreen.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "View owned mainland and estate parcels, tier usage, and quick teleport actions."
+    },
+    {
+      "id": "PERFORMANCE_DECK",
+      "label": "Performance Deck",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.PERFORMANCE_DECK",
+      "androidSource": "PerformanceDeckScreen.kt",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Monitor frame timing, thermal headroom, draw-call budgets, and quick graphics presets."
+    },
+    {
+      "id": "AVATAR_RENDER_SETTINGS",
+      "label": "Avatar Render Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.AVATAR_RENDER_SETTINGS",
+      "androidSource": "AvatarRenderSettingsScreen.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Configure avatar complexity limits, impostor thresholds, and per-resident render overrides."
+    },
+    {
+      "id": "EXPERIENCES",
+      "label": "Experiences",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.EXPERIENCES",
+      "androidSource": "ExperiencesScreen.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Inspect allowed, blocked, and admin-owned Second Life experiences and permissions."
+    },
+    {
+      "id": "DEBUG_SETTINGS",
+      "label": "Debug Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.DEBUG_SETTINGS",
+      "androidSource": "DebugSettingsScreen.kt",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Search, inspect, and override runtime viewer debug settings and feature flags."
+    },
+    {
+      "id": "PlanetScreen",
+      "label": "Planet View",
+      "sourceKind": "standalone-screen",
+      "androidSource": "PlanetScreen.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Interactive 3D globe and macro-region overview for cross-grid exploration."
+    },
+    {
+      "id": "ContactsScreen",
+      "label": "Contacts",
+      "sourceKind": "standalone-screen",
+      "androidSource": "ContactsScreen.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [
+        {
+          "label": "FRIENDS",
+          "code": "· 01"
+        },
+        {
+          "label": "GROUPS",
+          "code": "· 02"
+        },
+        {
+          "label": "BLOCKED",
+          "code": "· 03"
+        }
+      ],
+      "summary": "Unified resident directory combining friends, groups, and contact actions."
+    },
+    {
+      "id": "RoutinesAndRulesScreen",
+      "label": "Routines & Rules",
+      "sourceKind": "standalone-screen",
+      "androidSource": "RoutinesAndRulesScreen.kt",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Automation triggers, chat filters, and RLVa/viewer rule management."
+    },
+    {
+      "id": "AutoReplaceSettingsScreen",
+      "label": "Auto-Replace Settings",
+      "sourceKind": "standalone-screen",
+      "androidSource": "AutoReplaceSettingsScreen.kt",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Manage chat text auto-replacement lists, keyword expansions, and import/export."
+    },
+    {
+      "id": "OfflineBuildStudioScreen",
+      "label": "Offline Build Studio",
+      "sourceKind": "standalone-screen",
+      "androidSource": "OfflineBuildStudioScreen.kt",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Author, preview, and export primitive linksets and COLLADA meshes offline."
+    },
+    {
+      "id": "OfflineCompanionHubScreen",
+      "label": "Offline Companion Hub",
+      "sourceKind": "standalone-screen",
+      "androidSource": "OfflineCompanionHubScreen.kt",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Access offline inventory, travel journal, build studio, and local companion tools without a live grid session."
+    },
+    {
+      "id": "RecentPeopleScreen",
+      "label": "Recent People",
+      "sourceKind": "standalone-screen",
+      "androidSource": "RecentPeopleScreen.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Browse recently encountered nearby residents with quick profile, IM, and friend actions."
+    }
+  ],
+  "overlayArchetypes": [
+    {
+      "id": "world-hud-drawer",
+      "name": "World HUD Drawer",
+      "summary": "Non-blocking floating side or bottom drawer anchored over the live 3D viewport so residents can adjust camera, lighting, pose, AO, or quick preferences while watching changes in real time.",
+      "referenceComponent": "docs/react/src/components/WorldHudDrawer.jsx",
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": {
+        "backdropTap": true,
+        "escapeKey": true,
+        "swipeDownOnPhone": true,
+        "explicitActionRequired": false,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "half-height bottom sheet with drag handle",
+          "width": "100%",
+          "maxHeight": "55vh",
+          "scrim": false
+        },
+        "tablet": {
+          "presentation": "docked trailing side drawer",
+          "width": "340px",
+          "maxHeight": "100%",
+          "scrim": false
+        },
+        "desktop": {
+          "presentation": "floating non-modal HUD panel",
+          "width": "360px",
+          "maxHeight": "78vh",
+          "scrim": false
+        }
+      },
+      "tokens": [
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.onpri",
+        "V.outv",
+        "V.rp",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "creative-studio-sheet",
+      "name": "Creative Studio Sheet",
+      "summary": "Structured multi-tab authoring workspace for building prims, editing body shapes, managing BoM layers, scripting LSL, tuning EEP skies, or customizing themes with live preview and dirty-state protection.",
+      "referenceComponent": "docs/react/src/components/CreativeStudioSheet.jsx",
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": {
+        "backdropTap": false,
+        "escapeKey": true,
+        "swipeDownOnPhone": false,
+        "explicitActionRequired": true,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "full-height modal sheet with sticky save bar",
+          "width": "100%",
+          "maxHeight": "94vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "wide two-column studio sheet",
+          "width": "min(720px, 92vw)",
+          "maxHeight": "88vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "resizable floater studio window",
+          "width": "min(860px, 90vw)",
+          "maxHeight": "84vh",
+          "scrim": false
+        }
+      },
+      "tokens": [
+        "V.bg",
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.priC",
+        "V.onpri",
+        "V.outv",
+        "V.rl",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "commerce-confirmation-modal",
+      "name": "Commerce Confirmation Modal",
+      "summary": "High-trust modal confirmation dialog for irreversible Linden Dollar (L$) transfers, land purchases, land sales, and object buys with clear itemized pricing, balance impact, and explicit cancel/confirm actions.",
+      "referenceComponent": "docs/react/src/components/CommerceConfirmationModal.jsx",
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": {
+        "backdropTap": false,
+        "escapeKey": true,
+        "swipeDownOnPhone": false,
+        "explicitActionRequired": true,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "centered or bottom-anchored modal dialog with scrim",
+          "width": "calc(100% - 24px)",
+          "maxHeight": "85vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "centered dialog with scrim",
+          "width": "440px",
+          "maxHeight": "80vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "centered modal dialog with focus trap",
+          "width": "460px",
+          "maxHeight": "76vh",
+          "scrim": true
+        }
+      },
+      "tokens": [
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.onpri",
+        "V.warn",
+        "V.err",
+        "V.outv",
+        "V.rl",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "content-reader-sheet",
+      "name": "Content Reader Sheet",
+      "summary": "Scrollable read-focused inspection sheet for notecards, textures, landmarks, script output, object metadata, group notices, and parcel details with typography scaling and copy/share/teleport actions.",
+      "referenceComponent": "docs/react/src/components/ContentReaderSheet.jsx",
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": {
+        "backdropTap": true,
+        "escapeKey": true,
+        "swipeDownOnPhone": true,
+        "explicitActionRequired": false,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "expandable bottom sheet",
+          "width": "100%",
+          "maxHeight": "88vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "trailing detail sheet",
+          "width": "480px",
+          "maxHeight": "90vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "centered reader modal or inspector floater",
+          "width": "560px",
+          "maxHeight": "82vh",
+          "scrim": true
+        }
+      },
+      "tokens": [
+        "V.bg",
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.outv",
+        "V.rp",
+        "V.rs"
+      ]
+    }
+  ],
+  "androidOverlays": [
+    {
+      "id": "phototools-drawer",
+      "label": "Phototools Drawer",
+      "androidSource": "PhototoolsDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet over 3D viewport",
+        "tablet": "340px trailing HUD drawer preserving 3D canvas",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "places-drawer",
+      "label": "Places Drawer",
+      "androidSource": "PlacesDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for landmarks and favorites",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "poser-drawer",
+      "label": "Poser Drawer",
+      "androidSource": "PoserDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet with joint sliders",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "quick-prefs-drawer",
+      "label": "Quick Prefs Drawer",
+      "androidSource": "QuickPrefsDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for draw distance, LOD, and windlight",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "world-ao-drawer",
+      "label": "World AO Drawer",
+      "androidSource": "WorldAoDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for animation overrider toggles",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "build-studio-sheet",
+      "label": "Build Studio",
+      "androidSource": "BuildStudioSheet.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with prim transform tabs",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "body-shape-studio",
+      "label": "Body Shape Studio",
+      "androidSource": "BodyShapeStudio.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Outfits",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with avatar parameter sliders",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "bom-layer-manager",
+      "label": "BoM Layer Manager",
+      "androidSource": "BomLayerManagerTab.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Outfits",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for Bakes-on-Mesh composite layers",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "lsl-script-editor",
+      "label": "LSL Script Editor",
+      "androidSource": "LslScriptEditorDialog.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/compile action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height monospace code editor sheet",
+        "tablet": "Two-column 720px editor + compiler log sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "eep-editor-dialog",
+      "label": "EEP Environment Editor",
+      "androidSource": "EepEditorDialog.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for sky, water, and day-cycle tracks",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "custom-theme-studio",
+      "label": "Custom Theme Studio",
+      "androidSource": "CustomThemeStudioSection.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Settings",
+      "tier": "secondary",
+      "platforms": [
+        "android",
+        "design"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for palette and layout customization",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "buy-land-modal",
+      "label": "Buy Land Confirmation",
+      "androidSource": "BuyLandModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Confirm Purchase button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with scrim and itemized tier impact",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "sell-land-modal",
+      "label": "Sell Land Confirmation",
+      "androidSource": "SellLandModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or List for Sale button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with buyer and price summary",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "linden-payment-modal",
+      "label": "Linden Dollar Payment",
+      "androidSource": "LindenPaymentModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Transactions",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Pay L$ button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with recipient and balance delta",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "object-buy-sheet",
+      "label": "Object Purchase Confirmation",
+      "androidSource": "ObjectBuySheet.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Buy Object button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with item contents preview and L$ price",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "notecard-viewer-sheet",
+      "label": "Notecard Reader",
+      "androidSource": "NotecardReaderSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "texture-preview-sheet",
+      "label": "Texture & Snapshot Preview",
+      "androidSource": "InventoryMediaPreviewSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with pinch-zoom viewport",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "landmark-detail-sheet",
+      "label": "Landmark Detail Sheet",
+      "androidSource": "InventoryLandmarkInspectorSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Teleport",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with SLURL and Teleport action",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "script-output-sheet",
+      "label": "Script Output & Debug Sheet",
+      "androidSource": "ScriptDebugConsoleSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh monospace log sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "object-inspect-sheet",
+      "label": "Object Inspection Sheet",
+      "androidSource": "ObjectInspectorCards.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet for creator, owner, and land impact",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "group-notice-reader-sheet",
+      "label": "Group Notice Reader",
+      "androidSource": "GroupNoticeCard.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Notices",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with attachment claim action",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "parcel-info-sheet",
+      "label": "Parcel Info & Media Sheet",
+      "androidSource": "UriParcelInspectorDialog.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with covenant and media stream URL",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    }
+  ]
+}

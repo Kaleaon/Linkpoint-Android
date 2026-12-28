@@ -3,10 +3,8 @@ package app.linkpoint.viewer.data
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
-import java.security.InvalidKeyException
 import java.security.KeyStore
-import java.security.ProviderException
-import java.security.UnrecoverableKeyException
+import java.util.WeakHashMap
 import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -73,9 +71,10 @@ internal class AndroidKeyStoreKeyManager(
         val aliasWasReset: Boolean,
     )
 
-    @Volatile
+    private val aliasState = aliasStateFor(backend, alias)
+    private val keyLock = aliasState
     private var cachedKey: SecretKey? = null
-    private val keyLock = Any()
+    private var cachedGeneration = Long.MIN_VALUE
 
     /**
      * Returns the cached [SecretKey], loads an existing key from [backend], or generates a new
@@ -83,9 +82,11 @@ internal class AndroidKeyStoreKeyManager(
      * error and [supportsAliasReset] is enabled, deletes the broken alias and regenerates the key.
      */
     fun getOrCreateKey(): KeyLoadResult {
-        cachedKey?.let { return KeyLoadResult(key = it, aliasWasReset = false) }
         return synchronized(keyLock) {
-            cachedKey?.let { return@synchronized KeyLoadResult(key = it, aliasWasReset = false) }
+            if (cachedGeneration == aliasState.generation) {
+                cachedKey?.let { return@synchronized KeyLoadResult(key = it, aliasWasReset = false) }
+            }
+            cachedKey = null
             val loaded = try {
                 backend.loadKey(alias)
             } catch (e: Exception) {
@@ -96,15 +97,17 @@ internal class AndroidKeyStoreKeyManager(
                 cachedKey = null
                 throw e
             }
-            val active = loaded ?: backend.generateKey(alias)
+            val active = loaded ?: backend.generateKey(alias).also { aliasState.generation++ }
             cachedKey = active
+            cachedGeneration = aliasState.generation
             KeyLoadResult(key = active, aliasWasReset = false)
         }
     }
 
     /**
      * Deletes [alias] and generates a replacement AES-256-GCM key when [failedKey] is still the
-     * active cached handle (or cache is empty). Returns `null` if [supportsAliasReset] is disabled
+     * active cached handle at the shared alias generation. Returns `null` if the failure is stale,
+     * [supportsAliasReset] is disabled,
      * or if alias deletion / key regeneration fails (fail closed).
      */
     fun resetAndRegenerateKey(failedKey: SecretKey?): SecretKey? {
@@ -114,8 +117,9 @@ internal class AndroidKeyStoreKeyManager(
         }
         return synchronized(keyLock) {
             val current = cachedKey
-            if (current != null && failedKey != null && current !== failedKey) {
-                return@synchronized current
+            if (current == null || failedKey !== current || cachedGeneration != aliasState.generation) {
+                cachedKey = null
+                return@synchronized null
             }
             try {
                 resetAliasLocked()
@@ -135,15 +139,32 @@ internal class AndroidKeyStoreKeyManager(
         }
     }
 
+    /** Commit ciphertext only while its in-process alias generation is still current. */
+    fun <T> withCurrentKey(key: SecretKey, action: () -> T): T? = synchronized(keyLock) {
+        if (cachedKey !== key || cachedGeneration != aliasState.generation) return@synchronized null
+        action()
+    }
+
     private fun resetAliasLocked(): SecretKey {
         cachedKey = null
+        // Invalidate other managers even if deletion or generation subsequently fails.
+        aliasState.generation++
         backend.deleteEntry(alias)
         val regenerated = backend.generateKey(alias)
         cachedKey = regenerated
+        cachedGeneration = aliasState.generation
         return regenerated
     }
 
+    private class AliasState(var generation: Long = 0L)
+
     companion object {
+        private val aliases = WeakHashMap<KeyStoreKeyBackend, MutableMap<String, AliasState>>()
+
+        private fun aliasStateFor(backend: KeyStoreKeyBackend, alias: String): AliasState = synchronized(aliases) {
+            aliases.getOrPut(backend) { HashMap() }.getOrPut(alias) { AliasState() }
+        }
+
         fun loadOrCreateDefaultKey(alias: String): SecretKey = AndroidKeyStoreBackend.loadKey(alias) ?: AndroidKeyStoreBackend.generateKey(alias)
 
         /**
@@ -181,13 +202,10 @@ internal class AndroidKeyStoreKeyManager(
                 if (current is AEADBadTagException) {
                     return false
                 }
-                if (current is UnrecoverableKeyException ||
-                    current is KeyPermanentlyInvalidatedException ||
-                    current is InvalidKeyException
-                ) {
-                    return true
-                }
-                if (isKeyInitialization && current is ProviderException) {
+                // Generic InvalidKey/UnrecoverableKey/Provider exceptions may wrap
+                // transient KeyMint or hardware failures. Only an explicit permanent
+                // invalidation authorizes irreversible alias deletion.
+                if (isKeyInitialization && current is KeyPermanentlyInvalidatedException) {
                     return true
                 }
                 val next = current.cause

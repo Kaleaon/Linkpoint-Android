@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -237,6 +238,7 @@ internal fun CalendarScreen(
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,
+                    scrollable = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_tab_row"),
@@ -268,40 +270,39 @@ internal fun CalendarScreen(
                 if (host != null && activeTabId == "watchdog") {
                     LandWatchdogPanel(host = host)
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.event_planner_upcoming_title),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        ThemedButton(
-                            onClick = {
-                                if (title.isBlank()) {
-                                    startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
-                                }
-                                titleError = null
-                                startError = null
-                                minutesError = null
-                                exportError = null
-                                showNewEventSheet = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_new_event_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                    AdaptiveCompactEntityHeader(
+                        horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                        title = {
+                            ThemedSectionTitle(
+                                title = stringResource(R.string.event_planner_upcoming_title),
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.event_planner_new_event_action))
-                        }
-                    }
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    if (title.isBlank()) {
+                                        startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
+                                    }
+                                    titleError = null
+                                    startError = null
+                                    minutesError = null
+                                    exportError = null
+                                    showNewEventSheet = true
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("calendar_new_event_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.event_planner_new_event_action))
+                            }
+                        },
+                    )
 
                     if (reminders.isEmpty()) {
                         ThemedCard(
@@ -320,7 +321,7 @@ internal fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_upcoming_events_section"),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         ) {
                             reminders.forEach { reminder ->
                                 UpcomingReminderCard(
@@ -592,18 +593,17 @@ internal fun CalendarScreen(
                     ) {
                         Text(stringResource(R.string.event_action_save_to_calendar))
                     }
-                    Row(
+                    AdaptiveActionButtonGroup(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) { itemModifier ->
                         ThemedButton(
                             onClick = {
                                 val draft = validateAndBuildDraft() ?: return@ThemedButton
                                 reminderDraft = draft
                             },
                             variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_remind_me_button"),
                         ) {
@@ -640,8 +640,7 @@ internal fun CalendarScreen(
                                 }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("calendar_export_ics_button"),
                         ) {

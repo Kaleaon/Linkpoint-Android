@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,16 +36,20 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerHostPerformanceDeckController
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.data.BuiltInHostCuePreset
 import app.linkpoint.viewer.data.HostCueMacro
 import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -55,7 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Dedicated DJ booth and club host Performance Deck styled with [ThemedToolPanel],
@@ -85,6 +88,12 @@ fun PerformanceDeckScreen(host: ViewerHost) {
         }
     }
 
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val defaultTrackTemplate = stringResource(R.string.performance_deck_default_track_template)
+    val defaultThankYouTemplate = stringResource(R.string.performance_deck_default_thank_you_template)
+    val resolvedTrackTemplate = deckState.config.trackTemplate.ifBlank { defaultTrackTemplate }
+    val resolvedThankYouTemplate = deckState.config.thankYouTemplate.ifBlank { defaultThankYouTemplate }
+
     var showAnnouncerSettings by remember { mutableStateOf(false) }
     var channelDraft by remember(deckState.config.announceChannel) {
         mutableStateOf(deckState.config.announceChannel.toString())
@@ -92,11 +101,11 @@ fun PerformanceDeckScreen(host: ViewerHost) {
     var cooldownDraft by remember(deckState.config.cooldownSeconds) {
         mutableStateOf(deckState.config.cooldownSeconds.toString())
     }
-    var trackTemplateDraft by remember(deckState.config.trackTemplate) {
-        mutableStateOf(deckState.config.trackTemplate)
+    var trackTemplateDraft by remember(deckState.config.trackTemplate, defaultTrackTemplate) {
+        mutableStateOf(resolvedTrackTemplate)
     }
-    var thankTemplateDraft by remember(deckState.config.thankYouTemplate) {
-        mutableStateOf(deckState.config.thankYouTemplate)
+    var thankTemplateDraft by remember(deckState.config.thankYouTemplate, defaultThankYouTemplate) {
+        mutableStateOf(resolvedThankYouTemplate)
     }
 
     var editingCueId by remember { mutableStateOf<String?>(null) }
@@ -125,8 +134,6 @@ fun PerformanceDeckScreen(host: ViewerHost) {
         stringResource(R.string.performance_deck_start_set)
     }
 
-    val numberFormat = remember { NumberFormat.getIntegerInstance() }
-
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -144,7 +151,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                         MaterialTheme.colorScheme.secondary
                     },
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = setToggleLabel,
                             icon = if (deckState.isSetActive) {
                                 LinkpointIcons.Status.PresenceOnline
@@ -197,7 +204,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_announcer_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.performance_deck_announcer_settings),
                             icon = LinkpointIcons.System.Sliders,
                             active = showAnnouncerSettings,
@@ -302,10 +309,20 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                         ?: PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL
                                     val parsedCooldown = cooldownDraft.toIntOrNull()
                                         ?: PerformanceDeckConfig.DEFAULT_COOLDOWN_SECONDS
+                                    val trackToSave = if (trackTemplateDraft.trim() == defaultTrackTemplate.trim()) {
+                                        PerformanceDeckConfig.DEFAULT_TRACK_TEMPLATE
+                                    } else {
+                                        trackTemplateDraft
+                                    }
+                                    val thankToSave = if (thankTemplateDraft.trim() == defaultThankYouTemplate.trim()) {
+                                        PerformanceDeckConfig.DEFAULT_THANK_YOU_TEMPLATE
+                                    } else {
+                                        thankTemplateDraft
+                                    }
                                     host.setPerformanceAnnounceChannel(parsedChannel)
                                     host.setPerformanceCooldownSeconds(parsedCooldown)
-                                    host.setPerformanceTrackTemplate(trackTemplateDraft)
-                                    host.setPerformanceThankYouTemplate(thankTemplateDraft)
+                                    host.setPerformanceTrackTemplate(trackToSave)
+                                    host.setPerformanceThankYouTemplate(thankToSave)
                                     showAnnouncerSettings = false
                                 },
                                 variant = ThemedButtonVariant.TONAL,
@@ -336,7 +353,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
             item(key = "live_set_tip_jar") {
                 val formattedTotal = stringResource(
                     R.string.performance_deck_linden_amount,
-                    numberFormat.format(deckState.totalTipsLinden),
+                    LocaleFormatters.formatInteger(deckState.totalTipsLinden, locale = activeLocale),
                 )
                 val tipCountLabel = pluralStringResource(
                     R.plurals.performance_deck_tip_count,
@@ -401,7 +418,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                 SupporterTipRow(
                                     supporter = supporter,
                                     nowMs = nowMs,
-                                    numberFormat = numberFormat,
+                                    locale = activeLocale,
                                     thankEnabled = !channelZeroBlockedByRlva,
                                     onThank = { val _ = host.thankPerformanceSupporter(supporter.noticeId) },
                                 )
@@ -413,12 +430,25 @@ fun PerformanceDeckScreen(host: ViewerHost) {
 
             item(key = "host_cue_pad") {
                 val cues = deckState.config.cueMacros
+                val defaultCueLabels = BuiltInHostCuePreset.entries.associateWith { preset ->
+                    stringResource(preset.labelRes())
+                }
+                val defaultCueMessages = BuiltInHostCuePreset.entries.associateWith { preset ->
+                    stringResource(preset.messageRes())
+                }
+                val resolvedLabelsById = cues.associate { cue ->
+                    cue.id to (cue.label.takeIf { it.isNotBlank() } ?: cue.preset?.let(defaultCueLabels::get).orEmpty())
+                }
+                val resolvedMessagesById = cues.associate { cue ->
+                    cue.id to (cue.message.takeIf { it.isNotBlank() } ?: cue.preset?.let(defaultCueMessages::get).orEmpty())
+                }
+
                 ThemedToolPanel(
                     title = stringResource(R.string.performance_deck_cue_pad_title),
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_cue_pad_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = if (editingCueId != null) {
                                 stringResource(R.string.performance_deck_done)
                             } else {
@@ -434,8 +464,8 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                     val first = cues.firstOrNull()
                                     if (first != null) {
                                         editingCueId = first.id
-                                        cueLabelDraft = first.label
-                                        cueMessageDraft = first.message
+                                        cueLabelDraft = resolvedLabelsById[first.id].orEmpty()
+                                        cueMessageDraft = resolvedMessagesById[first.id].orEmpty()
                                     }
                                 }
                             },
@@ -445,13 +475,14 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                 ) {
                     HostCuePadGrid(
                         cues = cues,
+                        resolvedLabelsById = resolvedLabelsById,
                         editingCueId = editingCueId,
                         chatEnabled = !channelZeroBlockedByRlva,
                         onCueTap = { cue ->
                             if (editingCueId != null) {
                                 editingCueId = cue.id
-                                cueLabelDraft = cue.label
-                                cueMessageDraft = cue.message
+                                cueLabelDraft = resolvedLabelsById[cue.id].orEmpty()
+                                cueMessageDraft = resolvedMessagesById[cue.id].orEmpty()
                             } else {
                                 val _ = host.triggerPerformanceCueMacro(cue.id)
                             }
@@ -485,10 +516,23 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                             )
                             ThemedButton(
                                 onClick = {
+                                    val editingCue = cues.firstOrNull { it.id == activeEditId }
+                                    val defaultLabel = editingCue?.preset?.let(defaultCueLabels::get)
+                                    val defaultMessage = editingCue?.preset?.let(defaultCueMessages::get)
+                                    val labelToSave = if (defaultLabel != null && cueLabelDraft.trim() == defaultLabel.trim()) {
+                                        ""
+                                    } else {
+                                        cueLabelDraft
+                                    }
+                                    val messageToSave = if (defaultMessage != null && cueMessageDraft.trim() == defaultMessage.trim()) {
+                                        ""
+                                    } else {
+                                        cueMessageDraft
+                                    }
                                     host.updatePerformanceCueMacro(
                                         cueId = activeEditId,
-                                        label = cueLabelDraft,
-                                        message = cueMessageDraft,
+                                        label = labelToSave,
+                                        message = messageToSave,
                                     )
                                     editingCueId = null
                                 },
@@ -525,7 +569,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
 private fun SupporterTipRow(
     supporter: LiveSetSupporterEntry,
     nowMs: Long,
-    numberFormat: NumberFormat,
+    locale: Locale,
     thankEnabled: Boolean,
     onThank: () -> Unit,
 ) {
@@ -536,9 +580,11 @@ private fun SupporterTipRow(
     } else {
         stringResource(R.string.performance_deck_time_minutes_ago, elapsedMinutes)
     }
+    val supporterDisplayName = supporter.supporterName.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.performance_deck_resident_fallback)
     val amountAndTime = stringResource(
         R.string.performance_deck_supporter_meta,
-        numberFormat.format(supporter.amount),
+        LocaleFormatters.formatInteger(supporter.amount, locale = locale),
         relativeTime,
     )
 
@@ -548,7 +594,7 @@ private fun SupporterTipRow(
         verticalSpacing = density.itemSpacing,
         title = {
             Text(
-                text = supporter.supporterName,
+                text = supporterDisplayName,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -595,50 +641,41 @@ private fun SupporterTipRow(
 @Composable
 private fun HostCuePadGrid(
     cues: List<HostCueMacro>,
+    resolvedLabelsById: Map<String, String>,
     editingCueId: String?,
     chatEnabled: Boolean,
     onCueTap: (HostCueMacro) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val columns = if (rememberIsUltraCompactWidth()) 1 else 2
-    val rows = cues.chunked(columns)
-    Column(
+    AdaptiveTileGrid(
+        items = cues,
+        minColumnWidth = 168.dp,
+        maxColumns = 4,
+        horizontalSpacing = density.itemSpacing,
+        verticalSpacing = density.itemSpacing,
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
-    ) {
-        rows.forEach { rowCues ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-            ) {
-                rowCues.forEach { cue ->
-                    val isEditingThis = editingCueId == cue.id
-                    val cueStateDescription = if (isEditingThis) {
-                        stringResource(R.string.performance_deck_edit_cues)
-                    } else {
-                        cue.label
-                    }
-                    ThemedButton(
-                        onClick = { onCueTap(cue) },
-                        enabled = editingCueId != null || chatEnabled,
-                        variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics { stateDescription = cueStateDescription }
-                            .testTag("performance_deck_cue_btn_${cue.id}"),
-                    ) {
-                        Text(
-                            text = cue.label,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (columns > 1 && rowCues.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+    ) { cue, itemModifier ->
+        val isEditingThis = editingCueId == cue.id
+        val resolvedLabel = resolvedLabelsById[cue.id] ?: cue.label
+        val cueStateDescription = if (isEditingThis) {
+            stringResource(R.string.performance_deck_edit_cues)
+        } else {
+            resolvedLabel
+        }
+        ThemedButton(
+            onClick = { onCueTap(cue) },
+            enabled = editingCueId != null || chatEnabled,
+            variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { stateDescription = cueStateDescription }
+                .testTag("performance_deck_cue_btn_${cue.id}"),
+        ) {
+            Text(
+                text = resolvedLabel,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -674,7 +711,7 @@ private fun VenueStreamSwitcherPanel(
             ) {
                 bookmarks.forEach { bookmark ->
                     val isSelected = selectedBookmark?.id == bookmark.id
-                    ThemedHudChip(
+                    ThemedChip(
                         label = bookmark.label,
                         icon = LinkpointIcons.Media.AudioStream,
                         selected = isSelected,
@@ -732,11 +769,16 @@ private fun resolveFeedbackBanner(feedback: PerformanceDeckFeedback): Pair<Strin
     PerformanceDeckFeedback.NoTrackToAnnounce ->
         stringResource(R.string.performance_deck_feedback_no_track) to StatusBadgeTone.WARNING
 
-    is PerformanceDeckFeedback.CueSent ->
-        stringResource(R.string.performance_deck_feedback_cue_sent, feedback.label) to StatusBadgeTone.POSITIVE
+    is PerformanceDeckFeedback.CueSent -> {
+        val cueLabel = feedback.preset?.let { stringResource(it.labelRes()) } ?: feedback.label
+        stringResource(R.string.performance_deck_feedback_cue_sent, cueLabel) to StatusBadgeTone.POSITIVE
+    }
 
-    is PerformanceDeckFeedback.SupporterThanked ->
-        stringResource(R.string.performance_deck_feedback_supporter_thanked, feedback.supporterName) to StatusBadgeTone.POSITIVE
+    is PerformanceDeckFeedback.SupporterThanked -> {
+        val supporterDisplayName = feedback.supporterName.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.performance_deck_resident_fallback)
+        stringResource(R.string.performance_deck_feedback_supporter_thanked, supporterDisplayName) to StatusBadgeTone.POSITIVE
+    }
 
     PerformanceDeckFeedback.RlvaPublicChatBlocked ->
         stringResource(R.string.performance_deck_rlva_chat_blocked) to StatusBadgeTone.WARNING
@@ -755,6 +797,20 @@ private fun resolveFeedbackBanner(feedback: PerformanceDeckFeedback): Pair<Strin
 
     PerformanceDeckFeedback.ParcelPushFailed ->
         stringResource(R.string.performance_deck_feedback_parcel_push_failed) to StatusBadgeTone.ERROR
+}
+
+private fun BuiltInHostCuePreset.labelRes(): Int = when (this) {
+    BuiltInHostCuePreset.WELCOME -> R.string.performance_deck_cue_welcome_label
+    BuiltInHostCuePreset.REQUESTS -> R.string.performance_deck_cue_requests_label
+    BuiltInHostCuePreset.TIP_JAR -> R.string.performance_deck_cue_tipjar_label
+    BuiltInHostCuePreset.NEXT_DJ -> R.string.performance_deck_cue_next_dj_label
+}
+
+private fun BuiltInHostCuePreset.messageRes(): Int = when (this) {
+    BuiltInHostCuePreset.WELCOME -> R.string.performance_deck_cue_welcome_message
+    BuiltInHostCuePreset.REQUESTS -> R.string.performance_deck_cue_requests_message
+    BuiltInHostCuePreset.TIP_JAR -> R.string.performance_deck_cue_tipjar_message
+    BuiltInHostCuePreset.NEXT_DJ -> R.string.performance_deck_cue_next_dj_message
 }
 
 internal fun formatElapsedDuration(totalSeconds: Long): String {

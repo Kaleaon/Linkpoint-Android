@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -743,7 +744,7 @@ class ChatDirectReplyTest {
         )
 
         val receiverSource =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt").readText()
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer.notifications")
         assertTrue(receiverSource.contains("""const val KEY_TEXT_REPLY = "key_direct_reply_text""""))
         assertTrue(receiverSource.contains("RemoteInput.Builder(KEY_TEXT_REPLY)"))
         assertTrue(receiverSource.contains("NotificationCompat.Action.SEMANTIC_ACTION_REPLY"))
@@ -755,8 +756,7 @@ class ChatDirectReplyTest {
         assertTrue(receiverSource.contains("markGroupChatRead("))
 
         val managerSource =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
-                .readText()
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(managerSource.contains("ChatDirectReply.buildReplyAction"))
         assertTrue(managerSource.contains("NotificationCompat.MessagingStyle"))
         assertTrue(managerSource.contains("reconnect = true"))

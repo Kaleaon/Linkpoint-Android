@@ -7,8 +7,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -21,7 +19,7 @@ import java.util.UUID
 class RlvaReachQueryTest {
 
     private fun newSessionWithSelfAvatar(avatarPos: Vec3 = Vec3(128f, 128f, 25f)): Pair<ViewerSession, CoroutineScope> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(
             http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
             scope = scope,
@@ -217,6 +215,36 @@ class RlvaReachQueryTest {
             assertNotNull(session.agentPosition.value)
             assertTrue(session.queryRlvaTouchReach(justOutsideObj.localId, justOutsideObj.position).allowed)
             assertTrue(session.queryRlvaSitReach(justOutsideId).allowed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `touch reach query enforces touchworld, touchall, and fails closed on missing positions under fartouch`() {
+        val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
+        try {
+            val controllerId = UUID(0xBBBB_0009L, 1L)
+            val nearObjId = UUID(0xCCCC_0099L, 1L)
+            val nearObj = SimObject(
+                localId = 701L,
+                fullId = nearObjId,
+                position = Vec3(129.0f, 128f, 25f),
+            )
+            session.scene.putForTest(nearObj)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=n")
+            val blockedByWorld = session.queryRlvaTouchReach(nearObj.localId, nearObj.position)
+            assertFalse(blockedByWorld.allowed)
+            assertEquals(RlvaTouchBlockReason.TOUCH_RESTRICTED, blockedByWorld.blockReason)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld:$nearObjId=add")
+            assertTrue(session.queryRlvaTouchReach(nearObj.localId, nearObj.position).allowed)
+
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@touchworld=y,fartouch:0=n")
+            val missingTarget = session.queryRlvaTouchReach(9999L, Vec3.ZERO)
+            assertFalse("Unknown target position under @fartouch must fail closed", missingTarget.allowed)
+            assertEquals(RlvaTouchBlockReason.MISSING_POSITION, missingTarget.blockReason)
         } finally {
             scope.cancel()
         }

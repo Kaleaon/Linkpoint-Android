@@ -1,15 +1,17 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit tests for Issue #36 (`WorldRenderer.surfaceDestroyed` -> `Engine.destroySwapChain` ANR):
@@ -21,32 +23,7 @@ class SwapChainLifecycleTest {
 
     private data class FakeSwapChain(val id: String)
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `surfaceDestroyed destroys SwapChain synchronously and flushes before and after destroySwapChain`() {
@@ -799,7 +776,7 @@ class SwapChainLifecycleTest {
 
     @Test
     fun `worldRenderer guards attach teardown, surfaceChanged dimensions, and windowed doFrame surface readiness`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
 
         val attachStart = src.indexOf("fun attach(sv: WorldSurfaceView) {")
         val attachEnd = src.indexOf("fun attachExternalDisplay(", startIndex = attachStart)
@@ -863,7 +840,7 @@ class SwapChainLifecycleTest {
 
     @Test
     fun `worldRenderer routes surface teardown through SwapChainLifecycleCoordinator and gates update on beginFrame`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
 
         val destroyedStart = src.indexOf("\n    fun surfaceDestroyed(holder: SurfaceHolder) {")
         val doFrameStart = src.indexOf("\n    fun doFrame(frameTimeNanos: Long) {")
@@ -2491,5 +2468,179 @@ class SwapChainLifecycleTest {
                 events,
             )
         }
+    }
+
+    @Test
+    fun `coordinator catches immediate and deferred creation exceptions, invokes onCreateFailure, leaves SwapChain null, and recovers`() {
+        var backendDrained = true
+        val destroyed = mutableListOf<FakeSwapChain>()
+        val failures = mutableListOf<Throwable>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { destroyed += it },
+            onCreateFailure = { failures += it },
+        )
+
+        // 1. Immediate window creation failure leaves windowSwapChain null and invokes onCreateFailure.
+        val err1 = IllegalStateException("native window create failed")
+        val immediateResult = coordinator.onSurfaceCreated { throw err1 }
+        assertNull(immediateResult)
+        assertNull(coordinator.windowSwapChain)
+        assertEquals(listOf(err1), failures)
+
+        // Recovery after immediate failure succeeds cleanly.
+        val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        assertEquals(FakeSwapChain("win-1"), win1)
+        assertSame(win1, coordinator.windowSwapChain)
+
+        // 2. Synchronous in-place replacement failure destroys previous SwapChain and leaves windowSwapChain null.
+        val err2 = RuntimeException("in-place window create failed")
+        val replaceResult = coordinator.onSurfaceCreated { throw err2 }
+        assertNull(replaceResult)
+        assertNull(coordinator.windowSwapChain)
+        assertEquals(listOf(win1), destroyed)
+        assertEquals(listOf(err1, err2), failures)
+
+        // 3. Immediate external creation failure leaves externalSwapChain null and invokes onCreateFailure.
+        val err3 = IllegalStateException("native external create failed")
+        val extFailResult = coordinator.onExternalSurfaceCreated { throw err3 }
+        assertNull(extFailResult)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(listOf(err1, err2, err3), failures)
+
+        // 4. Deferred window creation failure during drainPending leaves windowSwapChain null and still runs pending external creation.
+        val win2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }!!
+        backendDrained = false
+        val err4 = IllegalStateException("deferred window create failed")
+        assertNull(coordinator.onSurfaceCreated { throw err4 })
+        assertNull(coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-after-window-fail") })
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue(coordinator.hasPendingExternalCreate)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull(coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertEquals(FakeSwapChain("ext-after-window-fail"), coordinator.externalSwapChain)
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertEquals(listOf(win1, win2), destroyed)
+        assertEquals(listOf(err1, err2, err3, err4), failures)
+
+        // 5. Deferred external creation failure during drainPending leaves externalSwapChain null and invokes onCreateFailure.
+        backendDrained = false
+        val err5 = IllegalStateException("deferred external create failed")
+        assertNull(coordinator.onExternalSurfaceCreated { throw err5 })
+        assertTrue(coordinator.hasPendingExternalCreate)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertNull(coordinator.externalSwapChain)
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertEquals(listOf(err1, err2, err3, err4, err5), failures)
+
+        // Subsequent valid creations succeed cleanly.
+        val winRecovered = coordinator.onSurfaceCreated { FakeSwapChain("win-recovered") }
+        val extRecovered = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-recovered") }
+        assertEquals(FakeSwapChain("win-recovered"), winRecovered)
+        assertSame(winRecovered, coordinator.windowSwapChain)
+        assertEquals(FakeSwapChain("ext-recovered"), extRecovered)
+        assertSame(extRecovered, coordinator.externalSwapChain)
+    }
+
+    @Test
+    fun `coordinator and createSwapChainGuarded rethrow CancellationException without invoking failure callbacks`() {
+        var backendDrained = true
+        val coordinatorFailures = mutableListOf<Throwable>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = {},
+            onCreateFailure = { coordinatorFailures += it },
+        )
+
+        val cancelImmediate = CancellationException("cancelled immediate window")
+        try {
+            val _ = coordinator.onSurfaceCreated { throw cancelImmediate }
+            fail("Expected CancellationException to propagate from onSurfaceCreated")
+        } catch (ce: CancellationException) {
+            assertSame(cancelImmediate, ce)
+        }
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinatorFailures.isEmpty())
+
+        val cancelExternal = CancellationException("cancelled immediate external")
+        try {
+            val _ = coordinator.onExternalSurfaceCreated { throw cancelExternal }
+            fail("Expected CancellationException to propagate from onExternalSurfaceCreated")
+        } catch (ce: CancellationException) {
+            assertSame(cancelExternal, ce)
+        }
+        assertNull(coordinator.externalSwapChain)
+        assertTrue(coordinatorFailures.isEmpty())
+
+        // Deferred drainPending must also propagate CancellationException.
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-active") }
+        backendDrained = false
+        val cancelDeferred = CancellationException("cancelled deferred window")
+        assertNull(coordinator.onSurfaceCreated { throw cancelDeferred })
+        assertTrue(coordinator.hasPendingWindowCreate)
+
+        backendDrained = true
+        try {
+            val _ = coordinator.drainPending()
+            fail("Expected CancellationException to propagate from drainPending")
+        } catch (ce: CancellationException) {
+            assertSame(cancelDeferred, ce)
+        }
+        assertNull(coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertTrue(coordinatorFailures.isEmpty())
+
+        // createSwapChainGuarded must also propagate CancellationException without invoking onFailure.
+        var guardedFailureCalled = false
+        val cancelGuarded = CancellationException("cancelled guarded")
+        try {
+            val _ = createSwapChainGuarded<FakeSwapChain>(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = { throw cancelGuarded },
+                onFailure = { guardedFailureCalled = true },
+            )
+            fail("Expected CancellationException to propagate from createSwapChainGuarded")
+        } catch (ce: CancellationException) {
+            assertSame(cancelGuarded, ce)
+        }
+        assertFalse(guardedFailureCalled)
+    }
+
+    @Test
+    fun `all main-thread engine createSwapChain call sites in world module are guarded`() {
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
+        val callRegex = Regex("""engine\.createSwapChain\s*\(""")
+        val guardedRegex = Regex("""createSwapChainGuarded\s*\(""")
+        val headlessWarmupRegex = Regex("""runCatching\s*\{\s*engine\.createSwapChain\s*\(\s*1\s*,\s*1\s*,\s*0L\s*\)""")
+        val videoEncoderRegex = Regex("""swapChain\s*=\s*engine\.createSwapChain\s*\(\s*inputSurface\b""")
+
+        var totalCallSites = 0
+        val unguardedSnippets = mutableListOf<String>()
+        var match = callRegex.find(src)
+        while (match != null) {
+            totalCallSites++
+            val windowStart = (match.range.first - 450).coerceAtLeast(0)
+            val windowEnd = (match.range.last + 80).coerceAtMost(src.length - 1)
+            val window = src.slice(windowStart..windowEnd)
+            val isGuarded = guardedRegex.find(window) != null ||
+                headlessWarmupRegex.find(window) != null ||
+                videoEncoderRegex.find(window) != null
+            if (!isGuarded) {
+                unguardedSnippets += window.trim()
+            }
+            match = callRegex.find(src, match.range.last + 1)
+        }
+
+        assertTrue("Expected at least 9 engine.createSwapChain call sites in world module, found $totalCallSites", totalCallSites >= 9)
+        assertTrue(
+            "Found unguarded engine.createSwapChain call site(s) in world module:\n${unguardedSnippets.joinToString("\n---\n")}",
+            unguardedSnippets.isEmpty(),
+        )
     }
 }

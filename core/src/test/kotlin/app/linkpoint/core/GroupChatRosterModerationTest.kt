@@ -15,9 +15,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -273,7 +270,7 @@ class GroupChatRosterModerationTest {
     fun groupRosterTracksEnterLeaveModeratorMutesAndUnknownNamesWithoutTouchingConferences() = runBlocking {
         GroupRosterTestSim().use { sim ->
             val http = FakeModerationHttp()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(scope = scope, http = http)
             try {
                 session.connect(login(sim))
@@ -394,7 +391,7 @@ class GroupChatRosterModerationTest {
     fun groupRosterClearsOnLeaveForceCloseEvictionAndLogout() = runBlocking {
         GroupRosterTestSim().use { sim ->
             val http = FakeModerationHttp()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(scope = scope, http = http)
             try {
                 session.connect(login(sim))
@@ -489,7 +486,7 @@ class GroupChatRosterModerationTest {
     fun setGroupParticipantMutePostsLlsdMuteUpdateAndHandlesRejectionsAndSelfMute() = runBlocking {
         GroupRosterTestSim().use { sim ->
             val http = FakeModerationHttp()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(scope = scope, http = http)
             try {
                 session.connect(login(sim))
@@ -578,7 +575,7 @@ class GroupChatRosterModerationTest {
     fun setGroupParticipantMuteFailsCleanlyWhenChatSessionRequestCapabilityIsUnavailable() = runBlocking {
         GroupRosterTestSim().use { sim ->
             val http = FakeModerationHttp(advertiseChatSessionCap = false)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(scope = scope, http = http)
             try {
                 // Disconnected state returns NOT_CONNECTED
@@ -617,7 +614,7 @@ class GroupChatRosterModerationTest {
     fun liveGroupRosterIgnoresInactiveGroupsEnforcesCapsAndBoundsNameLookups() = runBlocking {
         GroupRosterTestSim().use { sim ->
             val http = FakeModerationHttp()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,

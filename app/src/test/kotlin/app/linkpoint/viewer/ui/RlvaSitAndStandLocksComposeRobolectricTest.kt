@@ -1,8 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -20,14 +31,31 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -294,5 +322,207 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         assertNull(
             sitSlice.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
+    }
+
+    @Composable
+    private fun rememberTestWorldScreenState(
+        app: TestLinkpointApp,
+        renderer: WorldRenderEngine,
+    ): WorldScreenState {
+        val owner = LocalLifecycleOwner.current
+        val density = LocalDensity.current
+        val focusManager = LocalFocusManager.current
+        val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val scope = rememberCoroutineScope()
+        val hostWindowView = remember { View(app) }
+        val backPreviewState = rememberPredictiveBackPreviewState()
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+        )
+        val state = remember(renderer, app.host) {
+            WorldScreenState(
+                host = app.host,
+                renderer = renderer,
+                selection = renderer to status,
+                engineHolder = arrayOf(renderer),
+                composedRendererHolder = arrayOf(renderer),
+                ctx = app,
+                focusManager = focusManager,
+                hostWindowView = hostWindowView,
+                scope = scope,
+                isActiveFlow = MutableStateFlow(true),
+                xrManager = OpenXrSessionManager(context = app, displayRotationProvider = { 0 }),
+                gyroViewfinder = HandheldGyroViewfinderController(context = app, displayRotationProvider = { 0 }),
+                gyroController = GyroCameraController(context = app, displayRotationProvider = { 0 }),
+                decoupledYawState = DecoupledYawAccumulator(0f),
+                dragAndStylusState = WorldDragAndStylusState(),
+                worldBackPreviewState = backPreviewState,
+                selectedSnapshotFormatState = mutableStateOf(SnapshotFormat.JPEG),
+                selectedSnapshotResolutionState = mutableStateOf(SnapshotResolution.NATIVE),
+                compositionGuideModeState = mutableStateOf(CompositionGuideMode.OFF),
+                showAspectFrameMaskState = mutableStateOf(false),
+                customSnapshotSizeState = mutableStateOf(CustomSnapshotSize()),
+                phototoolsCaptureModeState = mutableStateOf(PhototoolsCaptureMode.PHOTO),
+                selectedVideoResolutionState = mutableStateOf(VideoResolution.HD_720P),
+                selectedVideoAudioModeState = mutableStateOf(VideoAudioMode.WORLD_AUDIO),
+                selectedReplayWindowSecondsState = mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS),
+                dockedDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                lastNonPeekDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                initialIsActive = true,
+                initialLifecycleResumed = true,
+            )
+        }
+        state.owner = owner
+        state.density = density
+        state.inputModeManager = inputModeManager
+        state.windowInfo = windowInfo
+        return state
+    }
+
+    private fun createDockedOverlayTestMetrics(
+        dockedTrailingDrawerActive: Boolean = false,
+    ): WorldHudLayoutMetrics {
+        val widthDp = 411.dp
+        val heightDp = 891.dp
+        return WorldHudLayoutMetrics(
+            maxWidth = widthDp,
+            maxHeight = heightDp,
+            isCompactPhone = false,
+            isCompactHeight = false,
+            isTabletViewport = false,
+            isNarrowActionStack = false,
+            isCompactMinimap = false,
+            isCompactChatBar = false,
+            viewportMaxHeight = heightDp,
+            joystickDiameter = 96.dp,
+            dpadButtonSize = 48.dp,
+            movementButtonSize = 48.dp,
+            movementSpacing = 6.dp,
+            topEssentialsChipMinHeight = HUD_MIN_TOUCH_TARGET,
+            topEssentialsSpacing = 6.dp,
+            actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+            actionSpacing = 6.dp,
+            chatBarMaxWidth = 360.dp,
+            chatBarMinHeight = HUD_MIN_TOUCH_TARGET,
+            minimapScale = 1f,
+            bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+            pick = null,
+            banner = null,
+            extraHudPadH = 0.dp,
+            extraHudPadTop = 0.dp,
+            extraHudPadBottom = 0.dp,
+            dockedViewportHostActive = dockedTrailingDrawerActive,
+            dockedHostLayout = computeDockedToolHostLayout(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = heightDp,
+                hudTopClearance = 56.dp,
+            ),
+            dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+            trailingDrawerClearance = 0.dp,
+            topStartAvailableWidth = 320.dp,
+            chatBarVisible = true,
+            hudBottomClearance = 0.dp,
+            bottomCenterClearance = 0.dp,
+            anyBottomSheetExpanded = false,
+            protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+            imeBottomInsetDp = 0.dp,
+            minimapClearance = WorldMinimapAndBannerClearance(
+                minimapTopClearance = 56.dp,
+                bottomReservedForMinimap = 0.dp,
+                minimapBudget = WorldMinimapBudget(
+                    widthDp = 160.dp,
+                    canvasSizeDp = 144.dp,
+                    totalHeightDp = 180.dp,
+                    collapsedToPill = false,
+                ),
+                topBannerLayout = TopBannerSlotLayout(
+                    maxWidthDp = 320.dp,
+                    endPaddingDp = 12.dp,
+                ),
+            ),
+            resolved2dClusterPlacements = emptyMap(),
+        )
+    }
+
+    @Test
+    fun worldDockedStandUpButtonDisablesForHud2dEditLayoutAndModalOverlaysWhilePreservingRlvaLock() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111114")
+        val chairId = UUID.fromString("22222222-2222-4222-8222-222222222225")
+        val chair = SimObject(
+            localId = 204L,
+            fullId = chairId,
+            position = Vec3(129f, 128f, 25f),
+        )
+        configureSession(app, selfId, chair, seated = true, rlvaEnabled = true)
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        lateinit var worldState: WorldScreenState
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                worldState = rememberTestWorldScreenState(app = app, renderer = renderer)
+                Box(modifier = Modifier.size(411.dp, 891.dp)) {
+                    worldState.WorldDockedOverlayBand(
+                        boxScope = this,
+                        metrics = createDockedOverlayTestMetrics(),
+                    )
+                }
+            }
+        }
+        composeRule.runOnUiThread {
+            worldState.connectionState = ConnectionState.CONNECTED
+            worldState.isSeated = true
+            worldState.rlvaCanUnsit = true
+            worldState.hud2dEditLayoutMode = false
+            worldState.hudMenuOpen = false
+        }
+        composeRule.waitForIdle()
+
+        val standNode = composeRule.onNodeWithTag("world_stand_up_button")
+        assertFalse(worldState.anyOverlayOpen)
+        val _ = standNode.assertIsDisplayed().assertIsEnabled()
+        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+
+        // 2D HUD edit layout mode sets anyOverlayOpen = true and disables Stand Up without RLVa lock semantics.
+        composeRule.runOnUiThread {
+            worldState.hud2dEditLayoutMode = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
+        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Modal overlays (such as the HUD menu) also disable Stand Up without RLVa lock semantics.
+        composeRule.runOnUiThread {
+            worldState.hud2dEditLayoutMode = false
+            worldState.hudMenuOpen = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(worldState.anyOverlayOpen)
+        val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
+        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Clearing overlays and applying RLVa @unsit=n preserves the localized RLVa locked state description.
+        composeRule.runOnUiThread {
+            worldState.hudMenuOpen = false
+            worldState.rlvaCanUnsit = false
+        }
+        composeRule.waitForIdle()
+        assertFalse(worldState.anyOverlayOpen)
+        val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(
+            app.getString(R.string.world_rlva_locked_state),
+            standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        // Removing the RLVa lock re-enables Stand Up.
+        composeRule.runOnUiThread {
+            worldState.rlvaCanUnsit = true
+        }
+        composeRule.waitForIdle()
+        val _ = standNode.assertIsDisplayed().assertIsEnabled()
+        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
     }
 }
