@@ -30,6 +30,8 @@ string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
+string:attach_picker_filter_hud
+string:attach_picker_point_occupied_multiple
 string:automation_trigger_network_wifi
 string:blacklist_summary_counts
 string:calendar_duration_minutes_chip
@@ -89,6 +91,7 @@ string:offline_hub_journal_slurl_label
 string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
+string:outfits_hud_anchor_stacked
 string:performance_deck_linden_amount
 string:performance_deck_supporter_meta
 string:planet_readout_position
@@ -330,6 +333,7 @@ string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:settings_outfits_appearance_shape_category_torso
+string:outfits_slot_region_torso
 plurals:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_manual_general
@@ -1455,6 +1459,7 @@ string:dest_grid_console_severity_info
 string:shell_desktop_menu_file
 string:split_detail_label_area
 [values-it]
+string:outfits_slot_region_torso
 string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_offset_u
