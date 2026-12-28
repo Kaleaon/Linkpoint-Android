@@ -9,8 +9,10 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -205,18 +207,19 @@ object SecondLifeAlphaZoneMap {
     )
 
     /**
-     * Closed normalized UV polygons per [AlphaBodyZone] aligned to [SecondLifeUvTemplates]:
+     * Closed normalized UV polygons per [AlphaBodyZone] aligned to [SecondLifeUvTemplates] in
+     * canonical top-down Second Life UV coordinates (`p.v = 1.0 - v_gl`):
      * - `HEAD_ALPHA`: full head/scalp UV island (`0.04..0.96, 0.04..0.96`).
      * - `UPPER_ALPHA`:
-     *   - Front torso island: `u = 0.04..0.48, v = 0.08..0.56`
-     *   - Back torso island: `u = 0.52..0.96, v = 0.08..0.56`
-     *   - Arm island: `u = 0.04..0.60, v = 0.60..0.94` (upper half = Left arm, lower half = Right arm;
-     *     `u = 0.04..0.28` upper arm, `0.28..0.48` forearm, `0.48..0.60` wrist/cuff)
-     *   - Hand island: `u = 0.64..0.96, v = 0.60..0.94` (left half = Left hand, right half = Right hand)
+     *   - Arm island: `u = 0.04..0.60, v = 0.01..0.42` (canonical overlapping left/right SL arm
+     *     island: `u = 0.04..0.30` upper arm, `0.28..0.60` forearm/wrist)
+     *   - Hand island: `u = 0.64..0.96, v = 0.01..0.42` (canonical overlapping left/right SL hand island)
+     *   - Front torso island: `u = 0.04..0.48, v = 0.45..0.96`
+     *   - Back torso island: `u = 0.52..0.96, v = 0.45..0.96`
      * - `LOWER_ALPHA`:
      *   - Front pelvis/legs island: `u = 0.04..0.48, v = 0.06..0.80`
      *   - Back pelvis/legs island: `u = 0.52..0.96, v = 0.06..0.80`
-     *   - Foot islands: Left `0.06..0.46, 0.80..0.97`, Right `0.54..0.94, 0.80..0.97`
+     *   - Foot islands: Left `0.07..0.45, 0.81..0.995`, Right `0.55..0.93, 0.81..0.995`
      */
     private val UV_POLYGONS_BY_ZONE: Map<AlphaBodyZone, List<UvPolygon>> = mapOf(
         // HEAD_ALPHA
@@ -226,48 +229,48 @@ object SecondLifeAlphaZoneMap {
         // UPPER_ALPHA
         AlphaBodyZone.NECK to listOf(
             // Front neckline
-            uvPoly(0.16f, 0.08f, 0.36f, 0.08f, 0.36f, 0.18f, 0.16f, 0.18f),
+            uvPoly(0.16f, 0.45f, 0.36f, 0.45f, 0.36f, 0.55f, 0.16f, 0.55f),
             // Back neckline
-            uvPoly(0.64f, 0.08f, 0.84f, 0.08f, 0.84f, 0.16f, 0.64f, 0.16f),
+            uvPoly(0.64f, 0.45f, 0.84f, 0.45f, 0.84f, 0.53f, 0.64f, 0.53f),
         ),
         AlphaBodyZone.SHOULDER_L to listOf(
             // Front left shoulder cap
-            uvPoly(0.05f, 0.08f, 0.17f, 0.08f, 0.17f, 0.22f, 0.05f, 0.22f),
+            uvPoly(0.05f, 0.45f, 0.17f, 0.45f, 0.17f, 0.59f, 0.05f, 0.59f),
             // Back left shoulder cap
-            uvPoly(0.83f, 0.08f, 0.95f, 0.08f, 0.95f, 0.22f, 0.83f, 0.22f),
+            uvPoly(0.83f, 0.45f, 0.95f, 0.45f, 0.95f, 0.59f, 0.83f, 0.59f),
         ),
         AlphaBodyZone.SHOULDER_R to listOf(
             // Front right shoulder cap
-            uvPoly(0.35f, 0.08f, 0.47f, 0.08f, 0.47f, 0.22f, 0.35f, 0.22f),
+            uvPoly(0.35f, 0.45f, 0.47f, 0.45f, 0.47f, 0.59f, 0.35f, 0.59f),
             // Back right shoulder cap
-            uvPoly(0.53f, 0.08f, 0.65f, 0.08f, 0.65f, 0.22f, 0.53f, 0.22f),
+            uvPoly(0.53f, 0.45f, 0.65f, 0.45f, 0.65f, 0.59f, 0.53f, 0.59f),
         ),
         AlphaBodyZone.CHEST to listOf(
-            uvPoly(0.06f, 0.18f, 0.46f, 0.18f, 0.47f, 0.36f, 0.05f, 0.36f),
+            uvPoly(0.06f, 0.55f, 0.46f, 0.55f, 0.47f, 0.73f, 0.05f, 0.73f),
         ),
         AlphaBodyZone.ABDOMEN to listOf(
-            uvPoly(0.05f, 0.35f, 0.47f, 0.35f, 0.48f, 0.55f, 0.04f, 0.55f),
+            uvPoly(0.05f, 0.72f, 0.47f, 0.72f, 0.48f, 0.96f, 0.04f, 0.96f),
         ),
         AlphaBodyZone.BACK to listOf(
-            uvPoly(0.53f, 0.16f, 0.95f, 0.16f, 0.96f, 0.55f, 0.52f, 0.55f),
+            uvPoly(0.53f, 0.53f, 0.95f, 0.53f, 0.96f, 0.96f, 0.52f, 0.96f),
         ),
         AlphaBodyZone.UPPER_ARM_L to listOf(
-            uvPoly(0.05f, 0.61f, 0.29f, 0.61f, 0.29f, 0.77f, 0.05f, 0.77f),
+            uvPoly(0.04f, 0.01f, 0.30f, 0.01f, 0.30f, 0.42f, 0.04f, 0.42f),
         ),
         AlphaBodyZone.UPPER_ARM_R to listOf(
-            uvPoly(0.05f, 0.77f, 0.29f, 0.77f, 0.29f, 0.93f, 0.05f, 0.93f),
+            uvPoly(0.04f, 0.01f, 0.30f, 0.01f, 0.30f, 0.42f, 0.04f, 0.42f),
         ),
         AlphaBodyZone.FOREARM_L to listOf(
-            uvPoly(0.28f, 0.61f, 0.59f, 0.61f, 0.59f, 0.77f, 0.28f, 0.77f),
+            uvPoly(0.28f, 0.01f, 0.60f, 0.01f, 0.60f, 0.42f, 0.28f, 0.42f),
         ),
         AlphaBodyZone.FOREARM_R to listOf(
-            uvPoly(0.28f, 0.77f, 0.59f, 0.77f, 0.59f, 0.93f, 0.28f, 0.93f),
+            uvPoly(0.28f, 0.01f, 0.60f, 0.01f, 0.60f, 0.42f, 0.28f, 0.42f),
         ),
         AlphaBodyZone.HAND_L to listOf(
-            uvPoly(0.65f, 0.61f, 0.80f, 0.61f, 0.80f, 0.93f, 0.65f, 0.93f),
+            uvPoly(0.64f, 0.01f, 0.96f, 0.01f, 0.96f, 0.42f, 0.64f, 0.42f),
         ),
         AlphaBodyZone.HAND_R to listOf(
-            uvPoly(0.80f, 0.61f, 0.95f, 0.61f, 0.95f, 0.93f, 0.80f, 0.93f),
+            uvPoly(0.64f, 0.01f, 0.96f, 0.01f, 0.96f, 0.42f, 0.64f, 0.42f),
         ),
         // LOWER_ALPHA
         AlphaBodyZone.PELVIS to listOf(
@@ -300,11 +303,12 @@ object SecondLifeAlphaZoneMap {
             // Back right calf
             uvPoly(0.53f, 0.52f, 0.74f, 0.52f, 0.74f, 0.79f, 0.53f, 0.79f),
         ),
+        // Extend to 0.995 so toe texels at p.v = 0.99 (v_gl = 0.01) are masked across all power-of-two sizes.
         AlphaBodyZone.FOOT_L to listOf(
-            uvPoly(0.07f, 0.81f, 0.45f, 0.81f, 0.45f, 0.96f, 0.07f, 0.96f),
+            uvPoly(0.07f, 0.81f, 0.45f, 0.81f, 0.45f, 0.995f, 0.07f, 0.995f),
         ),
         AlphaBodyZone.FOOT_R to listOf(
-            uvPoly(0.55f, 0.81f, 0.93f, 0.81f, 0.93f, 0.96f, 0.55f, 0.96f),
+            uvPoly(0.55f, 0.81f, 0.93f, 0.81f, 0.93f, 0.995f, 0.55f, 0.995f),
         ),
     )
 
@@ -387,6 +391,78 @@ object SecondLifeAlphaZoneMap {
         AlphaBodyView.FRONT -> FRONT_SILHOUETTE_POLYGONS
         AlphaBodyView.BACK -> BACK_SILHOUETTE_POLYGONS
     }
+
+    /**
+     * Coerce [zone] to a visible anatomical zone in [view] when switching between
+     * [AlphaBodyView.FRONT] and [AlphaBodyView.BACK].
+     */
+    fun coerceZoneForView(view: AlphaBodyView, zone: AlphaBodyZone): AlphaBodyZone = when (view) {
+        AlphaBodyView.BACK -> when (zone) {
+            AlphaBodyZone.CHEST, AlphaBodyZone.ABDOMEN -> AlphaBodyZone.BACK
+            else -> zone
+        }
+
+        AlphaBodyView.FRONT -> when (zone) {
+            AlphaBodyZone.BACK -> AlphaBodyZone.CHEST
+            else -> zone
+        }
+    }
+
+    /**
+     * Return the nearest silhouette zone in [view] from [current] along the requested screen
+     * direction `(dx, dy)` (positive `dx` = right, positive `dy` = down), or the view-coerced
+     * [current] zone if no candidate lies further in that direction.
+     */
+    fun nextZoneInDirection(
+        view: AlphaBodyView,
+        current: AlphaBodyZone,
+        dx: Int,
+        dy: Int,
+    ): AlphaBodyZone {
+        val originZone = coerceZoneForView(view, current)
+        if (dx == 0 && dy == 0) return originZone
+        val polygons = silhouettePolygonsFor(view)
+        val originEntry = polygons.firstOrNull { it.zone == originZone } ?: return originZone
+        val length = hypot(dx.toFloat(), dy.toFloat())
+        val dirX = dx.toFloat() / length
+        val dirY = dy.toFloat() / length
+
+        val (originX, originY) = polygonCentroidAspectCorrected(originEntry.polygon)
+        var bestZone = originZone
+        var bestScore = Float.POSITIVE_INFINITY
+
+        for (candidate in polygons) {
+            if (candidate.zone == originZone) continue
+            val (candX, candY) = polygonCentroidAspectCorrected(candidate.polygon)
+            val vx = candX - originX
+            val vy = candY - originY
+            val forward = vx * dirX + vy * dirY
+            if (forward <= DIRECTION_EPSILON) continue
+            val lateral = abs(vx * dirY - vy * dirX)
+            val weightedLateral = lateral * LATERAL_WEIGHT
+            val score = forward * forward + weightedLateral * weightedLateral
+            if (score < bestScore) {
+                bestScore = score
+                bestZone = candidate.zone
+            }
+        }
+        return bestZone
+    }
+
+    private fun polygonCentroidAspectCorrected(polygon: UvPolygon): Pair<Float, Float> {
+        var sumU = 0f
+        var sumV = 0f
+        val pts = polygon.points
+        for (pt in pts) {
+            sumU += pt.u
+            sumV += pt.v
+        }
+        val invCount = 1f / pts.size.toFloat()
+        return (sumU * invCount * SILHOUETTE_ASPECT_RATIO) to (sumV * invCount)
+    }
+
+    private const val DIRECTION_EPSILON: Float = 1e-4f
+    private const val LATERAL_WEIGHT: Float = 2.0f
 
     /** Hit-test normalized `[0..1]` silhouette coordinates in [view] and return the tapped zone. */
     fun hitTestBodyMap(view: AlphaBodyView, normX: Float, normY: Float): AlphaBodyZone? {

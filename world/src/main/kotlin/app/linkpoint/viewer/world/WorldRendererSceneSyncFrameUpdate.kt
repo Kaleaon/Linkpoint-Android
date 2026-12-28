@@ -178,7 +178,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val uploadedInUpdate = gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         if (uploadedInUpdate.isNotEmpty()) {
             val invalidatedStatic = preparedStaticCandidateCache.markDirtyForTextures(uploadedInUpdate)
-            if (invalidatedStatic > 0) {
+            if (TextureUploadPropagationPolicy.shouldForceSyncAfterFrameUpdateUpload(
+                    invalidatedStaticCandidates = invalidatedStatic,
+                    hasStaticBatchTexture = { staticInstancePool.hasAnyTexture(uploadedInUpdate) },
+                )
+            ) {
                 forceSync = true
             }
         }
@@ -257,7 +261,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastLegacyMaterialCompletionVersion = legacyMaterialVer
                 lastSync = now
                 forceSync = false
-                syncObjects(now, simDt)
+                syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
                     patchActiveMovingTransforms(now)
@@ -269,6 +273,9 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                         patchMovedDrawnTransforms(motionBatch.localIds, now)
                     }
                     patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
+                }
+                if (uploadedInUpdate.isNotEmpty()) {
+                    refreshDrawnTexturesForUploads(uploadedInUpdate)
                 }
                 scheduleBackgroundCullingIfStale()
                 if (!currentBudget.predictivePreloadsAllowed) {

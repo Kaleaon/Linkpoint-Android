@@ -27,6 +27,7 @@ from check_kotlin_source_invariants import (
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+    VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -35,6 +36,7 @@ from check_kotlin_source_invariants import (
     find_compose_stability_config_violations,
     find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
+    find_duplicate_app_and_library_kotlin_path_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
     find_local_config_screen_dimension_violations,
@@ -48,6 +50,7 @@ from check_kotlin_source_invariants import (
     find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    find_width_in_before_fractional_fill_max_width,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
@@ -318,6 +321,84 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             "    )\n"
         )
         self.assertEqual(find_inverted_fill_max_before_width_in(min_only_and_masked_then), [])
+
+    def test_width_in_before_fractional_fill_max_width_catches_literals_variables_and_then(self) -> None:
+        literal_fraction = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .widthIn(max = 420.dp)\n"
+            "    .fillMaxWidth(0.88f)\n"
+        )
+        violations = find_width_in_before_fractional_fill_max_width(literal_fraction)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0][0], 4)
+
+        named_literal_fraction = (
+            "Modifier.widthIn(max = 260.dp).fillMaxWidth(fraction = 0.62f)\n"
+        )
+        self.assertEqual(len(find_width_in_before_fractional_fill_max_width(named_literal_fraction)), 1)
+
+        variable_fraction = (
+            "Modifier\n"
+            "    .widthIn(max = bounds.maxWidth)\n"
+            "    .padding(horizontal = 8.dp)\n"
+            "    .fillMaxWidth(widthFraction)\n"
+        )
+        self.assertEqual(len(find_width_in_before_fractional_fill_max_width(variable_fraction)), 1)
+
+        then_width_in_before_variable_fraction = (
+            "Modifier\n"
+            "    .align(Alignment.CenterEnd)\n"
+            "    .fillMaxHeight()\n"
+            "    .then(if (isFullWidth) Modifier else Modifier.widthIn(max = maxWidth))\n"
+            "    .fillMaxWidth(effectiveWidthFraction)\n"
+        )
+        then_violations = find_width_in_before_fractional_fill_max_width(
+            then_width_in_before_variable_fraction
+        )
+        self.assertEqual(len(then_violations), 1)
+        self.assertEqual(then_violations[0][0], 4)
+
+        width_in_before_then_fractional = (
+            "Modifier\n"
+            "    .widthIn(max = 420.dp)\n"
+            "    .then(if (compact) Modifier.fillMaxWidth(0.85f) else Modifier)\n"
+        )
+        self.assertEqual(
+            len(find_width_in_before_fractional_fill_max_width(width_in_before_then_fractional)),
+            1,
+        )
+
+    def test_width_in_before_fractional_fill_max_width_allows_full_width_min_only_and_comments(self) -> None:
+        allowed_full_width = (
+            "Modifier\n"
+            "    .widthIn(max = 360.dp)\n"
+            "    .fillMaxWidth()\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(1f)\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(1.0f)\n"
+            "Modifier.widthIn(max = 360.dp).fillMaxWidth(fraction = 1.0F)\n"
+            "Modifier\n"
+            "    .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)\n"
+            "    .fillMaxWidth()\n"
+            "Modifier\n"
+            "    .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)\n"
+            "    .fillMaxSize()\n"
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(allowed_full_width), [])
+
+        min_only = (
+            "Modifier\n"
+            "    .widthIn(min = 120.dp)\n"
+            "    .fillMaxWidth(0.88f)\n"
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(min_only), [])
+
+        commented_and_string = (
+            "// Modifier.widthIn(max = 420.dp).fillMaxWidth(0.88f)\n"
+            'val example = "Modifier.widthIn(max = 260.dp).fillMaxWidth(0.62f)"\n'
+        )
+        self.assertEqual(find_width_in_before_fractional_fill_max_width(commented_and_string), [])
 
     # --- Invariant 5: Android 10 baseline Build.VERSION_CODES ---
 
@@ -1804,6 +1885,24 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
         self.assertIn("ScrollableToolSheet", violations[0])
 
+        # Relocating WorldModalToolSheet(...) into a companion host file must still enforce the contract
+        # and must not be confused by a `fun WorldModalToolSheet(...)` declaration elsewhere.
+        relocated_ui = {
+            "WorldModalToolSheet.kt": """
+@Composable
+fun WorldModalToolSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    content()
+}
+""",
+            "WorldModalToolSheetHost.kt": host_src,
+            **{k: v for k, v in broken_ui.items() if k != "WorldOverlaySheetHost.kt"},
+        }
+        relocated_violations = find_world_modal_tool_sheet_scroll_contract_violations(relocated_ui)
+        self.assertEqual(len(relocated_violations), 1)
+        self.assertIn("WorldModalToolSheetHost.kt", relocated_violations[0])
+        self.assertIn("ActiveWorldTool.SCROLLABLE", relocated_violations[0])
+        self.assertIn("ScrollableToolSheet", relocated_violations[0])
+
     def test_filament_effective_draw_distance_wiring_contract(self) -> None:
         from check_kotlin_source_invariants import (
             find_filament_effective_draw_distance_violations,
@@ -2366,6 +2465,95 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(fn_hits), 1)
         self.assertIn("CircleShape", fn_hits[0])
+
+    def test_unexempted_circle_shape_and_themed_control_overrides(self) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_themed_button_or_surface_circle_shape_violations,
+            find_unexempted_circle_shape_violations,
+        )
+
+        # 1. Direct helper: flags unexempted CircleShape, ignores comments/strings/imports, allows exempt files.
+        sample = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "// CircleShape in comment\n"
+            'val label = "CircleShape"\n'
+            "Box(modifier = Modifier.clip(CircleShape))\n"
+        )
+        hits = find_unexempted_circle_shape_violations(
+            sample,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FeatureScreen.kt",
+            exempt_files=frozenset({"VirtualTouchJoystick.kt"}),
+            rel_ui="FeatureScreen.kt",
+        )
+        self.assertEqual(len(hits), 1)
+        self.assertIn("FeatureScreen.kt:4:", hits[0])
+        self.assertIn("forbidden unexempted CircleShape literal", hits[0])
+
+        exempt_hits = find_unexempted_circle_shape_violations(
+            sample,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt",
+            exempt_files=frozenset({"VirtualTouchJoystick.kt"}),
+            rel_ui="VirtualTouchJoystick.kt",
+        )
+        self.assertEqual(exempt_hits, [])
+
+        # 2. ThemedButton / ThemedSurface shape = CircleShape rejection (without blaming slot lambdas).
+        bad_controls = (
+            "ThemedButton(onClick = {}, shape = CircleShape) { Text(\"Buy\") }\n"
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = CircleShape) { Text(\"2x\") }\n"
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE) { Box(modifier = Modifier.clip(CircleShape)) }\n"
+            "ThemedButton(onClick = {}) { Text(\"Buy\") }\n"
+        )
+        ctrl_hits = find_themed_button_or_surface_circle_shape_violations(bad_controls, "Sample.kt")
+        self.assertEqual(len(ctrl_hits), 2)
+        self.assertIn("Sample.kt:1: ThemedButton overrides look.buttonShape with CircleShape", ctrl_hits[0])
+        self.assertIn("Sample.kt:2: ThemedSurface overrides look.badgeShape", ctrl_hits[1])
+
+        # 3. Orchestrator: rejects unexempted file, allows exempt file, and flags stale exempt entry under strict checks.
+        base_manifest = default_ui_token_exemption_manifest()
+        narrow_manifest = replace(
+            base_manifest,
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset({"ExemptOrb.kt", "StaleExempt.kt"}),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_sources = {
+                "ExemptOrb.kt": "val orbShape = CircleShape\n",
+                "StaleExempt.kt": "val dotShape = look.hudStatusIndicatorShape\n",
+                "RegressingScreen.kt": "Box(modifier = Modifier.clip(CircleShape))\n",
+            }
+            violations = check_ui_semantic_token_invariants(
+                root,
+                ui_sources,
+                narrow_manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(
+                any("RegressingScreen.kt:1: forbidden unexempted CircleShape literal" in v for v in violations),
+                f"Expected unexempted CircleShape violation, got: {violations}",
+            )
+            self.assertFalse(
+                any("ExemptOrb.kt" in v and "CircleShape" in v for v in violations),
+                f"Expected ExemptOrb.kt to be allowed, got: {violations}",
+            )
+            self.assertTrue(
+                any("StaleExempt.kt:1: stale circle_shape_exempt_files entry" in v for v in violations),
+                f"Expected stale circle_shape_exempt_files violation, got: {violations}",
+            )
 
     def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
         from ui_semantic_token_invariants import (
@@ -3110,6 +3298,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         manifest, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
         self.assertEqual(errors, [])
         self.assertEqual(manifest.schema_version, 1)
+        self.assertEqual(
+            manifest.ui_kotlin_source_roots,
+            (
+                "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+                "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+            ),
+        )
+        for rel_root in manifest.ui_kotlin_source_roots:
+            self.assertTrue((repo_root / rel_root).is_dir(), f"Missing UI root: {rel_root}")
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
@@ -3800,6 +4000,151 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_ui = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            app_ui.mkdir(parents=True)
+            (app_ui / "Clean.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            state_ui = tmp_root / "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"
+            state_ui.mkdir(parents=True)
+            (state_ui / "LcarsRegressed.kt").write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "fun LcarsChip(chrome: NavChrome) {",
+                        "    when (chrome) {",
+                        "        NavChrome.LCARS_CONSOLE -> {",
+                        "            val shape = RoundedCornerShape(12.dp)",
+                        "            val weight = FontWeight.Black",
+                        "        }",
+                        "    }",
+                        "}",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(tmp_root)
+            self.assertEqual(ui_count, 2)
+            state_rel = "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/LcarsRegressed.kt"
+            self.assertTrue(
+                any(state_rel in v and "RoundedCornerShape" in v for v in violations),
+                msg=f"Expected RoundedCornerShape violation in viewer-ui-state, got: {violations}",
+            )
+            self.assertTrue(
+                any(state_rel in v and "FontWeight" in v for v in violations),
+                msg=f"Expected FontWeight violation in viewer-ui-state, got: {violations}",
+            )
+
+    def test_unregistered_ui_source_root_fails_completeness_invariant(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_ui = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
+            app_ui.mkdir(parents=True)
+            (app_ui / "Clean.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            extra_ui = tmp_root / "viewer-extra/src/main/kotlin/app/linkpoint/viewer/ui"
+            extra_ui.mkdir(parents=True)
+            (extra_ui / "Extra.kt").write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+
+            violations, _, _ = check_repo(tmp_root)
+            self.assertTrue(
+                any(
+                    "viewer-extra/src/main/kotlin/app/linkpoint/viewer/ui" in v
+                    and "ui_kotlin_source_roots" in v
+                    for v in violations
+                ),
+                msg=f"Expected unregistered UI source root violation, got: {violations}",
+            )
+
+    def test_duplicate_relative_filenames_across_ui_modules_are_both_scanned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            app_comp = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            theme_comp = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            app_comp.mkdir(parents=True)
+            theme_comp.mkdir(parents=True)
+
+            (app_comp / "XmbSilkWaveMath.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\nval appBad = Color(0xFF123456)\n",
+                encoding="utf-8",
+            )
+            (theme_comp / "XmbSilkWaveMath.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\nval themeBad = Color(0xFF654321)\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(tmp_root)
+            self.assertEqual(ui_count, 2)
+            self.assertTrue(
+                any(
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in violations
+                ),
+                msg=f"Expected app XmbSilkWaveMath.kt violation without overwrite, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme XmbSilkWaveMath.kt violation, got: {violations}",
+            )
+
+    # --- Invariant 22: Duplicate Kotlin paths across :app and library modules ---
+
+    def test_duplicate_app_and_library_kotlin_path_is_rejected_and_passes_when_removed(self) -> None:
+        rel_kt = Path("app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_file = root / MAIN_KOTLIN_REL_PATH / rel_kt
+            theme_file = root / VIEWER_THEME_MAIN_KOTLIN_REL_PATH / rel_kt
+            app_file.parent.mkdir(parents=True, exist_ok=True)
+            theme_file.parent.mkdir(parents=True, exist_ok=True)
+            app_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "internal object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+            theme_file.write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "object XmbSilkWaveMath\n",
+                encoding="utf-8",
+            )
+
+            direct_violations = find_duplicate_app_and_library_kotlin_path_violations(root)
+            self.assertEqual(len(direct_violations), 1)
+            self.assertIn(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+            self.assertIn(
+                "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt",
+                direct_violations[0],
+            )
+
+            repo_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any(
+                    "duplicate Kotlin source path" in v
+                    and "app/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    and "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveMath.kt" in v
+                    for v in repo_violations
+                ),
+                msg=f"Expected duplicate Kotlin path violation from check_repo, got: {repo_violations}",
+            )
+
+            app_file.unlink()
+            self.assertEqual(find_duplicate_app_and_library_kotlin_path_violations(root), [])
+            repo_violations_after, _, _ = check_repo(root)
+            self.assertFalse(
+                any("duplicate Kotlin source path" in v for v in repo_violations_after),
+                msg=f"Expected no duplicate Kotlin path violation after removing :app copy, got: {repo_violations_after}",
+            )
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipFrostedGlassAlpha
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedIconButtonBorderColor
@@ -2501,6 +2502,232 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "Frosted HUD overlay opaque fallback failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun projectedBudgetBadgeColorMapEnforcesContrastFloorsAcrossAll64PalettesAndPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            Triple("default", LayoutPacks.DEFAULT, false),
+            Triple("oled_void", LayoutPacks.LCARS, false),
+            Triple("brutalist", LayoutPacks.BRUTALIST, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, pack, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val pillFill = resolveProjectedOverlaySurfaceColor(
+                    baseColor = cs.surfaceContainer,
+                    look = look,
+                    glassEnabled = true,
+                    translucentAlpha = NAMEPLATE_PILL_ALPHA,
+                )
+                val badgeMap = resolveProjectedBudgetBadgeColorMap(
+                    colorScheme = cs,
+                    lpColors = extra,
+                    pillFill = pillFill,
+                    defaultTextColor = cs.onSurface,
+                    look = look,
+                    glassEnabled = true,
+                )
+                val pillEnvelope = resolveProjectedOverlayBackdropEnvelope(pillFill)
+                val expectsOpaque = look.highContrast || look.hudOverlaySurfaceAlpha >= 1f
+
+                for (severity in ParcelBudgetSeverity.entries) {
+                    val colors = badgeMap.getValue(severity)
+                    val tag = "${palette.key}/$modeName/$severity"
+                    if (expectsOpaque) {
+                        if (colors.containerColor.alpha != 1f) {
+                            failures += "$tag: expected opaque containerColor, got alpha=${colors.containerColor.alpha}"
+                        }
+                    } else if (kotlin.math.abs(colors.containerColor.alpha - 0.28f) > 0.0001f) {
+                        failures += "$tag: expected translucent containerColor alpha=0.28f, got ${colors.containerColor.alpha}"
+                    }
+
+                    for (pillBg in pillEnvelope) {
+                        val borderRatio = ColorContrast.contrastRatio(colors.borderColor, pillBg)
+                        if (borderRatio + epsilon < look.chromeFloor) {
+                            failures += "$tag: border contrast $borderRatio < ${look.chromeFloor}"
+                        }
+                        val effectiveBadgeBg = if (colors.containerColor.alpha >= 1f) {
+                            colors.containerColor.copy(alpha = 1f)
+                        } else {
+                            ColorContrast.compositeOver(colors.containerColor, pillBg)
+                        }
+                        val textRatio = ColorContrast.contrastRatio(colors.textColor, effectiveBadgeBg)
+                        if (textRatio + epsilon < look.textFloor) {
+                            failures += "$tag: text contrast $textRatio < ${look.textFloor}"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Projected budget badge contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun buildMarqueeStrokeAndHaloMaintainContrastAcrossAll64PalettesAndPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            Triple("default", LayoutPacks.DEFAULT, false),
+            Triple("oled_void", LayoutPacks.LCARS, false),
+            Triple("brutalist", LayoutPacks.BRUTALIST, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, pack, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val colors = resolveBuildMarqueeStrokeColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    minRatio = look.chromeFloor,
+                )
+                val tag = "${palette.key}/$modeName"
+
+                if (colors.haloColor.alpha != 1f) {
+                    failures += "$tag: halo alpha ${colors.haloColor.alpha} != 1f"
+                }
+                val pairRatio = ColorContrast.contrastRatio(colors.strokeColor, colors.haloColor)
+                if (pairRatio + epsilon < look.chromeFloor) {
+                    failures += "$tag: stroke vs halo contrast $pairRatio < ${look.chromeFloor}"
+                }
+                val bestOverBlack = maxOf(
+                    ColorContrast.contrastRatio(colors.strokeColor, ColorContrast.BLACK),
+                    ColorContrast.contrastRatio(colors.haloColor, ColorContrast.BLACK),
+                )
+                if (bestOverBlack + epsilon < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "$tag: best contrast over black $bestOverBlack < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+                val bestOverWhite = maxOf(
+                    ColorContrast.contrastRatio(colors.strokeColor, ColorContrast.WHITE),
+                    ColorContrast.contrastRatio(colors.haloColor, ColorContrast.WHITE),
+                )
+                if (bestOverWhite + epsilon < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "$tag: best contrast over white $bestOverWhite < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Build marquee halo contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsIdleSolidHudChipFillMeetsContrastFloorsAndShaderPacksStayNonTransparent() {
+        val lcars = LayoutPacks.LCARS
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val minRatio = if (highContrast) {
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+            } else {
+                ColorContrast.WCAG_AA_TEXT
+            }
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, lcars, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcars, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(lcars, cs, extra, highContrast = highContrast)
+                val (fg, activeBaseBg) = hudChipColors(
+                    active = false,
+                    accent = cs.primary,
+                    navChrome = lcars.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val solidIdleBg = hudChipSolidBackgroundColor(
+                    isActive = false,
+                    activeBaseBg = activeBaseBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                )
+                val chipIdleBg = hudChipBackgroundColor(
+                    pack = lcars,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = activeBaseBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    highContrast = highContrast,
+                )
+                val tag = "${palette.key}/lcars(hc=$highContrast)"
+                if (solidIdleBg != chipIdleBg) {
+                    failures += "$tag: hudChipSolidBackgroundColor=$solidIdleBg != hudChipBackgroundColor=$chipIdleBg"
+                }
+                if (highContrast && solidIdleBg.alpha != 1f) {
+                    failures += "$tag: high-contrast LCARS idle fill should be opaque, got alpha=${solidIdleBg.alpha}"
+                }
+                for ((viewportName, viewport) in listOf("white" to Color.White, "black" to Color.Black)) {
+                    val compositedBg = compositeOver(solidIdleBg, viewport)
+                    val compositedFg = compositeOver(fg, compositedBg)
+                    val ratio = ColorContrast.contrastRatio(compositedFg, compositedBg)
+                    if (ratio < minRatio) {
+                        failures += "$tag over $viewportName: contrast=${"%.2f".format(ratio)} < $minRatio"
+                    }
+                }
+            }
+        }
+
+        val glossPacks = LayoutPacks.ALL.filter {
+            LookResolver.effectiveSurfaceTreatment(it, highContrast = false) == SurfaceTreatment.GLOSS
+        }
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.effectiveSurfaceTreatment(it, highContrast = false) == SurfaceTreatment.FROSTED
+        }
+        val macAquaPacks = LayoutPacks.ALL.filter { it.navChrome == NavChrome.MAC_AQUA }
+        assertTrue("Expected at least one GLOSS pack", glossPacks.isNotEmpty())
+        assertTrue("Expected at least one FROSTED pack", frostedPacks.isNotEmpty())
+        assertTrue("Expected at least one MAC_AQUA pack", macAquaPacks.isNotEmpty())
+
+        for (pack in (glossPacks + frostedPacks + macAquaPacks).distinct()) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                for (active in listOf(false, true)) {
+                    val (_, activeBaseBg) = hudChipColors(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                    )
+                    val solidBg = hudChipSolidBackgroundColor(
+                        isActive = active,
+                        activeBaseBg = activeBaseBg,
+                        resolvedLook = look,
+                        colorScheme = cs,
+                    )
+                    if (solidBg == Color.Transparent || solidBg.alpha <= 0f) {
+                        failures += "${palette.key}/${pack.key}(active=$active): hudChipSolidBackgroundColor returned transparent fill $solidBg"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Solid HUD chip background regression failures (${failures.size}):\n" +
                 failures.take(20).joinToString("\n"),
             failures.isEmpty(),
         )

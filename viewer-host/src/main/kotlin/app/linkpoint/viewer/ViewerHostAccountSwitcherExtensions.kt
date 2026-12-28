@@ -475,7 +475,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             return StudioBuildSyncGatewayResult.Failed(targetMismatch)
         }
         val coordinator = StudioPlanRezCoordinator(
-            session = ViewerSessionStudioPlanAdapter(session),
+            session = ViewerSessionStudioPlanAdapter(session = session, materialFetcher = materials),
             manifestStore = studioBuildSyncManifestStore,
             accountScope = activeAccountKey(),
             assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
@@ -507,6 +507,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
                 uploadBundledAssets = payload.uploadBundledAssets,
                 prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                 prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
                 conflictResolution = payload.conflictResolution,
                 manifestProvenance = manifestProvenance,
                 approveInPlaceUpdates = payload.allowInPlaceUpdates,
@@ -525,8 +526,19 @@ internal fun mapStudioPlanRezOutcomeToGatewayResult(
             StudioBuildSyncGatewayResult.Completed
         }
 
-    is StudioPlanRezOutcome.Blocked ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+    is StudioPlanRezOutcome.Blocked -> {
+        val feeBlocker = outcome.preflight.blockers
+            .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
+            .firstOrNull()
+        if (feeBlocker != null) {
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+            )
+        } else {
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+        }
+    }
 
     is StudioPlanRezOutcome.ConflictDetected ->
         StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)

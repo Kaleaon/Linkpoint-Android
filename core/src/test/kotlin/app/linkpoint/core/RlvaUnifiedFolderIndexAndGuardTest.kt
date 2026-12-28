@@ -1,12 +1,18 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.InventoryCopyBatchRequest
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryLinkBatchRequest
+import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -689,6 +695,331 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                 assertTrue(cycleAId in session.inventory.value.loaded)
                 assertTrue(cycleBId in session.inventory.value.loaded)
                 assertFalse("~Private folder should not be hydrated", tildeFolderId in session.inventory.value.loaded)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `InventoryRlvaGuard blocks folder creation copy and link rules and is a no-op when disabled or without RLV root`() {
+        val rootId = UUID(0, 1)
+        val rlvRootId = UUID(0, 2)
+        val parentFolderId = UUID(0, 3)
+        val lockedFolderId = UUID(0, 4)
+        val unlockedRlvFolderId = UUID(0, 5)
+        val unlockedRlvDestId = UUID(0, 6)
+        val outsideFolderId = UUID(0, 7)
+        val outsideDestId = UUID(0, 8)
+
+        val unlockedRlvItemId = UUID(1, 1)
+        val outsideItemId = UUID(1, 2)
+        val unloadedTargetId = UUID(1, 3)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+                rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", typeDefault = -1, version = 1),
+                parentFolderId to InventoryFolder(parentFolderId, rlvRootId, "Outfits", typeDefault = -1, version = 1),
+                lockedFolderId to InventoryFolder(lockedFolderId, parentFolderId, "LockedSet", typeDefault = -1, version = 1),
+                unlockedRlvFolderId to InventoryFolder(unlockedRlvFolderId, rlvRootId, "FreeSet", typeDefault = -1, version = 1),
+                unlockedRlvDestId to InventoryFolder(unlockedRlvDestId, rlvRootId, "FreeDest", typeDefault = -1, version = 1),
+                outsideFolderId to InventoryFolder(outsideFolderId, rootId, "Objects", typeDefault = 6, version = 1),
+                outsideDestId to InventoryFolder(outsideDestId, rootId, "Scratch", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(
+                unlockedRlvFolderId to listOf(
+                    InventoryItem(unlockedRlvItemId, unlockedRlvFolderId, "Free Hat", assetType = 6, invType = 6, description = "", assetId = UUID(2, 1)),
+                ),
+                outsideFolderId to listOf(
+                    InventoryItem(outsideItemId, outsideFolderId, "Plain Ring", assetType = 6, invType = 6, description = "", assetId = UUID(2, 2)),
+                ),
+            ),
+            loaded = setOf(rootId, rlvRootId, parentFolderId, lockedFolderId, unlockedRlvFolderId, unlockedRlvDestId, outsideFolderId, outsideDestId),
+        )
+
+        val invWithoutRlv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+                outsideFolderId to InventoryFolder(outsideFolderId, rootId, "Objects", typeDefault = 6, version = 1),
+                outsideDestId to InventoryFolder(outsideDestId, rootId, "Scratch", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(
+                outsideFolderId to listOf(
+                    InventoryItem(outsideItemId, outsideFolderId, "Plain Ring", assetType = 6, invType = 6, description = "", assetId = UUID(2, 2)),
+                ),
+            ),
+            loaded = setOf(rootId, outsideFolderId, outsideDestId),
+        )
+
+        val rlva = RlvaEngine(enabled = false)
+        val guard = InventoryRlvaGuard(rlva)
+        val controllerId = UUID.randomUUID()
+
+        // 1. Disabled RLVa: strict no-op
+        assertTrue(guard.canCreateFolder(inv, lockedFolderId).isAllowed)
+        assertTrue(guard.canCopyItem(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = unlockedRlvDestId).isAllowed)
+
+        // 2. Enabled RLVa with no #RLV root: strict no-op
+        rlva.enabled = true
+        val _ = rlva.processCommand(controllerId, "Collar", "@detach:Outfits/LockedSet=n,unsharedwear=n")
+        assertTrue(guard.canCreateFolder(invWithoutRlv, outsideFolderId).isAllowed)
+        assertTrue(guard.canCopyItem(invWithoutRlv, outsideItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(invWithoutRlv, outsideItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(invWithoutRlv, unloadedTargetId, source = null, targetFolderId = outsideDestId).isAllowed)
+
+        // 3. Locked #RLV folder blocks folder creation, copy, and link creation with locked path in reason
+        val createDecision = guard.canCreateFolder(inv, lockedFolderId)
+        assertFalse(createDecision.isAllowed)
+        assertTrue((createDecision as InventoryRlvaGuard.Decision.Blocked).reason.contains("#RLV/Outfits/LockedSet"))
+        assertEquals(SessionNoticeReason.RlvaInventoryRestricted, createDecision.typedReason)
+        assertTrue(guard.canCreateFolder(inv, unlockedRlvFolderId).isAllowed)
+        assertTrue(guard.canCreateFolder(inv, outsideFolderId).isAllowed)
+
+        val copyLockedDecision = guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = lockedFolderId)
+        assertFalse(copyLockedDecision.isAllowed)
+        assertTrue((copyLockedDecision as InventoryRlvaGuard.Decision.Blocked).reason.contains("#RLV/Outfits/LockedSet"))
+
+        val linkLockedDecision = guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = lockedFolderId)
+        assertFalse(linkLockedDecision.isAllowed)
+        assertTrue((linkLockedDecision as InventoryRlvaGuard.Decision.Blocked).reason.contains("#RLV/Outfits/LockedSet"))
+        assertFalse(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = lockedFolderId).isAllowed)
+
+        // 4. @unsharedwear=n blocks cross-#RLV copy/link and unloaded link into #RLV, allows same-side operations
+        assertFalse(guard.canCopyItem(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertFalse(guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertTrue(guard.canCopyItem(inv, outsideItemId, targetFolderId = outsideDestId).isAllowed)
+
+        assertFalse(guard.canCreateLink(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, outsideItemId, targetFolderId = outsideDestId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = outsideDestId).isAllowed)
+
+        // 5. @unsharedunwear=n blocks cross-#RLV copy/link for loaded items; unloaded link into #RLV allowed when attach unshared is permitted
+        val _ = rlva.processCommand(controllerId, "Collar", "@unsharedwear=y,unsharedunwear=n")
+        assertFalse(guard.canCopyItem(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertFalse(guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = unlockedRlvDestId).isAllowed)
+
+        // 6. Clearing unshared locks allows cross-#RLV copy/link into unlocked folders
+        val _ = rlva.processCommand(controllerId, "Collar", "@unsharedunwear=y")
+        assertTrue(guard.canCopyItem(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertTrue(guard.canCopyItem(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, outsideItemId, targetFolderId = unlockedRlvDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unlockedRlvItemId, targetFolderId = outsideDestId).isAllowed)
+        assertTrue(guard.canCreateLink(inv, unloadedTargetId, source = null, targetFolderId = unlockedRlvDestId).isAllowed)
+        // Destination lock still enforced after clearing unshared restrictions
+        assertFalse(guard.canCreateFolder(inv, lockedFolderId).isAllowed)
+        assertFalse(guard.canCopyItem(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
+        assertFalse(guard.canCreateLink(inv, outsideItemId, targetFolderId = lockedFolderId).isAllowed)
+    }
+
+    @Test
+    fun `session folder creation copy and link handlers enforce RLVa locks and preserve batch isolation`() = runBlocking {
+        val mutationPackets = MutableStateFlow<List<Int>>(emptyList())
+        val rlvRootId = UUID(0, 901)
+        val parentId = UUID(0, 902)
+        val lockedId = UUID(0, 903)
+        val freeSrcId = UUID(0, 904)
+        val freeDestId = UUID(0, 905)
+        val outsideId = UUID(0, 906)
+
+        val freeRlvItemId = UUID(10, 901)
+        val outsideItemId = UUID(10, 902)
+        val unloadedTargetId = UUID(10, 903)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(parentId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, parentId, "Locked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(freeSrcId, rlvRootId, "FreeSrc", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(freeDestId, rlvRootId, "FreeDest", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outsideId, MockGrid.INV_ROOT, "Scratch", typeDefault = -1),
+            )
+            extraFolderItems[freeSrcId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = freeRlvItemId,
+                    parentId = freeSrcId,
+                    name = "Shared Hat",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 901),
+                ),
+            )
+            extraFolderItems[outsideId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = outsideItemId,
+                    parentId = outsideId,
+                    name = "Unshared Ring",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(11, 902),
+                ),
+            )
+            onUdpPacket = { pkt ->
+                if (
+                    pkt.messageId == Msg.CreateInventoryFolder ||
+                    pkt.messageId == Msg.CopyInventoryItem ||
+                    pkt.messageId == Msg.LinkInventoryItem
+                ) {
+                    mutationPackets.update { it + pkt.messageId }
+                }
+            }
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-copy-link-folder-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                session.fetchInventoryFolder(freeSrcId, force = true)
+                session.fetchInventoryFolder(outsideId, force = true)
+                session.fetchInventoryFolder(freeDestId, force = true)
+                session.fetchInventoryFolder(lockedId, force = true)
+
+                val udpDataSource = UdpInventoryDataSource(
+                    packetSender = object : UdpInventoryPacketSender {
+                        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                        override fun removeFolder(folderId: UUID) = Unit
+                        override fun purgeFolder(folderId: UUID) = Unit
+                        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                        override fun removeItem(itemId: UUID) = Unit
+                        override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String, oldAgentId: UUID?): String = UUID.randomUUID().toString()
+                        override suspend fun linkItem(folderId: UUID, targetId: UUID, assetType: Int, invType: Int, name: String, description: String): String = UUID.randomUUID().toString()
+                    },
+                )
+                val stubRepo = InventoryRepository(aisClient = null, udpDataSource = udpDataSource)
+                ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, stubRepo)
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, null)
+
+                val collarId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@detach:Outfits/Locked=n,unsharedwear=n")
+
+                // 1. Folder creation (async & sync) blocked on locked #RLV folder
+                assertGuardBlocked { val _ = session.createInventoryFolderAsync(lockedId, "BlockedSub") }
+                assertGuardBlocked { val _ = session.createInventoryFolder(lockedId, "BlockedSyncSub") }
+
+                // 2. Single item copy blocked on locked destination and cross-#RLV boundary
+                assertGuardBlocked { val _ = session.copyInventoryItemAsync(freeRlvItemId, lockedId) }
+                assertGuardBlocked { val _ = session.copyInventoryItemAsync(outsideItemId, freeDestId) }
+                assertGuardBlocked { val _ = session.copyInventoryItemAsync(freeRlvItemId, outsideId) }
+
+                // 3. Batch copy fails fast on locked #RLV destination
+                assertGuardBlocked {
+                    val _ = session.copyInventoryItemsBatchAsync(
+                        requests = listOf(InventoryCopyBatchRequest(freeRlvItemId)),
+                        targetFolderId = lockedId,
+                    )
+                }
+
+                // 4. Single link creation (loaded and unloaded) blocked on locked destination and under @unsharedwear=n
+                assertGuardBlocked { val _ = session.createInventoryLinkAsync(freeRlvItemId, lockedId) }
+                assertGuardBlocked { val _ = session.createInventoryLinkAsync(outsideItemId, freeDestId) }
+                assertGuardBlocked {
+                    val _ = session.createInventoryLinkWithMetadataAsync(
+                        targetId = unloadedTargetId,
+                        targetFolderId = freeDestId,
+                        invType = 6,
+                        name = "Unloaded Link",
+                    )
+                }
+
+                // 5. Batch link fails fast on locked #RLV destination
+                assertGuardBlocked {
+                    val _ = session.createInventoryLinksBatchAsync(
+                        requests = listOf(InventoryLinkBatchRequest(freeRlvItemId, invType = 6, name = "Shared Hat")),
+                        targetFolderId = lockedId,
+                    )
+                }
+
+                // Zero mutation packets or repository operations sent for any blocked call
+                assertTrue("Expected zero mutation packets before fire-and-forget test, saw ${mutationPackets.value}", mutationPackets.value.isEmpty())
+                assertTrue("Expected zero inventory repository ops before fire-and-forget test, saw ${udpDataSource.operationLog}", udpDataSource.operationLog.isEmpty())
+
+                // 6. Fire-and-forget copyInventoryItem catches InventoryGuardException without emitting a duplicate generic error
+                val rlvaNoticeCountBefore = notices.value.filterIsInstance<ViewerNotice.Error>()
+                    .count { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted }
+                session.copyInventoryItem(outsideItemId, lockedId)
+                val gotFireAndForgetNotice = awaitUntil(timeoutMs = 2_000L) {
+                    notices.value.filterIsInstance<ViewerNotice.Error>()
+                        .count { it.typedReason == SessionNoticeReason.RlvaInventoryRestricted } > rlvaNoticeCountBefore
+                }
+                assertTrue("Expected RlvaInventoryRestricted notice from copyInventoryItem", gotFireAndForgetNotice)
+                val copyFailedNotices = notices.value.filterIsInstance<ViewerNotice.Error>().filter {
+                    val reason = it.typedReason
+                    reason is SessionNoticeReason.InventoryMutationFailed && reason.operation == InventoryMutationOp.COPY_ITEM
+                }
+                assertTrue("Expected no duplicate COPY_ITEM generic error notice, saw $copyFailedNotices", copyFailedNotices.isEmpty())
+                assertTrue("Expected zero mutation packets after blocked copyInventoryItem, saw ${mutationPackets.value}", mutationPackets.value.isEmpty())
+                assertTrue("Expected zero inventory repository ops after blocked copyInventoryItem, saw ${udpDataSource.operationLog}", udpDataSource.operationLog.isEmpty())
+
+                // 7. Batch copy isolates blocked cross-#RLV items while completing allowed same-side items
+                val mixedCopyResult = session.copyInventoryItemsBatchAsync(
+                    requests = listOf(
+                        InventoryCopyBatchRequest(outsideItemId),
+                        InventoryCopyBatchRequest(freeRlvItemId),
+                    ),
+                    targetFolderId = freeDestId,
+                )
+                assertEquals(2, mixedCopyResult.outcomes.size)
+                assertTrue(mixedCopyResult.outcomes[0].error is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.RlvaInventoryRestricted,
+                    (mixedCopyResult.outcomes[0].error as InventoryGuardException).noticeReason,
+                )
+                assertNull("Allowed #RLV item copy should succeed", mixedCopyResult.outcomes[1].error)
+                assertNotNull("Allowed #RLV item copy should return copied UUID", mixedCopyResult.outcomes[1].copiedItemId)
+
+                // 8. Batch link isolates blocked cross-#RLV and unloaded items while completing allowed same-side items
+                val mixedLinkResult = session.createInventoryLinksBatchAsync(
+                    requests = listOf(
+                        InventoryLinkBatchRequest(outsideItemId, invType = 6, name = "Unshared Ring"),
+                        InventoryLinkBatchRequest(unloadedTargetId, invType = 6, name = "Unloaded Item"),
+                        InventoryLinkBatchRequest(freeRlvItemId, invType = 6, name = "Shared Hat"),
+                    ),
+                    targetFolderId = freeDestId,
+                )
+                assertEquals(3, mixedLinkResult.outcomes.size)
+                assertTrue(mixedLinkResult.outcomes[0].error is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.RlvaInventoryRestricted,
+                    (mixedLinkResult.outcomes[0].error as InventoryGuardException).noticeReason,
+                )
+                assertTrue(mixedLinkResult.outcomes[1].error is InventoryGuardException)
+                assertEquals(
+                    SessionNoticeReason.RlvaInventoryRestricted,
+                    (mixedLinkResult.outcomes[1].error as InventoryGuardException).noticeReason,
+                )
+                assertNull("Allowed #RLV item link should succeed", mixedLinkResult.outcomes[2].error)
+                assertNotNull("Allowed #RLV item link should return link UUID", mixedLinkResult.outcomes[2].linkId)
+
+                // 9. Disabling RLVa allows folder creation, copy, and link into previously locked folder
+                session.setRlvaEnabled(false)
+                val createdFolderId = session.createInventoryFolderAsync(lockedId, "AllowedWhenDisabled")
+                assertNotNull(session.inventory.value.folders[createdFolderId])
+                val copiedId = session.copyInventoryItemAsync(outsideItemId, lockedId)
+                assertNotNull(copiedId)
+                val linkedId = session.createInventoryLinkAsync(outsideItemId, lockedId)
+                assertNotNull(linkedId)
             } finally {
                 session.logout()
                 scope.cancel()

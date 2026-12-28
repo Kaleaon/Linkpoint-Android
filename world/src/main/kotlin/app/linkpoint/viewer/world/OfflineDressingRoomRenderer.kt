@@ -146,6 +146,7 @@ class OfflineDressingRoomRenderer(
     private val frameScheduler = DressingRoomFrameScheduler(
         postFrameCallback = { Choreographer.getInstance().postFrameCallback(this) },
         removeFrameCallback = { Choreographer.getInstance().removeFrameCallback(this) },
+        onResetPresentationPacing = { pacingCoordinator.resetPresentationPacing() },
     )
 
     private val trimDispatcher = RenderThreadTrimDispatcher(
@@ -846,6 +847,7 @@ class OfflineDressingRoomRenderer(
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         vsyncDirty = true
         recreateSwapChain(holder)
     }
@@ -931,6 +933,7 @@ class OfflineDressingRoomRenderer(
                 needPose = needPose,
                 needScene = needScene,
                 needCamera = true,
+                capturingPortrait = true,
             )
         }
     }
@@ -944,6 +947,7 @@ class OfflineDressingRoomRenderer(
         needPose: Boolean,
         needScene: Boolean,
         needCamera: Boolean,
+        capturingPortrait: Boolean = false,
     ): Boolean {
         val workStartNs = System.nanoTime()
         val dt = if (lastFrameNs == 0L) {
@@ -1001,6 +1005,12 @@ class OfflineDressingRoomRenderer(
             updateCameraTransform()
         }
         if (r.beginFrame(sc, frameTimeNanos)) {
+            val telemetry = pacingCoordinator.appliedDisplayTelemetry ?: displayPowerMonitor.telemetry.value
+            pacingCoordinator.computePresentationTimeNanos(
+                frameTimeNanos = frameTimeNanos,
+                telemetry = telemetry,
+                bypassForCapture = capturingPortrait,
+            )?.let(r::setPresentationTime)
             r.render(v)
             r.endFrame()
             val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
