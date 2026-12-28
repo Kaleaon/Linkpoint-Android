@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
+    <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
+    <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
     <string name="alpha_body_map_canvas_cd">Интерактивная 2D-карта зон тела аватара</string>
     <string name="alpha_body_map_channel_eyes">Альфа глаз</string>
     <string name="alpha_body_map_channel_hair">Альфа волос</string>
@@ -42,6 +45,28 @@
     <string name="alpha_body_map_view_back">Сзади</string>
     <string name="alpha_body_map_view_front">Спереди</string>
     <string name="alpha_body_map_wearable_name_label">Название альфа-маски</string>
+    <string name="alpha_body_map_zone_abdomen">Живот</string>
+    <string name="alpha_body_map_zone_back">Спина</string>
+    <string name="alpha_body_map_zone_calf_left">Левая голень</string>
+    <string name="alpha_body_map_zone_calf_right">Правая голень</string>
+    <string name="alpha_body_map_zone_chest">Грудь</string>
+    <string name="alpha_body_map_zone_foot_left">Левая стопа</string>
+    <string name="alpha_body_map_zone_foot_right">Правая стопа</string>
+    <string name="alpha_body_map_zone_forearm_left">Левое предплечье</string>
+    <string name="alpha_body_map_zone_forearm_right">Правое предплечье</string>
+    <string name="alpha_body_map_zone_hand_left">Левая кисть</string>
+    <string name="alpha_body_map_zone_hand_right">Правая кисть</string>
+    <string name="alpha_body_map_zone_head">Голова</string>
+    <string name="alpha_body_map_zone_neck">Шея</string>
+    <string name="alpha_body_map_zone_pelvis">Таз</string>
+    <string name="alpha_body_map_zone_shoulder_left">Левое плечо</string>
+    <string name="alpha_body_map_zone_shoulder_right">Правое плечо</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, скрыто</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, видно</string>
+    <string name="alpha_body_map_zone_thigh_left">Левое бедро</string>
+    <string name="alpha_body_map_zone_thigh_right">Правое бедро</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Левое предплечье (верх)</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Правое предплечье (верх)</string>
     <string name="automation_add_step_button">Добавить шаг в сценарий</string>
     <string name="automation_add_step_section_title">Добавить шаг</string>
     <string name="automation_back_cd">Назад</string>
@@ -667,6 +692,7 @@
     <string name="my_land_tier_heading">Лимит земельной площади</string>
     <string name="my_land_tier_percent_used">Использовано %1$s%%</string>
     <string name="my_land_tier_used_of_total">Использовано %1$s из %2$s м²</string>
+    <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -2629,6 +2655,7 @@
     <string name="world_build_studio_pbr_base_color">Базовый цвет</string>
     <string name="world_build_studio_pbr_base_material">Базовый материал</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID базового материала</string>
+    <string name="world_build_studio_pbr_blank_material">Пустой материал</string>
     <string name="world_build_studio_pbr_blue">Синий</string>
     <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов недоступно в текущем регионе (отсутствует возможность ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">Очистить</string>

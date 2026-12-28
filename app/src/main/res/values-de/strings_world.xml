@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
+    <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
+    <string name="alpha_body_map_action_toggle_zone">%1$s umschalten</string>
     <string name="alpha_body_map_canvas_cd">Interaktive 2D-Körperzonenkarte des Avatars</string>
     <string name="alpha_body_map_channel_eyes">Augen-Alpha</string>
     <string name="alpha_body_map_channel_hair">Haar-Alpha</string>
@@ -40,6 +43,28 @@
     <string name="alpha_body_map_view_back">Hinten</string>
     <string name="alpha_body_map_view_front">Vorne</string>
     <string name="alpha_body_map_wearable_name_label">Name der Alpha-Maske</string>
+    <string name="alpha_body_map_zone_abdomen">Bauch</string>
+    <string name="alpha_body_map_zone_back">Rücken</string>
+    <string name="alpha_body_map_zone_calf_left">Linke Wade</string>
+    <string name="alpha_body_map_zone_calf_right">Rechte Wade</string>
+    <string name="alpha_body_map_zone_chest">Brust</string>
+    <string name="alpha_body_map_zone_foot_left">Linker Fuß</string>
+    <string name="alpha_body_map_zone_foot_right">Rechter Fuß</string>
+    <string name="alpha_body_map_zone_forearm_left">Linker Unterarm</string>
+    <string name="alpha_body_map_zone_forearm_right">Rechter Unterarm</string>
+    <string name="alpha_body_map_zone_hand_left">Linke Hand</string>
+    <string name="alpha_body_map_zone_hand_right">Rechte Hand</string>
+    <string name="alpha_body_map_zone_head">Kopf</string>
+    <string name="alpha_body_map_zone_neck">Hals</string>
+    <string name="alpha_body_map_zone_pelvis">Becken</string>
+    <string name="alpha_body_map_zone_shoulder_left">Linke Schulter</string>
+    <string name="alpha_body_map_zone_shoulder_right">Rechte Schulter</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s, ausgeblendet</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s, sichtbar</string>
+    <string name="alpha_body_map_zone_thigh_left">Linker Oberschenkel</string>
+    <string name="alpha_body_map_zone_thigh_right">Rechter Oberschenkel</string>
+    <string name="alpha_body_map_zone_upper_arm_left">Linker Oberarm</string>
+    <string name="alpha_body_map_zone_upper_arm_right">Rechter Oberarm</string>
     <string name="automation_add_step_button">Schritt zur Routine hinzufügen</string>
     <string name="automation_add_step_section_title">Schritt hinzufügen</string>
     <string name="automation_back_cd">Zurück</string>
@@ -653,6 +678,7 @@
     <string name="my_land_tier_heading">Landkontingent</string>
     <string name="my_land_tier_percent_used">%1$s%% genutzt</string>
     <string name="my_land_tier_used_of_total">%1$s von %2$s m² genutzt</string>
+    <string name="offline_build_asset_picker_textures_only">Offline-Durchsuchen unterstützt nur lokale Texturen.</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
@@ -2417,6 +2443,7 @@
     <string name="world_build_studio_pbr_base_color">Grundfarbe</string>
     <string name="world_build_studio_pbr_base_material">Grundmaterial</string>
     <string name="world_build_studio_pbr_base_material_uuid">Grundmaterial UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Leeres Material</string>
     <string name="world_build_studio_pbr_blue">Blau</string>
     <string name="world_build_studio_pbr_capability_unavailable">PBR Materialbearbeitung ist in der aktuellen Region nicht verfügbar (ModifyMaterialParams-Fähigkeit fehlt).</string>
     <string name="world_build_studio_pbr_clear">klar</string>
