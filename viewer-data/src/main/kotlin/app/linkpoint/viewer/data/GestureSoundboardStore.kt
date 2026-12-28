@@ -366,9 +366,9 @@ class GestureSoundboardStore(
         val dir = accountDir(accountScope)
         val legacyDir = legacyAccountDir(accountScope)
         val primaryExisted = dir.exists()
-        val primaryDeleted = !primaryExisted || dir.deleteRecursively()
+        val primaryDeleted = !primaryExisted || AccountGridStorageHelper.clearAccountDir(rootDir, dir)
         val legacyExisted = legacyDir != dir && legacyDir.exists()
-        val legacyDeleted = !legacyExisted || legacyDir.deleteRecursively()
+        val legacyDeleted = !legacyExisted || AccountGridStorageHelper.clearAccountDir(rootDir, legacyDir)
         if ((primaryExisted && primaryDeleted) || (legacyExisted && legacyDeleted)) {
             _revision.value += 1L
         }
@@ -376,16 +376,12 @@ class GestureSoundboardStore(
     }
 
     fun clearGrid(gridCacheKey: String): Int = synchronized(lock) {
-        if (gridCacheKey.isBlank()) return@synchronized 0
-        val children = rootDir.listFiles() ?: return@synchronized 0
-        var removed = 0
-        for (child in children) {
-            if (child.isDirectory && matchesGridDirName(child.name, gridCacheKey)) {
-                if (child.deleteRecursively()) {
-                    removed++
-                }
-            }
-        }
+        val removed = AccountGridStorageHelper.clearFlatGridDirs(
+            rootDir = rootDir,
+            gridKey = gridCacheKey,
+            rejectBlank = true,
+            sanitizeScope = ::sanitizeScope,
+        )
         if (removed > 0) {
             _revision.value += 1L
         }
@@ -394,18 +390,7 @@ class GestureSoundboardStore(
 
     /** Per-grid bytes currently occupied by persisted gesture soundboard files grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val file = File(dir, FILE_NAME)
-            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
-            if (bytes > 0L) {
-                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                    ?: GridCacheKey.sanitize(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
-        }
-        byGrid
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = FILE_NAME)
     }
 
     private fun mutate(
@@ -506,22 +491,7 @@ class GestureSoundboardStore(
 
         fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
             if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
-            return matchesGridDirName(sanitizeScope(accountScope), gridCacheKey)
-        }
-
-        private fun matchesGridDirName(dirName: String, gridCacheKey: String): Boolean {
-            val safeGrid = sanitizeScope(gridCacheKey)
-            val canonicalGrid = GridCacheKey.sanitize(gridCacheKey)
-            if (safeGrid.isEmpty()) return false
-            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(dirName)
-            return if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                val prefix = "${safeGrid}_"
-                dirName == safeGrid ||
-                    dirName.startsWith(prefix) ||
-                    GridCacheKey.sanitize(dirName) == canonicalGrid
-            }
+            return AccountGridStorageHelper.matchesGridDirName(sanitizeScope(accountScope), gridCacheKey, ::sanitizeScope)
         }
     }
 }
