@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -51,6 +50,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -958,12 +958,21 @@ private fun ParcelBudgetObjectRowCard(
     onRequestReturn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val density = LocalLinkpointDensity.current
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val spacing = look.densityTokens.listSpacing
     val severity = row.severityFor(activeMetric)
-    val severityColor = Color(severity.badgeArgb)
+    val cardContainerColor = if (isHighlighted) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val badgeColors = resolveParcelBudgetCardBadgeColors(
+        severity = severity,
+        colorScheme = cs,
+        lpColors = lp,
+        cardSurface = cardContainerColor,
+        look = look,
+    )
     val severityLabel = stringResource(severity.labelRes())
     val badgeMetricText = formatParcelBudgetMetricValue(context, row, activeMetric, activeLocale)
     val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
@@ -972,7 +981,7 @@ private fun ParcelBudgetObjectRowCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = if (isHighlighted) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = cardContainerColor,
         borderColor = if (isHighlighted) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
@@ -1001,15 +1010,15 @@ private fun ParcelBudgetObjectRowCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = MaterialTheme.shapes.small,
-                    containerColor = severityColor.copy(alpha = 0.22f),
-                    borderColor = severityColor,
+                    containerColor = badgeColors.containerColor,
+                    borderColor = badgeColors.borderColor,
                     modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
+                        color = badgeColors.textColor,
                         modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
                     )
                 }

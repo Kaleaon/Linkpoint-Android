@@ -120,6 +120,49 @@ class PressChromeAlignmentRobolectricTest {
     }
 
     @Test
+    fun pressCompactShellScalesActiveTabUnderlineTo2DpInHighContrast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = true,
+            ) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_EDITORIAL,
+                    state = makePressShellState(
+                        host = app.host,
+                        isWide = false,
+                        selected = NavDestination.CHAT,
+                    ),
+                ) {}
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeTabNode = composeRule.onNodeWithTag("nav_tab_chat")
+        val _ = activeTabNode.assertIsDisplayed()
+        val tabBounds = activeTabNode.getUnclippedBoundsInRoot()
+        assertTrue("Compact Press tab width must be >= 48.dp, got ${tabBounds.width}", tabBounds.width >= 48.dp)
+        assertTrue("Compact Press tab height must be >= 48.dp, got ${tabBounds.height}", tabBounds.height >= 48.dp)
+
+        val underlineNode = composeRule.onNodeWithTag("press_compact_tab_underline_chat", useUnmergedTree = true)
+        val _ = underlineNode.assertExists()
+        composeRule.onNodeWithTag("press_compact_tab_underline_people", useUnmergedTree = true).assertDoesNotExist()
+
+        val underlineBounds = underlineNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press compact high-contrast underline height must be 2.dp, got ${underlineBounds.height}",
+            underlineBounds.height in 1.9.dp..2.1.dp,
+        )
+        val labelBounds = composeRule.onNodeWithText("Chat", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Press compact high-contrast underline (${underlineBounds.top}) must sit below the tab label (${labelBounds.bottom})",
+            underlineBounds.top >= labelBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressWideRailRendersDestinationLinksInSerifBodyFontFamily() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
