@@ -991,6 +991,7 @@
     <string name="teleport_transfer_failed">Impossibile completare il trasferimento</string>
     <string name="teleport_within_region">Teletrasporto all\'interno di %1$s</string>
     <string name="texture_console_action_copied">Copiato</string>
+    <string name="texture_console_action_copied_cd">UUID texture %1$s copiato</string>
     <string name="texture_console_action_copy">Copia</string>
     <string name="texture_console_action_copy_cd">Copia UUID texture %1$s</string>
     <string name="texture_console_action_evict">Espelli</string>
