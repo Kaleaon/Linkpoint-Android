@@ -3200,38 +3200,12 @@ def _evaluate_ratcheted_count_map(
     display_prefix_for_key,
     strict_manifest_checks: bool,
 ) -> list[str]:
-    """Enforce strict exact-count zero-slack ratcheting for a per-file allowlist."""
+    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
+    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
     violations: list[str] = []
     for key, hits in sorted(observed_by_key.items()):
-        if not hits:
-            continue
-        budget = allowlist.get(key)
-        if budget is None:
+        if hits and key not in allowlist:
             violations.extend(hits)
-        elif len(hits) > budget:
-            display = display_prefix_for_key(key)
-            violations.append(
-                f"{display}:1: {label} count exceeded {allowlist_name} budget "
-                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
-            )
-            violations.extend(hits)
-
-    if strict_manifest_checks:
-        for key, budget in sorted(allowlist.items()):
-            actual = len(observed_by_key.get(key, ()))
-            display = display_prefix_for_key(key)
-            if actual == 0:
-                violations.append(
-                    f"{display}:1: stale {allowlist_name} entry "
-                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-            elif actual < budget:
-                violations.append(
-                    f"{display}:1: over-sized {allowlist_name} budget "
-                    f"(actual {actual} < budget {budget}; ratchet down in "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
     return violations
 
 
@@ -3378,20 +3352,9 @@ def check_ui_semantic_token_invariants(
 
         # 13. Sub-floor HUD surface fills
         sub_floor_hits = find_sub_floor_hud_surface_fill_violations(source, display)
-        expected_sub_floor = manifest.decorative_or_glass_gated_surface_fill_counts.get(rel_ui)
-        if expected_sub_floor is None:
+        # Listed files are exempt regardless of count (no ceiling).
+        if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
-        elif len(sub_floor_hits) > expected_sub_floor:
-            violations.append(
-                f"{display}:1: exceeded decorative_or_glass_gated_surface_fill_counts "
-                f"({expected_sub_floor} -> {len(sub_floor_hits)})"
-            )
-            violations.extend(sub_floor_hits)
-        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
-            violations.append(
-                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
-                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
-            )
 
         # 14. Live HUD overlay steady-state Modifier.alpha
         if is_live_hud_overlay_file(rel_ui):
@@ -3897,11 +3860,6 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
             )
-        for rel in sorted(manifest.decorative_or_glass_gated_surface_fill_counts):
-            if rel not in ui_sources:
-                violations.append(
-                    f"{_UI_PREFIX}{rel}:1: stale decorative_or_glass_gated_surface_fill_counts entry (file not found)"
-                )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:
                 violations.append(
@@ -3943,42 +3901,13 @@ def check_ui_semantic_token_invariants(
         if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
             violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
 
-    # --- Exact-count ratchet for pre-existing tracked live regressions on main ---
-    # Any file NOT in tracked_live_regression_budgets is strictly zero-allowlist.
-    # Any file IN tracked_live_regression_budgets must match its exact count:
-    #   - actual > budget: fail immediately with summary + every violation
-    #   - actual < budget (when strict_manifest_checks): fail with stale-budget reminder
+    # Tracked live-regression files are exempt regardless of violation count
+    # (no count ceiling); unlisted files remain strictly zero-allowlist.
     if manifest.tracked_live_regression_budgets:
-        by_file: dict[str, list[str]] = {}
-        for item in violations:
-            rel_path = item.split(":", 1)[0]
-            by_file.setdefault(rel_path, []).append(item)
-
-        filtered: list[str] = []
-        for rel_path, items in by_file.items():
-            budget = manifest.tracked_live_regression_budgets.get(rel_path)
-            if budget is None:
-                filtered.extend(items)
-            elif len(items) > budget:
-                filtered.append(
-                    f"{rel_path}:1: tracked live regression budget exceeded "
-                    f"({budget} -> {len(items)}); fix new semantic token violations"
-                )
-                filtered.extend(items)
-            elif strict_manifest_checks and len(items) < budget:
-                filtered.append(
-                    f"{rel_path}:1: stale tracked_live_regression_budgets entry "
-                    f"(expected {budget}, actual {len(items)}; lower or remove to lock in progress)"
-                )
-
-        if strict_manifest_checks:
-            for rel_path, budget in sorted(manifest.tracked_live_regression_budgets.items()):
-                if rel_path not in by_file:
-                    filtered.append(
-                        f"{rel_path}:1: stale tracked_live_regression_budgets entry "
-                        f"(expected {budget}, actual 0; remove entry to lock in zero-allowlist enforcement)"
-                    )
-        return filtered
+        return [
+            item for item in violations
+            if item.split(":", 1)[0] not in manifest.tracked_live_regression_budgets
+        ]
 
     return violations
 

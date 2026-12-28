@@ -1323,51 +1323,37 @@ internal fun PanelChromeHeader(
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_collapse_cd, title)
-        } else {
-            stringResource(R.string.settings_panel_expand_cd, title)
-        }
+        stringResource(if (expanded) R.string.settings_panel_collapse_cd else R.string.settings_panel_expand_cd, title)
     } else {
         null
     }
     val toggleStateDesc = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_state_expanded)
-        } else {
-            stringResource(R.string.settings_panel_state_collapsed)
-        }
+        stringResource(if (expanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed)
     } else {
         null
     }
     val interactiveHeaderModifier = if (isCollapsible) {
         val headerInteractionSource = remember { MutableInteractionSource() }
         val headerShape = LocalLinkpointLook.current.tileShape
+        val toggleSound = when {
+            !playToggleSound -> null
+            !expanded -> UiInteractionSound.TOGGLE_ON
+            else -> UiInteractionSound.TOGGLE_OFF
+        }
         Modifier
             .defaultMinSize(minHeight = 48.dp)
             .linkpointFocusRingIndicator(headerInteractionSource, shape = headerShape)
-            .themedInteractiveState(
-                interactionSource = headerInteractionSource,
-                shape = headerShape,
-            )
+            .themedInteractiveState(interactionSource = headerInteractionSource, shape = headerShape)
             .audioClickable(
                 interactionSource = headerInteractionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = toggleLabel,
-                sound = if (playToggleSound) {
-                    if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
-                } else {
-                    null
-                },
+                sound = toggleSound,
                 onClick = onToggleExpanded,
             )
-            .semantics {
-                stateDescription = toggleStateDesc.orEmpty()
-            }
-            .let { base ->
-                if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base
-            }
+            .semantics { stateDescription = toggleStateDesc.orEmpty() }
+            .let { base -> if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base }
     } else {
         Modifier
     }
