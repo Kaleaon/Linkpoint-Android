@@ -546,6 +546,7 @@ internal fun GlesEnvironmentPasses.drawTerrainImpl(
     skyIbl: GlesSkyIblManager? = null,
     iblAmbiance: Float = 1f,
     waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
+    suppressUnderwaterCamFog: Boolean = false,
 ) {
     if (!isTerrainReady || program == null) return
     GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -565,6 +566,9 @@ internal fun GlesEnvironmentPasses.drawTerrainImpl(
         GLES20.glUniform3fv(program.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
         GLES20.glUniform1f(program.uniform("uWaterFogDensity"), lighting.fogDensity)
         GLES20.glUniform1f(program.uniform("uWaterFogKS"), lighting.fogKS)
+        program.uniform("uSuppressUnderwaterCamFog").takeIf { it >= 0 }?.let {
+            GLES20.glUniform1f(it, if (suppressUnderwaterCamFog) 1f else 0f)
+        }
         GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
         val clampedLights = lightCount.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
         program.uniform("uLightCount").takeIf { it >= 0 }?.let { GLES20.glUniform1i(it, clampedLights) }

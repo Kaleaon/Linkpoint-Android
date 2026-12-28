@@ -956,44 +956,53 @@ internal suspend fun ViewerSession.performLegacyBake(
 
     // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
     val failedLayers = ArrayList<BakedTextureLayer>()
-    requirePublication {
-        if (appearanceBakeCoordinator.isSsaEnabled) {
-            throw LegacyBakeSupersededException()
-        }
-        val (resolvedBaked, wearableData) = legacyBakeCache.commitBake(
-            expectedRegionGeneration = bakeRegionGeneration,
-            expectedCacheEpoch = bakeCacheEpoch,
-        ) { bakedTextures, bakeCacheHashes ->
-            val resolved = resolveLegacyBakedLayers(
-                hashes = hashes,
-                preResolvedByIndex = preResolvedByIndex,
-                bakedOutcomesByIndex = bakedOutcomesByIndex,
-                existingTe = appearance?.textures,
-                lastBakedTextures = bakedTextures,
-                lastBakeCacheHashes = bakeCacheHashes,
-                failedLayers = failedLayers,
-            )
-            val data = hashes.mapNotNull { (bakeIdx, _) ->
-                bakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+    bakeContext.ensureActive()
+    val published = appearanceBakeCoordinator.withCurrentRegionGeneration(bakeRegionGeneration) {
+        sameRegion() && scene.publishLegacyBakedTextures(bakeAgent, authoritativeGeneration) {
+            bakeContext.ensureActive()
+            if (appearanceBakeCoordinator.isSsaEnabled) {
+                throw LegacyBakeSupersededException()
             }
-            resolved to data
-        } ?: throw LegacyBakeSupersededException()
+            val (resolvedBaked, wearableData) = legacyBakeCache.commitBake(
+                expectedRegionGeneration = bakeRegionGeneration,
+                expectedCacheEpoch = bakeCacheEpoch,
+            ) { bakedTextures, bakeCacheHashes ->
+                val resolved = resolveLegacyBakedLayers(
+                    hashes = hashes,
+                    preResolvedByIndex = preResolvedByIndex,
+                    bakedOutcomesByIndex = bakedOutcomesByIndex,
+                    existingTe = appearance?.textures,
+                    lastBakedTextures = bakedTextures,
+                    lastBakeCacheHashes = bakeCacheHashes,
+                    failedLayers = failedLayers,
+                )
+                val data = hashes.mapNotNull { (bakeIdx, _) ->
+                    bakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+                }
+                resolved to data
+            } ?: throw LegacyBakeSupersededException()
 
-        val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
-        val avatarSize = VisualParams.computeAvatarSize(params)
-        val appSerial = appearanceSerial.getAndIncrement()
-        c.send(
-            Messages.agentSetAppearance(
-                agentId = bakeAgent,
-                sessionId = bakeSession,
-                serialNum = appSerial,
-                size = avatarSize,
-                visualParams = params,
-                textureEntry = teBytes,
-                wearableData = wearableData,
-                hoverZ = activeAvatarHoverZ(appearance),
-            ),
-        )
+            val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
+            val avatarSize = VisualParams.computeAvatarSize(params)
+            val appSerial = appearanceSerial.getAndIncrement()
+            c.send(
+                Messages.agentSetAppearance(
+                    agentId = bakeAgent,
+                    sessionId = bakeSession,
+                    serialNum = appSerial,
+                    size = avatarSize,
+                    visualParams = params,
+                    textureEntry = teBytes,
+                    wearableData = wearableData,
+                    hoverZ = activeAvatarHoverZ(appearance),
+                ),
+            )
+            teBytes
+        }
+    }
+    if (!published) {
+        bakeContext.ensureActive()
+        throw LegacyBakeSupersededException()
     }
     if (failedLayers.isNotEmpty()) {
         val layerNames = failedLayers.joinToString(", ") { it.name.lowercase() }

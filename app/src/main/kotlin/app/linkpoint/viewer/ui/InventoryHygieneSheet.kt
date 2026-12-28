@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -196,11 +197,8 @@ internal fun InventoryHygieneSheet(
                 onJumpToItem(item)
             },
             onTrashTargetsWithUndo = onTrashTargetsWithUndo,
-            onReplaceLinks = { links, replacement ->
-                host.session.replaceInventoryLinksAsync(
-                    links = links,
-                    replacementTarget = replacement,
-                )
+            onReplaceLinkBatches = { batches ->
+                host.session.replaceInventoryLinkBatchesAsync(batches = batches)
             },
             onDeleteLinks = { links ->
                 host.session.deleteInventoryLinksAsync(links = links)
@@ -224,7 +222,7 @@ internal fun InventoryHygieneSheetContent(
     onJumpToFolder: (InventoryFolder) -> Unit,
     onJumpToItem: (InventoryItem) -> Unit,
     onTrashTargetsWithUndo: (folderIds: List<UUID>, itemIds: List<UUID>) -> Unit,
-    onReplaceLinks: suspend (links: List<InventoryItem>, replacementTarget: InventoryItem) -> LinkBulkOperationResult,
+    onReplaceLinkBatches: suspend (batches: List<LinkReplacementBatch>) -> LinkBulkOperationResult,
     onDeleteLinks: suspend (links: List<InventoryItem>) -> LinkBulkOperationResult,
     onDismiss: () -> Unit = {},
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -822,9 +820,13 @@ internal fun InventoryHygieneSheetContent(
                                     isExecutingAction = true
                                     scope.launch {
                                         try {
-                                            for (batch in action.retargetBatches) {
-                                                val _ = onReplaceLinks(batch.links, batch.replacementTarget)
+                                            val batches = action.retargetBatches.map { batch ->
+                                                LinkReplacementBatch(
+                                                    links = batch.links,
+                                                    replacementTarget = batch.replacementTarget,
+                                                )
                                             }
+                                            val _ = onReplaceLinkBatches(batches)
                                             onTrashTargetsWithUndo(emptyList(), action.itemIds)
                                         } catch (e: CancellationException) {
                                             throw e
