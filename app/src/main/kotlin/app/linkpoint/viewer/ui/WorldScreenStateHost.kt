@@ -741,6 +741,8 @@ internal class WorldScreenState(
     var currentRegion by mutableStateOf(host.session.region.value)
     var recentTeleports by mutableStateOf(host.recentTeleportLocations.value)
     var hudOverlayLayout by mutableStateOf(host.hudOverlayLayoutSettings.value)
+    var hudToolbarLayout by mutableStateOf(host.hudToolbarLayoutSettings.value)
+    var toolbarButtonsPickerEdge by mutableStateOf<app.linkpoint.viewer.data.HudToolbarDockEdge?>(null)
     var hudVisibility by mutableStateOf(host.hudClusterVisibility.value)
     var localHoverHeight by mutableFloatStateOf(host.localHoverHeight.value)
     var movementControlStyle by mutableStateOf(host.movementControlStyle.value)
@@ -2429,11 +2431,13 @@ internal fun WorldScreenState.SyncGriefGuardState() {
 @Composable
 internal fun WorldScreenState.SyncAvatarComplexitySettings() {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
-    LaunchedEffect(renderer, maxArc, avatarOverrides, alwaysShowFriends, friendIds) {
+    LaunchedEffect(renderer, maxArc, maxNonImpostorAvatars, avatarOverrides, alwaysShowFriends, friendIds) {
+        renderer.maxNonImpostorAvatars = maxNonImpostorAvatars
         renderer.setAvatarComplexitySettings(
             maxArc = maxArc,
             overrides = avatarOverrides,
@@ -2476,6 +2480,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     val currentRegionVal by host.session.region.collectAsStateWithLifecycle()
     val recentTeleportsVal by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudToolbarLayoutVal by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val hudVisibilityVal by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val localHoverHeightVal by host.localHoverHeight.collectAsStateWithLifecycle()
     val movementControlStyleVal by host.movementControlStyle.collectAsStateWithLifecycle()
@@ -2506,6 +2511,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     currentRegion = currentRegionVal
     recentTeleports = recentTeleportsVal
     hudOverlayLayout = hudOverlayLayoutVal
+    hudToolbarLayout = hudToolbarLayoutVal
     hudVisibility = hudVisibilityVal
     localHoverHeight = localHoverHeightVal
     movementControlStyle = movementControlStyleVal

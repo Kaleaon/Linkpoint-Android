@@ -5,13 +5,11 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.CombatLogEntry
 import app.linkpoint.core.model.CombatLogEventKind
 import app.linkpoint.core.model.HealthDropEvent
-import app.linkpoint.core.model.MeanCollisionEntry
 import app.linkpoint.core.model.MeanCollisionEvent
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
@@ -60,54 +58,6 @@ internal fun ViewerSession.onHealthMessageInternal(rawHealth: Float) {
                 timestampMs = now,
             ),
         )
-    }
-}
-
-internal fun ViewerSession.onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
-    if (collisions.isEmpty()) return
-    val missingNames = collisions
-        .map { it.perpetratorId }
-        .filter { it != Messages.NULL_UUID && !names.containsKey(it) }
-        .distinct()
-    if (missingNames.isNotEmpty()) {
-        requestNames(missingNames)
-    }
-    val now = clock()
-    val recorded = ArrayList<MeanCollisionEvent>(collisions.size)
-    for (entry in collisions) {
-        val resolvedName = entry.perpetratorId
-            .takeIf { it != Messages.NULL_UUID }
-            ?.let { names[it] }
-            ?.takeIf { it.isNotBlank() }
-        recorded += MeanCollisionEvent(
-            id = nextId(),
-            perpetratorId = entry.perpetratorId,
-            perpetratorName = resolvedName,
-            timeSeconds = entry.timeSeconds,
-            magnitude = entry.magnitude,
-            type = entry.type,
-            rawType = entry.rawType,
-            receivedAtMs = now,
-        )
-        val key = entry.perpetratorId to entry.rawType
-        val lastAlertAt = meanCollisionCooldowns[key]
-        if (lastAlertAt == null || now - lastAlertAt >= meanCollisionCooldownMs) {
-            meanCollisionCooldowns[key] = now
-            val actor = resolvedName ?: "Someone"
-            val formattedMag = String.format(java.util.Locale.US, "%.1f", entry.magnitude)
-            onAlertMessage(
-                message = "$actor ${entry.type.description} (magnitude $formattedMag).",
-                modal = false,
-                senderName = resolvedName.orEmpty(),
-                senderId = entry.perpetratorId.takeIf { it != Messages.NULL_UUID },
-            )
-        }
-    }
-    _meanCollisions.update { existing ->
-        (existing + recorded).takeLast(MAX_MEAN_COLLISIONS)
-    }
-    for (event in recorded) {
-        recordCombatCollisionInternal(event)
     }
 }
 

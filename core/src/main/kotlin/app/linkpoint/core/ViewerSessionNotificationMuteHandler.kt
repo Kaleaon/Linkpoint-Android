@@ -199,6 +199,10 @@ internal fun ViewerSession.onAlertMessage(
     if (clean.isEmpty() && extraParams.isEmpty()) return
     val title = if (senderIsObject) "Object Alert" else "Simulator Alert"
     val subtitle = senderName.trim()
+    if (senderId != null || subtitle.isNotEmpty()) {
+        val exemptLinden = !senderIsObject && MuteListCodec.isLinden(subtitle)
+        if (!exemptLinden && isMuted(senderId, subtitle)) return
+    }
 
     if (!senderIsObject) {
         when (

@@ -68,6 +68,56 @@ var Prefs.uiInteractionSoundsOn: Boolean
 var Prefs.uiPackAudioThemeEnabled: Boolean
     get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
     set(v) = editPrefs { putBoolean("ui_pack_audio_theme_enabled", v) }
+var Prefs.uiSoundMutedEventNames: Set<String>
+    get() {
+        val raw = sp.getString("ui_sound_muted_events", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+    set(v) = editPrefs {
+        val normalized = v.map { it.trim() }.filter { it.isNotEmpty() }.sorted()
+        if (normalized.isEmpty()) {
+            remove("ui_sound_muted_events")
+        } else {
+            putString("ui_sound_muted_events", normalized.joinToString(","))
+        }
+    }
+var Prefs.uiSoundCustomUuids: Map<String, String>
+    get() {
+        val raw = sp.getString("ui_sound_custom_uuids", null).orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (line in raw.lineSequence()) {
+            val sep = line.indexOf('=')
+            if (sep <= 0) continue
+            val key = line.substring(0, sep).trim()
+            val value = line.substring(sep + 1).trim()
+            if (key.isNotEmpty() && value.isNotEmpty()) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+    set(v) = editPrefs {
+        val normalized = v.entries
+            .mapNotNull { (k, rawVal) ->
+                val key = k.trim()
+                val value = rawVal.trim()
+                if (key.isEmpty() || value.isEmpty()) null else "$key=$value"
+            }
+            .sorted()
+        if (normalized.isEmpty()) {
+            remove("ui_sound_custom_uuids")
+        } else {
+            putString("ui_sound_custom_uuids", normalized.joinToString("\n"))
+        }
+    }
+var Prefs.uiSoundMoneyThreshold: Int
+    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
+    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }

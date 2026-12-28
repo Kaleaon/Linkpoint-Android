@@ -548,11 +548,11 @@ class OverlayMatrixCompletenessTest {
                 "Internal dialog body helper rendered inside PostGroupNoticeDialog.",
             "GroupsScreen.kt#InviteGroupMemberDialog" to
                 "Inline group-invite dialog helper scoped to GroupsScreen.",
-            "MapScreen.kt#MapInspectorSheet" to
-                "Private inline map inspector sheet helper scoped to MapScreen.",
-            "MapScreen.kt#MapBookmarkDialog" to
-                "Private inline map bookmark dialog helper scoped to MapScreen.",
-            "MapScreen.kt#MapSlurlQrSheet" to
+            "MapInspectorUi.kt#MapInspectorSheet" to
+                "Inline map inspector sheet helper scoped to MapScreen.",
+            "MapInspectorUi.kt#MapBookmarkDialog" to
+                "Inline map bookmark dialog helper scoped to MapScreen.",
+            "MapInspectorUi.kt#MapSlurlQrSheet" to
                 "Inline SLURL QR share sheet helper scoped to MapScreen.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
@@ -564,8 +564,6 @@ class OverlayMatrixCompletenessTest {
                 "Private tab composable with inline outfit action ThemedDialog; covered via screen matrix.",
             "OutfitsAppearanceScreen.kt#OutfitsAndWornFolderActionDialogs" to
                 "Private folder-action dialog coordinator helper scoped to OutfitsAppearanceScreen.",
-            "ParcelAdminScreen.kt#ParcelAdminScreen" to
-                "Screen root composable with inline parcel action ThemedBottomSheet; covered via screen matrix.",
             "RecentPeopleScreen.kt#RecentPeopleScreen" to
                 "Screen root composable with inline resident detail ThemedBottomSheet; covered via screen matrix.",
             "RoleplayStudioUi.kt#PersonaOptionPickerDialog" to
