@@ -416,6 +416,7 @@ private fun HingeSafeModalScrim(
             .then(
                 if (onScrimClick != null) {
                     Modifier.pointerInput(Unit) {
+                        // ui-audio-quiet: modal scrim tap delegates dismiss audio to hosting modal overlay
                         detectTapGestures {
                             onScrimClick()
                         }

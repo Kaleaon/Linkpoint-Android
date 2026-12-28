@@ -99,14 +99,23 @@ class LowTierLitMaterialBundleTest {
         for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "terrain_low.mat")) {
             val expanded = expandMat(fileName)
             val parsed = MatFileParser.parse(expanded)
+            assertEquals("$fileName must declare quality : low", "low", parsed.quality)
             assertEquals("$fileName must omit reflections : screenspace", "default", parsed.reflections)
             assertFalse("$fileName must omit specularAntiAliasing", parsed.specularAntiAliasing)
             assertNull("$fileName must omit specularAmbientOcclusion : bentNormals", parsed.specularAmbientOcclusion)
             assertFalse("$fileName must omit multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
             assertFalse("$fileName must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
+            assertFalse("$fileName must never list vsm in variantFilter", "vsm" in parsed.variantFilter)
             assertEquals("$fileName must keep lit shadingModel", "lit", parsed.shadingModel)
             assertEquals("$fileName must keep postLightingBlending : transparent", "transparent", parsed.postLightingBlending)
         }
+
+        val terrainLowParsed = MatFileParser.parse(expandMat("terrain_low.mat"))
+        assertEquals(
+            "terrain_low.mat must keep precision : high on uComposition under quality : low",
+            "high",
+            terrainLowParsed.parameters.firstOrNull { it.name == "uComposition" }?.precision,
+        )
 
         for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat")) {
             val expanded = expandMat(fileName)
@@ -126,10 +135,12 @@ class LowTierLitMaterialBundleTest {
             }
         }
 
-        // High-tier shaders remain intact with all high-tier features.
+        // High-tier shaders remain intact with all high-tier features (terrain uses default reflections).
         for (fileName in listOf("prim_lit.mat", "prim_lit_mask.mat", "terrain.mat")) {
             val parsed = MatFileParser.parse(expandMat(fileName))
-            assertEquals("$fileName must keep reflections : screenspace", "screenspace", parsed.reflections)
+            assertEquals("$fileName must keep default material quality", "default", parsed.quality)
+            val expectedReflections = if (fileName == "terrain.mat") "default" else "screenspace"
+            assertEquals("$fileName must keep reflections : $expectedReflections", expectedReflections, parsed.reflections)
             assertTrue("$fileName must keep specularAntiAliasing", parsed.specularAntiAliasing)
             assertEquals("$fileName must keep bentNormals specular AO", "bentNormals", parsed.specularAmbientOcclusion)
             assertTrue("$fileName must keep multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)

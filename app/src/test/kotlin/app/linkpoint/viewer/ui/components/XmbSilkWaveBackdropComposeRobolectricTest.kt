@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -320,6 +322,68 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
             try {
                 assertFalse(
                     "Animated XmbSilkWaveBackdrop must advance its wave pixels across the animation clock",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun highContrastXmbSilkWaveBackdropRendersSolidBackgroundAndStaysStatic() {
+        var capturedView: View? = null
+        var expectedBackgroundArgb = 0
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+                highContrastOverride = true,
+            ) {
+                expectedBackgroundArgb = MaterialTheme.colorScheme.background.toArgb()
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides true,
+                    LocalGlassEffectsEnabled provides true,
+                    LocalDecorativeMotionAllowed provides true,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        XmbSilkWaveBackdrop(animate = true)
+                    }
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertExists().assertIsDisplayed()
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderNodeToBitmap(rootView, "psp_xmb_wave_backdrop")
+        try {
+            val width = initialBitmap.width
+            val height = initialBitmap.height
+            assertTrue("Expected non-empty backdrop bitmap", width > 0 && height > 0)
+            val pixels = IntArray(width * height)
+            initialBitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            for (i in pixels.indices) {
+                assertEquals(
+                    "High Contrast XmbSilkWaveBackdrop pixel[$i] must match solid cs.background without waves or gradient",
+                    expectedBackgroundArgb,
+                    pixels[i],
+                )
+            }
+
+            composeRule.mainClock.advanceTimeBy(3_000L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderNodeToBitmap(rootView, "psp_xmb_wave_backdrop")
+            try {
+                assertTrue(
+                    "High Contrast XmbSilkWaveBackdrop must remain static across the animation clock",
                     initialBitmap.sameAs(laterBitmap),
                 )
             } finally {

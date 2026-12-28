@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.VoiceAudioFocusController
@@ -1304,9 +1305,9 @@ class UiAudioPolicyCoordinatorTest {
     @Test
     fun viewerHostAndSoundScreenWirePolicyCoordinatorContracts() {
         val rootDir = listOf(File("."), File("..")).first {
-            File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+            File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
         }
-        val viewerHostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHostSrc.contains("isAppInForeground = { appInForeground.value }"))
         assertTrue(viewerHostSrc.contains("uiSounds.onAppBackgrounded()"))
         assertTrue(viewerHostSrc.contains("notificationTonePreview.stop()"))
@@ -1325,10 +1326,7 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
         assertTrue(viewerHostSrc.contains("onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() }"))
 
-        val soundScreenSrc = listOf(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
-        ).joinToString("\n") { File(rootDir, it).readText() }
+        val soundScreenSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
         assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))

@@ -20,6 +20,7 @@ import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.GridCacheSummary
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -349,7 +351,7 @@ class OfflineGridCacheComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithText(internalText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(internalText).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(externalText).assertDoesNotExist()
 
             // Flip cacheOverview.externalLocation to true while prefs is false -> label updates to External.
@@ -359,7 +361,7 @@ class OfflineGridCacheComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithText(externalText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(externalText).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText(internalText).assertDoesNotExist()
         } finally {
             host.prefs.cacheLocationExternal = originalPref
@@ -508,6 +510,143 @@ class OfflineGridCacheComposeRobolectricTest {
         } finally {
             host.setCacheTotalLimitMb(originalLimitMb)
             host.setCacheOverviewForTest(originalOverview)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun connectedSessionClearDialogsShowLiveSessionWarningAndTwoConfirmActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalSessionState = sessionStateFlow.value
+
+        sessionStateFlow.value = ConnectionState.CONNECTED
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+        host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(sampleOverview())
+                host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            }
+            composeRule.waitForIdle()
+
+            // Current-grid dialog while connected shows live-session notice, Clear & Relog Now, Clear Only, and Cancel.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_cache_live_session_notice").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm_and_relog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_dismiss").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.settings_cache_clear_and_relog_now)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.settings_cache_clear_only)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // All-grids dialog while connected shows live-session notice and two confirm actions.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_cache_live_session_notice").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm_and_relog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // Active per-grid dialog (agni) while connected shows live-session notice and two confirm actions.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_agni").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_cache_live_session_notice").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_confirm_and_relog").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // Inactive per-grid dialog (osgrid) stays single-action even while connected.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_osgrid").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_cache_live_session_notice").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_grid_clear_grid_confirm_and_relog").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+        } finally {
+            sessionStateFlow.value = originalSessionState
+            host.setCacheOverviewForTest(originalOverview)
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun disconnectedSessionClearDialogsShowSingleActionWithoutLiveSessionWarning() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val originalSessionState = sessionStateFlow.value
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+        host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(sampleOverview())
+                host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            }
+            composeRule.waitForIdle()
+
+            // Disconnected current-grid dialog uses single-action ConfirmDestructiveDialog.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_cache_live_session_notice").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm_and_relog").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_current_grid_dismiss").performClick()
+            composeRule.waitForIdle()
+
+            // Disconnected all-grids dialog uses single-action ConfirmDestructiveDialog.
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_cache_live_session_notice").assertDoesNotExist()
+            composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm_and_relog").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_all_grids_dismiss").performClick()
+            composeRule.waitForIdle()
+        } finally {
+            sessionStateFlow.value = originalSessionState
+            host.setCacheOverviewForTest(originalOverview)
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
             host.subViews.reset()
         }
     }

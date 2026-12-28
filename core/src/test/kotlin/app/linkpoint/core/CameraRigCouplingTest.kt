@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -35,7 +36,7 @@ class CameraRigCouplingTest {
         val avatarPos = Vec3(128f, 128f, 25f)
         val initialAvatarYaw = 0f
 
-        rig.enterMovementFollow(initialAvatarYaw)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = initialAvatarYaw)
         assertEquals(CameraMode.ORBIT, rig.mode)
         assertTrue(rig.mode.couplesAvatarHeading)
         assertEquals(0f, rig.lockedYawOffset, 1e-5f)
@@ -114,7 +115,7 @@ class CameraRigCouplingTest {
             if (mode == CameraMode.MOUSELOOK) {
                 rig.toggleMouselook(avatarYaw = 0f)
             } else {
-                rig.enterMovementFollow(avatarYaw = 0f)
+                rig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
             }
             assertEquals(mode, rig.mode)
             assertTrue(rig.mode.couplesAvatarHeading)
@@ -162,10 +163,10 @@ class CameraRigCouplingTest {
     fun cameraOnlyPanAndOrbitNeverMoveOrTurnAvatar() {
         val rig = CameraRig()
         val avatarYaw = 0.75f
-        rig.enterMovementFollow(avatarYaw)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = avatarYaw)
 
         // Switch to Camera Pan mode and drag aggressively.
-        rig.enterCameraOnlyPan()
+        rig.selectMode(CameraMode.FREE_PAN)
         assertEquals(CameraMode.FREE_PAN, rig.mode)
         assertFalse(rig.mode.couplesAvatarHeading)
         val yawBeforePan = rig.yaw
@@ -214,7 +215,6 @@ class CameraRigCouplingTest {
         assertFalse(orbitStep.shouldDispatch)
         assertEquals(0, orbitStep.effectiveTurn)
         assertEquals(avatarYaw, orbitStep.avatarYaw, 1e-5f)
-        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-5f)
     }
 
     @Test
@@ -229,7 +229,20 @@ class CameraRigCouplingTest {
         assertEquals(CameraRig.wrapAngle(avatarYaw + PI.toFloat()), frontYaw1, 1e-4f)
         rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw)
         assertEquals(frontYaw1, rig.yaw, 1e-5f)
-        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-5f)
+        val frontStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = avatarYaw,
+            lastDispatchedAvatarYaw = avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertEquals(avatarYaw, frontStep.avatarYaw, 1e-5f)
 
         // LEFT & RIGHT snap to 90° side views in decoupled camera-only mode.
         rig.snapToPreset(CameraSnapPreset.LEFT, avatarYaw)
@@ -243,7 +256,20 @@ class CameraRigCouplingTest {
         // SHOULDER stays coupled to avatar heading while preserving its subtle yaw offset.
         rig.snapToPreset(CameraSnapPreset.SHOULDER, avatarYaw)
         assertEquals(CameraMode.ORBIT, rig.mode)
-        assertEquals(avatarYaw, rig.avatarHeadingForMovement(avatarYaw), 1e-4f)
+        val shoulderStep = CameraRig.resolveMovementStep(
+            mode = rig.mode,
+            cameraYaw = rig.yaw,
+            lockedYawOffset = rig.lockedYawOffset,
+            currentAvatarYaw = avatarYaw,
+            lastDispatchedAvatarYaw = avatarYaw,
+            hasMovementInput = false,
+            explicitTurn = 0,
+            stateChanged = false,
+            moveRefreshDue = false,
+            autoPilotIdle = true,
+            cameraTurnPulseActive = false,
+        )
+        assertEquals(avatarYaw, shoulderStep.avatarYaw, 1e-4f)
 
         // BEHIND & Reset restore default locked-behind-head movement camera.
         rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw)
@@ -498,16 +524,16 @@ class CameraRigCouplingTest {
         rig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
-        rig.cycleMode(avatarYaw = 0.4f)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
-        rig.enterMovementFollow(avatarYaw = 0.4f)
+        rig.selectMode(CameraMode.FOCUS, avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
         rig.enterCameraOnlyOrbit()
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
-        rig.enterCameraOnlyPan()
+        rig.selectMode(CameraMode.FREE_PAN, avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
         rig.pan(deltaRight = 2f, deltaUp = 1f)
@@ -578,14 +604,6 @@ class CameraRigCouplingTest {
 
         // toggleMouselook cannot enter MOUSELOOK.
         rig.toggleMouselook(avatarYaw = 1.0f)
-        assertEquals(CameraMode.ORBIT, rig.mode)
-
-        // cycleMode skips MOUSELOOK: ORBIT -> FOCUS -> FREE_PAN -> ORBIT.
-        rig.cycleMode()
-        assertEquals(CameraMode.FOCUS, rig.mode)
-        rig.cycleMode()
-        assertEquals(CameraMode.FREE_PAN, rig.mode)
-        rig.cycleMode()
         assertEquals(CameraMode.ORBIT, rig.mode)
 
         // Sit camera forceMouselook cannot enter MOUSELOOK.
@@ -741,7 +759,7 @@ class CameraRigCouplingTest {
 
         rig.mode = CameraMode.MOUSELOOK
         rig.pitch = -0.32f
-        rig.enterMovementFollow(0.4f)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = 0.4f)
         assertEquals(CameraMode.ORBIT, rig.mode)
         assertEquals(0.32f, rig.pitch, 1e-4f)
 
@@ -753,14 +771,14 @@ class CameraRigCouplingTest {
 
         rig.mode = CameraMode.MOUSELOOK
         rig.pitch = -0.32f
-        rig.enterCameraOnlyPan()
+        rig.selectMode(CameraMode.FREE_PAN)
         assertEquals(CameraMode.FREE_PAN, rig.mode)
         assertEquals(0.32f, rig.pitch, 1e-4f)
 
-        rig.cycleMode()
+        rig.selectMode(CameraMode.MOUSELOOK)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
         assertEquals(-0.32f, rig.pitch, 1e-4f)
-        rig.cycleMode()
+        rig.selectMode(CameraMode.ORBIT)
         assertEquals(CameraMode.ORBIT, rig.mode)
         assertEquals(0.32f, rig.pitch, 1e-4f)
 
@@ -859,7 +877,7 @@ class CameraRigCouplingTest {
     @Test
     fun coupledContinuousTurnsRespectMoveRefreshDueAndSettleImmediately() {
         val rig = CameraRig()
-        rig.enterMovementFollow(0f)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
         rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
         val firstYaw = rig.yaw
 
@@ -1154,48 +1172,64 @@ class CameraRigCouplingTest {
         assertMatchesFreshOrbitPose(gyroRig, "applyGyroViewfinderDelta")
         assertResetRestoresSitPose(gyroRig, "applyGyroViewfinderDelta")
 
-        // enterMovementFollow
+        // selectMode(ORBIT)
         val followRig = seatedRig()
-        followRig.enterMovementFollow(avatarYaw = 0.5f)
+        followRig.selectMode(CameraMode.ORBIT, avatarYaw = 0.5f)
         assertEquals(CameraMode.ORBIT, followRig.mode)
-        assertSitSuspended(followRig, "enterMovementFollow")
-        assertMatchesFreshOrbitPose(followRig, "enterMovementFollow")
-        assertResetRestoresSitPose(followRig, "enterMovementFollow")
+        assertSitSuspended(followRig, "selectMode(ORBIT)")
+        assertMatchesFreshOrbitPose(followRig, "selectMode(ORBIT)")
+        assertResetRestoresSitPose(followRig, "selectMode(ORBIT)")
 
-        // toggleMouselook enter and exit suspend sit camera without erasing offsets; reset restores sit pose
+        // toggleMouselook enter and exit preserve active sit camera framing without suspending offsets
         val mouselookRig = seatedRig()
         mouselookRig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, mouselookRig.mode)
-        assertSitSuspended(mouselookRig, "toggleMouselook(enter)")
+        assertFalse("toggleMouselook(enter) must not suspend sit camera", mouselookRig.scriptedCameraSuspended)
         mouselookRig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.ORBIT, mouselookRig.mode)
-        assertSitSuspended(mouselookRig, "toggleMouselook(exit)")
-        assertMatchesFreshOrbitPose(mouselookRig, "toggleMouselook(exit)")
-        assertResetRestoresSitPose(mouselookRig, "toggleMouselook")
+        assertFalse("toggleMouselook(exit) must preserve active sit camera", mouselookRig.scriptedCameraSuspended)
+        val exitedSitPose = mouselookRig.resolveMono(avatarPos, avatarEyeHeight)
+        assertEquals("toggleMouselook(exit) eye.x", expectedSitPose.eye.x, exitedSitPose.eye.x, 1e-4f)
+        assertEquals("toggleMouselook(exit) eye.y", expectedSitPose.eye.y, exitedSitPose.eye.y, 1e-4f)
+        assertEquals("toggleMouselook(exit) eye.z", expectedSitPose.eye.z, exitedSitPose.eye.z, 1e-4f)
+        assertEquals("toggleMouselook(exit) center.x", expectedSitPose.center.x, exitedSitPose.center.x, 1e-4f)
+        assertEquals("toggleMouselook(exit) center.y", expectedSitPose.center.y, exitedSitPose.center.y, 1e-4f)
+        assertEquals("toggleMouselook(exit) center.z", expectedSitPose.center.z, exitedSitPose.center.z, 1e-4f)
 
-        // Direct toggleMouselook exit when sit offsets were present while in MOUSELOOK
+        // Direct toggleMouselook exit when sit offsets were present while in MOUSELOOK immediately resumes sit pose
         val directExitRig = seatedRig().apply { mode = CameraMode.MOUSELOOK }
         directExitRig.toggleMouselook()
         assertEquals(CameraMode.ORBIT, directExitRig.mode)
-        assertSitSuspended(directExitRig, "toggleMouselook(direct exit)")
-        assertMatchesFreshOrbitPose(directExitRig, "toggleMouselook(direct exit)")
-        assertResetRestoresSitPose(directExitRig, "toggleMouselook(direct exit)")
+        assertFalse("toggleMouselook(direct exit) must not suspend sit camera", directExitRig.scriptedCameraSuspended)
+        val directExitPose = directExitRig.resolveMono(avatarPos, avatarEyeHeight)
+        assertEquals("toggleMouselook(direct exit) eye.x", expectedSitPose.eye.x, directExitPose.eye.x, 1e-4f)
+        assertEquals("toggleMouselook(direct exit) eye.y", expectedSitPose.eye.y, directExitPose.eye.y, 1e-4f)
+        assertEquals("toggleMouselook(direct exit) eye.z", expectedSitPose.eye.z, directExitPose.eye.z, 1e-4f)
+        assertEquals("toggleMouselook(direct exit) center.x", expectedSitPose.center.x, directExitPose.center.x, 1e-4f)
+        assertEquals("toggleMouselook(direct exit) center.y", expectedSitPose.center.y, directExitPose.center.y, 1e-4f)
+        assertEquals("toggleMouselook(direct exit) center.z", expectedSitPose.center.z, directExitPose.center.z, 1e-4f)
 
-        // Forced-mouselook sit with non-zero offsets enters MOUSELOOK, preserves offsets, exits to manual ORBIT, and restores on reset
+        // Forced-mouselook sit with non-zero offsets enters MOUSELOOK, preserves offsets, and activates sit pose on exit to ORBIT
         val forcedMlSitRig = CameraRig().apply {
             applySitCamera(eyeOffset, atOffset, forceMouselook = true)
             updateSitFrame(seatOrigin, seatRot)
         }
         assertEquals(CameraMode.MOUSELOOK, forcedMlSitRig.mode)
+        assertFalse(forcedMlSitRig.scriptedCameraSuspended)
         assertEquals(eyeOffset, forcedMlSitRig.sitEyeOffset)
         assertEquals(atOffset, forcedMlSitRig.sitAtOffset)
         forcedMlSitRig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.ORBIT, forcedMlSitRig.mode)
-        assertSitSuspended(forcedMlSitRig, "forceMouselook->toggleMouselook(exit)")
-        assertMatchesFreshOrbitPose(forcedMlSitRig, "forceMouselook->toggleMouselook(exit)")
-        assertResetRestoresSitPose(forcedMlSitRig, "forceMouselook->resetToDefault")
+        assertFalse("forceMouselook->toggleMouselook(exit) must keep sit camera active", forcedMlSitRig.scriptedCameraSuspended)
+        val forcedExitPose = forcedMlSitRig.resolveMono(avatarPos, avatarEyeHeight)
+        assertEquals("forceMouselook->toggleMouselook(exit) eye.x", expectedSitPose.eye.x, forcedExitPose.eye.x, 1e-4f)
+        assertEquals("forceMouselook->toggleMouselook(exit) eye.y", expectedSitPose.eye.y, forcedExitPose.eye.y, 1e-4f)
+        assertEquals("forceMouselook->toggleMouselook(exit) eye.z", expectedSitPose.eye.z, forcedExitPose.eye.z, 1e-4f)
+        assertEquals("forceMouselook->toggleMouselook(exit) center.x", expectedSitPose.center.x, forcedExitPose.center.x, 1e-4f)
+        assertEquals("forceMouselook->toggleMouselook(exit) center.y", expectedSitPose.center.y, forcedExitPose.center.y, 1e-4f)
+        assertEquals("forceMouselook->toggleMouselook(exit) center.z", expectedSitPose.center.z, forcedExitPose.center.z, 1e-4f)
 
-        // Direct resetToDefault from forced-mouselook sit also restores sit pose
+        // Direct resetToDefault from forced-mouselook sit also resolves sit pose
         val forcedMlResetRig = CameraRig().apply {
             applySitCamera(eyeOffset, atOffset, forceMouselook = true)
             updateSitFrame(seatOrigin, seatRot)
@@ -1203,20 +1237,20 @@ class CameraRigCouplingTest {
         assertEquals(CameraMode.MOUSELOOK, forcedMlResetRig.mode)
         assertResetRestoresSitPose(forcedMlResetRig, "forceMouselook->direct resetToDefault")
 
-        // cycleMode suspends sit camera immediately and stays suspended when cycling back to ORBIT
+        // selectMode across modes suspends sit camera immediately and stays suspended when returning to ORBIT
         val cycleRig = seatedRig()
-        cycleRig.cycleMode(avatarYaw = 0.3f)
+        cycleRig.selectMode(CameraMode.FOCUS, avatarYaw = 0.3f)
         assertEquals(CameraMode.FOCUS, cycleRig.mode)
-        assertSitSuspended(cycleRig, "cycleMode(ORBIT->FOCUS)")
-        cycleRig.cycleMode(avatarYaw = 0.3f)
+        assertSitSuspended(cycleRig, "selectMode(ORBIT->FOCUS)")
+        cycleRig.selectMode(CameraMode.FREE_PAN, avatarYaw = 0.3f)
         assertEquals(CameraMode.FREE_PAN, cycleRig.mode)
-        cycleRig.cycleMode(avatarYaw = 0.3f)
+        cycleRig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0.3f)
         assertEquals(CameraMode.MOUSELOOK, cycleRig.mode)
-        cycleRig.cycleMode(avatarYaw = 0.3f)
+        cycleRig.selectMode(CameraMode.ORBIT, avatarYaw = 0.3f)
         assertEquals(CameraMode.ORBIT, cycleRig.mode)
-        assertSitSuspended(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
-        assertMatchesFreshOrbitPose(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
-        assertResetRestoresSitPose(cycleRig, "cycleMode")
+        assertSitSuspended(cycleRig, "selectMode(MOUSELOOK->ORBIT)")
+        assertMatchesFreshOrbitPose(cycleRig, "selectMode(MOUSELOOK->ORBIT)")
+        assertResetRestoresSitPose(cycleRig, "selectMode")
 
         // snapToPreset for coupled (BEHIND, SHOULDER) and decoupled (FRONT) presets
         for (preset in listOf(CameraSnapPreset.BEHIND, CameraSnapPreset.SHOULDER, CameraSnapPreset.FRONT)) {
@@ -1265,7 +1299,7 @@ class CameraRigCouplingTest {
         assertMatchesFreshOrbitPose(bookmarkRig, "applyBookmark")
         assertResetRestoresSitPose(bookmarkRig, "applyBookmark")
 
-        // focusOn, enterCameraOnlyOrbit, enterCameraOnlyPan suspend sit override before any later return to ORBIT
+        // focusOn, enterCameraOnlyOrbit, selectMode(FREE_PAN) suspend sit override before any later return to ORBIT
         val focusRig = seatedRig()
         focusRig.focusOn(Vec3(132f, 129f, 26f), focusDistance = 5.0f)
         assertEquals(CameraMode.FOCUS, focusRig.mode)
@@ -1283,18 +1317,23 @@ class CameraRigCouplingTest {
         assertResetRestoresSitPose(orbitOnlyRig, "enterCameraOnlyOrbit")
 
         val panOnlyRig = seatedRig()
-        panOnlyRig.enterCameraOnlyPan()
+        panOnlyRig.selectMode(CameraMode.FREE_PAN)
         assertEquals(CameraMode.FREE_PAN, panOnlyRig.mode)
-        assertSitSuspended(panOnlyRig, "enterCameraOnlyPan")
+        assertSitSuspended(panOnlyRig, "selectMode(FREE_PAN)")
         panOnlyRig.mode = CameraMode.ORBIT
-        assertMatchesFreshOrbitPose(panOnlyRig, "enterCameraOnlyPan->ORBIT")
-        assertResetRestoresSitPose(panOnlyRig, "enterCameraOnlyPan")
+        assertMatchesFreshOrbitPose(panOnlyRig, "selectMode(FREE_PAN)->ORBIT")
+        assertResetRestoresSitPose(panOnlyRig, "selectMode(FREE_PAN)")
 
         // Fresh applySitCamera clears suspension, and clearSitCamera permanently removes sit offsets
         val freshSitRig = seatedRig()
         freshSitRig.orbit(deltaYaw = 0.3f, deltaPitch = 0f)
         assertTrue(freshSitRig.scriptedCameraSuspended)
-        freshSitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false)
+        freshSitRig.applySitCamera(
+            eyeOffset,
+            atOffset,
+            forceMouselook = false,
+            targetId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+        )
         assertFalse(freshSitRig.scriptedCameraSuspended)
         freshSitRig.clearSitCamera()
         assertSitCleared(freshSitRig, "clearSitCamera")
@@ -1340,9 +1379,9 @@ class CameraRigCouplingTest {
         assertNull(rig.focusTarget)
         assertNull(rig.focusTargetFlow.value)
 
-        // enterMovementFollow also clears focusTarget
+        // selectMode(ORBIT) also clears focusTarget
         rig.focusOn(focus)
-        rig.enterMovementFollow(avatarYaw = 1.0f)
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = 1.0f)
         assertEquals(CameraMode.ORBIT, rig.modeFlow.value)
         assertNull(rig.focusTarget)
         assertNull(rig.focusTargetFlow.value)
@@ -1511,6 +1550,63 @@ class CameraRigCouplingTest {
         )
         val retainedAfterDespawn = rig.updateFocusTargetPosition(scene, fakeNowNanos + 100_000_000L)
         assertEquals(Vec3(160f, 170f, 30f), retainedAfterDespawn)
+    }
+
+    @Test
+    fun liveFocusTargetRejectsRecycledLocalIdWithoutVerifiedFullId() {
+        val nowNanos = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val trackedId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val lastPosition = Vec3(150f, 160f, 30f)
+        val wrongPosition = Vec3(10f, 10f, 10f)
+        val newPosition = Vec3(160f, 170f, 30f)
+        val anonymousReplacement = SimObject(
+            localId = 501L,
+            fullId = null,
+            pcode = PCode.PRIM,
+            position = wrongPosition,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        scene.putForTest(
+            anonymousReplacement.copy(fullId = trackedId, pcode = PCode.AVATAR, position = lastPosition),
+        )
+        val rig = CameraRig()
+        rig.focusOn(CameraFocusTarget(fallbackPosition = lastPosition, localId = 501L, fullId = trackedId))
+        assertEquals(lastPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+
+        // A recycled local ID without its full ObjectUpdate must not overwrite the last anchor.
+        scene.clear()
+        scene.putForTest(anonymousReplacement)
+        assertEquals(lastPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+        assertEquals(lastPosition, rig.focusTarget?.fallbackPosition)
+
+        // When the tracked resident becomes visible under a different local ID, reacquire by UUID.
+        scene.putForTest(
+            anonymousReplacement.copy(localId = 777L, fullId = trackedId, pcode = PCode.AVATAR, position = newPosition),
+        )
+        assertEquals(newPosition, rig.updateFocusTargetPosition(scene, nowNanos))
+        assertEquals(newPosition, rig.focusTarget?.fallbackPosition)
+    }
+
+    @Test
+    fun liveFocusTargetWithOnlyLocalIdStillTracksAnonymousObject() {
+        val nowNanos = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val position = Vec3(10f, 10f, 10f)
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = null,
+                pcode = PCode.PRIM,
+                position = position,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val rig = CameraRig()
+        rig.focusOn(CameraFocusTarget(fallbackPosition = Vec3.ZERO, localId = 501L))
+        assertEquals(position, rig.updateFocusTargetPosition(scene, nowNanos))
     }
 
     @Test
@@ -2252,6 +2348,91 @@ class CameraRigCouplingTest {
     }
 
     @Test
+    fun applySitCameraRedundantReplayAfterCopyFromPreservesManualOverridesAndAppliesChanges() {
+        val eyeOffset = Vec3(0f, -3f, 1.2f)
+        val atOffset = Vec3(0f, 2f, 0.5f)
+        val seatId = UUID.fromString("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb")
+
+        // 1. Manual orbit override preserved across backend swap + redundant applySitCamera
+        val orbitRig = CameraRig()
+        orbitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        orbitRig.orbit(deltaYaw = 0.45f, deltaPitch = -0.2f)
+        orbitRig.distance = 6.2f
+        assertTrue(orbitRig.scriptedCameraSuspended)
+
+        val swappedOrbitRig = CameraRig()
+        swappedOrbitRig.copyFrom(orbitRig)
+        swappedOrbitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertTrue(
+            "Redundant applySitCamera after copyFrom must preserve scriptedCameraSuspended for manual orbit",
+            swappedOrbitRig.scriptedCameraSuspended,
+        )
+        assertEquals(CameraMode.ORBIT, swappedOrbitRig.mode)
+        assertEquals(orbitRig.yaw, swappedOrbitRig.yaw, 1e-5f)
+        assertEquals(orbitRig.pitch, swappedOrbitRig.pitch, 1e-5f)
+        assertEquals(6.2f, swappedOrbitRig.distance, 1e-5f)
+
+        // 2. Manual FOCUS override preserved across backend swap + redundant applySitCamera
+        val focusPoint = Vec3(132f, 129f, 26f)
+        val focusRig = CameraRig()
+        focusRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        focusRig.focusOn(focusPoint, focusDistance = 5.0f)
+        assertEquals(CameraMode.FOCUS, focusRig.mode)
+        assertTrue(focusRig.scriptedCameraSuspended)
+
+        val swappedFocusRig = CameraRig()
+        swappedFocusRig.copyFrom(focusRig)
+        swappedFocusRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertEquals(CameraMode.FOCUS, swappedFocusRig.mode)
+        assertEquals(focusPoint, swappedFocusRig.focusTarget?.fallbackPosition)
+        assertTrue(swappedFocusRig.scriptedCameraSuspended)
+
+        // 3. Manual FREE_PAN override preserved across backend swap + redundant applySitCamera
+        val panRig = CameraRig()
+        panRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        panRig.handleTwoFingerPan(deltaXPx = 30f, deltaYPx = -18f)
+        assertEquals(CameraMode.FREE_PAN, panRig.mode)
+        val expectedFreeOffset = panRig.freeOffset
+        assertTrue(panRig.scriptedCameraSuspended)
+
+        val swappedPanRig = CameraRig()
+        swappedPanRig.copyFrom(panRig)
+        swappedPanRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertEquals(CameraMode.FREE_PAN, swappedPanRig.mode)
+        assertEquals(expectedFreeOffset, swappedPanRig.freeOffset)
+        assertTrue(swappedPanRig.scriptedCameraSuspended)
+
+        // 4. Manual mouselook exit preserved across backend swap + redundant forced-mouselook applySitCamera
+        val mouselookRig = CameraRig()
+        mouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(CameraMode.MOUSELOOK, mouselookRig.mode)
+        mouselookRig.toggleMouselook()
+        assertEquals(CameraMode.ORBIT, mouselookRig.mode)
+
+        val swappedMouselookRig = CameraRig()
+        swappedMouselookRig.copyFrom(mouselookRig)
+        swappedMouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(
+            "Redundant forceMouselook applySitCamera after copyFrom must not re-force MOUSELOOK",
+            CameraMode.ORBIT,
+            swappedMouselookRig.mode,
+        )
+
+        // 5. Changed sit config still applies and clears scriptedCameraSuspended
+        val updatedEyeOffset = Vec3(0f, -4f, 1.5f)
+        swappedFocusRig.applySitCamera(updatedEyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertFalse(swappedFocusRig.scriptedCameraSuspended)
+        assertEquals(CameraMode.ORBIT, swappedFocusRig.mode)
+        assertNull(swappedFocusRig.focusTarget)
+        assertEquals(updatedEyeOffset, swappedFocusRig.sitEyeOffset)
+
+        // 6. Standing up via clearSitCamera clears snapshot so re-sitting on the same seat applies fresh
+        swappedMouselookRig.clearSitCamera()
+        swappedMouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(CameraMode.MOUSELOOK, swappedMouselookRig.mode)
+    }
+
+    @Test
     fun clearSitCameraRetainsUserInitiatedAndManuallyReenteredMouselook() {
         // User already in MOUSELOOK before sitting must stay in MOUSELOOK after standing up.
         val preMouselookRig = CameraRig().apply {
@@ -2446,17 +2627,6 @@ class CameraRigCouplingTest {
         assertEquals(expectedAnchor.x, pannedPose.center.x, 1e-4f)
         assertEquals(expectedAnchor.y, pannedPose.center.y, 1e-4f)
         assertEquals(expectedAnchor.z, pannedPose.center.z, 1e-4f)
-
-        // enterCameraOnlyPan from FOCUS also preserves the focused world anchor while clearing focusTarget.
-        rig.focusOn(targetPos, focusDistance = 4.5f)
-        rig.enterCameraOnlyPan()
-        assertEquals(CameraMode.FREE_PAN, rig.mode)
-        assertNull(rig.focusTarget)
-        assertNull(rig.focusTargetFlow.value)
-        val panModePose = rig.resolveMono(avatarPos, eyeHeight)
-        assertEquals(targetPos.x, panModePose.center.x, 1e-4f)
-        assertEquals(targetPos.y, panModePose.center.y, 1e-4f)
-        assertEquals(targetPos.z, panModePose.center.z, 1e-4f)
     }
 
     @Test
@@ -2482,18 +2652,6 @@ class CameraRigCouplingTest {
         assertEquals(expectedAnchor.x - head.x, rig.freeOffset.x, 1e-4f)
         assertEquals(expectedAnchor.y - head.y, rig.freeOffset.y, 1e-4f)
         assertEquals(expectedAnchor.z - head.z, rig.freeOffset.z, 1e-4f)
-
-        // enterCameraOnlyPan before the first resolveMono also defers cleanly.
-        val panOnlyRig = CameraRig()
-        panOnlyRig.focusOn(targetPos, focusDistance = 4.5f)
-        panOnlyRig.enterCameraOnlyPan()
-        assertEquals(CameraMode.FREE_PAN, panOnlyRig.mode)
-        assertNull(panOnlyRig.focusTarget)
-        assertNull(panOnlyRig.focusTargetFlow.value)
-        val panOnlyPose = panOnlyRig.resolveMono(avatarPos, eyeHeight)
-        assertEquals(targetPos.x, panOnlyPose.center.x, 1e-4f)
-        assertEquals(targetPos.y, panOnlyPose.center.y, 1e-4f)
-        assertEquals(targetPos.z, panOnlyPose.center.z, 1e-4f)
     }
 
     @Test
@@ -2614,8 +2772,8 @@ class CameraRigCouplingTest {
         // Explicit resets and RLVa lock clear pending deferred anchors so subsequent resolveMono anchors at head.
         val resetActions: List<Pair<String, (CameraRig) -> Unit>> = listOf(
             "resetToDefault" to { it.resetToDefault(avatarYaw = 0f) },
-            "selectMode(FREE_PAN)" to { it.selectMode(CameraMode.ORBIT, avatarYaw = 0f) },
-            "enterMovementFollow" to { it.enterMovementFollow(avatarYaw = 0f) },
+            "selectMode(ORBIT)" to { it.selectMode(CameraMode.ORBIT, avatarYaw = 0f) },
+            "selectMode(FOCUS)" to { it.selectMode(CameraMode.FOCUS) },
             "rlvaCamUnlockDisabled" to {
                 it.applyDistanceLimits(minMeters = null, maxMeters = null, allowCameraUnlock = false)
             },
@@ -2631,5 +2789,334 @@ class CameraRigCouplingTest {
             assertEquals("Expected head.y anchor after $label", head.y, pose.center.y, 1e-4f)
             assertEquals("Expected head.z anchor after $label", head.z, pose.center.z, 1e-4f)
         }
+    }
+
+    @Test
+    fun mouselookTransitionsAndLookAroundPreserveSitCameraAcrossForcedSitRlvaAndBackendSwaps() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val avatarEyeHeight = 1.62f
+        val eyeOffset = Vec3(0f, 10f, 4f)
+        val atOffset = Vec3(0f, 2f, 1f)
+        val seatOrigin = Vec3(140f, 132f, 26f)
+        val seatRot = Quat.aroundZ((PI / 2.0).toFloat())
+        val seatId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+
+        val expectedSitPose = CameraRig().apply {
+            applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+            updateSitFrame(seatOrigin, seatRot)
+        }.resolveMono(avatarPos, avatarEyeHeight)
+
+        fun assertPoseMatches(expected: CameraPose, actual: CameraPose, label: String) {
+            assertEquals("$label eye.x", expected.eye.x, actual.eye.x, 1e-4f)
+            assertEquals("$label eye.y", expected.eye.y, actual.eye.y, 1e-4f)
+            assertEquals("$label eye.z", expected.eye.z, actual.eye.z, 1e-4f)
+            assertEquals("$label center.x", expected.center.x, actual.center.x, 1e-4f)
+            assertEquals("$label center.y", expected.center.y, actual.center.y, 1e-4f)
+            assertEquals("$label center.z", expected.center.z, actual.center.z, 1e-4f)
+        }
+
+        // 1. Standing manual orbit followed by forced-mouselook sit clears prior suspension;
+        //    mouselook look-around does not re-suspend; exiting via toggle, zoom-out, or selectMode(ORBIT)
+        //    immediately activates scripted sit framing on the first rendered frame.
+        val exitPaths: List<Pair<String, (CameraRig) -> Unit>> = listOf(
+            "toggleMouselook" to { it.toggleMouselook(avatarYaw = 0.5f) },
+            "zoomOut" to { it.zoom(deltaMeters = 0.35f) },
+            "selectMode(ORBIT)" to { it.selectMode(CameraMode.ORBIT, avatarYaw = 0.5f) },
+        )
+        for ((label, exitAction) in exitPaths) {
+            val rig = CameraRig()
+            rig.orbit(deltaYaw = 0.4f, deltaPitch = 0.1f)
+            assertTrue("Standing manual orbit sets scriptedCameraSuspended", rig.scriptedCameraSuspended)
+
+            rig.applySitCamera(eyeOffset, atOffset, forceMouselook = true, targetId = seatId)
+            rig.updateSitFrame(seatOrigin, seatRot)
+            assertEquals(CameraMode.MOUSELOOK, rig.mode)
+            assertFalse("$label forced-mouselook sit must clear prior suspension", rig.scriptedCameraSuspended)
+
+            // Look around in mouselook via both direct orbit() and handleTouchDrag()
+            rig.orbit(deltaYaw = 0.25f, deltaPitch = 0.15f)
+            rig.handleTouchDrag(deltaXPx = 40f, deltaYPx = -20f)
+            rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0.5f)
+            assertFalse("$label mouselook look-around must not suspend sit camera", rig.scriptedCameraSuspended)
+
+            exitAction(rig)
+            assertEquals("$label must exit to ORBIT", CameraMode.ORBIT, rig.mode)
+            assertFalse("$label must keep sit camera active", rig.scriptedCameraSuspended)
+            assertPoseMatches(expectedSitPose, rig.resolveMono(avatarPos, avatarEyeHeight), label)
+
+            // Repeatedly re-entering and exiting mouselook keeps sit framing active until a manual 3rd-person override
+            rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0.5f)
+            rig.orbit(deltaYaw = -0.2f, deltaPitch = 0.05f)
+            rig.toggleMouselook(avatarYaw = 0.5f)
+            assertEquals(CameraMode.ORBIT, rig.mode)
+            assertFalse("$label repeated mouselook cycle must keep sit active", rig.scriptedCameraSuspended)
+            assertPoseMatches(expectedSitPose, rig.resolveMono(avatarPos, avatarEyeHeight), "$label repeated")
+
+            // Manual third-person override after exiting mouselook suspends sit framing until resetToDefault
+            rig.orbit(deltaYaw = 0.3f, deltaPitch = 0.1f)
+            assertTrue("$label manual orbit after exit must suspend sit camera", rig.scriptedCameraSuspended)
+            rig.resetToDefault(avatarYaw = 0f)
+            assertFalse(rig.scriptedCameraSuspended)
+            assertPoseMatches(expectedSitPose, rig.resolveMono(avatarPos, avatarEyeHeight), "$label reset")
+        }
+
+        // 2. Exiting mouselook directly into decoupled camera modes (FOCUS / FREE_PAN) still suspends sit framing.
+        val decoupledExits: List<Pair<String, (CameraRig) -> Unit>> = listOf(
+            "selectMode(FOCUS)" to { it.selectMode(CameraMode.FOCUS, avatarYaw = 0.2f) },
+            "selectMode(FREE_PAN)" to { it.selectMode(CameraMode.FREE_PAN, avatarYaw = 0.2f) },
+            "enterCameraOnlyOrbit" to { it.enterCameraOnlyOrbit() },
+            "focusOn" to { it.focusOn(Vec3(135f, 130f, 26f)) },
+            "pan" to { it.pan(deltaRight = 1.0f, deltaUp = 0.5f) },
+        )
+        for ((label, exitAction) in decoupledExits) {
+            val rig = CameraRig()
+            rig.applySitCamera(eyeOffset, atOffset, forceMouselook = true, targetId = seatId)
+            rig.updateSitFrame(seatOrigin, seatRot)
+            assertFalse(rig.scriptedCameraSuspended)
+
+            exitAction(rig)
+            assertTrue("$label decoupled exit must suspend sit camera", rig.scriptedCameraSuspended)
+            assertTrue("$label must enter decoupled mode", rig.mode.isDecoupled)
+        }
+
+        // 3. RLVa @camdistmax=0 during sit clears prior suspension; lifting lock + exiting mouselook,
+        //    or applying @camdistmin that forces orbit via reconcileModeWithDistanceLimits, activates sit offsets.
+        val rlvaLiftRig = CameraRig()
+        rlvaLiftRig.orbit(deltaYaw = 0.3f, deltaPitch = 0f)
+        assertTrue(rlvaLiftRig.scriptedCameraSuspended)
+        rlvaLiftRig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        assertEquals(CameraMode.MOUSELOOK, rlvaLiftRig.mode)
+        rlvaLiftRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        rlvaLiftRig.updateSitFrame(seatOrigin, seatRot)
+        assertEquals(CameraMode.MOUSELOOK, rlvaLiftRig.mode)
+        assertFalse("RLVa-locked sit with offsets must clear prior suspension", rlvaLiftRig.scriptedCameraSuspended)
+        rlvaLiftRig.applyDistanceLimits(minMeters = null, maxMeters = null)
+        rlvaLiftRig.toggleMouselook(avatarYaw = 0f)
+        assertEquals(CameraMode.ORBIT, rlvaLiftRig.mode)
+        assertFalse(rlvaLiftRig.scriptedCameraSuspended)
+        assertPoseMatches(expectedSitPose, rlvaLiftRig.resolveMono(avatarPos, avatarEyeHeight), "RLVa lift + toggle")
+
+        val rlvaMinDistRig = CameraRig()
+        rlvaMinDistRig.orbit(deltaYaw = 0.3f, deltaPitch = 0f)
+        rlvaMinDistRig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        rlvaMinDistRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        rlvaMinDistRig.updateSitFrame(seatOrigin, seatRot)
+        assertFalse(rlvaMinDistRig.scriptedCameraSuspended)
+        rlvaMinDistRig.applyDistanceLimits(minMeters = 2.0f, maxMeters = null)
+        assertEquals(CameraMode.ORBIT, rlvaMinDistRig.mode)
+        assertFalse("RLVa min-distance orbit reconciliation must keep sit active", rlvaMinDistRig.scriptedCameraSuspended)
+        assertPoseMatches(expectedSitPose, rlvaMinDistRig.resolveMono(avatarPos, avatarEyeHeight), "RLVa minDist")
+
+        // 4. Redundant applySitCamera replay after backend swap (copyFrom) must not override manual suspension.
+        val oldRig = CameraRig()
+        oldRig.applySitCamera(eyeOffset, atOffset, forceMouselook = true, targetId = seatId)
+        oldRig.updateSitFrame(seatOrigin, seatRot)
+        oldRig.toggleMouselook(avatarYaw = 0f)
+        oldRig.orbit(deltaYaw = 0.5f, deltaPitch = 0.1f)
+        assertTrue(oldRig.scriptedCameraSuspended)
+
+        val newRig = CameraRig()
+        newRig.copyFrom(oldRig)
+        newRig.applySitCamera(eyeOffset, atOffset, forceMouselook = true, targetId = seatId)
+        assertTrue("Redundant sit replay after copyFrom must preserve manual suspension", newRig.scriptedCameraSuspended)
+        assertEquals(CameraMode.ORBIT, newRig.mode)
+
+        // 5. Standing up (clearSitCamera) clears sit offsets and restores prior camera mode when sit-forced mouselook was active.
+        val standRig = CameraRig()
+        standRig.selectMode(CameraMode.FOCUS, avatarYaw = 0.2f)
+        standRig.applySitCamera(eyeOffset, atOffset, forceMouselook = true, targetId = seatId)
+        standRig.updateSitFrame(seatOrigin, seatRot)
+        assertEquals(CameraMode.MOUSELOOK, standRig.mode)
+        standRig.clearSitCamera()
+        assertEquals(CameraMode.FOCUS, standRig.mode)
+        assertNull(standRig.sitEyeOffset)
+        assertNull(standRig.sitAtOffset)
+        assertNull(standRig.sitTargetId)
+        assertNull(standRig.seatedHeadingRad)
+    }
+
+    @Test
+    fun seatedHeadingResolvesLiveHeadingAndSitFrameFallbackAcrossCameraControlsAndClearsOnStand() {
+        val stalePreSitYaw = 0.25f
+        val seatOrigin = Vec3(140f, 132f, 26f)
+        val seatYaw = (PI / 2.0).toFloat() // +90 deg
+        val seatRot = Quat.aroundZ(seatYaw)
+        val liveSeatedAvatarYaw = -1.1f // e.g. poseball / vehicle heading distinct from stalePreSitYaw & seatRot
+
+        // 1. Live seatedHeadingRad takes precedence over both stale caller avatarYaw and sitFrameRotation.
+        val rig = CameraRig()
+        rig.updateSitFrame(seatOrigin, seatRot)
+        rig.updateSeatedHeading(liveSeatedAvatarYaw)
+        assertEquals(liveSeatedAvatarYaw, rig.seatedHeadingRad!!, 1e-5f)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals("selectMode(ORBIT) must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("toggleMouselook must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        // Forced mouselook entry via selectMode also resolves seated heading.
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw) // back to ORBIT
+        rig.yaw = stalePreSitYaw
+        rig.maxDistanceLimit = 0f
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("selectMode under forced mouselook must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+        rig.applyDistanceLimits(minMeters = null, maxMeters = null)
+
+        for (preset in listOf(CameraSnapPreset.BEHIND, CameraSnapPreset.FRONT, CameraSnapPreset.SHOULDER, CameraSnapPreset.OVERHEAD)) {
+            rig.snapToPreset(preset, avatarYaw = stalePreSitYaw)
+            val expectedPresetYaw = CameraRig.wrapAngle(liveSeatedAvatarYaw + preset.yawOffsetRad)
+            assertEquals("snapToPreset(${preset.name}) must align to live seatedHeadingRad", expectedPresetYaw, rig.yaw, 1e-5f)
+        }
+
+        val customAngle = CameraSnapAngle(
+            yawOffsetRad = 0.7f,
+            pitchRad = 0.25f,
+            distanceMeters = 5.0f,
+            decouplesAvatar = true,
+        )
+        rig.snapToCustomAngle(customAngle, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToCustomAngle must align to live seatedHeadingRad",
+            CameraRig.wrapAngle(liveSeatedAvatarYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+
+        val captured = rig.captureCustomAngle(avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "captureCustomAngle must measure yawOffsetRad relative to live seatedHeadingRad",
+            customAngle.yawOffsetRad,
+            captured.yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = stalePreSitYaw
+        rig.recenterGyro(avatarYaw = stalePreSitYaw)
+        assertEquals("recenterGyro must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = stalePreSitYaw
+        rig.resetToDefault(avatarYaw = stalePreSitYaw)
+        assertEquals("resetToDefault must align to live seatedHeadingRad", liveSeatedAvatarYaw, rig.yaw, 1e-5f)
+
+        // RLVa @setrot (applyForcedAvatarYaw) must still honor explicit forced yaw while seated.
+        val forcedRlvaYaw = 2.1f
+        rig.applyForcedAvatarYaw(forcedRlvaYaw)
+        assertEquals("applyForcedAvatarYaw must honor explicit yaw while seated", forcedRlvaYaw, rig.yaw, 1e-5f)
+
+        // 2. When seatedHeadingRad is null (only sitFrameRotation is present), all controls fall back to yawFromRotation(sitFrameRotation).
+        rig.updateSeatedHeading(null)
+        assertNull(rig.seatedHeadingRad)
+        assertEquals(seatRot, rig.sitFrameRotation)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = stalePreSitYaw)
+        assertEquals("selectMode must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = stalePreSitYaw)
+        assertEquals("toggleMouselook must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.snapToPreset(CameraSnapPreset.FRONT, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToPreset must fall back to sitFrameRotation yaw",
+            CameraRig.wrapAngle(seatYaw + CameraSnapPreset.FRONT.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+
+        rig.snapToCustomAngle(customAngle, avatarYaw = stalePreSitYaw)
+        assertEquals(
+            "snapToCustomAngle must fall back to sitFrameRotation yaw",
+            CameraRig.wrapAngle(seatYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+        assertEquals(
+            "captureCustomAngle must fall back to sitFrameRotation yaw",
+            customAngle.yawOffsetRad,
+            rig.captureCustomAngle(avatarYaw = stalePreSitYaw).yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = stalePreSitYaw
+        rig.recenterGyro(avatarYaw = stalePreSitYaw)
+        assertEquals("recenterGyro must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = stalePreSitYaw
+        rig.resetToDefault(avatarYaw = stalePreSitYaw)
+        assertEquals("resetToDefault must fall back to sitFrameRotation yaw", seatYaw, rig.yaw, 1e-5f)
+
+        // 3. Standing up clears sit frame and seated heading so caller avatarYaw is used again.
+        val standingYaw = -0.65f
+        rig.updateSeatedHeading(liveSeatedAvatarYaw)
+        rig.updateSitFrame(null, null)
+        assertNull("updateSitFrame(null, null) must clear seatedHeadingRad", rig.seatedHeadingRad)
+        assertNull(rig.sitFrameOrigin)
+        assertNull(rig.sitFrameRotation)
+
+        rig.selectMode(CameraMode.ORBIT, avatarYaw = standingYaw)
+        assertEquals("selectMode after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.toggleMouselook(avatarYaw = standingYaw)
+        assertEquals("toggleMouselook after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.snapToPreset(CameraSnapPreset.BEHIND, avatarYaw = standingYaw)
+        assertEquals("snapToPreset after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.snapToCustomAngle(customAngle, avatarYaw = standingYaw)
+        assertEquals(
+            "snapToCustomAngle after standing must use caller avatarYaw",
+            CameraRig.wrapAngle(standingYaw + customAngle.yawOffsetRad),
+            rig.yaw,
+            1e-5f,
+        )
+        assertEquals(
+            "captureCustomAngle after standing must use caller avatarYaw",
+            customAngle.yawOffsetRad,
+            rig.captureCustomAngle(avatarYaw = standingYaw).yawOffsetRad,
+            1e-5f,
+        )
+
+        rig.yaw = 0f
+        rig.recenterGyro(avatarYaw = standingYaw)
+        assertEquals("recenterGyro after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+
+        rig.yaw = 0f
+        rig.resetToDefault(avatarYaw = standingYaw)
+        assertEquals("resetToDefault after standing must use caller avatarYaw", standingYaw, rig.yaw, 1e-5f)
+    }
+
+    @Test
+    fun copyFromPreservesAndClearsSeatedHeadingCleanly() {
+        val seatOrigin = Vec3(120f, 130f, 25f)
+        val seatRot = Quat.aroundZ(1.0f)
+        val seatedHeading = -1.75f
+
+        val seatedSource = CameraRig().apply {
+            updateSitFrame(seatOrigin, seatRot)
+            updateSeatedHeading(seatedHeading)
+        }
+        val copied = CameraRig()
+        copied.copyFrom(seatedSource)
+        assertEquals(seatOrigin, copied.sitFrameOrigin)
+        assertEquals(seatRot, copied.sitFrameRotation)
+        assertEquals(seatedHeading, copied.seatedHeadingRad!!, 1e-5f)
+
+        // Non-finite values are rejected cleanly rather than poisoning yaw.
+        copied.updateSeatedHeading(Float.NaN)
+        assertNull(copied.seatedHeadingRad)
+        copied.updateSeatedHeading(seatedHeading)
+        assertEquals(seatedHeading, copied.seatedHeadingRad!!, 1e-5f)
+
+        // Copying from an unseated rig clears seatedHeadingRad and sitFrame cleanly.
+        val unseatedSource = CameraRig()
+        copied.copyFrom(unseatedSource)
+        assertNull(copied.sitFrameOrigin)
+        assertNull(copied.sitFrameRotation)
+        assertNull(copied.seatedHeadingRad)
+
+        copied.resetToDefault(avatarYaw = 0.42f)
+        assertEquals(0.42f, copied.yaw, 1e-5f)
     }
 }
