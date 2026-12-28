@@ -897,6 +897,21 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+      - name: Warm up Gradle verification dependency cache
+        id: warmup-verification-dependencies
+        if: needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:resolveVerificationDependencies \
+            -Plinkpoint.enableSpotless=false \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --dependency-verification=strict \
+            --no-daemon \
+            --stacktrace
+
       - name: Verify Gradle Project Isolation
         if: needs.detect-changes.outputs.app == 'true'
         run: |
