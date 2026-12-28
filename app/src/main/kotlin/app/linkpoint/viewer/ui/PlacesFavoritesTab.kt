@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -149,56 +150,82 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                 resolvedLandmarks = resolvedLandmarks,
             )
         }
-        PlacesLandmarkRow(
-            item = item,
-            isPinned = true,
-            canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
-            canTogglePin = isConnected,
-            canEdit = isConnected && canMutate && !isMutatingLandmark,
-            canDelete = isConnected && canMutate && !isMutatingLandmark,
-            canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
-            resolvedDestination = resolvedDestination,
-            regionHealth = placesLandmarkRegionHealth(item, placesSnapshot, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs),
-            reorderMode = favoritesReorderMode,
-            canMoveUp = idx > 0,
-            canMoveDown = idx < favorites.lastIndex,
-            onMoveUp = {
-                val _ = host.moveFavoriteLandmark(item.id, -1)
-            },
-            onMoveDown = {
-                val _ = host.moveFavoriteLandmark(item.id, +1)
-            },
-            onTeleport = {
-                if (assetId != null) {
-                    if (runConnectedSessionAction(
-                            host.session,
-                            disconnectedMsg,
-                            onStatusError,
-                        ) {
-                            host.session.teleportToLandmark(assetId, item.name)
-                        }
+        val onTeleport: () -> Unit = {
+            if (assetId != null) {
+                if (runConnectedSessionAction(
+                        host.session,
+                        disconnectedMsg,
+                        onStatusError,
                     ) {
-                        onDismiss()
+                        host.session.teleportToLandmark(assetId, item.name)
                     }
-                }
-            },
-            onTogglePin = {
-                val _ = runConnectedSessionAction(
-                    host.session,
-                    disconnectedMsg,
-                    onStatusError,
                 ) {
-                    host.session.unpinLandmarkFromFavorites(item.id)
+                    onDismiss()
                 }
-            },
-            onCopySlurl = { onCopySlurl(item) },
-            onShareSlurl = { onShareSlurl(item) },
-            onPreviewOnMap = { onPreviewOnMap(item) },
-            onEdit = { onEdit(item) },
-            onMove = { onMove(item) },
-            onDelete = { onDelete(item) },
-            onAddToTour = { onAddToTour(item) },
-        )
+            }
+        }
+        val onTogglePin: () -> Unit = {
+            val _ = runConnectedSessionAction(
+                host.session,
+                disconnectedMsg,
+                onStatusError,
+            ) {
+                host.session.unpinLandmarkFromFavorites(item.id)
+            }
+        }
+        val regionHealth = placesLandmarkRegionHealth(item, placesSnapshot, resolvedLandmarks, mapBlocks, mapBlocksFetchedAtMs)
+        if (showTileGrid) {
+            PlacesLandmarkTileCard(
+                item = item,
+                isPinned = true,
+                canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                canTogglePin = isConnected,
+                canEdit = isConnected && canMutate && !isMutatingLandmark,
+                canDelete = isConnected && canMutate && !isMutatingLandmark,
+                canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
+                resolvedDestination = resolvedDestination,
+                regionHealth = regionHealth,
+                onTeleport = onTeleport,
+                onTogglePin = onTogglePin,
+                onCopySlurl = { onCopySlurl(item) },
+                onShareSlurl = { onShareSlurl(item) },
+                onPreviewOnMap = { onPreviewOnMap(item) },
+                onEdit = { onEdit(item) },
+                onMove = { onMove(item) },
+                onDelete = { onDelete(item) },
+                onAddToTour = { onAddToTour(item) },
+            )
+        } else {
+            PlacesLandmarkRow(
+                item = item,
+                isPinned = true,
+                canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                canTogglePin = isConnected,
+                canEdit = isConnected && canMutate && !isMutatingLandmark,
+                canDelete = isConnected && canMutate && !isMutatingLandmark,
+                canMove = isConnected && canMutate && !isMutatingLandmark && hasDestinationFolders,
+                resolvedDestination = resolvedDestination,
+                regionHealth = regionHealth,
+                reorderMode = favoritesReorderMode,
+                canMoveUp = idx > 0,
+                canMoveDown = idx < favorites.lastIndex,
+                onMoveUp = {
+                    val _ = host.moveFavoriteLandmark(item.id, -1)
+                },
+                onMoveDown = {
+                    val _ = host.moveFavoriteLandmark(item.id, +1)
+                },
+                onTeleport = onTeleport,
+                onTogglePin = onTogglePin,
+                onCopySlurl = { onCopySlurl(item) },
+                onShareSlurl = { onShareSlurl(item) },
+                onPreviewOnMap = { onPreviewOnMap(item) },
+                onEdit = { onEdit(item) },
+                onMove = { onMove(item) },
+                onDelete = { onDelete(item) },
+                onAddToTour = { onAddToTour(item) },
+            )
+        }
     }
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     if (showTileGrid) {
@@ -234,17 +261,23 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
             }
         }
     } else {
+        val look = LocalLinkpointLook.current
+        val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "places_favorites_quick_header") {
-                headerContent()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    headerContent()
+                }
             }
             item(key = "places_favorites_controls") {
-                controlsRow()
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = headerExtraBottomSpace)) {
+                    controlsRow()
+                }
             }
             if (favorites.isEmpty()) {
                 item(key = "places_favorites_empty") {

@@ -16,7 +16,7 @@ import java.util.UUID
 /**
  * Restored offline scene state extracted from persisted [LocalScenePrim] records, separating
  * [SimObject] geometry/appearance from per-prim metadata, staged contents, PBR overrides,
- * and legacy Blinn-Phong face materials.
+ * legacy Blinn-Phong face materials, linkset order, and standalone prim names.
  */
 data class RestoredSceneSnapshot(
     val objects: List<SimObject>,
@@ -118,8 +118,8 @@ object LocalScenePrimMapper {
 
     /**
      * Extract offline [SimObject]s along with per-prim [ObjectInspectInfo], [TaskInventoryItem]
-     * lists, per-face PBR [MaterialOverride] maps, and per-face [LegacyMaterial] maps for
-     * restoration into Build Studio state.
+     * lists, per-face PBR [MaterialOverride] maps, per-face [LegacyMaterial] maps, child
+     * `linkOrder` values, and standalone prim names for restoration into Build Studio state.
      */
     fun restoreSceneSnapshot(prims: List<LocalScenePrim>): RestoredSceneSnapshot {
         val objects = ArrayList<SimObject>(prims.size)

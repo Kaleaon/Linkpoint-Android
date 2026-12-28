@@ -677,7 +677,7 @@ fun MovableListDetailContainer(
                         movableDetail(Modifier)
                     }
                 }
-            } else if (useTwoPane && wrapExpandedEmptyListInResponsiveContainer) {
+            } else if (wrapExpandedEmptyListInResponsiveContainer) {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(),

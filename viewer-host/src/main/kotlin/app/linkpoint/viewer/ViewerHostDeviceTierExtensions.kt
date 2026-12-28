@@ -436,6 +436,8 @@ internal fun ViewerHost.applyRenderMemoryBudgetImpl(requestedVramMb: Int) {
     legacyMaterials.updateCacheLimits(profile.legacyMaterialCacheEntries)
     animations.updateCacheLimits(profile.animCacheBytes)
     sounds.updateCacheLimits(profile.soundRawCacheBytes)
+    session.settingsAssets.updateCacheLimits(profile.settingsAssetCacheBytes)
+    companionSessionManager.updateSettingsAssetCacheLimits(profile.settingsAssetCacheBytes)
     soundController.updateCacheLimits(profile.soundPcmCacheBytes)
     backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
     streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
