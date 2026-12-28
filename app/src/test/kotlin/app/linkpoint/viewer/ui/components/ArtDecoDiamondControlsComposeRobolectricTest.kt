@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SwitchControlStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Behavioral Compose Robolectric tests for [CheckboxControlStyle.ART_DECO_DIAMOND] and
@@ -335,6 +339,185 @@ class ArtDecoDiamondControlsComposeRobolectricTest {
         val _ = radioRow.performClick()
         composeRule.waitForIdle()
         val _ = radioRow.assertIsSelected()
+    }
+
+    @Test
+    fun artDecoDiamondSwitchGeometryClearsStandardAndHighContrastBorders() {
+        val standardBorder = 1.dp
+        val highContrastBorder = 2.dp
+        val cases = listOf(
+            standardBorder to 25f,
+            highContrastBorder to 23f,
+        )
+
+        for ((borderWidth, expectedTravelDp) in cases) {
+            val geometry = resolveArtDecoDiamondSwitchGeometry(borderWidth)
+            assertEquals(48.dp, geometry.trackWidth)
+            assertEquals(24.dp, geometry.trackHeight)
+            assertEquals(12.dp, geometry.thumbSide)
+            assertEquals(17.dp, geometry.thumbRotatedBounds)
+            assertEquals(borderWidth + 2.dp, geometry.horizontalInset)
+
+            val rotatedDiagonalDp = geometry.thumbSide.value * sqrt(2f)
+            assertTrue(
+                "Rotated bounding box (${geometry.thumbRotatedBounds}) must enclose rotated diagonal (${rotatedDiagonalDp}dp)",
+                geometry.thumbRotatedBounds.value >= rotatedDiagonalDp,
+            )
+
+            val halfDiagonalDp = rotatedDiagonalDp / 2f
+            val uncheckedCenterX = geometry.horizontalInset.value + geometry.thumbRotatedBounds.value / 2f
+            val checkedCenterX = geometry.trackWidth.value - geometry.horizontalInset.value - geometry.thumbRotatedBounds.value / 2f
+            val leftTipClearance = (uncheckedCenterX - halfDiagonalDp) - borderWidth.value
+            val rightTipClearance = (geometry.trackWidth.value - borderWidth.value) - (checkedCenterX + halfDiagonalDp)
+            val verticalCenterY = geometry.trackHeight.value / 2f
+            val topTipClearance = (verticalCenterY - halfDiagonalDp) - borderWidth.value
+            val bottomTipClearance = (geometry.trackHeight.value - borderWidth.value) - (verticalCenterY + halfDiagonalDp)
+            val thumbTravelDp = checkedCenterX - uncheckedCenterX
+
+            assertTrue(
+                "Left tip must clear $borderWidth border by >= 2.0dp (got ${leftTipClearance}dp)",
+                leftTipClearance >= 2.0f,
+            )
+            assertTrue(
+                "Right tip must clear $borderWidth border by >= 2.0dp (got ${rightTipClearance}dp)",
+                rightTipClearance >= 2.0f,
+            )
+            assertTrue(
+                "Top tip must clear $borderWidth border by >= 1.5dp (got ${topTipClearance}dp)",
+                topTipClearance >= 1.5f,
+            )
+            assertTrue(
+                "Bottom tip must clear $borderWidth border by >= 1.5dp (got ${bottomTipClearance}dp)",
+                bottomTipClearance >= 1.5f,
+            )
+            assertEquals(expectedTravelDp, thumbTravelDp, 0.01f)
+        }
+    }
+
+    @Test
+    fun artDecoDiamondSwitchClearsBordersAndPreservesTravelAndTouchTarget() {
+        var checked by mutableStateOf(false)
+        var highContrast by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedDensity by mutableStateOf<Density?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = artDecoPack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                capturedDensity = LocalDensity.current
+
+                Column(
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ThemedSwitch(
+                        checked = checked,
+                        onCheckedChange = { checked = it },
+                        modifier = Modifier.testTag("artdeco_standalone_switch"),
+                    )
+                    Box(modifier = Modifier.testTag("artdeco_indicator_host")) {
+                        SkinSwitchIndicator(checked = checked, enabled = true)
+                    }
+                }
+            }
+        }
+
+        fun verifyMode(expectedHighContrast: Boolean, expectedBorderDp: Float, expectedTravelDp: Float) {
+            highContrast = expectedHighContrast
+            checked = false
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val density = requireNotNull(capturedDensity)
+            assertEquals(SwitchControlStyle.ART_DECO_DIAMOND, look.controlProfile.switchStyle)
+            assertEquals(expectedBorderDp, look.controlBorderWidth.value, 0.01f)
+
+            val switchNode = composeRule.onNodeWithTag("artdeco_standalone_switch")
+            val _ = switchNode.assertIsDisplayed()
+            val _ = switchNode.assertIsEnabled()
+            val _ = switchNode.assertIsOff()
+            val _ = switchNode.assertWidthIsAtLeast(48.dp)
+            val _ = switchNode.assertHeightIsAtLeast(48.dp)
+            assertEquals(
+                Role.Switch,
+                switchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+            )
+
+            val trackBoundsOff = composeRule
+                .onNodeWithTag("artdeco_indicator_host", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val thumbBoundsOff = composeRule
+                .onAllNodes(
+                    androidx.compose.ui.test.hasTestTag("skin_switch_artdeco_thumb"),
+                    useUnmergedTree = true,
+                )
+                .fetchSemanticsNodes()
+                .last()
+                .boundsInRoot
+
+            val trackWidthDp = with(density) { trackBoundsOff.width.toDp().value }
+            val trackHeightDp = with(density) { trackBoundsOff.height.toDp().value }
+            assertEquals(48f, trackWidthDp, 0.5f)
+            assertEquals(24f, trackHeightDp, 0.5f)
+
+            val pixelSnapToleranceDp = 0.5f / density.density
+            val halfDiagonalDp = 12f * sqrt(2f) / 2f
+            val offCenterXDp = with(density) { (thumbBoundsOff.center.x - trackBoundsOff.left).toDp().value }
+            val offCenterYDp = with(density) { (thumbBoundsOff.center.y - trackBoundsOff.top).toDp().value }
+            val leftClearanceDp = (offCenterXDp - halfDiagonalDp) - expectedBorderDp
+            val topClearanceDp = (offCenterYDp - halfDiagonalDp) - expectedBorderDp
+            val bottomClearanceDp = (trackHeightDp - expectedBorderDp) - (offCenterYDp + halfDiagonalDp)
+
+            assertTrue(
+                "Unchecked left tip must clear ${expectedBorderDp}dp border by >= 2.0dp within pixel rounding (got ${leftClearanceDp}dp)",
+                leftClearanceDp + pixelSnapToleranceDp >= 2.0f && leftClearanceDp >= 1.5f,
+            )
+            assertTrue(
+                "Unchecked top tip must clear ${expectedBorderDp}dp border by >= 1.5dp within pixel rounding (got ${topClearanceDp}dp)",
+                topClearanceDp + pixelSnapToleranceDp >= 1.5f && topClearanceDp >= 1.0f,
+            )
+            assertTrue(
+                "Unchecked bottom tip must clear ${expectedBorderDp}dp border by >= 1.5dp within pixel rounding (got ${bottomClearanceDp}dp)",
+                bottomClearanceDp + pixelSnapToleranceDp >= 1.5f && bottomClearanceDp >= 1.0f,
+            )
+
+            val _ = switchNode.performClick()
+            composeRule.waitForIdle()
+            val _ = switchNode.assertIsOn()
+
+            val trackBoundsOn = composeRule
+                .onNodeWithTag("artdeco_indicator_host", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val thumbBoundsOn = composeRule
+                .onAllNodes(
+                    androidx.compose.ui.test.hasTestTag("skin_switch_artdeco_thumb"),
+                    useUnmergedTree = true,
+                )
+                .fetchSemanticsNodes()
+                .last()
+                .boundsInRoot
+
+            val onCenterXDp = with(density) { (thumbBoundsOn.center.x - trackBoundsOn.left).toDp().value }
+            val rightClearanceDp = (trackWidthDp - expectedBorderDp) - (onCenterXDp + halfDiagonalDp)
+            val travelDp = onCenterXDp - offCenterXDp
+
+            assertTrue(
+                "Checked right tip must clear ${expectedBorderDp}dp border by >= 2.0dp within pixel rounding (got ${rightClearanceDp}dp)",
+                rightClearanceDp + pixelSnapToleranceDp >= 2.0f && rightClearanceDp >= 1.5f,
+            )
+            assertEquals(expectedTravelDp, travelDp, 0.75f)
+        }
+
+        verifyMode(expectedHighContrast = false, expectedBorderDp = 1f, expectedTravelDp = 25f)
+        verifyMode(expectedHighContrast = true, expectedBorderDp = 2f, expectedTravelDp = 23f)
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {
