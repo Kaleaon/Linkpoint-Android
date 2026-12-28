@@ -13,9 +13,9 @@ import java.util.UUID
  *
  * Strictly a no-op when [RlvaEngine.enabled] is `false`. When enabled, blocks renaming, moving,
  * trashing, or deleting any `#RLV` folder or item whose virtual `#RLV` path (direct or via
- * `AT_LINK_FOLDER`) or locked descendant has an active `#RLV` folder lock, as well as moving
- * items or folders across the `#RLV` boundary under `@unsharedwear=n`, `@unsharedunwear=n`,
- * or into a locked `#RLV` destination folder.
+ * `AT_LINK_FOLDER`) or locked descendant has an active `#RLV` folder lock, creating subfolders
+ * inside locked `#RLV` folders, and moving, copying, or linking items or folders across the `#RLV`
+ * boundary under `@unsharedwear=n`, `@unsharedunwear=n`, or into a locked `#RLV` destination folder.
  */
 class InventoryRlvaGuard(
     private val rlva: RlvaEngine,
@@ -189,6 +189,105 @@ class InventoryRlvaGuard(
         return Decision.Allowed
     }
 
+    /** Evaluate whether a new subfolder may be created inside [parentId] under RLVa. */
+    fun canCreateFolder(
+        inv: InventoryState,
+        parentId: UUID,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val index = inv.rlvSharedFolderIndex
+        if (index.rootFolder == null) return Decision.Allowed
+        for (parentPath in index.pathsForFolderId(parentId)) {
+            if (rlva.isFolderLocked(parentPath)) {
+                return Decision.Blocked(
+                    reason = "Cannot create folder inside RLVa-locked folder ${formatSharedPath(parentPath)}.",
+                )
+            }
+        }
+        return Decision.Allowed
+    }
+
+    /** Evaluate whether copying [itemId] into [targetFolderId] is allowed by RLVa. */
+    fun canCopyItem(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+        targetFolderId: UUID,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val index = inv.rlvSharedFolderIndex
+        if (index.rootFolder == null) return Decision.Allowed
+
+        val destPaths = index.pathsForFolderId(targetFolderId)
+        for (destPath in destPaths) {
+            if (rlva.isFolderLocked(destPath)) {
+                return Decision.Blocked(
+                    reason = "Destination folder ${formatSharedPath(destPath)} is locked by RLVa restrictions.",
+                )
+            }
+        }
+
+        val srcPaths = LinkedHashSet<String>()
+        val _ = srcPaths.addAll(index.pathsForItemId(inv, itemId))
+        if (item != null) {
+            val _ = srcPaths.addAll(index.pathsForFolderId(item.parentId))
+        }
+        val srcInRlv = srcPaths.isNotEmpty()
+        val destInRlv = destPaths.isNotEmpty()
+        if (srcInRlv != destInRlv && (!rlva.canAttachUnshared() || !rlva.canDetachUnshared())) {
+            val itemName = item?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
+            return Decision.Blocked(
+                reason = "Copying \"$itemName\" across ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
+            )
+        }
+
+        return Decision.Allowed
+    }
+
+    /** Evaluate whether creating an inventory link to [targetId] inside [targetFolderId] is allowed by RLVa. */
+    fun canCreateLink(
+        inv: InventoryState,
+        targetId: UUID,
+        source: InventoryItem? = inv.findItem(targetId),
+        targetFolderId: UUID,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val index = inv.rlvSharedFolderIndex
+        if (index.rootFolder == null) return Decision.Allowed
+
+        val destPaths = index.pathsForFolderId(targetFolderId)
+        for (destPath in destPaths) {
+            if (rlva.isFolderLocked(destPath)) {
+                return Decision.Blocked(
+                    reason = "Destination folder ${formatSharedPath(destPath)} is locked by RLVa restrictions.",
+                )
+            }
+        }
+
+        val destInRlv = destPaths.isNotEmpty()
+        val itemName = source?.name?.trim()?.ifEmpty { "Item" } ?: "Item"
+        if (source == null) {
+            if (destInRlv && !rlva.canAttachUnshared()) {
+                return Decision.Blocked(
+                    reason = "Linking \"$itemName\" into ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
+                )
+            }
+            return Decision.Allowed
+        }
+
+        val srcPaths = LinkedHashSet<String>()
+        val _ = srcPaths.addAll(index.pathsForItemId(inv, targetId))
+        val _ = srcPaths.addAll(index.pathsForFolderId(source.parentId))
+        val srcInRlv = srcPaths.isNotEmpty()
+        if (srcInRlv != destInRlv && (!rlva.canAttachUnshared() || !rlva.canDetachUnshared())) {
+            return Decision.Blocked(
+                reason = "Linking \"$itemName\" across ${RlvaEngine.SHARED_ROOT_NAME} is blocked by RLVa restrictions.",
+            )
+        }
+
+        return Decision.Allowed
+    }
+
     private fun formatSharedPath(path: String): String = if (path.isEmpty()) {
         RlvaEngine.SHARED_ROOT_NAME
     } else {
@@ -246,6 +345,66 @@ internal fun ViewerSession.requireRlvaDestinationAllowed(destinationFolderId: UU
     val decision = inventoryRlvaGuard.canUseDestinationFolder(
         inv = _inventory.value,
         destinationFolderId = destinationFolderId,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCreateFolderAllowed(parentId: UUID) {
+    val decision = inventoryRlvaGuard.canCreateFolder(
+        inv = _inventory.value,
+        parentId = parentId,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCopyItemAllowed(
+    itemId: UUID,
+    item: InventoryItem?,
+    targetFolderId: UUID,
+) {
+    val decision = inventoryRlvaGuard.canCopyItem(
+        inv = _inventory.value,
+        itemId = itemId,
+        item = item,
+        targetFolderId = targetFolderId,
+    )
+    if (decision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = decision.reason,
+                typedReason = decision.typedReason,
+            ),
+        )
+        throw InventoryGuardException(decision.typedReason, decision.reason)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCreateLinkAllowed(
+    targetId: UUID,
+    source: InventoryItem?,
+    targetFolderId: UUID,
+) {
+    val decision = inventoryRlvaGuard.canCreateLink(
+        inv = _inventory.value,
+        targetId = targetId,
+        source = source,
+        targetFolderId = targetFolderId,
     )
     if (decision is InventoryRlvaGuard.Decision.Blocked) {
         val _ = _notices.tryEmit(

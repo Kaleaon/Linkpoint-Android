@@ -102,6 +102,7 @@ internal suspend fun ViewerSession.createInventoryFolderAsyncImpl(parentId: UUID
     requireConnected()
     requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
     requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
+    requireRlvaCreateFolderAllowed(parentId)
     val clean = name.trim().ifBlank { "New Folder" }.take(63)
     val fallbackId = UUID.randomUUID()
     val returnedIdStr = inventoryRepository()
@@ -124,6 +125,7 @@ internal fun ViewerSession.createInventoryFolderImpl(parentId: UUID, name: Strin
     requireConnected()
     requireNotLibraryFolder(parentId, "Cannot create folders inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.FOLDER))
     requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
+    requireRlvaCreateFolderAllowed(parentId)
     val pendingId = UUID.randomUUID()
     recordLocalInventoryIds(pendingId)
     scope.launch {
@@ -878,6 +880,7 @@ internal suspend fun ViewerSession.copyInventoryItemAsyncImpl(itemId: UUID, targ
         throw IllegalArgumentException(msg)
     }
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaCopyItemAllowed(itemId = itemId, item = source, targetFolderId = targetFolderId)
     val isLibrarySource = state.isLibraryItem(source)
     val sourceOwnerId = if (isLibrarySource) {
         state.libraryOwnerId
@@ -946,6 +949,8 @@ internal fun ViewerSession.copyInventoryItemImpl(itemId: UUID, targetFolderId: U
             copyInventoryItemAsync(itemId, targetFolderId, newName)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: InventoryGuardException) {
+            // Guard already emitted a typed error notice.
         } catch (e: Exception) {
             _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not copy item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.COPY_ITEM, e.message?.takeIf { it.isNotBlank() })))
         }
@@ -976,6 +981,7 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
 ): InventoryCopyBatchResult {
     requireConnected()
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaDestinationAllowed(targetFolderId)
     if (requests.isEmpty()) return InventoryCopyBatchResult(emptyList())
 
     val initialState = _inventory.value
@@ -1022,6 +1028,7 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
                 )
                 throw IllegalArgumentException(msg)
             }
+            requireRlvaCopyItemAllowed(itemId = source.id, item = source, targetFolderId = targetFolderId)
             val isLibrarySource = initialState.isLibraryItem(source)
             val sourceOwnerId = if (isLibrarySource) {
                 initialState.libraryOwnerId
