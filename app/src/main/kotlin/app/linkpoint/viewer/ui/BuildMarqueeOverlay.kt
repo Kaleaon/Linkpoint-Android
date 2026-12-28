@@ -29,9 +29,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 
 /**
@@ -180,8 +179,7 @@ internal fun BuildMarqueeOverlay(
             else -> null
         }
         if (pillText != null) {
-            ThemedSurface(
-                containerColor = cs.hudOverlaySurface(look),
+            ThemedViewportOverlay(
                 contentColor = cs.onSurface,
                 shape = look.badgeShape,
                 modifier = Modifier

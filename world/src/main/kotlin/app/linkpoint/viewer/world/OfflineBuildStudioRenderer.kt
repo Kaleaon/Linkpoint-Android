@@ -367,6 +367,7 @@ class OfflineBuildStudioRenderer(
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
+                framePacer.resetPresentationPacing()
                 val _ = swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->
@@ -831,6 +832,7 @@ class OfflineBuildStudioRenderer(
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        framePacer.resetPresentationPacing()
         vsyncDirty = true
         profileDirty = true
         recreateSwapChain(holder)
@@ -853,6 +855,7 @@ class OfflineBuildStudioRenderer(
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
+        framePacer.resetPresentationPacing()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !framePacer.isFrameScheduled) {
@@ -945,6 +948,11 @@ class OfflineBuildStudioRenderer(
                 )
 
                 if (activeRenderer.beginFrame(activeSc, frameTimeNanos)) {
+                    val telemetry = appliedDisplayTelemetry ?: displayPowerMonitor.telemetry.value
+                    framePacer.computePresentationTimeNanos(
+                        frameTimeNanos = frameTimeNanos,
+                        telemetry = telemetry,
+                    )?.let(activeRenderer::setPresentationTime)
                     activeRenderer.render(activeView)
                     activeRenderer.endFrame()
                     val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
