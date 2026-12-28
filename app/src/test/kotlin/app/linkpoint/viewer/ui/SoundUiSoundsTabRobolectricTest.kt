@@ -20,6 +20,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,6 +179,7 @@ class SoundUiSoundsTabRobolectricTest {
                         effect = UiSoundEffect.MONEY_INCREASE,
                         onSelectSound = {},
                         onDismiss = {},
+                        filterDispatcher = Dispatchers.Unconfined,
                         onFetchFolders = { folderIds ->
                             fetchedBatches += folderIds
                             throw IOException("best-effort sound folder load failed")

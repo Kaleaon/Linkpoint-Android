@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -3288,5 +3292,209 @@ class Win95ControlBevelComposeRobolectricTest {
             assertEquals("$packKey MoreProfileCard release must invoke onClick", beforeProfileClicks + 1, profileClicks)
             assertFalse("$packKey released MoreProfileCard must return to raised", bevelOnTag("more_item_my_profile").sunken)
         }
+    }
+
+    @Test
+    fun shouldDrawInteractiveBorderReturnsFalseForBevelPacksAndTrueForNonBevelPacks() {
+        val palette = Palettes.ALL.first()
+        val bevelPackKeys = setOf(
+            LayoutPacks.WIN95.key,
+            LayoutPacks.WINAMP.key,
+            LayoutPacks.SKEUOMORPH.key,
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+            val expected = !look.retroControlBevel.enabled &&
+                !look.usesRetroBevelChrome() &&
+                !look.usesSkeuomorphTactileBevel()
+            assertEquals(
+                "shouldDrawInteractiveBorder() mismatch for ${pack.key}",
+                expected,
+                look.shouldDrawInteractiveBorder(),
+            )
+            if (pack.key in bevelPackKeys) {
+                assertFalse(
+                    "${pack.key} must suppress interactive flat borders",
+                    look.shouldDrawInteractiveBorder(),
+                )
+            } else {
+                assertTrue(
+                    "Non-bevel pack ${pack.key} must retain interactive flat borders",
+                    look.shouldDrawInteractiveBorder(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun win95NativeControlsSuppressInteractiveOverlayBordersWhileNonBevelPackRetainsThem() {
+        var packKey by mutableStateOf(LayoutPacks.WIN95.key)
+        var hovered by mutableStateOf(false)
+        var pressed by mutableStateOf(false)
+        var dragged by mutableStateOf(false)
+        var sliderValue by mutableFloatStateOf(0.5f)
+        val sliderInteraction = MutableInteractionSource()
+
+        composeRule.setContent {
+            val paletteKey = if (packKey == LayoutPacks.WIN95.key) "win95_classic" else "m3_tonal_dark"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    SkinSwitchIndicator(
+                        checked = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_switch_overlay_target"),
+                    )
+                    SkinCheckboxIndicator(
+                        checked = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_checkbox_overlay_target"),
+                    )
+                    SkinRadioIndicator(
+                        selected = false,
+                        enabled = true,
+                        hovered = hovered,
+                        pressed = pressed,
+                        dragged = dragged,
+                        modifier = Modifier.testTag("native_radio_overlay_target"),
+                    )
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        enabled = true,
+                        interactionSource = sliderInteraction,
+                        modifier = Modifier.fillMaxWidth().testTag("native_slider_overlay_target"),
+                    )
+                }
+            }
+        }
+
+        val overlayTags = listOf(
+            "native_switch_overlay_target",
+            "native_checkbox_overlay_target",
+            "native_radio_overlay_target",
+            "skin_slider_thumb_overlay",
+        )
+
+        fun assertAllDrawBorderFlags(stateLabel: String, expected: Boolean) {
+            composeRule.waitForIdle()
+            for (tag in overlayTags) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                assertEquals(
+                    "Expected drawBorder=$expected for $tag during $stateLabel ($packKey)",
+                    listOf(expected),
+                    collectInteractiveOverlayDrawBorderFlags(node),
+                )
+            }
+        }
+
+        // WIN95: hover suppresses flat overlay border across all four native controls
+        val hoverEnter = HoverInteraction.Enter()
+        hovered = true
+        assertTrue(sliderInteraction.tryEmit(hoverEnter))
+        assertAllDrawBorderFlags("hover", expected = false)
+
+        // WIN95: press suppresses flat overlay border across all four native controls
+        val pressInteraction = PressInteraction.Press(Offset.Zero)
+        hovered = false
+        pressed = true
+        assertTrue(sliderInteraction.tryEmit(HoverInteraction.Exit(hoverEnter)))
+        assertTrue(sliderInteraction.tryEmit(pressInteraction))
+        assertAllDrawBorderFlags("press", expected = false)
+
+        // WIN95: drag suppresses flat overlay border across all four native controls
+        val dragStart = DragInteraction.Start()
+        pressed = false
+        dragged = true
+        assertTrue(sliderInteraction.tryEmit(PressInteraction.Release(pressInteraction)))
+        assertTrue(sliderInteraction.tryEmit(dragStart))
+        assertAllDrawBorderFlags("drag", expected = false)
+
+        // Clear drag before switching to M3 Expressive
+        dragged = false
+        assertTrue(sliderInteraction.tryEmit(DragInteraction.Stop(dragStart)))
+        composeRule.waitForIdle()
+
+        // Non-bevel pack (M3 Expressive): hover retains flat overlay border on all four native controls
+        packKey = LayoutPacks.M3_EXPRESSIVE.key
+        val m3HoverEnter = HoverInteraction.Enter()
+        hovered = true
+        assertTrue(sliderInteraction.tryEmit(m3HoverEnter))
+        assertAllDrawBorderFlags("hover", expected = true)
+    }
+
+    @Test
+    fun win95UncheckedSwitchInvertsToSunkenDoubleBevelWhenPressedAndStaysInertWhenDisabled() {
+        var enabled by mutableStateOf(true)
+        var pressed by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                SkinSwitchIndicator(
+                    checked = false,
+                    enabled = enabled,
+                    pressed = pressed,
+                )
+            }
+        }
+
+        fun switchBevel(): Bevel3DFrameElement {
+            composeRule.waitForIdle()
+            val bevels = composeRule.onNodeWithTag("skin_switch_win95", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("WIN95 switch must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // At rest: enabled unchecked switch is raised 2dp double bevel
+        val restingBevel = switchBevel()
+        assertFalse("Unchecked WIN95 switch must be raised at rest", restingBevel.sunken)
+        assertEquals(2.dp, restingBevel.strokeWidth)
+        assertTrue(restingBevel.doubleBevel)
+
+        // Pressed: enabled unchecked switch inverts to sunken 2dp double bevel
+        pressed = true
+        val pressedBevel = switchBevel()
+        assertTrue("Enabled unchecked WIN95 switch must invert to sunken while pressed", pressedBevel.sunken)
+        assertEquals(2.dp, pressedBevel.strokeWidth)
+        assertTrue(pressedBevel.doubleBevel)
+
+        // Released: enabled unchecked switch returns to raised 2dp double bevel
+        pressed = false
+        val releasedBevel = switchBevel()
+        assertFalse("Enabled unchecked WIN95 switch must return to raised on release", releasedBevel.sunken)
+        assertEquals(2.dp, releasedBevel.strokeWidth)
+        assertTrue(releasedBevel.doubleBevel)
+
+        // Disabled + pressed: unchecked switch remains raised
+        enabled = false
+        pressed = true
+        val disabledPressedBevel = switchBevel()
+        assertFalse(
+            "Disabled unchecked WIN95 switch must remain raised even when pressed is true",
+            disabledPressedBevel.sunken,
+        )
+        assertEquals(2.dp, disabledPressedBevel.strokeWidth)
+        assertTrue(disabledPressedBevel.doubleBevel)
     }
 }
