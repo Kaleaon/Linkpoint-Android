@@ -17,6 +17,8 @@ import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedContainerTextButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedContainerTonalButtonColors
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -718,6 +720,56 @@ class LcarsChromeTokensTest {
                     failures += "${palette.key}($mode) SWEEP PRIMARY text vs fill ${"%.2f".format(primaryTextRatio)}:1 < ${look.textFloor}"
                 }
 
+                // TEXT ("Reset") button enabled and disabled contrast against sweep header background
+                val (textEnabled, textDisabled) = resolveThemedContainerTextButtonColors(
+                    containerContrastColor = contrastColor,
+                    containerBackgroundColor = headerBg,
+                    stateTokens = stateTokens,
+                )
+                val textEnabledRatio = ColorContrast.contrastRatio(textEnabled, headerBg)
+                val textDisabledRatio = ColorContrast.contrastRatio(textDisabled, headerBg)
+                if (textEnabledRatio < look.textFloor) {
+                    failures += "${palette.key}($mode) SWEEP TEXT enabled ${"%.2f".format(textEnabledRatio)}:1 < ${look.textFloor}"
+                }
+                if (textDisabledRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) SWEEP TEXT disabled ${"%.2f".format(textDisabledRatio)}:1 < ${look.chromeFloor}"
+                }
+
+                // TONAL button adaptation against sweep header background
+                val defaultTonalFill = if (look.tonalButtonContainer.alpha < 1f) {
+                    ColorContrast.compositeOver(look.tonalButtonContainer, headerBg)
+                } else {
+                    look.tonalButtonContainer.copy(alpha = 1f)
+                }
+                val defaultTonalRatio = ColorContrast.contrastRatio(defaultTonalFill, headerBg)
+                val adaptedTonal = resolveThemedContainerTonalButtonColors(
+                    containerContrastColor = contrastColor,
+                    containerBackgroundColor = headerBg,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                if (defaultTonalRatio >= look.chromeFloor) {
+                    assertNull(
+                        "${palette.key}($mode) SWEEP TONAL must remain unchanged when default fill passes chromeFloor",
+                        adaptedTonal,
+                    )
+                } else {
+                    assertNotNull(
+                        "${palette.key}($mode) SWEEP TONAL must adapt when default fill collides (${"%.2f".format(defaultTonalRatio)}:1)",
+                        adaptedTonal,
+                    )
+                    val (tonalFill, tonalText) = adaptedTonal!!
+                    val tonalFillRatio = ColorContrast.contrastRatio(tonalFill, headerBg)
+                    val tonalTextRatio = ColorContrast.contrastRatio(tonalText, tonalFill)
+                    if (tonalFillRatio < look.chromeFloor) {
+                        failures += "${palette.key}($mode) SWEEP TONAL fill vs header ${"%.2f".format(tonalFillRatio)}:1 < ${look.chromeFloor}"
+                    }
+                    if (tonalTextRatio < look.textFloor) {
+                        failures += "${palette.key}($mode) SWEEP TONAL text vs fill ${"%.2f".format(tonalTextRatio)}:1 < ${look.textFloor}"
+                    }
+                }
+
                 // Standard transparent panel header must reset container contrast to null
                 val stdCs = buildLinkpointColorScheme(palette, standardLayout, highContrast = highContrast)
                 val stdExtra = buildLinkpointExtraColors(palette, standardLayout, highContrast = highContrast)
@@ -748,11 +800,94 @@ class LcarsChromeTokensTest {
                         ),
                     )
                 }
+
+                // TONAL button must remain unchanged when host surface already passes chromeFloor
+                val stdTonalFill = if (stdLook.tonalButtonContainer.alpha < 1f) {
+                    ColorContrast.compositeOver(stdLook.tonalButtonContainer, stdCs.primaryContainer)
+                } else {
+                    stdLook.tonalButtonContainer.copy(alpha = 1f)
+                }
+                if (ColorContrast.contrastRatio(stdTonalFill, stdCs.primaryContainer) >= stdLook.chromeFloor) {
+                    assertNull(
+                        "${palette.key}($mode) TONAL button must not override non-colliding primaryContainer",
+                        resolveThemedContainerTonalButtonColors(
+                            containerContrastColor = stdCs.onPrimaryContainer,
+                            containerBackgroundColor = stdCs.primaryContainer,
+                            look = stdLook,
+                            colorScheme = stdCs,
+                            stateTokens = ThemedControlStateTokens.resolve(stdLook, stdCs, highContrast = highContrast),
+                        ),
+                    )
+                }
             }
         }
 
         assertTrue(
             "LCARS SWEEP header button contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedContainerTonalButtonColorsHandlesGlossTreatmentAcrossAllPalettes() {
+        val glossLayout = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "HC" else "Normal"
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, glossLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, glossLayout, highContrast = highContrast)
+                val look = LookResolver.resolve(glossLayout, cs, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+                val collidingHost = look.tonalButtonContainer.copy(alpha = 1f)
+                val hostContrast = ColorContrast.bestOnColor(
+                    container = collidingHost,
+                    preferred = cs.onSecondaryContainer,
+                    alternate = cs.onSurface,
+                    minRatio = look.textFloor,
+                )
+                val adapted = resolveThemedContainerTonalButtonColors(
+                    containerContrastColor = hostContrast,
+                    containerBackgroundColor = collidingHost,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                assertNotNull("${palette.key}($mode) GLOSS TONAL must adapt on colliding host", adapted)
+                val (fill, content) = adapted!!
+                val fillRatio = ColorContrast.contrastRatio(fill, collidingHost)
+                val baseTextRatio = ColorContrast.contrastRatio(content, fill)
+                if (fillRatio < look.chromeFloor) {
+                    failures += "${palette.key}($mode) GLOSS TONAL fill ${"%.2f".format(fillRatio)}:1 < ${look.chromeFloor}"
+                }
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val expectedGlossContent = ColorContrast.bestOnGlossedColor(
+                        base = fill,
+                        highlight = ColorContrast.specularHighlightFor(cs),
+                        preferred = collidingHost,
+                        alternate = cs.onSurface,
+                        minRatio = look.textFloor,
+                    )
+                    assertEquals(
+                        "${palette.key}($mode) GLOSS TONAL content must delegate to ColorContrast.bestOnGlossedColor",
+                        expectedGlossContent,
+                        content,
+                    )
+                    val glossPeak = ColorContrast.aeroGlossCompositedSurface(
+                        base = fill,
+                        highlight = ColorContrast.specularHighlightFor(cs),
+                    )
+                    val glossTextRatio = ColorContrast.contrastRatio(content, glossPeak)
+                    if (baseTextRatio < look.textFloor || glossTextRatio < look.textFloor) {
+                        failures += "${palette.key}($mode) GLOSS TONAL text base=${"%.2f".format(baseTextRatio)}:1 gloss=${"%.2f".format(glossTextRatio)}:1 < ${look.textFloor}"
+                    }
+                } else if (baseTextRatio < look.textFloor) {
+                    failures += "${palette.key}($mode) GLOSS TONAL text base=${"%.2f".format(baseTextRatio)}:1 < ${look.textFloor}"
+                }
+            }
+        }
+        assertTrue(
+            "GLOSS TONAL container contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
     }
