@@ -156,10 +156,60 @@ class RlvaVisionSphereOverlayRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rlva_vision_sphere_overlay").assertIsDisplayed()
 
-        // Transitioning to MOUSELOOK immediately drops resolvedEyeDistanceFlow to 0f and hides overlay before resolveMono.
+        // Transitioning to MOUSELOOK must NOT bypass the 2D fallback overlay: when resolvedEyeDistanceFlow
+        // drops to 0f (or isMouselook is true), the fallback enforces full valueMax and remains displayed.
         rig.distance = 10.0f
         rig.selectMode(CameraMode.MOUSELOOK)
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rlva_vision_sphere_overlay").assertIsDisplayed()
+    }
+
+    @Test
+    fun threeDDepthActiveSuppresses2dFallbackAndFallbackEngagesWhenUnavailable() {
+        val rig = CameraRig()
+        rig.distance = 6.0f
+        var is3dDepthActive by mutableStateOf(true)
+        var isMouselook by mutableStateOf(false)
+        val sphere = RlvaVisionSphereState(
+            active = true,
+            distMinMeters = 1.0f,
+            distMaxMeters = 4.0f,
+            valueMin = 0f,
+            valueMax = 1.0f,
+            tintRed = 0f,
+            tintGreen = 0f,
+            tintBlue = 0f,
+            mode = 0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    RlvaVisionSphereOverlay(
+                        enabled = true,
+                        state = sphere,
+                        cameraDistanceFlow = rig.distanceFlow,
+                        is3dDepthActive = is3dDepthActive,
+                        isMouselook = isMouselook,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // While the 3D depth-buffer pass is active, the 2D Compose fallback is suppressed.
         composeRule.onNodeWithTag("rlva_vision_sphere_overlay").assertDoesNotExist()
+
+        // When the 3D depth pass becomes unavailable (e.g. GLES 2.0 / stereo / broken FBO),
+        // the 2D fallback engages automatically.
+        is3dDepthActive = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rlva_vision_sphere_overlay").assertIsDisplayed()
+
+        // Entering Mouselook with @camdistmax:0 (distance 0f) keeps the fallback displayed.
+        rig.distance = 0f
+        isMouselook = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rlva_vision_sphere_overlay").assertIsDisplayed()
     }
 }

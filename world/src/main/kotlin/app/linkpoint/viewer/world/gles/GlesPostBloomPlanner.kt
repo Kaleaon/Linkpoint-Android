@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.SsaoQuality
 import kotlin.math.abs
 
@@ -227,6 +228,7 @@ internal object GlesPostBloomPlanner {
         wantSsao: Boolean = false,
         wantSsr: Boolean = false,
         wantParticleDepthSnapshot: Boolean = false,
+        wantVisionSphereDepth: Boolean = false,
     ): GlesOffscreenAllocationPlan {
         val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
         if (!canAllocate) {
@@ -248,7 +250,8 @@ internal object GlesPostBloomPlanner {
         val needSsaoDepth = wantSsao && !depthTexUnsupported
         val needSsrDepth = wantSsr && !depthTexUnsupported
         val needRefractTarget = wantWaterRefraction || (wantParticleDepthSnapshot && !depthTexUnsupported)
-        val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget) && !depthTexUnsupported
+        val needVisionSphereDepth = wantVisionSphereDepth && !depthTexUnsupported
+        val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget || needVisionSphereDepth) && !depthTexUnsupported
         return GlesOffscreenAllocationPlan(
             allocateSceneFbo = true,
             allocateBloomFbos = wantBloom,
@@ -284,6 +287,12 @@ internal object GlesPostBloomPlanner {
         referenceGrade: ResolvedCinematicGrade? = null,
         splitWipeEnabled: Boolean = false,
         splitWipeRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+        visionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE,
+        visionSphereEnabled: Boolean = false,
+        visionSphereDepthAvailable: Boolean = depthTexAvailable,
+        visionSphereOriginViewX: Float = 0f,
+        visionSphereOriginViewY: Float = 0f,
+        visionSphereOriginViewZ: Float = 0f,
     ): GlesPostProcessUniforms {
         val effectiveRefGrade = referenceGrade ?: CinematicLook.resolve(CinematicLookSettings.DEFAULT)
         val clampedSplitRatio = CinematicLook.clampSplitRatio(splitWipeRatio)
@@ -299,7 +308,9 @@ internal object GlesPostBloomPlanner {
                 (splitWipeEnabled && effectiveRefGrade.toneMapper != ToneMapperCurve.NEUTRAL)
         val ssaoRequested = ssaoSpec.enabled && ssaoTargetsAvailable
         val ssrRequested = ssrEnabled && ssrTargetsAvailable
-        val offscreen =
+        val visionSphereActive =
+            isEs3 && !fboBroken && visionSphereEnabled && visionSphere.active && visionSphereDepthAvailable
+        val optionalOffscreen =
             isEs3 && !fboBroken && !batterySaverEnabled &&
                 (
                     frame.bloomEnabled ||
@@ -310,15 +321,16 @@ internal object GlesPostBloomPlanner {
                         ssaoRequested ||
                         ssrRequested
                     )
-        val bloomActive = offscreen && frame.bloomEnabled
-        val splitWipeActive = offscreen && splitWipeEnabled
-        val dofActive = offscreen && grade.dofEnabled && depthTexAvailable
+        val offscreen = optionalOffscreen || visionSphereActive
+        val bloomActive = optionalOffscreen && frame.bloomEnabled
+        val splitWipeActive = optionalOffscreen && splitWipeEnabled
+        val dofActive = optionalOffscreen && grade.dofEnabled && depthTexAvailable
         val refDofActive = splitWipeActive && effectiveRefGrade.dofEnabled && depthTexAvailable
-        val vignetteActive = offscreen && grade.vignetteEnabled
+        val vignetteActive = optionalOffscreen && grade.vignetteEnabled
         val refVignetteActive = splitWipeActive && effectiveRefGrade.vignetteEnabled
-        val ssaoActive = offscreen && ssaoRequested
-        val ssrActive = offscreen && ssrRequested
-        val appliedAdaptiveEv = if (offscreen && adaptiveRequested) clampedAdaptiveEv else 0f
+        val ssaoActive = optionalOffscreen && ssaoRequested
+        val ssrActive = optionalOffscreen && ssrRequested
+        val appliedAdaptiveEv = if (optionalOffscreen && adaptiveRequested) clampedAdaptiveEv else 0f
         val dofSourceGrade = if (dofActive || !refDofActive) grade else effectiveRefGrade
         val resolvedFocusDistanceMeters = if (dofActive || refDofActive) {
             CinematicLook.resolveLiveDofFocusDistanceMeters(dofSourceGrade, cameraTargetDistanceMeters)
@@ -402,6 +414,21 @@ internal object GlesPostBloomPlanner {
             refVignetteFeather = safeRefVignetteFeather,
             refDofActive = refDofActive,
             refBloomLensFlare = splitWipeActive && bloomActive && effectiveRefGrade.bloomLensFlare,
+            visionSphereActive = visionSphereActive,
+            visionSphereDistMin = if (visionSphere.distMinMeters.isFinite()) visionSphere.distMinMeters.coerceAtLeast(0f) else 0f,
+            visionSphereDistMax = run {
+                val dMin = if (visionSphere.distMinMeters.isFinite()) visionSphere.distMinMeters.coerceAtLeast(0f) else 0f
+                if (visionSphere.distMaxMeters.isFinite()) visionSphere.distMaxMeters.coerceAtLeast(dMin) else dMin
+            },
+            visionSphereValueMin = if (visionSphere.valueMin.isFinite()) visionSphere.valueMin.coerceIn(0f, 1f) else 0f,
+            visionSphereValueMax = if (visionSphere.valueMax.isFinite()) visionSphere.valueMax.coerceIn(0f, 1f) else 1f,
+            visionSphereTintRed = if (visionSphere.tintRed.isFinite()) visionSphere.tintRed.coerceIn(0f, 1f) else 0f,
+            visionSphereTintGreen = if (visionSphere.tintGreen.isFinite()) visionSphere.tintGreen.coerceIn(0f, 1f) else 0f,
+            visionSphereTintBlue = if (visionSphere.tintBlue.isFinite()) visionSphere.tintBlue.coerceIn(0f, 1f) else 0f,
+            visionSphereMode = visionSphere.mode.coerceIn(0, 2),
+            visionSphereOriginViewX = if (visionSphereOriginViewX.isFinite()) visionSphereOriginViewX else 0f,
+            visionSphereOriginViewY = if (visionSphereOriginViewY.isFinite()) visionSphereOriginViewY else 0f,
+            visionSphereOriginViewZ = if (visionSphereOriginViewZ.isFinite()) visionSphereOriginViewZ else 0f,
         )
     }
 }

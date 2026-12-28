@@ -170,7 +170,7 @@ data class RlvaStandOrigin(
     val localZ: Float,
 )
 
-/** Active RLVa `@setsphere` vision-sphere vignette state (matching Firestorm `RlvSphereEffect`). */
+/** Active RLVa `@setsphere` vision-sphere state (matching Firestorm `RlvSphereEffect`). */
 data class RlvaVisionSphereState(
     val active: Boolean = false,
     val distMinMeters: Float = DEFAULT_DIST_MIN,
@@ -181,24 +181,55 @@ data class RlvaVisionSphereState(
     val tintGreen: Float = 0f,
     val tintBlue: Float = 0f,
     val mode: Int = 0,
+    val origin: Int = ORIGIN_AVATAR,
 ) {
     /**
-     * Compute translucent vignette alpha `[0, 0.94]` for the given [cameraDistanceMeters].
+     * Compute vision-sphere opacity `[0, 1]` for a surface at [distanceMeters] from the active
+     * sphere origin. Supports `distMinMeters == distMaxMeters`, `distMinMeters == 0f`, and full
+     * `valueMax == 1.0f` without division by zero or NaN artifacts.
      * Returns `0f` when inactive so the 3D viewport is completely unobstructed.
      */
-    fun computeOverlayAlpha(cameraDistanceMeters: Float): Float {
+    fun computeOverlayAlpha(distanceMeters: Float): Float {
         if (!active) return 0f
-        val dMin = distMinMeters.coerceAtLeast(0f)
-        val dMax = distMaxMeters.coerceAtLeast(dMin + 0.01f)
-        val t = ((cameraDistanceMeters - dMin) / (dMax - dMin)).coerceIn(0f, 1f)
-        val vMin = valueMin.coerceIn(0f, 1f)
-        val vMax = valueMax.coerceIn(0f, 1f)
-        return (vMin + (vMax - vMin) * t).coerceIn(0f, 0.94f)
+        val safeDist = if (distanceMeters.isFinite()) distanceMeters.coerceAtLeast(0f) else Float.MAX_VALUE
+        val dMin = if (distMinMeters.isFinite()) distMinMeters.coerceAtLeast(0f) else 0f
+        val dMax = if (distMaxMeters.isFinite()) distMaxMeters.coerceAtLeast(dMin) else dMin
+        val span = dMax - dMin
+        val t = if (span <= 1e-4f) {
+            if (safeDist >= dMin) 1f else 0f
+        } else {
+            ((safeDist - dMin) / span).coerceIn(0f, 1f)
+        }
+        val vMin = if (valueMin.isFinite()) valueMin.coerceIn(0f, 1f) else 0f
+        val vMax = if (valueMax.isFinite()) valueMax.coerceIn(0f, 1f) else 1f
+        return (vMin + (vMax - vMin) * t).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Compute hardened 2D fallback overlay opacity `[0, 1]` when the active 3D backend cannot
+     * sample scene depth (GLES 2.0, broken FBO, or unsupported depth texture).
+     *
+     * In Mouselook (or when [cameraDistanceMeters] drops to `<= 0.001f`, e.g. `@camdistmax:0=n`),
+     * distant scenery is visible straight ahead so this enforces full [valueMax] instead of
+     * dropping to `0f`.
+     */
+    fun computeFallbackOverlayAlpha(
+        cameraDistanceMeters: Float,
+        isMouselook: Boolean = false,
+    ): Float {
+        if (!active) return 0f
+        val safeDist = if (cameraDistanceMeters.isFinite()) cameraDistanceMeters.coerceAtLeast(0f) else Float.MAX_VALUE
+        if (isMouselook || safeDist <= 1e-3f) {
+            return if (valueMax.isFinite()) valueMax.coerceIn(0f, 1f) else 1f
+        }
+        return computeOverlayAlpha(safeDist)
     }
 
     companion object {
         const val DEFAULT_DIST_MIN = 0f
         const val DEFAULT_DIST_MAX = 10f
+        const val ORIGIN_AVATAR = 0
+        const val ORIGIN_CAMERA = 1
         val INACTIVE = RlvaVisionSphereState(active = false)
     }
 }
@@ -258,4 +289,28 @@ sealed class RlvaEffect {
     data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
     data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
     data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
+    data class ForceTeleportByName(
+        val regionName: String,
+        val localX: Float,
+        val localY: Float,
+        val localZ: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
+    data class SetDebugSetting(
+        val sourceObjectId: UUID,
+        val settingName: String,
+        val rawValue: String,
+    ) : RlvaEffect()
+    data class GetDebugSetting(
+        val channel: Int,
+        val settingName: String,
+    ) : RlvaEffect()
+    data class ClearDebugSettings(
+        val sourceObjectId: UUID,
+        val filter: String = "",
+    ) : RlvaEffect()
+    data class AdjustHoverHeight(
+        val hoverHeightMeters: Float,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
 }

@@ -411,6 +411,7 @@ class WorldRenderer(
     internal val environmentRenderer = createEnvironmentRenderer()
     internal val causticsTintScratch = FloatArray(3)
     internal val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
+    internal val visionSphereRenderer = RlvaVisionSphereRenderer(engine, scene, materials)
     internal var studioSkybox: Skybox? = null
     internal var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     internal var appliedTransparentPassthrough: Boolean = false

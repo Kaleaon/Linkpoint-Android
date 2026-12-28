@@ -1367,6 +1367,7 @@ internal class MaterialVariantWarmupCoordinator {
                 "stars",
                 "aurora_sky",
                 "god_rays",
+                "rlva_vision_sphere",
                 "underwater",
                 "probe_ggx_prefilter",
                 -> UNLIT_BASE_VARIANT_MASK
@@ -1523,6 +1524,7 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky != null
         RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays != null
         "weather_precip" -> weatherPrecip != null
+        "rlva_vision_sphere" -> rlvaVisionSphere != null
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter != null
         "avatar_silhouette" -> avatarSilhouette != null
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror != null
@@ -1550,6 +1552,7 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky = mat
         RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays = mat
         "weather_precip" -> weatherPrecip = mat
+        "rlva_vision_sphere" -> rlvaVisionSphere = mat
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter = mat
         "avatar_silhouette" -> avatarSilhouette = mat
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror = mat
@@ -1579,6 +1582,7 @@ internal fun Materials.missingMaterialsForTierImpl(tier: DeviceTier): List<Strin
         if (auroraSky != null) add(RenderTierPolicy.MATERIAL_AURORA_SKY)
         if (godRays != null) add(RenderTierPolicy.MATERIAL_GOD_RAYS)
         if (weatherPrecip != null) add("weather_precip")
+        if (rlvaVisionSphere != null) add("rlva_vision_sphere")
         if (probeGgxPrefilter != null) add(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)
         if (avatarSilhouette != null) add("avatar_silhouette")
         if (primMirror != null) add(RenderTierPolicy.MATERIAL_PRIM_MIRROR)

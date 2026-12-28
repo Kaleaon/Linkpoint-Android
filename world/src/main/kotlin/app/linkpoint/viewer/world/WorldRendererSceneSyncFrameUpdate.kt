@@ -97,6 +97,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
+        lastAvatarHeadPos = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
         val avatarHeadingRad = if (seatTransform != null) {
             CameraRig.yawFromRotation(ownTransform?.second ?: seatTransform.second, session.bodyYawRadians)
         } else {

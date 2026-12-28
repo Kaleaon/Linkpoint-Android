@@ -430,7 +430,7 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             "ar_camera_bg", "aurora_sky", "beacon", "clouds", "depth_only", "flat",
             "god_rays", "particle", "particle_add", "particle_multiply",
             "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
-            "sky", "stars", "underwater", "water", "weather_precip",
+            "rlva_vision_sphere", "sky", "stars", "underwater", "water", "weather_precip",
         }
         materials = sorted((REPO_ROOT / "materials").glob("*.mat"))
         self.assertTrue(materials, "No canonical material sources found")

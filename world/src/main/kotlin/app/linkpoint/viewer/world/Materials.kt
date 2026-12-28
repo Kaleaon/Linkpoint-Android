@@ -270,6 +270,14 @@ class Materials(
     }
         internal set
 
+    /** RLVa 3D depth-buffer vision sphere overlay (precompiled .filamat asset, with runtime compiler fallback). */
+    var rlvaVisionSphere: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("rlva_vision_sphere")) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, "rlva_vision_sphere", targetApi = targetApi)
+    }
+        internal set
+
     /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, gated on [RenderTierPolicy.allowPlanarMirrors]). */
     var primMirror: Material? = if (!shouldLoadPrimMirrorAtStartup(activeDeviceTier, deferOptionalMaterials)) {
         null
@@ -1697,6 +1705,7 @@ class Materials(
             "aurora_sky",
             "god_rays",
             "weather_precip",
+            "rlva_vision_sphere",
             "probe_ggx_prefilter",
             "avatar_silhouette",
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,

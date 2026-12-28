@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.GizmoHandleId
@@ -599,8 +600,24 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     internal val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
 
+    @Volatile
+    override var rlvaEnabled: Boolean = session.rlva.enabled
+
+    @Volatile
+    override var rlvaVisionSphere: RlvaVisionSphereState = session.rlva.visionSphereState()
+
+    internal val _isVisionSphere3dDepthActive = MutableStateFlow(false)
+    override val isVisionSphere3dDepthActive: StateFlow<Boolean> = _isVisionSphere3dDepthActive.asStateFlow()
+
+    @Volatile
+    internal var lastAvatarHeadPos: Vec3 = Vec3(0f, 0f, 0f)
+
+    internal val visionSphereOriginViewScratch: FloatArray = FloatArray(3)
+
     override fun onRlvaRestrictionsChanged() {
         val _ = hudControls.syncHudVisibilityRestrictions()
+        rlvaEnabled = session.rlva.enabled
+        rlvaVisionSphere = session.rlva.visionSphereState()
     }
 
     /** The HUD currently targeted for Adjust HUD mode, or topmost visible HUD, or null. */

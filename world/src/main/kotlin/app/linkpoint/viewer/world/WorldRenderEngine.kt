@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -57,6 +58,9 @@ private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
 
 private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
     MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
+
+private val DefaultInactiveVisionSphere3dDepthState: StateFlow<Boolean> =
+    MutableStateFlow(false).asStateFlow()
 
 /**
  * Resolved native Filament graphics backend API active in [WorldRenderer].
@@ -465,6 +469,24 @@ interface WorldRenderEngine :
     fun hideAllHuds()
     fun onRlvaRestrictionsChanged() = Unit
     fun onHudVisibilityPolicyChanged() = onRlvaRestrictionsChanged()
+
+    /** Whether RLVa enforcement is currently enabled for this viewport. */
+    var rlvaEnabled: Boolean
+        get() = false
+        set(_) {}
+
+    /** Current active RLVa `@setsphere` / `@camdraw*` vision-sphere state. */
+    var rlvaVisionSphere: RlvaVisionSphereState
+        get() = RlvaVisionSphereState.INACTIVE
+        set(_) {}
+
+    /**
+     * Emits `true` while the active 3D renderer is enforcing the vision sphere via its depth-buffer
+     * shader pass, and `false` when the 2D Compose fallback overlay must take over (e.g. GLES 2.0,
+     * broken FBO, unsupported depth texture, or stereo/unloaded material).
+     */
+    val isVisionSphere3dDepthActive: StateFlow<Boolean>
+        get() = DefaultInactiveVisionSphere3dDepthState
     fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = MultiHudState.HudVisibilitySnapshot(emptyList(), null)
     fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = Unit
     fun startEditingHud(id: Long)

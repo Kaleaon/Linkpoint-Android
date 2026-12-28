@@ -65,6 +65,7 @@ internal fun resolveParticleSceneDepthPlan(
     redrawSceneDepthThisFrame: Boolean = true,
     hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
     hasActiveGodRays: Boolean = false,
+    hasActiveVisionSphere: Boolean = false,
 ): ParticleSceneDepthDecision {
     val policyAllowed = shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
@@ -72,7 +73,8 @@ internal fun resolveParticleSceneDepthPlan(
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
     )
-    if ((!hasActiveParticles && !hasActiveGodRays) || !policyAllowed) {
+    val needsDepthForParticlesOrGodRays = (hasActiveParticles || hasActiveGodRays) && policyAllowed
+    if (!needsDepthForParticlesOrGodRays && !hasActiveVisionSphere) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.NONE,
             shouldRunSceneDepthPass = false,
@@ -86,7 +88,7 @@ internal fun resolveParticleSceneDepthPlan(
             shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )
     }
-    if (redrawSceneDepthThisFrame && sceneDepthPassHasViewportSize) {
+    if ((redrawSceneDepthThisFrame || (hasActiveVisionSphere && !hasValidSceneDepthTexture)) && sceneDepthPassHasViewportSize) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.SCENE_DEPTH_PASS,
             shouldRunSceneDepthPass = true,
@@ -139,13 +141,16 @@ internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
     hasActiveParticles: Boolean,
     hasBoundGodRaysSceneDepthTexture: Boolean = false,
     hasActiveGodRays: Boolean = false,
+    hasBoundVisionSphereSceneDepthTexture: Boolean = false,
+    hasActiveVisionSphere: Boolean = false,
 ): Boolean {
     if (redrawRefraction) return true
     val anySecondarySceneRedraw =
         redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection
     val particlesNeedUnbind = hasBoundParticleSceneDepthTexture && hasActiveParticles
     val godRaysNeedUnbind = hasBoundGodRaysSceneDepthTexture && hasActiveGodRays
-    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind)
+    val visionSphereNeedsUnbind = hasBoundVisionSphereSceneDepthTexture && hasActiveVisionSphere
+    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind || visionSphereNeedsUnbind)
 }
 
 /**

@@ -196,11 +196,16 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             )
         }
 
-        // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
+        // RLVa @setsphere vision-sphere 2D fallback scrim: active only when the 3D depth-buffer
+        // pass is unavailable (GLES 2.0, broken/unsupported depth target, stereo preview, or
+        // unloaded Filament material). Drawn strictly beneath HUD and emergency RLVa controls.
+        val isVisionSphere3dDepthActive by renderer.isVisionSphere3dDepthActive.collectAsStateWithLifecycle()
         RlvaVisionSphereOverlay(
             enabled = rlvaEnabled,
             state = rlvaVisionSphere,
             cameraDistanceFlow = renderer.cameraRig.resolvedEyeDistanceFlow,
+            is3dDepthActive = isVisionSphere3dDepthActive,
+            isMouselook = camMode == CameraMode.MOUSELOOK,
         )
 
         // Non-destructive Phototools viewfinder composition guides and live aspect-frame mask
@@ -329,16 +334,22 @@ internal fun RlvaVisionSphereOverlay(
     state: RlvaVisionSphereState,
     cameraDistanceFlow: StateFlow<Float>,
     modifier: Modifier = Modifier,
+    is3dDepthActive: Boolean = false,
+    isMouselook: Boolean = false,
 ) {
-    if (!enabled || !state.active) return
+    if (!enabled || !state.active || is3dDepthActive) return
     val cameraDistance by cameraDistanceFlow.collectAsStateWithLifecycle()
-    val sphereAlpha = state.computeOverlayAlpha(cameraDistance)
+    val sphereAlpha = state.computeFallbackOverlayAlpha(
+        cameraDistanceMeters = cameraDistance,
+        isMouselook = isMouselook,
+    )
     if (sphereAlpha <= 0f) return
     val tintColor = Color(
         red = state.tintRed.coerceIn(0f, 1f),
         green = state.tintGreen.coerceIn(0f, 1f),
         blue = state.tintBlue.coerceIn(0f, 1f),
     )
+    val clampedAlpha = sphereAlpha.coerceIn(0f, 1f)
     Canvas(
         modifier = modifier
             .fillMaxSize()
@@ -347,18 +358,18 @@ internal fun RlvaVisionSphereOverlay(
         when (state.mode) {
             2 -> {
                 drawRect(
-                    color = tintColor.copy(alpha = sphereAlpha.coerceIn(0f, 0.94f)),
+                    color = tintColor.copy(alpha = clampedAlpha),
                 )
             }
 
             1 -> {
                 val maxRadius = maxOf(size.width, size.height) * 0.65f
-                val centerAlpha = (sphereAlpha * 0.72f).coerceIn(0f, 0.90f)
-                val edgeAlpha = sphereAlpha.coerceIn(0f, 0.94f)
+                val innerAlpha = clampedAlpha
+                val edgeAlpha = clampedAlpha
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            tintColor.copy(alpha = centerAlpha),
+                            tintColor.copy(alpha = innerAlpha),
                             tintColor.copy(alpha = edgeAlpha),
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -368,18 +379,8 @@ internal fun RlvaVisionSphereOverlay(
             }
 
             else -> {
-                val maxRadius = maxOf(size.width, size.height) * 0.75f
-                val centerAlpha = (sphereAlpha * 0.45f).coerceIn(0f, 0.85f)
-                val edgeAlpha = sphereAlpha.coerceIn(0f, 0.94f)
                 drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            tintColor.copy(alpha = centerAlpha),
-                            tintColor.copy(alpha = edgeAlpha),
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = maxRadius.coerceAtLeast(1f),
-                    ),
+                    color = tintColor.copy(alpha = clampedAlpha),
                 )
             }
         }

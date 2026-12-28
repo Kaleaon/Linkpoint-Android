@@ -74,6 +74,9 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             uniform vec4 uRefHighlightsBalance;
             uniform vec4 uRefThreeWayRanges;
             uniform vec4 uRefVignetteParams;
+            uniform vec4 uVisionSphereParams;
+            uniform vec4 uVisionSphereTint;
+            uniform ${d.highp} vec4 uVisionSphereOrigin;
             ${d.outDecl}
 
             ${GlesShaderCatalog.acesFilmSnippet("            ")}
@@ -202,6 +205,35 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             ${d.highp} vec3 reconstructViewPos(vec2 uv, ${d.highp} float linearD) {
                 ${d.highp} vec2 ndc = uv * 2.0 - 1.0;
                 return vec3(ndc * uProjScale * linearD, -linearD);
+            }
+
+            vec3 applyVisionSphere(vec3 colorSrgb, vec2 uv) {
+                if (uVisionSphereParams.x <= 0.5) return colorSrgb;
+                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
+                ${d.highp} float linearD = linearizeDepth(rawDepth);
+                ${d.highp} vec3 viewPos = reconstructViewPos(uv, linearD);
+                ${d.highp} float dist = length(viewPos - uVisionSphereOrigin.xyz);
+                ${d.highp} float dMin = max(uVisionSphereParams.y, 0.0);
+                ${d.highp} float dMax = max(uVisionSphereParams.z, dMin);
+                ${d.highp} float span = dMax - dMin;
+                float rawT = (span <= 1e-4)
+                    ? step(dMin, dist)
+                    : clamp((dist - dMin) / span, 0.0, 1.0);
+                int mode = int(uVisionSphereParams.w + 0.5);
+                float t = (mode == 2) ? smoothstep(0.0, 1.0, rawT) : rawT;
+                float vMin = clamp(uVisionSphereTint.a, 0.0, 1.0);
+                float vMax = clamp(uVisionSphereOrigin.w, 0.0, 1.0);
+                float alpha = clamp(mix(vMin, vMax, t), 0.0, 1.0);
+                vec3 tint = clamp(uVisionSphereTint.rgb, 0.0, 1.0);
+                if (mode == 1) {
+                    float luma = dot(colorSrgb, vec3(0.2126, 0.7152, 0.0722));
+                    vec3 chromaTarget = mix(tint * (0.25 + 0.75 * luma), tint, alpha);
+                    return mix(colorSrgb, chromaTarget, alpha);
+                } else if (mode == 2) {
+                    return mix(colorSrgb, tint, alpha);
+                } else {
+                    return mix(colorSrgb, tint, alpha);
+                }
             }
 
             ${d.highp} vec3 reconstructViewNormal(vec2 uv, ${d.highp} vec3 centerPos, vec2 texel) {
@@ -581,10 +613,12 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     }
                     if (useRefLook) {
                         vec3 graded = applyRefCinematicGrade(hdr);
-                        ${d.outAssign} = vec4(applyVignetteParams(graded, vUv, uRefVignetteParams), 1.0);
+                        vec3 vignetted = applyVignetteParams(graded, vUv, uRefVignetteParams);
+                        ${d.outAssign} = vec4(applyVisionSphere(vignetted, vUv), 1.0);
                     } else {
                         vec3 graded = applyCinematicGrade(hdr);
-                        ${d.outAssign} = vec4(applyVignette(graded, vUv), 1.0);
+                        vec3 vignetted = applyVignette(graded, vUv);
+                        ${d.outAssign} = vec4(applyVisionSphere(vignetted, vUv), 1.0);
                     }
                 }
             }

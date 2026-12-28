@@ -3265,4 +3265,82 @@ class RlvaSharedFolderAndVisionTest {
             audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED },
         )
     }
+
+    @Test
+    fun `setsphere_origin parses avatar and camera origins reports getstatus and merges deterministically`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objLow = UUID.fromString("00000000-0000-0000-0000-000000000010")
+        val objHigh = UUID.fromString("ffffffff-ffff-ffff-ffff-fffffffffff0")
+
+        // Default origin is avatar head (0).
+        val _ = rlva.processCommand(objLow, "Hood", "@setsphere=n,setsphere_distmax:5.0=n")
+        assertEquals(RlvaVisionSphereState.ORIGIN_AVATAR, rlva.visionSphereState().origin)
+
+        // Setting @setsphere_origin:1=n switches origin to camera eye (1) and reports in @getstatus.
+        val _ = rlva.processCommand(objLow, "Hood", "@setsphere_origin:1=n")
+        assertEquals(RlvaVisionSphereState.ORIGIN_CAMERA, rlva.visionSphereState().origin)
+        val statusEffects = rlva.processCommand(objLow, "Hood", "@getstatus:setsphere_origin=42")
+        val statusReply = statusEffects.filterIsInstance<RlvaEffect.ReplyOnChannel>().singleOrNull()?.message.orEmpty()
+        assertTrue("Expected setsphere_origin:1 in @getstatus, got '$statusReply'", statusReply.contains("setsphere_origin:1"))
+
+        // Second object without explicit origin must NOT clobber first object's explicit origin.
+        val _ = rlva.processCommand(objHigh, "Limiter", "@setsphere=n,setsphere_distmax:3.0=n")
+        val mergedPreserve = rlva.visionSphereState()
+        assertEquals(3.0f, mergedPreserve.distMaxMeters, 1e-4f)
+        assertEquals(RlvaVisionSphereState.ORIGIN_CAMERA, mergedPreserve.origin)
+
+        // Second object with explicit origin:0 deterministically overrides earlier object in UUID order.
+        val _ = rlva.processCommand(objHigh, "Limiter", "@setsphere_origin:0=n")
+        assertEquals(RlvaVisionSphereState.ORIGIN_AVATAR, rlva.visionSphereState().origin)
+
+        // Clearing second object's origin falls back to first object's origin:1.
+        val _ = rlva.processCommand(objHigh, "Limiter", "@setsphere_origin:0=y")
+        assertEquals(RlvaVisionSphereState.ORIGIN_CAMERA, rlva.visionSphereState().origin)
+
+        // Filtered @clear=origin restores default ORIGIN_AVATAR on objLow while keeping sphere active.
+        val _ = rlva.processCommand(objLow, "Hood", "@clear=origin")
+        assertTrue(rlva.visionSphereState().active)
+        assertEquals(RlvaVisionSphereState.ORIGIN_AVATAR, rlva.visionSphereState().origin)
+    }
+
+    @Test
+    fun `vision sphere alpha math reaches full valueMax handles equal distMin distMax and closes mouselook fallback bypass`() {
+        val fullBlindfold = RlvaVisionSphereState(
+            active = true,
+            distMinMeters = 0f,
+            distMaxMeters = 0f,
+            valueMin = 0f,
+            valueMax = 1.0f,
+        )
+        // distMin == distMax == 0f must never produce NaN and must reach full valueMax = 1.0f.
+        assertEquals(1.0f, fullBlindfold.computeOverlayAlpha(0f), 1e-4f)
+        assertEquals(1.0f, fullBlindfold.computeOverlayAlpha(5f), 1e-4f)
+        assertEquals(1.0f, fullBlindfold.computeFallbackOverlayAlpha(0f, isMouselook = true), 1e-4f)
+
+        // Equal positive distMin == distMax transitions cleanly at the boundary without division by zero.
+        val stepSphere = RlvaVisionSphereState(
+            active = true,
+            distMinMeters = 4.0f,
+            distMaxMeters = 4.0f,
+            valueMin = 0.2f,
+            valueMax = 1.0f,
+        )
+        assertEquals(0.2f, stepSphere.computeOverlayAlpha(3.9f), 1e-4f)
+        assertEquals(1.0f, stepSphere.computeOverlayAlpha(4.0f), 1e-4f)
+        assertEquals(1.0f, stepSphere.computeOverlayAlpha(8.0f), 1e-4f)
+
+        // Fallback overlay in Mouselook or <= 1e-3f eye distance must enforce full valueMax instead of 0f.
+        val standardSphere = RlvaVisionSphereState(
+            active = true,
+            distMinMeters = 2.0f,
+            distMaxMeters = 8.0f,
+            valueMin = 0f,
+            valueMax = 1.0f,
+        )
+        assertEquals(1.0f, standardSphere.computeFallbackOverlayAlpha(0f, isMouselook = true), 1e-4f)
+        assertEquals(1.0f, standardSphere.computeFallbackOverlayAlpha(0f, isMouselook = false), 1e-4f)
+        assertEquals(0f, standardSphere.computeFallbackOverlayAlpha(1.0f, isMouselook = false), 1e-4f)
+        assertEquals(0.5f, standardSphere.computeFallbackOverlayAlpha(5.0f, isMouselook = false), 1e-4f)
+        assertEquals(1.0f, standardSphere.computeFallbackOverlayAlpha(10.0f, isMouselook = false), 1e-4f)
+    }
 }

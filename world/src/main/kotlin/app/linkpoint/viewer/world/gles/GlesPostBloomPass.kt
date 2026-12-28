@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.SsaoQuality
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -232,6 +233,7 @@ class GlesPostBloomPass(
         wantSsao: Boolean = false,
         wantSsr: Boolean = false,
         wantParticleDepthSnapshot: Boolean = false,
+        wantVisionSphereDepth: Boolean = false,
     ): Boolean {
         activeOffscreen = false
         val plan =
@@ -249,6 +251,7 @@ class GlesPostBloomPass(
                 wantSsao = wantSsao && !ssaoFboUnsupported,
                 wantSsr = wantSsr && !ssrFboUnsupported,
                 wantParticleDepthSnapshot = wantParticleDepthSnapshot && !refractFboUnsupported,
+                wantVisionSphereDepth = wantVisionSphereDepth,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
             destroyFbos()
@@ -564,6 +567,11 @@ class GlesPostBloomPass(
         referenceGrade: ResolvedCinematicGrade? = null,
         splitWipeEnabled: Boolean = false,
         splitWipeRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+        visionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE,
+        visionSphereEnabled: Boolean = false,
+        visionSphereOriginViewX: Float = 0f,
+        visionSphereOriginViewY: Float = 0f,
+        visionSphereOriginViewZ: Float = 0f,
     ) {
         clearLastCompositeTelemetry()
         if (!activeOffscreen) return
@@ -596,6 +604,12 @@ class GlesPostBloomPass(
                 referenceGrade = referenceGrade,
                 splitWipeEnabled = splitWipeEnabled,
                 splitWipeRatio = splitWipeRatio,
+                visionSphere = visionSphere,
+                visionSphereEnabled = visionSphereEnabled,
+                visionSphereDepthAvailable = isSceneDepthTexAllocated,
+                visionSphereOriginViewX = visionSphereOriginViewX,
+                visionSphereOriginViewY = visionSphereOriginViewY,
+                visionSphereOriginViewZ = visionSphereOriginViewZ,
             )
         val halfW = (fboWidth / 2).coerceAtLeast(1)
         val halfH = (fboHeight / 2).coerceAtLeast(1)
@@ -636,7 +650,8 @@ class GlesPostBloomPass(
         val runDof = uniforms.dofActive || uniforms.refDofActive
         val runSsao = uniforms.ssaoActive && isSsaoReady
         val runSsr = uniforms.ssrActive && isSsrReady
-        val depthSampled = runDof || runSsao || runSsr
+        val runVisionSphere = uniforms.visionSphereActive && isSceneDepthTexAllocated
+        val depthSampled = runDof || runSsao || runSsr || runVisionSphere
 
         val clampedFov = fovDegrees.coerceIn(20f, 120f)
         val tanHalfFov = tan(Math.toRadians(clampedFov.toDouble() * 0.5)).toFloat()
@@ -703,6 +718,27 @@ class GlesPostBloomPass(
             uniforms.refVignetteFeather,
             if (uniforms.refVignetteEnabled) 1f else 0f,
         )
+        glUniform4f(
+            program.uniform("uVisionSphereParams"),
+            if (runVisionSphere) 1f else 0f,
+            uniforms.visionSphereDistMin,
+            uniforms.visionSphereDistMax,
+            uniforms.visionSphereMode.toFloat(),
+        )
+        glUniform4f(
+            program.uniform("uVisionSphereTint"),
+            uniforms.visionSphereTintRed,
+            uniforms.visionSphereTintGreen,
+            uniforms.visionSphereTintBlue,
+            uniforms.visionSphereValueMin,
+        )
+        glUniform4f(
+            program.uniform("uVisionSphereOrigin"),
+            uniforms.visionSphereOriginViewX,
+            uniforms.visionSphereOriginViewY,
+            uniforms.visionSphereOriginViewZ,
+            uniforms.visionSphereValueMax,
+        )
 
         // Discard sceneFbo depth before switching framebuffers when no depth-driven pass will sample sceneDepthTex.
         invalidateFramebuffer(
@@ -712,6 +748,7 @@ class GlesPostBloomPass(
                 dofActive = runDof,
                 ssaoActive = runSsao,
                 ssrActive = runSsr,
+                visionSphereActive = runVisionSphere,
             ),
         )
         val transientColor = GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3)
@@ -969,6 +1006,7 @@ class GlesPostBloomPass(
                         dofActive = runDof,
                         ssaoActive = runSsao,
                         ssrActive = runSsr,
+                        visionSphereActive = runVisionSphere,
                     ),
                 )
             }
@@ -1230,6 +1268,7 @@ class GlesPostBloomPass(
             wantSsao: Boolean = false,
             wantSsr: Boolean = false,
             wantParticleDepthSnapshot: Boolean = false,
+            wantVisionSphereDepth: Boolean = false,
         ): GlesOffscreenAllocationPlan = GlesPostBloomPlanner.resolveAllocationPlan(
             isEs3 = isEs3,
             fboBroken = fboBroken,
@@ -1244,6 +1283,7 @@ class GlesPostBloomPass(
             wantSsao = wantSsao,
             wantSsr = wantSsr,
             wantParticleDepthSnapshot = wantParticleDepthSnapshot,
+            wantVisionSphereDepth = wantVisionSphereDepth,
         )
 
         fun resolveUniforms(
@@ -1266,6 +1306,12 @@ class GlesPostBloomPass(
             referenceGrade: ResolvedCinematicGrade? = null,
             splitWipeEnabled: Boolean = false,
             splitWipeRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+            visionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE,
+            visionSphereEnabled: Boolean = false,
+            visionSphereDepthAvailable: Boolean = depthTexAvailable,
+            visionSphereOriginViewX: Float = 0f,
+            visionSphereOriginViewY: Float = 0f,
+            visionSphereOriginViewZ: Float = 0f,
         ): GlesPostProcessUniforms = GlesPostBloomPlanner.resolveUniforms(
             frame = frame,
             grade = grade,
@@ -1286,6 +1332,12 @@ class GlesPostBloomPass(
             referenceGrade = referenceGrade,
             splitWipeEnabled = splitWipeEnabled,
             splitWipeRatio = splitWipeRatio,
+            visionSphere = visionSphere,
+            visionSphereEnabled = visionSphereEnabled,
+            visionSphereDepthAvailable = visionSphereDepthAvailable,
+            visionSphereOriginViewX = visionSphereOriginViewX,
+            visionSphereOriginViewY = visionSphereOriginViewY,
+            visionSphereOriginViewZ = visionSphereOriginViewZ,
         )
     }
 }

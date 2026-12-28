@@ -906,15 +906,21 @@ internal class WorldRendererFrameLoopDelegate(
                     moderateLoad = moderateLoad,
                 )
 
-            val particleSoftDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
+            val visionSphereActiveNow = rlvaEnabled && rlvaVisionSphere.active
+            val particleSoftDepthAllowed = (
+                (
+                    (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
+                        shouldEnableParticleSoftDepthFade(
+                            deviceTier = deviceTier,
+                            batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+                            hasSceneDepthTexture = true,
+                        )
+                    ) ||
+                    visionSphereActiveNow
+                ) &&
                 postProcessingSupported &&
-                sceneDepthPass.hasViewportSize &&
-                shouldEnableParticleSoftDepthFade(
-                    deviceTier = deviceTier,
-                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
-                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                    hasSceneDepthTexture = true,
-                )
+                sceneDepthPass.hasViewportSize
             // Reserve no duplicate depth pass when refraction can redraw. If its optional
             // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
@@ -1103,6 +1109,8 @@ internal class WorldRendererFrameLoopDelegate(
                     hasActiveParticles = hasActiveParticlesThisFrame,
                     hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                    hasBoundVisionSphereSceneDepthTexture = visionSphereRenderer.isDepthActive,
+                    hasActiveVisionSphere = rlvaEnabled && rlvaVisionSphere.active,
                 )
             ) {
                 // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
@@ -1390,6 +1398,7 @@ internal class WorldRendererFrameLoopDelegate(
                 },
                 bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
                 renderMainView = {
+                    val visionSphereActiveNow = rlvaEnabled && rlvaVisionSphere.active
                     val particleDepthDecision = resolveParticleSceneDepthPlan(
                         hasActiveParticles = hasActiveParticlesThisFrame,
                         deviceTier = deviceTier,
@@ -1406,6 +1415,7 @@ internal class WorldRendererFrameLoopDelegate(
                             sceneDepthPass.depthTexture != null &&
                             FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                         hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                        hasActiveVisionSphere = visionSphereActiveNow,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
@@ -1413,6 +1423,7 @@ internal class WorldRendererFrameLoopDelegate(
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
                         bindParticleSceneDepthMap(null)
                         bindGodRaysSceneDepthMap(null)
+                        visionSphereRenderer.bindSceneDepthMap(null)
                         renderSceneDepthPassWithDepthOnlyOverride(renderer)
                         sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
                         sceneDepthWasActive = true
@@ -1432,6 +1443,22 @@ internal class WorldRendererFrameLoopDelegate(
                     )
                     bindParticleSceneDepthMap(nextParticleDepth)
                     bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
+                    val visionOriginWorld = RlvaVisionSphereMath.resolveOriginWorldPos(
+                        state = rlvaVisionSphere,
+                        avatarHeadWorldPos = lastAvatarHeadPos,
+                        cameraPose = lastCameraPose,
+                    )
+                    val visionDepthActive = visionSphereRenderer.syncAndBind(
+                        enabled = rlvaEnabled,
+                        state = rlvaVisionSphere,
+                        originWorldPos = visionOriginWorld,
+                        depthTexture = nextParticleDepth,
+                        near = CAMERA_NEAR,
+                        far = CAMERA_FAR,
+                    )
+                    if (_isVisionSphere3dDepthActive.value != visionDepthActive) {
+                        _isVisionSphere3dDepthActive.value = visionDepthActive
+                    }
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }
@@ -1976,6 +2003,10 @@ internal class WorldRendererFrameLoopDelegate(
                             // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
                             releaseSplitWipeForNonMonoPass()
                             setScreenOverlayLayerEnabled(false)
+                            visionSphereRenderer.bindSceneDepthMap(null)
+                            if (_isVisionSphere3dDepthActive.value) {
+                                _isVisionSphere3dDepthActive.value = false
+                            }
                             val halfW = viewportWidth / 2
                             val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
                             val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(

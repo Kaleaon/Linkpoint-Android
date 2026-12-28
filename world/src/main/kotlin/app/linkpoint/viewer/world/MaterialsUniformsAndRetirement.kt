@@ -104,6 +104,7 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky
         RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
         "weather_precip" -> weatherPrecip
+        "rlva_vision_sphere" -> rlvaVisionSphere
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter
         "avatar_silhouette" -> avatarSilhouette
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
@@ -1924,6 +1925,7 @@ internal fun Materials.destroyImpl() {
     auroraSky?.let { optionalAndRetired.add(it) }
     godRays?.let { optionalAndRetired.add(it) }
     weatherPrecip?.let { optionalAndRetired.add(it) }
+    rlvaVisionSphere?.let { optionalAndRetired.add(it) }
     primMirror?.let { optionalAndRetired.add(it) }
     waterLit?.let { optionalAndRetired.add(it) }
     probeGgxPrefilter?.let { optionalAndRetired.add(it) }
@@ -1960,6 +1962,7 @@ internal fun Materials.destroyImpl() {
     auroraSky = null
     godRays = null
     weatherPrecip = null
+    rlvaVisionSphere = null
     primMirror = null
     waterLit = null
     probeGgxPrefilter = null

@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.RlvaVisionSphereMath
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
@@ -430,6 +431,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             viewFogEnabled = stereoViewFogEnabled,
             viewFogIblColor = stereoViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f,
         )
+        if (_isVisionSphere3dDepthActive.value) {
+            _isVisionSphere3dDepthActive.value = false
+        }
     } else {
         if (lastStereoEyes != null) {
             lastStereoEyes = null
@@ -486,6 +490,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         val activeAdaptiveExposure = adaptiveExposureEnabled
         val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
         val depthTexUnsupported = post?.isDepthTexUnsupported == true
+        val activeVisionSphere = rlvaVisionSphere
+        val visionSphereRequested = rlvaEnabled && activeVisionSphere.active
+        val wantVisionSphereDepth =
+            visionSphereRequested && isEs3 && !fboBroken && !depthTexUnsupported && softwareRendererCaps.allowOffscreenPostProcessing
         val gradeToneMapperActive =
             grade.toneMapper != ToneMapperCurve.NEUTRAL ||
                 (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.let { it.toneMapper != ToneMapperCurve.NEUTRAL } == true)
@@ -502,6 +510,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             depthTexUnsupported = depthTexUnsupported,
             toneMapperActive = gradeToneMapperActive,
             adaptiveExposureEv = adaptiveExposureEv,
+            visionSphereActive = wantVisionSphereDepth,
         )
         val wantOffscreenPost = postBloomProgram != null
         val wantBloom = wantOffscreenPost && aurora.bloomEnabled
@@ -559,7 +568,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = thermalThrottling,
         )
-        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth
+        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth
         val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
@@ -579,6 +588,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantSsao = wantSsao,
                 wantSsr = wantSsr,
                 wantParticleDepthSnapshot = wantParticleSoftDepth || wantGodRaysDepth,
+                wantVisionSphereDepth = wantVisionSphereDepth,
             ) == true
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
@@ -665,6 +675,16 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             } else {
                 null
             }
+            val sphereOriginWorld = RlvaVisionSphereMath.resolveOriginWorldPos(
+                state = activeVisionSphere,
+                avatarHeadWorldPos = lastAvatarHeadPos,
+                cameraPose = lastCameraPose,
+            )
+            RlvaVisionSphereMath.worldToViewSpace(
+                originWorldPos = sphereOriginWorld,
+                cameraPose = lastCameraPose,
+                out = visionSphereOriginViewScratch,
+            )
             post.finishAndComposite(
                 program = postBloomProgram,
                 viewportWidth = viewportWidth,
@@ -684,6 +704,11 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 referenceGrade = resolvedGrade.referenceGrade,
                 splitWipeEnabled = resolvedGrade.splitWipeEnabled,
                 splitWipeRatio = resolvedGrade.splitRatio,
+                visionSphere = activeVisionSphere,
+                visionSphereEnabled = visionSphereRequested,
+                visionSphereOriginViewX = visionSphereOriginViewScratch[0],
+                visionSphereOriginViewY = visionSphereOriginViewScratch[1],
+                visionSphereOriginViewZ = visionSphereOriginViewScratch[2],
             )
         } else if (usingOffscreen) {
             post.finishAndBlitToDefault(
@@ -694,6 +719,11 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         val glesViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
         val glesViewFogIblColor = glesViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f
         val livePostCompositeActive = usePostComposite && post.lastCompositeExecuted
+        val visionSphere3dActiveNow =
+            visionSphereRequested && livePostCompositeActive && post.isSceneDepthTexAllocated
+        if (_isVisionSphere3dDepthActive.value != visionSphere3dActiveNow) {
+            _isVisionSphere3dDepthActive.value = visionSphere3dActiveNow
+        }
         val liveBloomActive = livePostCompositeActive && post.lastBloomExecuted
         lastPostPassTelemetry.update(
             usePostComposite = livePostCompositeActive,
