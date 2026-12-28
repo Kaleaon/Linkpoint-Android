@@ -5,17 +5,13 @@ import json
 from pathlib import Path
 import sys
 
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+
+from perfetto_trace_catalog import RENDERER_TRACE_METRIC_TOKENS  # noqa: E402
+
 RATCHET_KEYS = {"emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"}
-RENDERER_TRACE_METRIC_TOKENS = (
-    ".rendererFrameDurationMs.",
-    ".rendererRenderDurationMs.",
-    ".rendererGpuSubmitSwapDurationMs.",
-    ".rendererSceneSyncDurationMs.",
-    ".rendererAvatarSkinDurationMs.",
-    ".rendererGpuTextureUploadDurationMs.",
-    ".rendererTextureDecodeDurationMs.",
-    ".rendererMeshDecodeDurationMs.",
-)
 
 
 def fail_on_new(config: Path, baseline: Path, key: str) -> bool:

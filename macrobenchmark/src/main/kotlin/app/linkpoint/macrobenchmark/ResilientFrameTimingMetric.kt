@@ -5,6 +5,7 @@ import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.TraceMetric
 import androidx.benchmark.perfetto.ExperimentalPerfettoTraceProcessorApi
 import androidx.benchmark.perfetto.PerfettoTraceProcessor
+import app.linkpoint.core.diagnostics.PerfettoTraceCatalog
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -79,14 +80,10 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         val rtSlices = ArrayList<TraceSlice>()
         val actualSlices = ArrayList<TraceSlice>()
         val expectedSlices = ArrayList<TraceSlice>()
-        val rendererFrameDurationsMs = ArrayList<Double>()
-        val rendererRenderDurationsMs = ArrayList<Double>()
-        val rendererGpuSwapDurationsMs = ArrayList<Double>()
-        val rendererSceneSyncDurationsMs = ArrayList<Double>()
-        val rendererAvatarSkinDurationsMs = ArrayList<Double>()
-        val rendererGpuTextureUploadDurationsMs = ArrayList<Double>()
-        val rendererTextureDecodeDurationsMs = ArrayList<Double>()
-        val rendererMeshDecodeDurationsMs = ArrayList<Double>()
+        val traceMetricDurationsMs = LinkedHashMap<String, ArrayList<Double>>()
+        for (metricName in PerfettoTraceCatalog.allExportedMetricNames()) {
+            traceMetricDurationsMs[metricName] = ArrayList()
+        }
 
         for (slice in rawSlices) {
             when {
@@ -106,39 +103,19 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                     val _ = expectedSlices.add(slice)
                 }
 
-                slice.name == SLICE_LINKPOINT_FRAME -> {
-                    val _ = rendererFrameDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_RENDER -> {
-                    val _ = rendererRenderDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_GPU_SUBMIT_SWAP -> {
-                    val _ = rendererGpuSwapDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_SCENE_SYNC -> {
-                    val _ = rendererSceneSyncDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_AVATAR_SKIN -> {
-                    val _ = rendererAvatarSkinDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD -> {
-                    val _ = rendererGpuTextureUploadDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_TEXTURE_DECODE -> {
-                    val _ = rendererTextureDecodeDurationsMs.add(slice.dur / NS_PER_MS)
-                }
-
-                slice.name == SLICE_LINKPOINT_MESH_DECODE -> {
-                    val _ = rendererMeshDecodeDurationsMs.add(slice.dur / NS_PER_MS)
+                else -> {
+                    val metricName = PerfettoTraceCatalog.resolveMetricName(slice.name)
+                    if (metricName != null) {
+                        val durations = traceMetricDurationsMs.getOrPut(metricName) { ArrayList() }
+                        val _ = durations.add(slice.dur / NS_PER_MS)
+                    }
                 }
             }
         }
+
+        val rendererFrameDurationsMs = traceMetricDurationsMs[METRIC_RENDERER_FRAME_DURATION_MS].orEmpty()
+        val rendererRenderDurationsMs = traceMetricDurationsMs[METRIC_RENDERER_RENDER_DURATION_MS].orEmpty()
+        val rendererGpuSwapDurationsMs = traceMetricDurationsMs[METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS].orEmpty()
 
         check(uiSlices.isNotEmpty()) {
             "Observed no Choreographer#doFrame slices in trace for $pkg — " +
@@ -240,36 +217,18 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         lastRendererFrameCount = rendererFrames
         val _ = accumulatedRendererFrameCount.addAndGet(rendererFrames)
 
-        val measurements = ArrayList<Measurement>(14)
+        val measurements = ArrayList<Measurement>(6 + traceMetricDurationsMs.size)
         val _ = measurements.add(Measurement("frameDurationCpuMs", cpuDurationsMs))
         val _ = measurements.add(Measurement("frameOverrunMs", overrunsMs))
         val _ = measurements.add(Measurement("frameCount", cpuDurationsMs.size.toDouble()))
         val _ = measurements.add(Measurement(METRIC_GPU_BACKED, if (usedSurfaceFlingerFrameTimeline) 1.0 else 0.0))
         val _ = measurements.add(Measurement(METRIC_CPU_FALLBACK, if (usedCpuFallback) 1.0 else 0.0))
-        if (rendererFrameDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_FRAME_DURATION_MS, rendererFrameDurationsMs))
-            val _ = measurements.add(Measurement(METRIC_RENDERER_FRAME_COUNT, rendererFrameDurationsMs.size.toDouble()))
-        }
-        if (rendererRenderDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_RENDER_DURATION_MS, rendererRenderDurationsMs))
-        }
-        if (rendererGpuSwapDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS, rendererGpuSwapDurationsMs))
-        }
-        if (rendererSceneSyncDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_SCENE_SYNC_DURATION_MS, rendererSceneSyncDurationsMs))
-        }
-        if (rendererAvatarSkinDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_AVATAR_SKIN_DURATION_MS, rendererAvatarSkinDurationsMs))
-        }
-        if (rendererGpuTextureUploadDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_GPU_TEXTURE_UPLOAD_DURATION_MS, rendererGpuTextureUploadDurationsMs))
-        }
-        if (rendererTextureDecodeDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_TEXTURE_DECODE_DURATION_MS, rendererTextureDecodeDurationsMs))
-        }
-        if (rendererMeshDecodeDurationsMs.isNotEmpty()) {
-            val _ = measurements.add(Measurement(METRIC_RENDERER_MESH_DECODE_DURATION_MS, rendererMeshDecodeDurationsMs))
+        for ((metricName, durations) in traceMetricDurationsMs) {
+            if (durations.isEmpty()) continue
+            val _ = measurements.add(Measurement(metricName, durations))
+            if (metricName == METRIC_RENDERER_FRAME_DURATION_MS) {
+                val _ = measurements.add(Measurement(METRIC_RENDERER_FRAME_COUNT, durations.size.toDouble()))
+            }
         }
         return measurements
     }
@@ -280,32 +239,21 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
         internal const val METRIC_RENDERER_FRAME_COUNT = "rendererFrameCount"
         internal const val METRIC_RENDERER_RENDER_DURATION_MS = "rendererRenderDurationMs"
         internal const val METRIC_RENDERER_GPU_SUBMIT_SWAP_DURATION_MS = "rendererGpuSubmitSwapDurationMs"
-        internal const val METRIC_RENDERER_SCENE_SYNC_DURATION_MS = "rendererSceneSyncDurationMs"
-        internal const val METRIC_RENDERER_AVATAR_SKIN_DURATION_MS = "rendererAvatarSkinDurationMs"
-        internal const val METRIC_RENDERER_GPU_TEXTURE_UPLOAD_DURATION_MS = "rendererGpuTextureUploadDurationMs"
-        internal const val METRIC_RENDERER_TEXTURE_DECODE_DURATION_MS = "rendererTextureDecodeDurationMs"
-        internal const val METRIC_RENDERER_MESH_DECODE_DURATION_MS = "rendererMeshDecodeDurationMs"
         private const val TAG = "ResilientFrameTiming"
         const val METRIC_GPU_BACKED = "frameTimingGpuBacked"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val PREFIX_RT = "DrawFrame"
         private const val PREFIX_ACTUAL = "actual "
         private const val PREFIX_EXPECTED = "expected "
-        private const val SLICE_LINKPOINT_FRAME = "Linkpoint.Frame"
-        private const val SLICE_LINKPOINT_RENDER = "Linkpoint.Render"
-        private const val SLICE_LINKPOINT_GPU_SUBMIT_SWAP = "Linkpoint.GpuSubmitSwap"
-        private const val SLICE_LINKPOINT_SCENE_SYNC = "Linkpoint.SceneSync"
-        private const val SLICE_LINKPOINT_AVATAR_SKIN = "Linkpoint.AvatarSkin"
-        private const val SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD = "Linkpoint.GpuTextureUpload"
-        private const val SLICE_LINKPOINT_TEXTURE_DECODE = "Linkpoint.TextureDecode"
-        private const val SLICE_LINKPOINT_MESH_DECODE = "Linkpoint.MeshDecode"
         private const val NS_PER_MS = 1_000_000.0
         private const val DEFAULT_VSYNC_BUDGET_MS = 1_000.0 / 60.0
 
         private fun processNameLikePkg(pkg: String): String = "(process.name LIKE \"$pkg\" OR process.name LIKE \"$pkg:%\")"
 
-        private fun buildQuery(pkg: String): String {
+        internal fun buildQuery(pkg: String): String {
             val pkgPredicate = processNameLikePkg(pkg)
+            val linkpointPredicates = PerfettoTraceCatalog.buildPerfettoSlicePredicates()
+                .joinToString(separator = " OR\n                    ")
             return """
                 SELECT
                     slice.name as name,
@@ -318,14 +266,7 @@ internal class ResilientFrameTimingMetric : TraceMetric() {
                 WHERE (
                     ( slice.name LIKE "Choreographer#doFrame%" AND process.pid LIKE thread.tid AND slice.parent_stack_id = 0 ) OR
                     ( slice.name LIKE "DrawFrame%" AND thread.name LIKE "RenderThread" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_FRAME" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_RENDER" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_GPU_SUBMIT_SWAP" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_SCENE_SYNC" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_AVATAR_SKIN" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_GPU_TEXTURE_UPLOAD" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_TEXTURE_DECODE" ) OR
-                    ( slice.name = "$SLICE_LINKPOINT_MESH_DECODE" )
+                    $linkpointPredicates
                 ) AND $pkgPredicate
                 UNION
                 SELECT

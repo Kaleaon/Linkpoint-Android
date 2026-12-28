@@ -873,6 +873,67 @@ class GlesDiagnosticsTelemetryTest {
     }
 
     @Test
+    fun glesTraceSectionDelegatesToCoreTraceBridgeForSceneSyncHudAndProjectedLabels() {
+        val prevBridge = app.linkpoint.core.diagnostics.CoreTrace.bridge
+        val events = mutableListOf<String>()
+        var tracingEnabled = true
+        try {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = object : app.linkpoint.core.diagnostics.TraceBridge {
+                override fun isEnabled(): Boolean = tracingEnabled
+                override fun beginSection(label: String) {
+                    events += "begin:$label"
+                }
+
+                override fun endSection() {
+                    events += "end"
+                }
+            }
+
+            val result = app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.SceneSync") {
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudSync") {}
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.ProjectedLabels") {}
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudRender") { "rendered" }
+            }
+            assertEquals("rendered", result)
+            assertEquals(
+                listOf(
+                    "begin:Linkpoint.SceneSync",
+                    "begin:Linkpoint.HudSync",
+                    "end",
+                    "begin:Linkpoint.ProjectedLabels",
+                    "end",
+                    "begin:Linkpoint.HudRender",
+                    "end",
+                    "end",
+                ),
+                events,
+            )
+
+            events.clear()
+            var threw = false
+            try {
+                app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.ProjectedLabels") {
+                    throw IllegalStateException("boom")
+                }
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue("Expected exception to propagate from glesTraceSection", threw)
+            assertEquals(listOf("begin:Linkpoint.ProjectedLabels", "end"), events)
+
+            events.clear()
+            tracingEnabled = false
+            val disabledResult = app.linkpoint.viewer.world.gles.glesTraceSection("Linkpoint.HudRender") {
+                app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.ProjectedLabels") { "skipped" }
+            }
+            assertEquals("skipped", disabledResult)
+            assertTrue("Expected zero trace events when tracing is disabled, got $events", events.isEmpty())
+        } finally {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = prevBridge
+        }
+    }
+
+    @Test
     fun glesPostPassTelemetryForwardsBloomClampFogFlagsAndSkipFrameCounters() {
         val postPass = GlesPostPassTelemetrySnapshot()
         postPass.update(

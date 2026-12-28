@@ -11,6 +11,12 @@ import app.linkpoint.core.diagnostics.CoreTrace
 internal object WorldFrameTrace {
     const val SECTION_FRAME: String = "Linkpoint.Frame"
     const val SECTION_RENDER: String = "Linkpoint.Render"
+
+    /**
+     * Non-exported structural wrapper around [SECTION_GPU_SUBMIT_SWAP]. Intentionally excluded from
+     * `PerfettoTraceCatalog` macrobenchmark metric extraction because swap timing is exported via
+     * [SECTION_GPU_SUBMIT_SWAP].
+     */
     const val SECTION_SWAP: String = "Linkpoint.Swap"
     const val SECTION_GPU_SUBMIT_SWAP: String = "Linkpoint.GpuSubmitSwap"
 
