@@ -11,9 +11,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -170,7 +167,7 @@ class ParcelPermissionsAndSyncTest {
 
     @Test
     fun viewerSessionRejectsUnauthorizedParcelMutationsAndKeepsStateClean() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(UrlConnectionHttp(), scope)
             assertEquals(0L, session.parcelPropertiesRevision.value)

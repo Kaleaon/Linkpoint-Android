@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="social_chat_translation_error_language_detection_unavailable">言語の検出は利用できません。Google Play 開発者サービスを確認し、モデルの準備ができたら再試行してください。</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">QR コードが見つかりませんでした。</string>
+    <string name="visual_lens_ocr_unavailable">テキスト認識は利用できません。Google Play 開発者サービスを確認し、OCR モデルの準備ができたら再試行してください。QR コードの読み取りは引き続き利用できます。</string>
+</resources>

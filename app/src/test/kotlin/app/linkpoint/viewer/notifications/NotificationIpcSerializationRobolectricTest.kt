@@ -21,6 +21,7 @@ import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.setRetiredNotificationChannelIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

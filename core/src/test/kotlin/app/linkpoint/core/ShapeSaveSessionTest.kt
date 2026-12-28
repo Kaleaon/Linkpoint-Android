@@ -20,9 +20,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -259,7 +256,7 @@ class ShapeSaveSessionTest {
     fun saveAndSyncShapeUploadsV22AssetViaUdpAndSyncsWearables(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = false, calls = calls),
                 scope,
@@ -365,7 +362,7 @@ class ShapeSaveSessionTest {
     fun saveAndSyncShapeUsesUdpAssetUploadWithoutCapabilities(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = false, calls = calls),
                 scope,
@@ -423,7 +420,7 @@ class ShapeSaveSessionTest {
     fun saveAndSyncShapeRejectsNoModifyShape(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val noModMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, shapeOwnerMask = noModMask, calls = calls),
@@ -460,7 +457,7 @@ class ShapeSaveSessionTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val createdItems = CopyOnWriteArrayList<Map<String, Any?>>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, calls = calls, createdShapeItems = createdItems),
                 scope,
@@ -604,7 +601,7 @@ class ShapeSaveSessionTest {
     fun rlvaOutfitLocksBlockSaveAndSaveAsWithoutMutatingCof(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = true, calls = calls),
                 scope,
@@ -680,7 +677,7 @@ class ShapeSaveSessionTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,
@@ -759,7 +756,7 @@ class ShapeSaveSessionTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,
@@ -817,7 +814,7 @@ class ShapeSaveSessionTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(includeUpdateCap = false, calls = calls, includeViewerAssetCap = false),
                 scope,
@@ -847,7 +844,7 @@ class ShapeSaveSessionTest {
     fun fetchWearableAssetThrowsIOExceptionWithTransportContextWhenBothHttpAndUdpFail(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,
@@ -883,7 +880,7 @@ class ShapeSaveSessionTest {
     fun saveAndSyncShapeFailsClosedWhenExistingAssetFailsToDownloadOrParse(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,
@@ -932,7 +929,7 @@ class ShapeSaveSessionTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,
@@ -980,7 +977,7 @@ class ShapeSaveSessionTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 buildHttp(
                     includeUpdateCap = false,

@@ -1,0 +1,807 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SwitchControlStyle
+
+/**
+ * Skin-native visual indicator for [ThemedSwitchRow].
+ * Interactive semantics (`Role.Switch`, `toggleable`, >= 48dp hit target, and haptics) remain on
+ * the parent [ThemedSwitchRow] so TalkBack and Switch Access behavior is strictly preserved across
+ * all 17 Linkpoint Layout Packs.
+ */
+@Composable
+fun SkinSwitchIndicator(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
+    SkinSwitchIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.controlTrackShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+internal fun resolveTerminalSwitchForegroundColor(
+    checked: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = if (checked) {
+    ColorContrast.bestOnColor(colorScheme.primary, colorScheme.onPrimary, colorScheme.background, look.textFloor)
+} else if (look.highContrast) {
+    ColorContrast.bestOnColor(colorScheme.background, colorScheme.onSurfaceVariant, colorScheme.onSurface, look.textFloor)
+} else {
+    colorScheme.onSurfaceVariant
+}
+
+@Composable
+private fun SkinSwitchIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
+) {
+    val resolved = LocalLinkpointLook.current
+    val profile = resolved.controlProfile
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
+
+    when (profile.switchStyle) {
+        SwitchControlStyle.TERMINAL_BRACKET -> {
+            val fill = if (checked) cs.primary else cs.background
+            val fg = resolveTerminalSwitchForegroundColor(checked = checked, look = resolved, colorScheme = cs)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .clip(resolved.controlTrackShape)
+                    .background(fill)
+                    .border(
+                        resolved.controlBorderWidth,
+                        if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
+                        resolved.controlTrackShape,
+                    )
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                    .testTag("skin_switch_terminal"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (checked) {
+                            R.string.shell_skin_switch_terminal_on
+                        } else {
+                            R.string.shell_skin_switch_terminal_off
+                        },
+                    ),
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        SwitchControlStyle.METRO_BLOCK -> {
+            // Authentic Windows Phone 7 / Metro 0dp rectangular toggle switch
+            Row(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .testTag("skin_switch_metro"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (checked) {
+                            R.string.shell_skin_switch_metro_on
+                        } else {
+                            R.string.shell_skin_switch_metro_off
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (checked) cs.primary else cs.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 22.dp)
+                        .border(2.dp, cs.onSurface, RectangleShape)
+                        .padding(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(if (checked) cs.primary else Color.Transparent),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                            .width(12.dp)
+                            .fillMaxHeight()
+                            .background(cs.onSurface),
+                    )
+                }
+            }
+        }
+
+        SwitchControlStyle.LCARS_PILL -> {
+            // LCARS pill ON/OFF toggle matching approved Stitch design
+            val pillShape = resolved.controlTrackShape
+            val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
+            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, resolved.textFloor)
+            Row(
+                modifier = modifier
+                    .testTag("skin_switch_lcars")
+                    .alpha(disabledAlpha)
+                    .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
+                    .clip(pillShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+            ) {
+                if (checked) {
+                    Text(
+                        text = stringResource(R.string.shell_skin_switch_on),
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = trackFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(resolved.controlThumbShape)
+                            .background(trackFg),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(resolved.controlThumbShape)
+                            .background(trackFg),
+                    )
+                    Text(
+                        text = stringResource(R.string.shell_skin_switch_off),
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = trackFg,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        SwitchControlStyle.STARGATE_CHAMFER -> {
+            val shape = ChamferedCornerShape(4.dp)
+            val stargateSwitchColors = resolveStargateSwitchColors(cs, stateTokens, checked)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 24.dp)
+                    .clip(shape)
+                    .background(stargateSwitchColors.trackFill)
+                    .border(1.25.dp, stargateSwitchColors.border, shape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_stargate"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 18.dp, height = 16.dp)
+                        .clip(ChamferedCornerShape(3.dp))
+                        .background(stargateSwitchColors.thumb),
+                )
+            }
+        }
+
+        SwitchControlStyle.WINAMP_LED -> {
+            val retroBevel = resolveWinampNativeBevel(resolved)
+            Row(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
+                    .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                    .testTag("skin_switch_winamp"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
+                )
+                Text(
+                    text = stringResource(
+                        if (checked) R.string.shell_skin_switch_on else R.string.shell_skin_switch_off,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = resolveWinampLedSwitchLabelColor(cs, checked),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        SwitchControlStyle.WIN95_BEVEL -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
+                    .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                    .testTag("skin_switch_win95"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (checked) R.string.shell_skin_switch_on else R.string.shell_skin_switch_off,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (checked) cs.onPrimaryContainer else cs.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        SwitchControlStyle.AQUA_GEL -> {
+            val pillShape = resolved.controlTrackShape
+            val aquaColors = resolveMacAquaSwitchColors(
+                resolved = resolved,
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+                switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                checked = checked,
+                glassEnabled = glassEnabled,
+            )
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .then(
+                        if (checked) {
+                            Modifier.macAquaGel(
+                                base = aquaColors.checkedTrackGel.base,
+                                highlight = aquaColors.checkedTrackGel.highlight,
+                                cornerRadius = aquaColors.checkedTrackGel.cornerRadius,
+                            )
+                        } else {
+                            Modifier
+                                .clip(pillShape)
+                                .background(aquaColors.uncheckedTrackFill)
+                                .border(1.dp, aquaColors.uncheckedTrackBorder, pillShape)
+                        },
+                    )
+                    .padding(3.dp)
+                    .testTag("skin_switch_glass"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (glassEnabled) {
+                                Modifier
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                aquaColors.thumbTopFill,
+                                                aquaColors.thumbBottomFill,
+                                            ),
+                                        ),
+                                    )
+                                    .border(0.75.dp, aquaColors.thumbBorder, CircleShape)
+                            } else {
+                                Modifier
+                                    .background(aquaColors.thumbTopFill)
+                                    .border(1.dp, aquaColors.thumbBorder, CircleShape)
+                            },
+                        ),
+                )
+            }
+        }
+
+        SwitchControlStyle.FROSTED_GLASS -> FrostedGlassSwitchIndicator(
+            checked = checked,
+            disabledAlpha = disabledAlpha,
+            modifier = modifier,
+        )
+
+        SwitchControlStyle.AERO_GLOSS -> {
+            val aeroShape = resolved.controlTrackShape
+            val colors = resolveFrutigerAeroSwitchColors(resolved, cs, lp.specularHighlight, checked, glassEnabled)
+            val cornerRadius = resolveFrutigerAeroControlCornerRadius(aeroShape, 48.dp, 26.dp, 13.dp)
+            val trackModifier = if (colors.useGloss) {
+                Modifier.clip(aeroShape).frutigerAeroGloss(tint = colors.trackTint, cornerRadius = cornerRadius)
+            } else {
+                Modifier.clip(aeroShape).background(colors.trackTint).border(resolved.controlBorderWidth, colors.trackBorder, aeroShape)
+            }
+            val thumbShape = resolved.controlThumbShape
+            val thumbModifier = if (colors.useGloss) {
+                Modifier
+                    .background(Brush.verticalGradient(listOf(colors.thumbTopFill, colors.thumbBottomFill)))
+                    .border(0.75.dp, colors.thumbBorder, thumbShape)
+            } else {
+                Modifier.background(colors.thumbTopFill).border(1.dp, colors.thumbBorder, thumbShape)
+            }
+            Box(
+                modifier = modifier.alpha(disabledAlpha).size(width = 48.dp, height = 26.dp).then(trackModifier).padding(3.dp).testTag("skin_switch_aero"),
+            ) {
+                Box(
+                    modifier = Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).size(20.dp).clip(thumbShape).then(thumbModifier),
+                )
+            }
+        }
+
+        SwitchControlStyle.XMB_LINE -> {
+            val colors = resolveXmbSwitchColors(resolved, checked)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 44.dp, height = 20.dp)
+                    .testTag("skin_switch_xmb"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(colors.trackLine),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(colors.thumbFill)
+                        .border(1.5.dp, colors.thumbBorder, CircleShape),
+                )
+            }
+        }
+
+        SwitchControlStyle.SWISS_HAIRLINE -> {
+            // International Typographic Style: 0dp hairline-bordered switch with rectangular thumb
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 46.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_swiss"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 16.dp, height = 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        SwitchControlStyle.BRUTALIST_BLOCK -> {
+            // Raw Brutalist 0dp hard-bordered rectangular switch matching approved Stitch design
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 46.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(2.dp)
+                    .testTag("skin_switch_brutalist"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg)
+                        .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                )
+            }
+        }
+
+        SwitchControlStyle.SKEUOMORPH_GROOVE -> {
+            // Tactile rounded switch with top-lit recessed groove and raised circular thumb
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val recessedLighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val thumbHighlight = resolveSkeuomorphHighlightColor(
+                isLight = lp.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+            val targetThumbOffsetX = if (checked) 24.dp else 0.dp
+            val animatedThumbOffsetX by animateDpAsState(
+                targetValue = targetThumbOffsetX,
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 160),
+                label = "skeuomorph_switch_thumb_offset",
+            )
+            val thumbOffsetX = if (reducedMotion) targetThumbOffsetX else animatedThumbOffsetX
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 50.dp, height = 28.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .background(skeuomorphRecessedWellBrush(recessedLighting))
+                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_skeuomorph"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
+                        .size(20.dp)
+                        .shadow(
+                            elevation = if (enabled) 2.5.dp else 0.5.dp,
+                            shape = resolved.controlThumbShape,
+                            ambientColor = cs.scrim,
+                            spotColor = cs.scrim,
+                            clip = false,
+                        )
+                        .clip(resolved.controlThumbShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    thumbHighlight,
+                                    cs.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(
+                            1.dp,
+                            resolveSkeuomorphSwitchThumbBorderColor(
+                                look = resolved,
+                                containerColor = cs.surfaceContainerHigh,
+                            ),
+                            resolved.controlThumbShape,
+                        )
+                        .testTag("skin_switch_skeuomorph_thumb"),
+                )
+            }
+        }
+
+        SwitchControlStyle.CYBERPUNK_HUD -> {
+            // Cyberpunk HUD chamfered wireframe switch
+            val switchColors = resolveCyberpunkSwitchColors(resolved, checked)
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(switchColors.track)
+                    .border(switchColors.borderWidth, switchColors.border, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_cyberpunk"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 18.dp, height = 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(switchColors.thumb),
+                )
+            }
+        }
+
+        SwitchControlStyle.ART_DECO_DIAMOND -> {
+            // Art Deco architectural rule switch with rotated diamond thumb
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
+                    .testTag("skin_switch_artdeco"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(14.dp)
+                        .rotate(45f)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        SwitchControlStyle.EDITORIAL_RULE -> {
+            // Press editorial switch with hairline rule framing and crisp square block thumb
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 46.dp, height = 24.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolveEditorialControlBorderWidth(resolved), if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_editorial"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(width = 16.dp, height = 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        SwitchControlStyle.ORBITAL_BEACON -> {
+            // Orbital HUD capsule canopy switch with illuminated beacon thumb
+            val colors = resolveOrbitalSwitchColors(
+                resolved = resolved,
+                specularHighlight = lp.specularHighlight,
+                checked = checked,
+            )
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(colors.trackFill)
+                    .border(resolved.controlBorderWidth, colors.border, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_orbital"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(18.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(colors.thumbFill)
+                        .border(1.dp, colors.thumbBorder, resolved.controlThumbShape),
+                )
+            }
+        }
+
+        SwitchControlStyle.COMPACT_CAPSULE -> {
+            // Ultra-slim compact dock switch conserving horizontal chrome
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 42.dp, height = 22.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(2.dp)
+                    .testTag("skin_switch_compact"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        SwitchControlStyle.M3_EXPRESSIVE_PILL -> {
+            // Bold M3 Expressive pill switch with emphasized thumb scale contrast
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 52.dp, height = 28.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(if (checked) 1.5.dp else resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(horizontal = LocalLinkpointDensity.current.hudChipIconGap, vertical = 3.dp)
+                    .testTag("skin_switch_m3_expressive"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(if (checked) 20.dp else 16.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+
+        SwitchControlStyle.DOCK_PILL -> {
+            // Polished floating dock pill switch
+            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
+            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(width = 48.dp, height = 26.dp)
+                    .clip(resolved.controlTrackShape)
+                    .background(trackBg)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .padding(3.dp)
+                    .testTag("skin_switch_polished"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                        .size(18.dp)
+                        .clip(resolved.controlThumbShape)
+                        .background(thumbBg),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrostedGlassSwitchIndicator(
+    checked: Boolean,
+    disabledAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val pillShape = resolved.controlTrackShape
+    val colors = resolveFrostedNativeSwitchColors(
+        look = resolved,
+        colorScheme = cs,
+        highlight = lp.specularHighlight,
+        themeIsLight = lp.isLight,
+        checked = checked,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val trackModifier = if (colors.useLiquidGlassSurface) {
+        Modifier
+            .clip(pillShape)
+            .liquidGlassSurface(
+                tint = colors.trackTint,
+                accent = cs.primary,
+                highlight = lp.specularHighlight,
+                cornerRadius = 13.dp,
+                isLight = colors.trackIsLight,
+                refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+                glassEnabled = true,
+                borderColor = colors.trackBorderColor,
+                overlayColor = colors.overlayColor,
+                overlayOpacity = colors.overlayOpacity,
+                overlayBlendMode = colors.overlayBlendMode,
+            )
+    } else {
+        Modifier
+            .clip(pillShape)
+            .background(colors.trackTint)
+            .border(1.5.dp, colors.trackBorderColor, pillShape)
+    }
+    val thumbModifier = Modifier
+        .size(20.dp)
+        .clip(CircleShape)
+        .background(colors.thumbFillColor)
+        .border(1.dp, colors.thumbBorderColor, CircleShape)
+    Box(
+        modifier = modifier
+            .alpha(disabledAlpha)
+            .size(width = 48.dp, height = 26.dp)
+            .then(trackModifier)
+            .padding(3.dp)
+            .testTag(if (glassEnabled) "skin_switch_frosted_glass" else "skin_switch_frosted_glass_solid"),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                .then(thumbModifier),
+        )
+    }
+}

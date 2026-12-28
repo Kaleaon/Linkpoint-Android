@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.ui.SyncEffectivePredictivePreloading
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor

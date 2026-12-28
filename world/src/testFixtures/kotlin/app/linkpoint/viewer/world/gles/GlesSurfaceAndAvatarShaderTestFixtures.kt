@@ -164,6 +164,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uUvTransform",
             "uUvRot",
             "uAlphaCutoff",
+            "uBlendAlpha",
             "uKhrBaseXform",
             "uKhrBaseRot",
             "uEmissiveFactor",

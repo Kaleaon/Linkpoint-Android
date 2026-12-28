@@ -11,7 +11,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStreamWriter
 import java.io.Writer
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
@@ -1407,7 +1406,8 @@ object PrimToColladaExporter {
             onPrimMeshResolved?.invoke(nodeIdx, rawMesh)
             val normalizedFaces = extractNormalizedFaces(rawMesh)
             val planarFaces = PlanarUvProjector.applyIfNeeded(normalizedFaces, node.scale, node.textures)
-            val transformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val legacyTransformedFaces = applyColladaFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val transformedFaces = applyColladaPbrBaseColorUvTransforms(legacyTransformedFaces, node.pbrFaces)
             val faceGroups = partitionFacesForPolicy(transformedFaces, options.faceLimitPolicy)
             check(faceGroups.size == nodeParts.size) {
                 "Geometry part count mismatch for node $nodeIdx: expected ${nodeParts.size}, got ${faceGroups.size}"
@@ -1926,59 +1926,6 @@ object PrimToColladaExporter {
         return out
     }
 
-    private fun applyFaceAppearanceUvTransforms(
-        faces: List<MeshFace>,
-        textures: TextureEntry?,
-    ): List<MeshFace> {
-        if (textures == null || faces.isEmpty()) return faces
-        var anyChanged = false
-        val out = ArrayList<MeshFace>(faces.size)
-        val tmpUv = FloatArray(2)
-        for (face in faces) {
-            val appearance = textures.face(face.faceIndex)
-            val repeatU = if (appearance.repeatU.isFinite()) appearance.repeatU else 1f
-            val repeatV = if (appearance.repeatV.isFinite()) appearance.repeatV else 1f
-            val offsetU = if (appearance.offsetU.isFinite()) appearance.offsetU else 0f
-            val offsetV = if (appearance.offsetV.isFinite()) appearance.offsetV else 0f
-            val rotation = if (appearance.rotation.isFinite()) appearance.rotation else 0f
-            if (repeatU == 1f && repeatV == 1f && offsetU == 0f && offsetV == 0f && rotation == 0f) {
-                val _ = out.add(face)
-                continue
-            }
-            val vCount = face.vertexCount
-            val transformedUvs = FloatArray(vCount * 2)
-            for (v in 0 until vCount) {
-                val u = sanitizeFloat(face.uvs.getOrElse(v * 2) { 0f })
-                val w = sanitizeFloat(face.uvs.getOrElse(v * 2 + 1) { 0f })
-                PlanarUvProjector.applyTextureEntryTransform(
-                    u = u,
-                    v = w,
-                    repeatU = repeatU,
-                    repeatV = repeatV,
-                    offsetU = offsetU,
-                    offsetV = offsetV,
-                    rotation = rotation,
-                    outUv = tmpUv,
-                )
-                transformedUvs[v * 2] = sanitizeFloat(tmpUv[0])
-                transformedUvs[v * 2 + 1] = sanitizeFloat(tmpUv[1])
-            }
-            anyChanged = true
-            val _ = out.add(
-                MeshFace(
-                    faceIndex = face.faceIndex,
-                    positions = face.positions,
-                    normals = face.normals,
-                    uvs = transformedUvs,
-                    indices = face.indices,
-                    skinJoints = face.skinJoints,
-                    skinWeights = face.skinWeights,
-                ),
-            )
-        }
-        return if (anyChanged) out else faces
-    }
-
     private fun sanitizeOrComputeNormals(
         positions: FloatArray,
         rawNormals: FloatArray,
@@ -2390,88 +2337,5 @@ object PrimToColladaExporter {
         val len = sqrt(nx * nx + ny * ny + nz * nz)
         if (len < 1e-8f || !len.isFinite()) return null
         return floatArrayOf(nx / len, ny / len, nz / len)
-    }
-
-    // ---- Linkset transform composition -----------------------------------------------------------
-
-    private fun computeWorldTransforms(nodes: List<PrimExportNode>): List<Pair<Vec3, Quat>> {
-        val byLocalId = HashMap<Long, PrimExportNode>(nodes.size)
-        for (n in nodes) {
-            if (n.localId != 0L) byLocalId[n.localId] = n
-        }
-        return nodes.map { node ->
-            var pos = node.position
-            var rot = node.rotation.normalized()
-            var cur = node
-            var depth = 0
-            while (cur.parentId != 0L && depth < 8) {
-                val parent = byLocalId[cur.parentId] ?: break
-                val pRot = parent.rotation.normalized()
-                pos = parent.position + pRot.rotate(pos)
-                rot = (pRot * rot).normalized()
-                cur = parent
-                depth++
-            }
-            pos to rot
-        }
-    }
-
-    private fun resolveRootNodeIndices(nodes: List<PrimExportNode>): IntArray {
-        val indexByLocalId = HashMap<Long, Int>(nodes.size)
-        for ((idx, n) in nodes.withIndex()) {
-            if (n.localId != 0L) {
-                indexByLocalId[n.localId] = idx
-            }
-        }
-        return IntArray(nodes.size) { nodeIdx ->
-            var curIdx = nodeIdx
-            var depth = 0
-            while (depth < 8) {
-                val parentId = nodes[curIdx].parentId
-                if (parentId == 0L) break
-                val parentIdx = indexByLocalId[parentId] ?: break
-                if (parentIdx == curIdx) break
-                curIdx = parentIdx
-                depth++
-            }
-            curIdx
-        }
-    }
-
-    // ---- Formatting & ID helpers -----------------------------------------------------------------
-
-    private fun lodLabelForDetail(detail: Int): String {
-        val idx = MeshLod.PRIM_DETAIL_STEPS.indexOf(detail)
-        return if (idx in MeshLod.LOD_NAMES.indices) MeshLod.LOD_NAMES[idx] else "high_lod"
-    }
-
-    private fun sanitizeFloat(v: Float): Float = if (v.isFinite()) (if (v == 0f) 0f else v) else 0f
-
-    private fun fmt(v: Float): String {
-        val clean = sanitizeFloat(v)
-        val formatted = String.format(Locale.US, "%.6f", clean)
-        // Trim trailing zeros while preserving clean decimals.
-        var end = formatted.length
-        if ('.' in formatted) {
-            while (end > 1 && formatted[end - 1] == '0') end--
-            if (end > 1 && formatted[end - 1] == '.') end--
-        }
-        val trimmed = formatted.substring(0, end)
-        return if (trimmed == "-0") "0" else trimmed
-    }
-
-    private fun sanitizeXmlId(raw: String): String {
-        val sb = StringBuilder(raw.length + 2)
-        for ((i, ch) in raw.withIndex()) {
-            val valid = ch in 'a'..'z' || ch in 'A'..'Z' || ch == '_' ||
-                (i > 0 && (ch in '0'..'9' || ch == '-' || ch == '.'))
-            val _ = sb.append(if (valid) ch else '_')
-        }
-        val res = sb.toString()
-        return if (res.isEmpty() || res[0] in '0'..'9' || res[0] == '-' || res[0] == '.') {
-            "id_$res"
-        } else {
-            res
-        }
     }
 }

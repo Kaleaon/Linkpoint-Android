@@ -1,13 +1,9 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
-import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.editObjectTransformResult
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.Grid
@@ -22,12 +18,16 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.renameObjectResult
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sendInstantMessageResult
+import app.linkpoint.core.teleportResult
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -170,16 +170,11 @@ class McpSessionBridgeImpl(
                 }
                 val parsed = SlurlParser.parse(rawDest)
                 if (parsed != null) {
-                    if (!session.rlva.canTeleportLandmark() && !session.rlva.canTeleportLocation()) {
-                        return McpExecutionResult(isError = true, text = "Teleport blocked by active RLVa restriction.")
-                    }
-                    session.teleport(parsed.region, parsed.x.toFloat(), parsed.y.toFloat(), parsed.z.toFloat())
+                    session.teleportResult(parsed.region, parsed.x.toFloat(), parsed.y.toFloat(), parsed.z.toFloat())
+                        .toMcpErrorOrNull()?.let { return it }
                     McpExecutionResult(text = "Teleport initiated to ${parsed.region} (${parsed.x}, ${parsed.y}, ${parsed.z}).")
                 } else {
-                    if (!session.rlva.canTeleportLocation()) {
-                        return McpExecutionResult(isError = true, text = "Teleport blocked by active RLVa restriction.")
-                    }
-                    session.teleport(rawDest)
+                    session.teleportResult(rawDest).toMcpErrorOrNull()?.let { return it }
                     McpExecutionResult(text = "Teleport initiated to region '$rawDest'.")
                 }
             }
@@ -258,7 +253,7 @@ class McpSessionBridgeImpl(
             "apply_avatar_pose" -> {
                 val presetName = arguments.argLower("preset")
                 if (presetName == "reset" || presetName == "off" || presetName == "clear") {
-                    host.resetAvatarPose()
+                    host.avatarPoser.resetAvatarPose()
                     McpExecutionResult(text = "Avatar Poser reset and disabled.")
                 } else {
                     val preset = AvatarPoser.BUILT_IN_PRESETS.firstOrNull {
@@ -267,7 +262,7 @@ class McpSessionBridgeImpl(
                         isError = true,
                         text = "Unknown pose preset '$presetName'. Try relaxed, wave, heroic, editorial, or reset.",
                     )
-                    host.applyPosePreset(preset)
+                    host.avatarPoser.applyPosePreset(preset)
                     McpExecutionResult(text = "Applied Avatar Poser preset '${preset.name}'.")
                 }
             }
@@ -278,6 +273,9 @@ class McpSessionBridgeImpl(
 
             // ---- Weather & Cinematic Photography ----
             "set_weather" -> {
+                if (!session.rlva.canSetEnvironment()) {
+                    return McpExecutionResult(isError = true, text = "Weather change blocked by active RLVa @setenv restriction.")
+                }
                 val presetKey = arguments.argTrimmed("preset")
                 val preset = WeatherPreset.entries.firstOrNull {
                     it.name.equals(presetKey, ignoreCase = true) ||
@@ -291,7 +289,7 @@ class McpSessionBridgeImpl(
                 if (intensity != null) {
                     next = next.copy(intensity = intensity.coerceIn(0f, 1f))
                 }
-                host.updateWeatherSettings(next)
+                host.auroraWeather.updateWeatherSettings(next)
                 McpExecutionResult(text = "Dynamic weather set to '${preset.label}' (intensity ${(next.intensity * 100).toInt()}%).")
             }
 
@@ -319,7 +317,7 @@ class McpSessionBridgeImpl(
                 arguments.argFloat("focusDistanceMeters")?.let { focus ->
                     current = current.copy(dofFocusDistanceMeters = focus.coerceIn(0.6f, 64f))
                 }
-                host.updateCinematicLook(current)
+                host.auroraWeather.updateCinematicLook(current)
                 McpExecutionResult(
                     text = "Cinematic look updated: filter=${current.lookFilter.label}, backdrop=${current.studioBackdrop.label}, dof=${current.dofEnabled}.",
                 )
@@ -359,7 +357,7 @@ class McpSessionBridgeImpl(
                     return McpExecutionResult(isError = true, text = "Missing non-empty 'name'.")
                 }
                 val desc = arguments.argTrimmedOrNull("description")?.take(127).orEmpty()
-                session.renameObject(localId, name, desc)
+                session.renameObjectResult(localId, name, desc).toMcpErrorOrNull()?.let { return it }
                 McpExecutionResult(text = "Renamed object #$localId to '$name'.")
             }
 
@@ -614,6 +612,9 @@ class McpSessionBridgeImpl(
     }
 
     private fun configureViewerSettings(arguments: JsonObject): McpExecutionResult {
+        if (arguments.argBoolean("rlvaEnabled") == false) {
+            return McpExecutionResult(isError = true, text = "Disabling RLVa is not permitted via MCP; toggle RLVa interactively in the app.")
+        }
         val applied = ArrayList<String>()
 
         arguments.argNonBlank("renderBackend")?.let { raw ->
@@ -848,6 +849,8 @@ class McpSessionBridgeImpl(
     )
 
     companion object {
+        private const val TAG = "McpSessionBridgeImpl"
+
         fun resolveGraphicsPreset(
             raw: String,
             recommendedPreset: GraphicsPreset,
@@ -998,7 +1001,7 @@ class McpSessionBridgeImpl(
         ): InventoryItem? {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return null
-            val candidates = ArrayList<InventoryItem>()
+            val candidates = ArrayList<Pair<InventoryItem, Int>>()
             for ((folderId, folderItems) in inv.items) {
                 if (inv.isLibraryFolder(folderId)) continue
                 if (isTrashFolderOrDescendant(inv, folderId)) continue
@@ -1009,31 +1012,25 @@ class McpSessionBridgeImpl(
                     if (inv.isItemOrTargetInTrash(item)) continue
                     val inCurrentOutfit = folderInCurrentOutfit || inv.isItemInCurrentOutfit(item)
                     if (!includeCurrentOutfit && inCurrentOutfit) continue
-                    if (inCurrentOutfit && item.assetType == ViewerSession.AT_LINK_FOLDER) continue
-                    if (item.name.contains(trimmed, ignoreCase = true)) {
-                        candidates.add(item)
-                    }
+                    if (item.assetType == ViewerSession.AT_LINK_FOLDER) continue
+                    if (!item.name.contains(trimmed, ignoreCase = true)) continue
+                    val effectiveType = inv.effectiveAssetType(item)
+                    if (effectiveType != 5 && effectiveType != 6 && effectiveType != 13 && effectiveType != 49 && effectiveType != ViewerSession.AT_LINK) continue
+                    candidates.add(item to effectiveType)
                 }
             }
             if (candidates.isEmpty()) return null
             return candidates.minWith(
-                compareBy<InventoryItem>(
-                    { item ->
-                        if (preferredWornItemIds.isEmpty()) {
-                            0
-                        } else if (isWornInventoryMatch(inv, item, preferredWornItemIds)) {
-                            0
-                        } else {
-                            1
-                        }
-                    },
-                    { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
-                    { if (inv.isItemInCurrentOutfit(it)) 1 else 0 },
-                    { it.name.lowercase(Locale.ROOT) },
-                    { it.name },
-                    { it.id.toString() },
+                compareBy<Pair<InventoryItem, Int>>(
+                    { (item, _) -> if (preferredWornItemIds.isEmpty() || isWornInventoryMatch(inv, item, preferredWornItemIds)) 0 else 1 },
+                    { (item, _) -> if (item.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { (_, effectiveType) -> if (effectiveType == ViewerSession.AT_LINK) 1 else 0 },
+                    { (item, _) -> if (inv.isItemInCurrentOutfit(item)) 1 else 0 },
+                    { (item, _) -> item.name.lowercase(Locale.ROOT) },
+                    { (item, _) -> item.name },
+                    { (item, _) -> item.id.toString() },
                 ),
-            )
+            ).first
         }
 
         fun resolveDetachItemByQuery(
@@ -1288,9 +1285,7 @@ class McpSessionBridgeImpl(
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return McpExecutionResult(isError = true, text = "Not connected to a region.")
                 }
-                if (!session.rlva.canTeleportLandmark() && !session.rlva.canTeleportLocation()) {
-                    return McpExecutionResult(isError = true, text = "Teleport Home blocked by active RLVa restriction.")
-                }
+                checkMcpTeleportHomeRlvaAllowed(session.rlva)?.let { return it }
                 session.teleportHome()
                 McpExecutionResult(text = "Teleport Home initiated.")
             }
@@ -1350,10 +1345,10 @@ class McpSessionBridgeImpl(
                             ?: session.nearby.value.firstOrNull { it.name?.contains(q, ignoreCase = true) == true }?.id
                     }
                     ?: return McpExecutionResult(isError = true, text = "Could not resolve resident targetUuid or recipientName.")
-                if (!session.rlva.canSendIm(targetId)) {
+                if (!host.canSendImTo(targetId, recipientName)) {
                     return McpExecutionResult(isError = true, text = "Instant messaging is restricted by active RLVa @sendim lock.")
                 }
-                session.sendInstantMessage(targetId, msg)
+                session.sendInstantMessageResult(targetId, msg, peerName = recipientName).toMcpErrorOrNull()?.let { return it }
                 McpExecutionResult(text = "Sent IM to $targetId (${msg.length} chars).")
             }
 
@@ -1372,7 +1367,7 @@ class McpSessionBridgeImpl(
                         session.groups.value.firstOrNull { it.name.contains(q, ignoreCase = true) }?.id
                     }
                     ?: return McpExecutionResult(isError = true, text = "Could not resolve group targetUuid or group name.")
-                if (!session.rlva.canSendIm(groupId)) {
+                if (!host.canSendImTo(groupId)) {
                     return McpExecutionResult(isError = true, text = "Group chat is restricted by active RLVa @sendim lock.")
                 }
                 session.sendGroupChat(groupId, msg)
@@ -1481,7 +1476,7 @@ class McpSessionBridgeImpl(
 
         return when (mode) {
             "shared", "region" -> {
-                host.useSharedEnvironment()
+                host.auroraWeather.useSharedEnvironment()
                 McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
             }
 
@@ -1503,7 +1498,7 @@ class McpSessionBridgeImpl(
                         text = "EEP settings item '${presetArg.ifEmpty { itemUuidArg }}' not found in loaded inventory.",
                     )
                 }
-                val parsed = runCatching { host.applyInventorySettingsLocally(targetItem) }.getOrNull()
+                val parsed = runCatching { host.auroraWeather.applyInventorySettingsLocally(targetItem) }.getOrNull()
                 if (parsed != null) {
                     McpExecutionResult(text = "Applied inventory EEP environment '${targetItem.name}'.")
                 } else {
@@ -1517,7 +1512,7 @@ class McpSessionBridgeImpl(
             else -> {
                 val skyName = presetArg.ifEmpty { "Midday" }
                 if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
-                    host.useSharedEnvironment()
+                    host.auroraWeather.useSharedEnvironment()
                     return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
                 }
                 val (azDeg, elDeg) = when (skyName.lowercase()) {
@@ -1527,7 +1522,7 @@ class McpSessionBridgeImpl(
                     "midnight", "night" -> 0f to -30f
                     else -> null to null
                 }
-                host.setPhototoolsSkyPreset(
+                host.auroraWeather.setPhototoolsSkyPreset(
                     preset = skyName,
                     azimuthDeg = azDeg,
                     elevationDeg = elDeg,
@@ -1974,12 +1969,12 @@ class McpSessionBridgeImpl(
                 } else {
                     null
                 }
-                session.editObjectTransform(
+                session.editObjectTransformResult(
                     localId = localId,
                     position = position,
                     rotationXyz = rotation,
                     scale = scale,
-                )
+                ).toMcpErrorOrNull()?.let { return it }
                 McpExecutionResult(
                     text = buildJsonObject {
                         put("action", "transform")
@@ -2141,12 +2136,23 @@ class McpSessionBridgeImpl(
         val backend = host.renderBackendStatus.value
         val avatarComplexity = host.avatarComplexitySummarySnapshot()
         val liveSnapshot = host.currentActiveWorldRenderEngine()?.let { renderer ->
-            runCatching {
+            try {
                 renderer.captureSceneDiagnostics(
                     includeMeshIntegrityCheck = false,
                     includeAllRegionObjects = false,
                 )
-            }.getOrNull()?.let { snap ->
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val _ = runCatching {
+                    Log.w(
+                        TAG,
+                        "Failed to capture live render diagnostics for MCP render-stats; falling back to cached stats: ${t.message ?: t::class.java.simpleName}",
+                        t,
+                    )
+                }
+                null
+            }?.let { snap ->
                 if (snap.avatarComplexity == null && avatarComplexity != null) {
                     snap.copy(avatarComplexity = avatarComplexity)
                 } else {

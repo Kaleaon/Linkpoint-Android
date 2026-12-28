@@ -15,6 +15,7 @@ import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.common.ConnectionResult
@@ -26,6 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -231,6 +235,8 @@ object WearPresencePublisher {
     private val flushScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var hasConnectedWatch: Boolean = false
+    private val _watchConnected = MutableStateFlow(false)
+    val watchConnected: StateFlow<Boolean> = _watchConnected.asStateFlow()
     private var nodeProbeInFlight: Boolean = false
     private var lastNegativeProbeAtMs: Long = Long.MIN_VALUE
     private var watchStateGeneration: Long = 0L
@@ -250,6 +256,9 @@ object WearPresencePublisher {
     var languageTagProvider: (Context) -> String = { ctx ->
         AppLocaleController.readStoredTag(ctx)
     }
+    var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
+    var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
+    var paletteKeyProvider: (Context) -> String = ::readStoredPaletteKey
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
     /**
@@ -263,6 +272,26 @@ object WearPresencePublisher {
     }
 
     /**
+     * Immediately pushes the latest presence snapshot together with the current phone UI sound
+     * and haptic feedback preferences to any connected Wear OS watch.
+     */
+    fun publishAudioPreferencesUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current phone theme
+     * palette key to any connected Wear OS watch.
+     */
+    fun publishPaletteUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
+
+    /**
      * Marks a Wear OS watch as connected, clearing any negative probe cache. When [forceSync]
      * is `true` and [context] is provided, immediately publishes the latest effective snapshot
      * with `forceImmediate = true`.
@@ -270,6 +299,7 @@ object WearPresencePublisher {
     fun markWatchConnected(context: Context? = null, forceSync: Boolean = false) {
         synchronized(lock) {
             hasConnectedWatch = true
+            _watchConnected.value = true
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = Long.MIN_VALUE
             watchStateGeneration++
@@ -290,6 +320,7 @@ object WearPresencePublisher {
         val nowMs = clockMs()
         val cancelPrevious = synchronized(lock) {
             hasConnectedWatch = false
+            _watchConnected.value = false
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = nowMs
             watchStateGeneration++
@@ -410,10 +441,16 @@ object WearPresencePublisher {
         }
 
         val appLanguageTag = languageTagProvider(appContext)
+        val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
+        val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -479,10 +516,16 @@ object WearPresencePublisher {
         }
 
         val appLanguageTag = languageTagProvider(appContext)
+        val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
+        val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -496,6 +539,7 @@ object WearPresencePublisher {
     fun resetForTesting() {
         val cancelPrevious = synchronized(lock) {
             hasConnectedWatch = false
+            _watchConnected.value = false
             nodeProbeInFlight = false
             lastNegativeProbeAtMs = Long.MIN_VALUE
             watchStateGeneration++
@@ -513,9 +557,30 @@ object WearPresencePublisher {
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
         languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
+        uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
+        hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
+        paletteKeyProvider = ::readStoredPaletteKey
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
+
+    private fun readStoredUiSoundsEnabled(context: Context): Boolean = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getBoolean("ui_sounds_on", true) && prefs.getBoolean("ui_interaction_sounds_on", true)
+    }.getOrDefault(true)
+
+    private fun readStoredHapticFeedbackEnabled(context: Context): Boolean = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getBoolean("haptic_feedback_enabled", true)
+    }.getOrDefault(true)
+
+    private fun readStoredPaletteKey(context: Context): String = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString("palette", "").orEmpty().trim()
+    }.getOrDefault("")
 
     fun ensureWatchConnectedOrProbe(context: Context): Boolean {
         if (!availabilityChecker.isWearableAvailable(context)) {
@@ -557,10 +622,12 @@ object WearPresencePublisher {
                     false
                 } else if (connected) {
                     hasConnectedWatch = true
+                    _watchConnected.value = true
                     lastNegativeProbeAtMs = Long.MIN_VALUE
                     true
                 } else {
                     hasConnectedWatch = false
+                    _watchConnected.value = false
                     lastNegativeProbeAtMs = clockMs()
                     false
                 }
@@ -680,12 +747,19 @@ object WearCompanionPublisher {
     private var latestOffers: WearOffersSnapshot? = null
     private var latestOutfits: WearOutfitsSnapshot? = null
 
+    var unreadImsProvider: ((Context) -> WearImUnreadSnapshot)? = null
+    var nearbyRadarProvider: ((Context) -> WearRadarSnapshot)? = null
+    var routinesProvider: ((Context) -> WearRoutinesSnapshot)? = null
+    var pendingOffersProvider: ((Context) -> WearOffersSnapshot)? = null
+    var savedOutfitsProvider: ((Context) -> WearOutfitsSnapshot)? = null
+
     fun publishUnreadIms(
         context: Context,
         snapshot: WearImUnreadSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestUnreadIms = normalized
         }
@@ -725,8 +799,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearRadarSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestRadar = normalized
         }
@@ -766,8 +841,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearRoutinesSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestRoutines = normalized
         }
@@ -809,8 +885,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearCameraStatusSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestCameraStatus = normalized
         }
@@ -846,8 +923,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearOffersSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestOffers = normalized
         }
@@ -889,8 +967,9 @@ object WearCompanionPublisher {
         context: Context,
         snapshot: WearOutfitsSnapshot,
         forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
     ): Boolean {
-        val normalized = snapshot.normalized()
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
         synchronized(lock) {
             latestOutfits = normalized
         }
@@ -923,6 +1002,7 @@ object WearCompanionPublisher {
     }
 
     fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
+        val appContext = context.applicationContext ?: context
         val latest = synchronized(lock) {
             LatestSnapshots(
                 routines = latestRoutines,
@@ -930,20 +1010,37 @@ object WearCompanionPublisher {
                 outfits = latestOutfits,
             )
         }
-        // Read sensitive caches at each replay under the same lock as publication. A redaction
-        // interleaved with an earlier channel must never be overwritten by the replay's old copy.
+        // Read sensitive caches/providers at each replay under the same lock as publication. A
+        // redaction interleaved with an earlier channel must never be overwritten by an old copy.
         synchronized(lock) {
-            latestUnreadIms?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
+            val imsSnapshot = unreadImsProvider?.invoke(appContext) ?: latestUnreadIms
+            imsSnapshot?.let {
+                val _ = publishUnreadIms(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
         synchronized(lock) {
-            latestRadar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
+            val radarSnapshot = nearbyRadarProvider?.invoke(appContext) ?: latestRadar
+            radarSnapshot?.let {
+                val _ = publishNearbyRadar(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
-        latest.routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
-        latest.camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
+        val routinesSnapshot = routinesProvider?.invoke(appContext) ?: latest.routines
+        routinesSnapshot?.let {
+            val _ = publishRoutinesState(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
+        latest.camera?.let {
+            val _ = publishCameraStatus(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
         synchronized(lock) {
-            latestOffers?.let { val _ = publishPendingOffers(context, it, forceImmediate = forceImmediate) }
+            val offersSnapshot = pendingOffersProvider?.invoke(appContext) ?: latestOffers
+            offersSnapshot?.let {
+                val _ = publishPendingOffers(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
-        latest.outfits?.let { val _ = publishSavedOutfits(context, it, forceImmediate = forceImmediate) }
+        val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latest.outfits
+        outfitsSnapshot?.let {
+            val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        }
     }
 
     fun onWatchDisconnected() {
@@ -972,6 +1069,11 @@ object WearCompanionPublisher {
             latestOffers = null
             latestOutfits = null
         }
+        unreadImsProvider = null
+        nearbyRadarProvider = null
+        routinesProvider = null
+        pendingOffersProvider = null
+        savedOutfitsProvider = null
     }
 
     private data class LatestSnapshots(

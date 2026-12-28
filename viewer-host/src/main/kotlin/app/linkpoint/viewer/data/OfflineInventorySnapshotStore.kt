@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 
 /** Read-only folder metadata persisted in [OfflineInventorySnapshot]. */
@@ -92,12 +91,6 @@ class OfflineInventorySnapshotStore(
         val accountEpoch: Long,
     )
 
-    private data class AccountKey(
-        val dir: File,
-        val accountKey: String,
-        val gridKey: String?,
-    )
-
     private val lock = Any()
     private var globalClearEpoch: Long = 0L
     private val gridClearEpochs = HashMap<String, Long>()
@@ -147,7 +140,7 @@ class OfflineInventorySnapshotStore(
 
     /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
     fun currentWriteEpoch(accountScope: String): WriteEpoch {
-        val key = resolveAccountKey(accountScope) ?: return WriteEpoch(0L, 0L, 0L)
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return WriteEpoch(0L, 0L, 0L)
         return synchronized(lock) {
             WriteEpoch(
                 globalEpoch = globalClearEpoch,
@@ -173,7 +166,7 @@ class OfflineInventorySnapshotStore(
         expectedEpoch: WriteEpoch? = null,
     ): Boolean {
         if (state.folders.isEmpty() && state.items.isEmpty()) return false
-        val key = resolveAccountKey(accountScope) ?: return false
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
 
         val saved = synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return false
@@ -284,7 +277,7 @@ class OfflineInventorySnapshotStore(
     ): Boolean {
         val cleanAssetId = entry.assetId.trim()
         if (cleanAssetId.isEmpty()) return false
-        val key = resolveAccountKey(accountScope) ?: return false
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
         val saved = synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return false
             val existing = loadNotecardsLocked(key.dir)
@@ -335,7 +328,7 @@ class OfflineInventorySnapshotStore(
             }.getOrNull() ?: return false
             val bytes = encoded.toByteArray(Charsets.UTF_8)
             if (bytes.size.toLong() > effectiveMaxBytesPerAccount) return false
-            val wrote = writeAtomicallyLocked(File(key.dir, NOTECARDS_FILE_NAME), bytes)
+            val wrote = AccountGridStorageHelper.writeAtomically(File(key.dir, NOTECARDS_FILE_NAME), bytes)
             if (wrote) {
                 val _ = enforceGlobalQuotaLocked(protectedDir = key.dir)
             }
@@ -357,16 +350,10 @@ class OfflineInventorySnapshotStore(
 
     /** Delete the inventory snapshot and cached notecard index for [accountScope]. */
     fun clearAccount(accountScope: String) {
-        val key = resolveAccountKey(accountScope) ?: return
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return
         val changed = synchronized(lock) {
             accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
-            if (!key.dir.exists()) {
-                false
-            } else {
-                val deleted = runCatching { key.dir.deleteRecursively() }.getOrDefault(false)
-                pruneEmptyParents(key.dir.parentFile)
-                deleted
-            }
+            AccountGridStorageHelper.clearAccountDir(rootDir, key.dir, pruneEmptyParents = true)
         }
         if (changed) {
             _revision.update { it + 1L }
@@ -378,13 +365,7 @@ class OfflineInventorySnapshotStore(
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         val changed = synchronized(lock) {
             gridClearEpochs[safeGrid] = (gridClearEpochs[safeGrid] ?: 0L) + 1L
-            val gridDir = File(rootDir, safeGrid)
-            if (gridDir.exists()) {
-                val deleted = runCatching { gridDir.deleteRecursively() }.getOrDefault(false)
-                deleted
-            } else {
-                false
-            }
+            AccountGridStorageHelper.clearCanonicalGridDir(rootDir, gridCacheKey, rejectBlank = false)
         }
         if (changed) {
             _revision.update { it + 1L }
@@ -411,39 +392,24 @@ class OfflineInventorySnapshotStore(
 
     /** Total bytes used by canonical grid-partitioned snapshots, keyed by [GridCacheKey]. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return emptyMap()
-        val totals = LinkedHashMap<String, Long>()
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (!child.isDirectory) continue
-            if (isCanonicalGridDir(child)) {
-                val bytes = directoryBytesLocked(child)
-                if (bytes > 0L) {
-                    totals[child.name] = bytes
-                }
-            }
-        }
-        totals
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir)
     }
 
     /** Total bytes used by non-canonical (legacy/fallback) account directories. */
     fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
-        if (!rootDir.isDirectory) return 0L
-        var total = 0L
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (child.isDirectory && !isCanonicalGridDir(child)) {
-                total += directoryBytesLocked(child)
-            } else if (child.isFile) {
-                total += child.length().coerceAtLeast(0L)
-            }
-        }
-        total
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(rootDir)
     }
 
     /** Evicts oldest-modified account snapshot directories until at least [bytesToFree] bytes are reclaimed. */
     fun reclaimBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         val result = synchronized(lock) {
-            reclaimBytesLocked(bytesToFree = bytesToFree, protectedDir = null)
+            AccountGridStorageHelper.reclaimAccountDirs(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = null,
+                onBeforeDeleteAccountDir = null,
+            )
         }
         if (result.filesRemoved > 0) {
             _revision.update { it + 1L }
@@ -487,7 +453,7 @@ class OfflineInventorySnapshotStore(
             }
         }
         if (bytes.size.toLong() > maxBytes) return false
-        val wrote = writeAtomicallyLocked(File(dir, SNAPSHOT_FILE_NAME), bytes)
+        val wrote = AccountGridStorageHelper.writeAtomically(File(dir, SNAPSHOT_FILE_NAME), bytes)
         if (wrote) {
             val _ = enforceGlobalQuotaLocked(protectedDir = dir)
         }
@@ -549,7 +515,7 @@ class OfflineInventorySnapshotStore(
     }
 
     private fun isWriteEpochCurrentLocked(
-        key: AccountKey,
+        key: AccountGridStorageHelper.AccountKey,
         expectedEpoch: WriteEpoch?,
     ): Boolean {
         if (expectedEpoch == null) return true
@@ -574,147 +540,20 @@ class OfflineInventorySnapshotStore(
         return parsed.entries
     }
 
-    private fun writeAtomicallyLocked(
-        target: File,
-        bytes: ByteArray,
-    ): Boolean = runCatching {
-        val parent = target.parentFile ?: return false
-        if (!parent.isDirectory && !parent.mkdirs()) return false
-        val tmp = File(parent, target.name + TMP_SUFFIX)
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            val _ = target.delete()
-            if (!tmp.renameTo(target)) {
-                val _ = tmp.delete()
-                return false
-            }
-        }
-        true
-    }.getOrDefault(false)
-
     private fun enforceGlobalQuotaLocked(protectedDir: File?): PurgeResult {
         val totalLimit = effectiveMaxTotalBytes
-        val allDirs = collectAccountDirsLocked()
+        val allDirs = AccountGridStorageHelper.collectAccountDirs(rootDir)
         val totalBytes = allDirs.sumOf { it.bytes }
         if (totalBytes <= totalLimit) return PurgeResult()
-        return reclaimBytesLocked(
+        return AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
             bytesToFree = totalBytes - totalLimit,
             protectedDir = protectedDir,
+            onBeforeDeleteAccountDir = null,
         )
     }
 
-    private data class AccountDirStats(
-        val dir: File,
-        val bytes: Long,
-        val lastModifiedMs: Long,
-        val fileCount: Int,
-    )
-
-    private fun collectAccountDirsLocked(): List<AccountDirStats> {
-        if (!rootDir.isDirectory) return emptyList()
-        val out = ArrayList<AccountDirStats>()
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (!child.isDirectory) continue
-            if (isCanonicalGridDir(child)) {
-                for (accountDir in child.listFiles().orEmpty()) {
-                    if (!accountDir.isDirectory) continue
-                    statsForAccountDirLocked(accountDir)?.let { out += it }
-                }
-            } else {
-                statsForAccountDirLocked(child)?.let { out += it }
-            }
-        }
-        return out
-    }
-
-    private fun statsForAccountDirLocked(dir: File): AccountDirStats? {
-        val files = dir.listFiles().orEmpty().filter { it.isFile }
-        if (files.isEmpty()) return null
-        var bytes = 0L
-        var latestMod = 0L
-        for (file in files) {
-            bytes += file.length().coerceAtLeast(0L)
-            latestMod = maxOf(latestMod, file.lastModified())
-        }
-        return AccountDirStats(
-            dir = dir,
-            bytes = bytes,
-            lastModifiedMs = latestMod,
-            fileCount = files.size,
-        )
-    }
-
-    private fun reclaimBytesLocked(
-        bytesToFree: Long,
-        protectedDir: File?,
-    ): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        val protectedPath = protectedDir?.canonicalPath
-        val victims = collectAccountDirsLocked()
-            .filter { protectedPath == null || it.dir.canonicalPath != protectedPath }
-            .sortedBy { it.lastModifiedMs }
-
-        var freedBytes = 0L
-        var deletedFiles = 0
-        for (victim in victims) {
-            if (freedBytes >= bytesToFree) break
-            if (runCatching { victim.dir.deleteRecursively() }.getOrDefault(false)) {
-                freedBytes += victim.bytes
-                deletedFiles += victim.fileCount
-                pruneEmptyParents(victim.dir.parentFile)
-            }
-        }
-        return PurgeResult(filesRemoved = deletedFiles, bytesFreed = freedBytes)
-    }
-
-    private fun directoryBytesLocked(dir: File): Long {
-        if (!dir.exists()) return 0L
-        if (dir.isFile) return dir.length().coerceAtLeast(0L)
-        var total = 0L
-        for (child in dir.listFiles().orEmpty()) {
-            total += directoryBytesLocked(child)
-        }
-        return total
-    }
-
-    private fun isCanonicalGridDir(dir: File): Boolean {
-        val children = dir.listFiles().orEmpty()
-        return children.any { it.isDirectory }
-    }
-
-    private fun resolveAccountDir(accountScope: String): File? = resolveAccountKey(accountScope)?.dir
-
-    private fun resolveAccountKey(accountScope: String): AccountKey? {
-        val normalized = accountScope.trim()
-        if (normalized.isEmpty()) return null
-        val canonical = ChatLogStore.parseCanonicalAccountScope(normalized)
-        return if (canonical != null) {
-            AccountKey(
-                dir = File(File(rootDir, canonical.first), canonical.second),
-                accountKey = "${canonical.first}/${canonical.second}",
-                gridKey = canonical.first,
-            )
-        } else {
-            val fallback = fallbackAccountDirName(normalized)
-            AccountKey(
-                dir = File(rootDir, fallback),
-                accountKey = fallback,
-                gridKey = null,
-            )
-        }
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        val rootCanonical = runCatching { rootDir.canonicalFile }.getOrNull() ?: return
-        while (current != null) {
-            val currentCanonical = runCatching { current.canonicalFile }.getOrNull() ?: break
-            if (currentCanonical == rootCanonical) break
-            if (!currentCanonical.isDirectory || !currentCanonical.list().isNullOrEmpty()) break
-            if (!currentCanonical.delete()) break
-            current = currentCanonical.parentFile
-        }
-    }
+    private fun resolveAccountDir(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope)?.dir
 
     companion object {
         const val DIRECTORY_NAME: String = "inventory_snapshots"
@@ -722,7 +561,6 @@ class OfflineInventorySnapshotStore(
         const val MAX_CACHED_NOTECARDS_PER_ACCOUNT: Int = 500
         private const val SNAPSHOT_FILE_NAME = "snapshot.json"
         private const val NOTECARDS_FILE_NAME = "notecards.json"
-        private const val TMP_SUFFIX = ".tmp"
         private const val MIN_ACCOUNT_BYTES: Long = 64L * 1024L
         private const val MAX_DESCRIPTION_CHARS: Int = 256
         private const val MAX_TITLE_CHARS: Int = 256
@@ -743,17 +581,7 @@ class OfflineInventorySnapshotStore(
             encodeDefaults = false
         }
 
-        fun fallbackAccountDirName(accountScope: String): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(accountScope.toByteArray(Charsets.UTF_8))
-            val hex = StringBuilder(32)
-            for (i in 0 until 16) {
-                val value = digest[i].toInt() and 0xFF
-                if (value < 16) hex.append('0')
-                hex.append(value.toString(16))
-            }
-            return hex.toString()
-        }
+        fun fallbackAccountDirName(accountScope: String): String = AccountGridStorageHelper.fallbackAccountDirName(accountScope)
 
         /** Builds a readable `Folder / Subfolder` path for [folderId] from [InventoryState]. */
         fun resolveFolderPath(state: InventoryState, folderId: UUID?): String {
