@@ -443,14 +443,14 @@ class CrowdDietControllerTest {
             complexityReport = report,
             scriptReport = null,
         )
-        assertEquals(1, plan.candidatesToShed.size)
-        assertEquals("", plan.candidatesToShed.single().name)
+        assertEquals(1, plan.allRankedCandidates.size)
+        assertEquals("", plan.allRankedCandidates.single().name)
+        assertTrue(plan.candidatesToShed.isEmpty())
 
         val gateway = FakeCrowdDietGateway()
         val controller = CrowdDietController(gateway)
-        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, report, null)
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, sampleComplexityReport(), null)
         assertTrue(started.started)
-        assertEquals("", controller.state.value.shedItems.single().name)
 
         gateway.connected = false
         val restoreResult = controller.restoreOutfit()
