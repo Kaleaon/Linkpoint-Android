@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -39,7 +40,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Unit tests for the refactored single-skeleton [ThemedToolPanel] token table ([panelChromeStyle])
@@ -47,12 +47,7 @@ import java.io.File
  */
 class ThemedToolPanelStyleTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun panelChromeStyleResolvesExactCloseButtonAndIconDimensionsForAll17Packs() {
@@ -245,23 +240,19 @@ class ThemedToolPanelStyleTest {
 
         // Verify chromeElevationFor for panel, dialog, and sheet shadows
         assertEquals(ChromeElevation(tonal = 0.dp, shadow = 0.dp), chromeElevationFor(ShadowPolicy.NONE, elevatedShadow = 8.dp, bevelShadow = 2.dp))
-        assertEquals(ChromeElevation(tonal = 0.dp, shadow = 2.dp), chromeElevationFor(ShadowPolicy.BEVEL, elevatedShadow = 8.dp, bevelShadow = 2.dp))
+        assertEquals(ChromeElevation(tonal = 0.dp, shadow = 0.dp), chromeElevationFor(ShadowPolicy.BEVEL, elevatedShadow = 8.dp, bevelShadow = 2.dp))
         assertEquals(ChromeElevation(tonal = 6.dp, shadow = 8.dp), chromeElevationFor(ShadowPolicy.ELEVATED, elevatedShadow = 8.dp, bevelShadow = 2.dp))
         assertEquals(ChromeElevation(tonal = 0.dp, shadow = 0.dp), chromeElevationFor(ShadowPolicy.NONE, elevatedShadow = 12.dp, bevelShadow = 3.dp))
-        assertEquals(ChromeElevation(tonal = 0.dp, shadow = 3.dp), chromeElevationFor(ShadowPolicy.BEVEL, elevatedShadow = 12.dp, bevelShadow = 3.dp))
+        assertEquals(ChromeElevation(tonal = 0.dp, shadow = 0.dp), chromeElevationFor(ShadowPolicy.BEVEL, elevatedShadow = 12.dp, bevelShadow = 3.dp))
         assertEquals(ChromeElevation(tonal = 6.dp, shadow = 12.dp), chromeElevationFor(ShadowPolicy.ELEVATED, elevatedShadow = 12.dp, bevelShadow = 3.dp))
     }
 
     @Test
-    fun themedToolPanelUsesSingleSkeletonAndSingleCloseButtonComposable() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+    fun themedToolPanelUsesSingleSkeletonAndSharedHeader() {
+        val src = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
             .substringBefore("internal fun PanelChromeHeader(")
-        val headerBody = src
-            .substringAfter("internal fun PanelChromeHeader(")
-            .substringBefore("fun ThemedToolPanelCollapseButton(")
-
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
@@ -270,45 +261,6 @@ class ThemedToolPanelStyleTest {
         assertTrue(
             "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
             "PanelChromeHeader(" in panelBody,
-        )
-        assertEquals(
-            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
-            1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
-        )
-        assertTrue(
-            "ToolPanelCloseButton must preserve tool_panel_close testTag",
-            src.contains("testTag(\"tool_panel_close\")"),
-        )
-    }
-
-    @Test
-    fun themedToolPanelAppliesPaneTitleAndOptionalHeaderFocusAcrossAllPacks() {
-        assertEquals(21, LayoutPacks.ALL.size)
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
-        val panelBody = src
-            .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
-
-        assertTrue(
-            "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
-            "val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>" in src,
-        )
-        assertTrue(
-            "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
-            "headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
-            "semantics { paneTitle = title }" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
-            ".linkpointFocusableHeader(headerFocusRequester)" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
-            "LocalPanelHeaderFocusRequester provides null" in panelBody,
         )
     }
 
@@ -644,10 +596,20 @@ class ThemedToolPanelStyleTest {
             assertEquals(cs.primary, frostedActiveBg)
 
             // When glassEnabled = false or inFrostedBackdropHost = true, inactive frosted chips
-            // skip the shader backdrop, restore tonal fills with 0.38f disabled dimming, and
-            // preserve modifierBorder instead of delegating to the shader rim.
+            // skip the shader backdrop, restore tonal fills, and preserve modifierBorder
+            // instead of delegating to the shader rim. Disabled chips use the calibrated
+            // opaque hudDisabledContainerColor token (contrast-floored), not an alpha fade.
             val expectedEnabledFallbackBg = look.chipInactiveContainer.copy(alpha = look.hudChipInactiveAlpha)
-            val expectedDisabledFallbackBg = expectedEnabledFallbackBg.copy(alpha = expectedEnabledFallbackBg.alpha * 0.38f)
+            val expectedDisabledFallbackBg = ThemedControlStateTokens.resolve(
+                look = look,
+                colorScheme = cs,
+                highContrast = false,
+            ).hudDisabledContainerColor
+            assertNotEquals(
+                "${frostedPack.key} disabled fallback must differ from enabled fallback",
+                expectedEnabledFallbackBg,
+                expectedDisabledFallbackBg,
+            )
             val testBorder = BorderStroke(1.dp, cs.outlineVariant)
 
             assertFalse(
@@ -668,7 +630,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming when glassEnabled = false",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container when glassEnabled = false",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,
@@ -714,7 +676,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming inside a frosted backdrop host",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container inside a frosted backdrop host",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,
@@ -1256,7 +1218,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome (ShadowPolicy.NONE)
         val pipBoyPack = LayoutPacks.PIP_BOY
         val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
         val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)

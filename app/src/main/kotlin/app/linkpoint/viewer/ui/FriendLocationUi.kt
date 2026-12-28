@@ -134,6 +134,7 @@ internal fun FriendOnlineLocationRow(
             color = cs.primary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }

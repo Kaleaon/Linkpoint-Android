@@ -2,8 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,20 +16,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -44,12 +56,15 @@ import app.linkpoint.viewer.theme.resolveFrostedAccentInk
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -57,19 +72,26 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.calibrateNestedFrostedForeground
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldCompositeEnvelope
+import app.linkpoint.viewer.ui.components.resolveFrostedTextFieldRimColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class FrostedHostScopeAndInkContrastTest {
@@ -250,7 +272,7 @@ class FrostedHostScopeAndInkContrastTest {
                 detectedGlesMinor = 2,
             ),
         )
-        host.updateCinematicLook(CinematicLookSettings.DEFAULT)
+        host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
 
         var observedFrostedHostInsideSheet = false
         var observedContentColorInsideSheet = Color.Unspecified
@@ -342,6 +364,9 @@ class FrostedHostScopeAndInkContrastTest {
                 assertEnvelopeContrast("$tag onSurface", spec.onSurface, spec.compositeEnvelope)
                 assertEnvelopeContrast("$tag onSurfaceVariant", spec.onSurfaceVariant, spec.compositeEnvelope)
                 assertEnvelopeContrast("$tag primary", spec.primary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag secondary", spec.secondary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag tertiary", spec.tertiary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag error", spec.error, spec.compositeEnvelope)
             }
         }
     }
@@ -840,6 +865,9 @@ class FrostedHostScopeAndInkContrastTest {
                     assertEnvelopeContrast("$tag onSurface", spec.onSurface, spec.compositeEnvelope)
                     assertEnvelopeContrast("$tag onSurfaceVariant", spec.onSurfaceVariant, spec.compositeEnvelope)
                     assertEnvelopeContrast("$tag primary", spec.primary, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag secondary", spec.secondary, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag tertiary", spec.tertiary, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag error", spec.error, spec.compositeEnvelope)
                 }
             }
         }
@@ -1182,6 +1210,115 @@ class FrostedHostScopeAndInkContrastTest {
     }
 
     @Test
+    fun frostedSegmentedSubViewBarAppliesClipAfterThemedLiquidGlassAndSkipsWhenDisabledOrNested() {
+        val palette = Palettes.byKey("noir")
+        val entries = listOf(
+            SubViewEntry(id = "one", label = "One"),
+            SubViewEntry(id = "two", label = "Two"),
+            SubViewEntry(id = "three", label = "Three"),
+            SubViewEntry(id = "four", label = "Four"),
+        )
+
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        CompositionLocalProvider(
+                            LocalGlassEffectsEnabled provides true,
+                            LocalFrostedBackdropHost provides false,
+                        ) {
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "one",
+                                onSelect = {},
+                                rowTestTag = "frosted_seg_row_${pack.key}",
+                            )
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides false,
+                        LocalFrostedBackdropHost provides false,
+                    ) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            rowTestTag = "frosted_seg_row_disabled",
+                        )
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides true,
+                        LocalFrostedBackdropHost provides true,
+                    ) {
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            rowTestTag = "frosted_seg_row_nested",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun innerBoxModifiersForRow(rowTag: String): List<Modifier> {
+            val rowNode = composeRule.onNodeWithTag(rowTag).assertIsDisplayed().fetchSemanticsNode()
+            val innerBoxLayoutInfo = requireNotNull(rowNode.layoutInfo.parentInfo) {
+                "Expected inner frosted Box parent for rowTestTag=$rowTag"
+            }
+            return innerBoxLayoutInfo.getModifierInfo().map { it.modifier }
+        }
+
+        for (pack in frostedPacks) {
+            val modifiers = innerBoxModifiersForRow("frosted_seg_row_${pack.key}")
+            val glassIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ThemedLiquidGlassElement" }
+            val expectFrostedFill = pack != LayoutPacks.PSP_XMB
+            if (expectFrostedFill) {
+                assertTrue(
+                    "${pack.key} frosted segmented bar must attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                    glassIndex >= 0,
+                )
+                val clipIndex = modifiers.withIndex().indexOfFirst { (idx, mod) ->
+                    idx > glassIndex && mod.toString().contains("clip=true")
+                }
+                assertTrue(
+                    "${pack.key} frosted segmented bar must apply .clip(RoundedCornerShape(layout.cornerLarge)) after .themedLiquidGlass(...), modifiers=$modifiers",
+                    clipIndex > glassIndex,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-fill segmented bar must not attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                    -1,
+                    glassIndex,
+                )
+                assertFalse(
+                    "${pack.key} non-fill segmented bar must not attach frosted .clip(...), modifiers=$modifiers",
+                    modifiers.any { it.toString().contains("clip=true") },
+                )
+            }
+        }
+
+        for (tag in listOf("frosted_seg_row_disabled", "frosted_seg_row_nested")) {
+            val modifiers = innerBoxModifiersForRow(tag)
+            assertFalse(
+                "$tag must not attach ThemedLiquidGlassElement, modifiers=$modifiers",
+                modifiers.any { it.javaClass.simpleName == "ThemedLiquidGlassElement" },
+            )
+            assertFalse(
+                "$tag must not attach frosted .clip(...), modifiers=$modifiers",
+                modifiers.any { it.toString().contains("clip=true") },
+            )
+        }
+    }
+
+    @Test
     fun standaloneInteractiveFrostedControlsPropagateFrostedHostAndBypassWhenDisabledOrNonFrosted() {
         val palette = Palettes.byKey("noir")
         val entries = listOf(
@@ -1319,6 +1456,614 @@ class FrostedHostScopeAndInkContrastTest {
         assertEquals(4, nonFrostedObserved.size)
         for ((key, value) in nonFrostedObserved) {
             assertFalse("$key must keep LocalFrostedBackdropHost=false on non-frosted pack", value)
+        }
+    }
+
+    @Test
+    fun all64PalettesAcrossAllFourFrostedPacksCalibrateAllSixSemanticRolesInFrostedSurfaceContentTheme() {
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+                val spec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = look.cardSurface,
+                    isLight = extra.isLight,
+                    colorScheme = scheme,
+                    rawContentColor = scheme.onSurface,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                val tag = "${palette.key}/${pack.key}/frosted_card"
+                assertEnvelopeContrast("$tag onSurface", spec.onSurface, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag onSurfaceVariant", spec.onSurfaceVariant, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag primary", spec.primary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag secondary", spec.secondary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag tertiary", spec.tertiary, spec.compositeEnvelope)
+                assertEnvelopeContrast("$tag error", spec.error, spec.compositeEnvelope)
+            }
+        }
+
+        // Verify FrostedSurfaceContentTheme propagates calibrated secondary, tertiary, and error
+        // through both MaterialTheme.colorScheme and LocalLinkpointColorScheme.
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        var observedMaterialPrimary = Color.Unspecified
+        var observedMaterialSecondary = Color.Unspecified
+        var observedMaterialTertiary = Color.Unspecified
+        var observedMaterialError = Color.Unspecified
+        var observedMaterialOnSurface = Color.Unspecified
+        var observedMaterialOnSurfaceVariant = Color.Unspecified
+        var observedLinkpointPrimary = Color.Unspecified
+        var observedLinkpointSecondary = Color.Unspecified
+        var observedLinkpointTertiary = Color.Unspecified
+        var observedLinkpointError = Color.Unspecified
+        var observedLinkpointOnSurface = Color.Unspecified
+        var observedLinkpointOnSurfaceVariant = Color.Unspecified
+        var expectedSpec = resolveFrostedSurfaceTreatment(
+            resolvedContainer = Color.Black,
+            isLight = false,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                val rawCs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                expectedSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = look.cardSurface,
+                    isLight = lp.isLight,
+                    colorScheme = rawCs,
+                    rawContentColor = rawCs.onSurface,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+                FrostedSurfaceContentTheme(frostedSpec = expectedSpec, colorScheme = rawCs) {
+                    val innerMaterial = MaterialTheme.colorScheme
+                    val innerLinkpoint = LocalLinkpointColorScheme.current
+                    observedMaterialPrimary = innerMaterial.primary
+                    observedMaterialSecondary = innerMaterial.secondary
+                    observedMaterialTertiary = innerMaterial.tertiary
+                    observedMaterialError = innerMaterial.error
+                    observedMaterialOnSurface = innerMaterial.onSurface
+                    observedMaterialOnSurfaceVariant = innerMaterial.onSurfaceVariant
+                    observedLinkpointPrimary = innerLinkpoint.primary
+                    observedLinkpointSecondary = innerLinkpoint.secondary
+                    observedLinkpointTertiary = innerLinkpoint.tertiary
+                    observedLinkpointError = innerLinkpoint.error
+                    observedLinkpointOnSurface = innerLinkpoint.onSurface
+                    observedLinkpointOnSurfaceVariant = innerLinkpoint.onSurfaceVariant
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(expectedSpec.primary, observedMaterialPrimary)
+        assertEquals(expectedSpec.secondary, observedMaterialSecondary)
+        assertEquals(expectedSpec.tertiary, observedMaterialTertiary)
+        assertEquals(expectedSpec.error, observedMaterialError)
+        assertEquals(expectedSpec.onSurface, observedMaterialOnSurface)
+        assertEquals(expectedSpec.onSurfaceVariant, observedMaterialOnSurfaceVariant)
+        assertEquals(expectedSpec.primary, observedLinkpointPrimary)
+        assertEquals(expectedSpec.secondary, observedLinkpointSecondary)
+        assertEquals(expectedSpec.tertiary, observedLinkpointTertiary)
+        assertEquals(expectedSpec.error, observedLinkpointError)
+        assertEquals(expectedSpec.onSurface, observedLinkpointOnSurface)
+        assertEquals(expectedSpec.onSurfaceVariant, observedLinkpointOnSurfaceVariant)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedExposedDropdownMenuPropagatesFrostedBackdropScopeAndCalibratedTokens() {
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        val frostedHosts = mutableMapOf<String, Boolean>()
+        val nestedShaderAllowed = mutableMapOf<String, Boolean>()
+        val materialCalibrated = mutableMapOf<String, Boolean>()
+        val linkpointCalibrated = mutableMapOf<String, Boolean>()
+        var disabledHost = true
+        var disabledSchemeUnchanged = false
+        var nonFrostedHost = true
+        var nonFrostedSchemeUnchanged = false
+
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        val rawCs = MaterialTheme.colorScheme
+                        val lp = LocalLinkpoint.current
+                        val look = LocalLinkpointLook.current
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            ExposedDropdownMenuBox(
+                                expanded = true,
+                                onExpandedChange = {},
+                            ) {
+                                Box(Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).size(48.dp))
+                                ThemedExposedDropdownMenu(
+                                    expanded = true,
+                                    onDismissRequest = {},
+                                    containerColor = rawCs.surfaceContainerHigh,
+                                ) {
+                                    val inHost = LocalFrostedBackdropHost.current
+                                    frostedHosts[pack.key] = inHost
+                                    val (_, nestedPolicy) = resolveThemedSurfacePolicy(
+                                        look = look,
+                                        colorScheme = rawCs,
+                                        glassEnabled = true,
+                                        role = ThemedSurfaceRole.CARD,
+                                        inFrostedHost = inHost,
+                                    )
+                                    nestedShaderAllowed[pack.key] = nestedPolicy.useShaderBackdrop
+                                    val expected = resolveFrostedSurfaceTreatment(
+                                        resolvedContainer = rawCs.surfaceContainerHigh,
+                                        isLight = lp.isLight,
+                                        colorScheme = rawCs,
+                                        rawContentColor = rawCs.onSurface,
+                                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                                        overlayBlendMode = look.paletteOverlayBlendMode,
+                                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                                    )
+                                    val innerCs = MaterialTheme.colorScheme
+                                    val innerLpCs = LocalLinkpointColorScheme.current
+                                    materialCalibrated[pack.key] =
+                                        LocalContentColor.current == expected.contentColor &&
+                                        innerCs.onSurface == expected.onSurface &&
+                                        innerCs.onSurfaceVariant == expected.onSurfaceVariant &&
+                                        innerCs.primary == expected.primary &&
+                                        innerCs.secondary == expected.secondary &&
+                                        innerCs.tertiary == expected.tertiary &&
+                                        innerCs.error == expected.error
+                                    linkpointCalibrated[pack.key] =
+                                        innerLpCs.onSurface == expected.onSurface &&
+                                        innerLpCs.onSurfaceVariant == expected.onSurfaceVariant &&
+                                        innerLpCs.primary == expected.primary &&
+                                        innerLpCs.secondary == expected.secondary &&
+                                        innerLpCs.tertiary == expected.tertiary &&
+                                        innerLpCs.error == expected.error
+                                    Text("Option ${pack.key}")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    val rawCs = MaterialTheme.colorScheme
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                        ExposedDropdownMenuBox(
+                            expanded = true,
+                            onExpandedChange = {},
+                        ) {
+                            Box(Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).size(48.dp))
+                            ThemedExposedDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = {},
+                                containerColor = rawCs.surfaceContainerHigh,
+                            ) {
+                                disabledHost = LocalFrostedBackdropHost.current
+                                disabledSchemeUnchanged = MaterialTheme.colorScheme == rawCs
+                                Text("Disabled glass option")
+                            }
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.FRUTIGER_AERO) {
+                    val rawCs = MaterialTheme.colorScheme
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        ExposedDropdownMenuBox(
+                            expanded = true,
+                            onExpandedChange = {},
+                        ) {
+                            Box(Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).size(48.dp))
+                            ThemedExposedDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = {},
+                                containerColor = rawCs.surfaceContainerHigh,
+                            ) {
+                                nonFrostedHost = LocalFrostedBackdropHost.current
+                                nonFrostedSchemeUnchanged = MaterialTheme.colorScheme == rawCs
+                                Text("Non-frosted option")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(frostedPacks.size, frostedHosts.size)
+        for (pack in frostedPacks) {
+            assertTrue(
+                "${pack.key}/ThemedExposedDropdownMenu must set LocalFrostedBackdropHost=true",
+                frostedHosts[pack.key] == true,
+            )
+            assertFalse(
+                "${pack.key}/ThemedExposedDropdownMenu must prevent nested frosted shader stacking",
+                nestedShaderAllowed[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key}/ThemedExposedDropdownMenu must calibrate all 6 roles in MaterialTheme.colorScheme",
+                materialCalibrated[pack.key] == true,
+            )
+            assertTrue(
+                "${pack.key}/ThemedExposedDropdownMenu must calibrate all 6 roles in LocalLinkpointColorScheme",
+                linkpointCalibrated[pack.key] == true,
+            )
+        }
+        assertFalse("ThemedExposedDropdownMenu must keep LocalFrostedBackdropHost=false when glass is disabled", disabledHost)
+        assertTrue("ThemedExposedDropdownMenu must preserve ColorScheme when glass is disabled", disabledSchemeUnchanged)
+        assertFalse("ThemedExposedDropdownMenu must keep LocalFrostedBackdropHost=false on non-frosted pack", nonFrostedHost)
+        assertTrue("ThemedExposedDropdownMenu must preserve ColorScheme on non-frosted pack", nonFrostedSchemeUnchanged)
+    }
+
+    @Test
+    fun worldChatMiniFeedConsumesCalibratedTokensWhenFrosted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
+        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                            feedExpanded = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+        val frostedHeaderColor = composeRule.onNodeWithText(headerLabel).readRenderedTextColor()
+        val frostedEmptyColor = composeRule.onNodeWithText(emptyLabel).readRenderedTextColor()
+        assertNotEquals(
+            "WorldChatMiniFeed header must use calibrated inner primary when frosted glass is enabled",
+            rawScheme.primary,
+            frostedHeaderColor,
+        )
+        assertNotEquals(
+            "WorldChatMiniFeed empty state must use calibrated inner onSurfaceVariant when frosted glass is enabled",
+            rawScheme.onSurfaceVariant,
+            frostedEmptyColor,
+        )
+    }
+
+    @Test
+    fun worldChatMiniFeedPreservesRawTokensWhenGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        val headerLabel = app.getString(R.string.world_world_chat_bar_local_chat)
+        val emptyLabel = app.getString(R.string.world_world_chat_bar_no_nearby_chat_yet)
+        val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.fillMaxSize()) {
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                            feedExpanded = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+        assertEquals(rawScheme.primary, composeRule.onNodeWithText(headerLabel).readRenderedTextColor())
+        assertEquals(rawScheme.onSurfaceVariant, composeRule.onNodeWithText(emptyLabel).readRenderedTextColor())
+    }
+
+    @Test
+    fun soundRadarQuickMutePopoverConsumesCalibratedTokensWhenFrosted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+        val look = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, rawScheme, extra, palette.effects)
+        val expectedCardSpec = resolveFrostedSurfaceTreatment(
+            resolvedContainer = look.cardSurface,
+            isLight = extra.isLight,
+            colorScheme = rawScheme,
+            rawContentColor = look.cardContentColor,
+            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+        )
+        val loudnessLabel = app.getString(R.string.world_sound_live_mixer_loudness_label)
+        val highActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_high)
+        val mutedActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_muted)
+
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000123")
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 3.2f,
+                    intensity = 0.85f,
+                    label = "Gesture Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+        val frostedOverridesFlow = MutableStateFlow(SoundSourceOverrides())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            sourceOverridesFlow = frostedOverridesFlow,
+                            onSetSourceGain = { _, _ -> },
+                            onToggleSessionMute = { key ->
+                                frostedOverridesFlow.value = frostedOverridesFlow.value.copy(
+                                    muted = frostedOverridesFlow.value.muted + key,
+                                )
+                            },
+                            onOpenMixer = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        assertEquals(expectedCardSpec.onSurfaceVariant, composeRule.onNodeWithText(loudnessLabel).readRenderedTextColor())
+        assertEquals(expectedCardSpec.primary, composeRule.onNodeWithText(highActivityLabel).readRenderedTextColor())
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(expectedCardSpec.error, composeRule.onNodeWithText(mutedActivityLabel).readRenderedTextColor())
+        assertEquals(expectedCardSpec.error, composeRule.onNodeWithText("0%").readRenderedTextColor())
+    }
+
+    @Test
+    fun soundRadarQuickMutePopoverPreservesRawTokensWhenGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = findPaletteWithCalibratedSemanticRoles(LayoutPacks.LIQUID_GLASS)
+        val rawScheme = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+        val loudnessLabel = app.getString(R.string.world_sound_live_mixer_loudness_label)
+        val highActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_high)
+        val mutedActivityLabel = app.getString(R.string.world_sound_live_mixer_activity_muted)
+
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000123")
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 3.2f,
+                    intensity = 0.85f,
+                    label = "Gesture Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+        val disabledOverridesFlow = MutableStateFlow(SoundSourceOverrides())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            sourceOverridesFlow = disabledOverridesFlow,
+                            onSetSourceGain = { _, _ -> },
+                            onToggleSessionMute = { key ->
+                                disabledOverridesFlow.value = disabledOverridesFlow.value.copy(
+                                    muted = disabledOverridesFlow.value.muted + key,
+                                )
+                            },
+                            onOpenMixer = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        assertEquals(rawScheme.onSurfaceVariant, composeRule.onNodeWithText(loudnessLabel).readRenderedTextColor())
+        assertEquals(rawScheme.primary, composeRule.onNodeWithText(highActivityLabel).readRenderedTextColor())
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(rawScheme.error, composeRule.onNodeWithText(mutedActivityLabel).readRenderedTextColor())
+        assertEquals(rawScheme.error, composeRule.onNodeWithText("0%").readRenderedTextColor())
+    }
+
+    private fun findPaletteWithCalibratedSemanticRoles(pack: app.linkpoint.viewer.theme.LayoutPack) = Palettes.ALL.first { palette ->
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+        val spec = resolveFrostedSurfaceTreatment(
+            resolvedContainer = look.cardSurface,
+            isLight = extra.isLight,
+            colorScheme = scheme,
+            rawContentColor = scheme.onSurface,
+            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+            overlayBlendMode = look.paletteOverlayBlendMode,
+        )
+        spec.primary != scheme.primary &&
+            spec.secondary != scheme.secondary &&
+            spec.tertiary != scheme.tertiary &&
+            spec.error != scheme.error &&
+            spec.onSurfaceVariant != scheme.onSurfaceVariant
+    }
+
+    private fun SemanticsNodeInteraction.readRenderedTextColor(): Color {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        assertTrue("Text node must expose GetTextLayoutResult", action?.invoke(results) == true)
+        assertTrue("GetTextLayoutResult must return at least one layout", results.isNotEmpty())
+        return results.first().layoutInput.style.color
+    }
+
+    @Test
+    fun all64PalettesAcrossAllFourFrostedPacksPassWcagAaForNestedFrostedControlInsets() {
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme)
+                val tag = "${palette.key}/${pack.key}"
+
+                val insetFill = resolveFrostedInsetContainerColor(
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                )
+                val insetEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+
+                val outlinedButtonFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.outlinedButtonContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested outlined button fg", outlinedButtonFg, insetEnvelope)
+
+                val inputTextFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.inputTextColor,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                val inputPlaceholderFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.inputPlaceholderColor,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested text field text", inputTextFg, insetEnvelope)
+                assertEnvelopeContrast("$tag nested text field placeholder", inputPlaceholderFg, insetEnvelope)
+
+                val textFieldEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+                    baseSurface = look.inputContainer,
+                    look = look,
+                    includeHostCardEnvelope = true,
+                )
+                val unfocusedBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = false,
+                    isFocused = false,
+                )
+                val focusedBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = false,
+                    isFocused = true,
+                )
+                val errorBorder = resolveFrostedTextFieldRimColor(
+                    look = look,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    isError = true,
+                    isFocused = false,
+                )
+                val errorFieldEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+                    baseSurface = stateTokens.errorContainerColor,
+                    look = look,
+                    includeHostCardEnvelope = true,
+                )
+                assertTrue(
+                    "$tag nested text field unfocused border must meet 3.0:1 chrome contrast",
+                    textFieldEnvelope.minOf { ColorContrast.contrastRatio(unfocusedBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag nested text field focused border must meet 3.0:1 chrome contrast",
+                    textFieldEnvelope.minOf { ColorContrast.contrastRatio(focusedBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag nested text field error border must meet 3.0:1 chrome contrast",
+                    errorFieldEnvelope.minOf { ColorContrast.contrastRatio(errorBorder, it) } >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val chipInactiveFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.chipInactiveContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested chip inactive fg", chipInactiveFg, insetEnvelope)
+
+                val selectedChipFill = look.chipActiveContainer.copy(alpha = 0.88f)
+                val selectedChipEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = selectedChipFill,
+                )
+                val chipSelectedFg = calibrateNestedFrostedForeground(
+                    rawForeground = look.chipActiveContent,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = selectedChipFill,
+                )
+                assertEnvelopeContrast("$tag nested chip selected fg", chipSelectedFg, selectedChipEnvelope)
+
+                val tonalIconFg = calibrateNestedFrostedForeground(
+                    rawForeground = scheme.onSecondaryContainer,
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                assertEnvelopeContrast("$tag nested tonal icon button fg", tonalIconFg, insetEnvelope)
+            }
         }
     }
 

@@ -31,8 +31,10 @@ import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -49,8 +51,16 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class AndroidAutoMessagingTest {
 
+    private val managedScopes = ArrayList<CoroutineScope>()
+
     private lateinit var context: Context
     private lateinit var notificationManager: NotificationManager
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @Before
     fun setUp() {
@@ -349,7 +359,7 @@ class AndroidAutoMessagingTest {
         var canShowNames = false
         var canSendIm = false
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -651,7 +661,7 @@ class AndroidAutoMessagingTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -859,11 +869,13 @@ class AndroidAutoMessagingTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun seedUnreadImCount(host: ViewerHost, sessionId: UUID, count: Int) {
-        val backingField = host.session.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
-        val backing = backingField.get(host.session) as MutableMap<UUID, Int>
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply { isAccessible = true }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val backingField = socialState.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
+        val backing = backingField.get(socialState) as MutableMap<UUID, Int>
         backing[sessionId] = count
-        val flowField = host.session.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
-        val flow = flowField.get(host.session) as MutableStateFlow<Map<UUID, Int>>
+        val flowField = socialState.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
+        val flow = flowField.get(socialState) as MutableStateFlow<Map<UUID, Int>>
         flow.value = LinkedHashMap(backing)
     }
 }

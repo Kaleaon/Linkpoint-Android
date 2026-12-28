@@ -20,6 +20,7 @@
             // Beer-Lambert RGB spectral absorption: red attenuates faster than green,
             // and green faster than blue (green matches legacy -log(0.98) ~= 0.0202).
             vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+//!ifndef PBR_WATER_FOG_UNLIT
             float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
             vec3 spectralTint = beerTrans / max(D, 1e-4);
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
@@ -34,7 +35,10 @@
                     float shoreFade = smoothstep(0.0, 0.35, submergedDepth);
                     float depthAtten = exp(-submergedDepth * (0.14 + kd * 0.08));
                     vec2 projXY = fragPos.xy - causticLightDir.xy * (submergedDepth * 0.35);
-                    float ct = materialParams.uUnderwaterCausticsTime * 1.15;
+                    float causticTime = materialParams.uUnderwaterCausticsTime >= 0.0
+                        ? materialParams.uUnderwaterCausticsTime
+                        : getUserTime().x;
+                    float ct = causticTime * 1.15;
                     vec2 p1 = projXY * 0.65 + vec2(ct * 0.70, -ct * 0.55);
                     vec2 p2 = vec2(projXY.x * 0.48 - projXY.y * 0.52, projXY.x * 0.52 + projXY.y * 0.48) + vec2(-ct * 0.60, ct * 0.80);
                     float c1 = 0.5 + 0.5 * sin(p1.x + sin(p1.y * 1.3 + ct * 0.4)) * sin(p1.y - sin(p1.x * 1.1 - ct * 0.3));
@@ -45,6 +49,7 @@
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
-            material.baseColor.rgb *= spectralTint;
             material.emissive.rgb *= spectralTint;
             postAdd *= spectralTint;
+            material.baseColor.rgb *= spectralTint;
+//!endif

@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,12 +62,14 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -88,6 +88,7 @@ internal fun SaveOutfitDialogHost(
     scope: CoroutineScope,
     onDismiss: () -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    confirmEnabled: Boolean = true,
 ) {
     if (!visible) return
     val context = LocalContext.current
@@ -95,8 +96,10 @@ internal fun SaveOutfitDialogHost(
     SaveOutfitDialog(
         host = host,
         candidateThumbnail = pendingThumb,
+        confirmEnabled = confirmEnabled,
         onDismiss = onDismiss,
         onSave = { outfitName, saveThumb ->
+            if (!confirmEnabled) return@SaveOutfitDialog
             onDismiss()
             scope.launch {
                 try {
@@ -138,6 +141,7 @@ fun SaveOutfitDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, saveThumbnail: Boolean) -> Unit,
     candidateThumbnail: Bitmap? = null,
+    confirmEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
@@ -150,8 +154,13 @@ fun SaveOutfitDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim(), saveThumbnail && imageBitmap != null) },
+                enabled = confirmEnabled && name.trim().isNotEmpty(),
+                onClick = {
+                    val trimmed = name.trim()
+                    if (confirmEnabled && trimmed.isNotEmpty()) {
+                        onSave(trimmed, saveThumbnail && imageBitmap != null)
+                    }
+                },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
@@ -265,12 +274,16 @@ fun RenameOutfitDialog(
 /**
  * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
  * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ * Optional [pointBlockReason] disables restricted destination points and displays their lock
+ * explanation for the active Add or Replace mode.
  */
 @Composable
 fun AttachmentPointPickerDialog(
     itemName: String,
     onDismiss: () -> Unit,
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+    pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
+    selectionEnabled: Boolean = true,
 ) {
     var addMode by remember { mutableStateOf(true) }
     ThemedDialog(
@@ -285,31 +298,25 @@ fun AttachmentPointPickerDialog(
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_lookbook_add),
-                selected = addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_add"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_replace_chip),
-                selected = !addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = false },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_replace"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.world_outfit_lookbook_add),
+                    testTag = "attach_picker_mode_add",
+                ),
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.world_outfit_replace_chip),
+                    testTag = "attach_picker_mode_replace",
+                ),
+            ),
+            selectedValue = addMode,
+            onSelect = { addMode = it },
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
         Text(
             text = stringResource(
                 if (addMode) {
@@ -328,11 +335,18 @@ fun AttachmentPointPickerDialog(
                 .heightIn(max = 300.dp),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                val pointEnabled = selectionEnabled && blockReason == null
                 SafeListItem(
                     headlineContent = { Text(ptName) },
+                    supportingContent = blockReason?.let { reason ->
+                        { Text(reason) }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
+                        .themedEnabledState(pointEnabled)
+                        .audioClickable(enabled = pointEnabled, role = Role.Button) {
+                            if (!pointEnabled) return@audioClickable
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }
@@ -446,7 +460,7 @@ internal fun AppearanceSyncStatusBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
-                Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
+                Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
                 Text(
                     text = successMessage,
                     style = MaterialTheme.typography.labelMedium,
@@ -468,7 +482,7 @@ internal fun AppearanceSyncStatusBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                    Icon(LinkpointIcons.Status.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
                     Text(
                         text = failedMessage,
                         style = MaterialTheme.typography.labelMedium,

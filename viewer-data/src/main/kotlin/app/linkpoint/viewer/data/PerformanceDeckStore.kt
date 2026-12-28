@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
-import app.linkpoint.core.cache.GridCacheKey
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -12,19 +11,69 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.File
+import java.util.Locale
+
+/**
+ * Canonical built-in Host Cue Pad presets whose labels and chat messages resolve from localized
+ * string resources until the user saves custom text.
+ */
+enum class BuiltInHostCuePreset(
+    val cueId: String,
+    val legacyDefaultLabel: String,
+    val legacyDefaultMessage: String,
+) {
+    WELCOME(
+        cueId = "cue_welcome",
+        legacyDefaultLabel = "Welcome to the club!",
+        legacyDefaultMessage = "Welcome to the club! Grab a spot on the dance floor and enjoy the set!",
+    ),
+    REQUESTS(
+        cueId = "cue_requests",
+        legacyDefaultLabel = "Requests open in IM",
+        legacyDefaultMessage = "Song requests and dedications are open — send me an IM anytime!",
+    ),
+    TIP_JAR(
+        cueId = "cue_tipjar",
+        legacyDefaultLabel = "Tip jar on stage",
+        legacyDefaultMessage = "Enjoying the music? The tip jar is on stage — every L$ is appreciated!",
+    ),
+    NEXT_DJ(
+        cueId = "cue_next_dj",
+        legacyDefaultLabel = "Next DJ in 10 mins",
+        legacyDefaultMessage = "Stick around! Our next DJ takes the booth in 10 minutes!",
+    ),
+    ;
+
+    companion object {
+        fun fromCueId(id: String): BuiltInHostCuePreset? = entries.firstOrNull { it.cueId == id }
+    }
+}
 
 /**
  * A customizable one-tap club host or DJ chat cue macro displayed in the Performance Deck's
  * 2x2 Host Cue Pad.
+ *
+ * For built-in presets ([preset] != null), an empty [label] or [message] indicates that the user
+ * has not overridden that field and callers should resolve the localized preset resource string.
  */
 data class HostCueMacro(
     val id: String,
-    val label: String,
-    val message: String,
-)
+    val label: String = "",
+    val message: String = "",
+    val preset: BuiltInHostCuePreset? = null,
+) {
+    val usesDefaultLabel: Boolean
+        get() = preset != null && label.isBlank()
+
+    val usesDefaultMessage: Boolean
+        get() = preset != null && message.isBlank()
+}
 
 /**
  * Per-account Performance Deck configuration persisted by [PerformanceDeckStore].
+ *
+ * Empty [trackTemplate] or [thankYouTemplate] values indicate unedited defaults that resolve from
+ * localized string resources on demand.
  */
 data class PerformanceDeckConfig(
     val announceChannel: Int = DEFAULT_ANNOUNCE_CHANNEL,
@@ -35,22 +84,39 @@ data class PerformanceDeckConfig(
     val cueMacros: List<HostCueMacro> = defaultCueMacros(),
     val showNotificationSummary: Boolean = true,
 ) {
+    val usesDefaultTrackTemplate: Boolean
+        get() = trackTemplate.isBlank()
+
+    val usesDefaultThankYouTemplate: Boolean
+        get() = thankYouTemplate.isBlank()
+
     /** Returns a sanitized copy with cooldown, channel, templates, and cue macros clamped to safe bounds. */
     fun sanitized(): PerformanceDeckConfig {
         val safeChannel = announceChannel.coerceAtLeast(0)
         val safeCooldown = cooldownSeconds.coerceIn(MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS)
-        val safeTrackTemplate = trackTemplate.trim().take(MAX_TEMPLATE_LENGTH).ifEmpty { DEFAULT_TRACK_TEMPLATE }
-        val safeThankTemplate = thankYouTemplate.trim().take(MAX_TEMPLATE_LENGTH).ifEmpty { DEFAULT_THANK_YOU_TEMPLATE }
+        val safeTrackTemplate = normalizeTemplate(trackTemplate, LEGACY_DEFAULT_TRACK_TEMPLATE)
+        val safeThankTemplate = normalizeTemplate(thankYouTemplate, LEGACY_DEFAULT_THANK_YOU_TEMPLATE)
         val safeCues = cueMacros
             .asSequence()
             .mapNotNull { cue ->
                 val cleanId = cue.id.trim().take(MAX_CUE_ID_LENGTH)
+                if (cleanId.isEmpty()) return@mapNotNull null
+                val builtIn = cue.preset ?: BuiltInHostCuePreset.fromCueId(cleanId)
                 val cleanLabel = cue.label.trim().take(MAX_CUE_LABEL_LENGTH)
                 val cleanMessage = cue.message.trim().take(MAX_CUE_MESSAGE_LENGTH)
-                if (cleanId.isEmpty() || cleanLabel.isEmpty() || cleanMessage.isEmpty()) {
+                if (builtIn != null) {
+                    val normalizedLabel = if (cleanLabel == builtIn.legacyDefaultLabel) "" else cleanLabel
+                    val normalizedMessage = if (cleanMessage == builtIn.legacyDefaultMessage) "" else cleanMessage
+                    HostCueMacro(
+                        id = cleanId,
+                        label = normalizedLabel,
+                        message = normalizedMessage,
+                        preset = builtIn,
+                    )
+                } else if (cleanLabel.isEmpty() || cleanMessage.isEmpty()) {
                     null
                 } else {
-                    HostCueMacro(id = cleanId, label = cleanLabel, message = cleanMessage)
+                    HostCueMacro(id = cleanId, label = cleanLabel, message = cleanMessage, preset = null)
                 }
             }
             .distinctBy { it.id }
@@ -77,31 +143,24 @@ data class PerformanceDeckConfig(
         const val MAX_CUE_LABEL_LENGTH: Int = 64
         const val MAX_CUE_MESSAGE_LENGTH: Int = 512
         const val MAX_TEMPLATE_LENGTH: Int = 512
-        const val DEFAULT_TRACK_TEMPLATE: String = "Now Playing: {track} — {station}"
-        const val DEFAULT_THANK_YOU_TEMPLATE: String = "Thank you {supporter} for the L$ {amount} tip!"
+        const val DEFAULT_TRACK_TEMPLATE: String = ""
+        const val DEFAULT_THANK_YOU_TEMPLATE: String = ""
+        const val LEGACY_DEFAULT_TRACK_TEMPLATE: String = "Now Playing: {track} — {station}"
+        const val LEGACY_DEFAULT_THANK_YOU_TEMPLATE: String = "Thank you {supporter} for the L$ {amount} tip!"
 
-        fun defaultCueMacros(): List<HostCueMacro> = listOf(
+        private fun normalizeTemplate(raw: String, legacyDefault: String): String {
+            val trimmed = raw.trim().take(MAX_TEMPLATE_LENGTH)
+            return if (trimmed.isEmpty() || trimmed == legacyDefault) "" else trimmed
+        }
+
+        fun defaultCueMacros(): List<HostCueMacro> = BuiltInHostCuePreset.entries.map { preset ->
             HostCueMacro(
-                id = "cue_welcome",
-                label = "Welcome to the club!",
-                message = "Welcome to the club! Grab a spot on the dance floor and enjoy the set!",
-            ),
-            HostCueMacro(
-                id = "cue_requests",
-                label = "Requests open in IM",
-                message = "Song requests and dedications are open — send me an IM anytime!",
-            ),
-            HostCueMacro(
-                id = "cue_tipjar",
-                label = "Tip jar on stage",
-                message = "Enjoying the music? The tip jar is on stage — every L$ is appreciated!",
-            ),
-            HostCueMacro(
-                id = "cue_next_dj",
-                label = "Next DJ in 10 mins",
-                message = "Stick around! Our next DJ takes the booth in 10 minutes!",
-            ),
-        )
+                id = preset.cueId,
+                label = "",
+                message = "",
+                preset = preset,
+            )
+        }
     }
 }
 
@@ -194,9 +253,9 @@ object PerformanceDeckCodec {
         val autoAnnounceEnabled = root.optBoolean(FIELD_AUTO_ANNOUNCE_ENABLED) ?: false
         val cooldownSeconds = root.optInt(FIELD_COOLDOWN_SECONDS)
             ?: PerformanceDeckConfig.DEFAULT_COOLDOWN_SECONDS
-        val trackTemplate = root.optNonBlankString(FIELD_TRACK_TEMPLATE)
+        val trackTemplate = root.optString(FIELD_TRACK_TEMPLATE)
             ?: PerformanceDeckConfig.DEFAULT_TRACK_TEMPLATE
-        val thankYouTemplate = root.optNonBlankString(FIELD_THANK_YOU_TEMPLATE)
+        val thankYouTemplate = root.optString(FIELD_THANK_YOU_TEMPLATE)
             ?: PerformanceDeckConfig.DEFAULT_THANK_YOU_TEMPLATE
         val showNotificationSummary = root.optBoolean(FIELD_SHOW_NOTIFICATION_SUMMARY) ?: true
 
@@ -207,9 +266,11 @@ object PerformanceDeckCodec {
                     if (size >= PerformanceDeckConfig.MAX_CUE_MACROS) break
                     val obj = elem as? JsonObject ?: continue
                     val id = obj.optNonBlankString(FIELD_ID) ?: continue
-                    val label = obj.optNonBlankString(FIELD_LABEL) ?: continue
-                    val message = obj.optNonBlankString(FIELD_MESSAGE) ?: continue
-                    val _ = add(HostCueMacro(id = id, label = label, message = message))
+                    val builtIn = BuiltInHostCuePreset.fromCueId(id)
+                    val label = obj.optString(FIELD_LABEL).orEmpty().trim()
+                    val message = obj.optString(FIELD_MESSAGE).orEmpty().trim()
+                    if (builtIn == null && (label.isEmpty() || message.isEmpty())) continue
+                    val _ = add(HostCueMacro(id = id, label = label, message = message, preset = builtIn))
                 }
             }
         } else {
@@ -227,7 +288,9 @@ object PerformanceDeckCodec {
         ).sanitized()
     }.getOrNull()
 
-    private fun JsonObject.optNonBlankString(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() }
+    private fun JsonObject.optString(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+
+    private fun JsonObject.optNonBlankString(key: String): String? = optString(key)?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun JsonObject.optInt(key: String): Int? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull
 
@@ -245,11 +308,38 @@ object PerformanceDeckCodec {
 class PerformanceDeckStore(
     private val rootDir: File,
 ) {
+    /**
+     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Passing this token back to [save] ensures a queued write never recreates directories
+     * deleted by [clearAccount], [clearGrid], or [clearAllGrids].
+     */
+    data class WriteEpoch(
+        val globalEpoch: Long,
+        val gridEpoch: Long,
+        val accountEpoch: Long,
+    )
+
     private val lock = Any()
+    private var globalClearEpoch: Long = 0L
+    private val gridClearEpochs = HashMap<String, Long>()
+    private val accountClearEpochs = HashMap<String, Long>()
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun configFile(accountScope: String): File = File(accountDirectory(accountScope), CONFIG_FILE_NAME)
+
+    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    fun currentWriteEpoch(accountScope: String): WriteEpoch {
+        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
+        val scope = sanitizeScope(accountScope)
+        return synchronized(lock) {
+            WriteEpoch(
+                globalEpoch = globalClearEpoch,
+                gridEpoch = effectiveGridEpochLocked(scope),
+                accountEpoch = accountClearEpochs[scope] ?: 0L,
+            )
+        }
+    }
 
     /**
      * Loads the persisted [PerformanceDeckConfig] for [accountScope].
@@ -269,12 +359,18 @@ class PerformanceDeckStore(
 
     /**
      * Atomically persists [config] for [accountScope] via a sibling temp file.
-     * Returns `false` when [accountScope] is blank or on any I/O failure.
+     * Rejects stale writes whose [expectedEpoch] predates a clear operation.
+     * Returns `false` when [accountScope] is blank, [expectedEpoch] is stale, or on any I/O failure.
      */
-    fun save(accountScope: String, config: PerformanceDeckConfig): Boolean {
+    fun save(
+        accountScope: String,
+        config: PerformanceDeckConfig,
+        expectedEpoch: WriteEpoch? = null,
+    ): Boolean {
         if (accountScope.isBlank()) return false
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
             val accDir = File(rootDir, scope)
             val target = File(accDir, CONFIG_FILE_NAME)
             runCatching {
@@ -299,29 +395,29 @@ class PerformanceDeckStore(
         if (accountScope.isBlank()) return false
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
-            val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
     }
 
     /** Deletes all performance deck directories belonging to accounts on [gridKey]. */
     fun clearGrid(gridKey: String): Int {
         if (gridKey.isBlank()) return 0
+        val normalizedGrid = gridKey.trim().lowercase(Locale.US)
         return synchronized(lock) {
-            if (!rootDir.isDirectory) return@synchronized 0
-            var count = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                if (matchesGridDirName(child.name, gridKey) && child.deleteRecursively()) {
-                    count++
-                }
-            }
-            count
+            gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridKey,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
     }
 
     /** Deletes all performance deck directories across all grids under [rootDir]. */
     fun clearAllGrids(): Int = synchronized(lock) {
+        globalClearEpoch += 1L
         if (!rootDir.isDirectory) return@synchronized 0
         var count = 0
         rootDir.listFiles()?.forEach { child ->
@@ -334,18 +430,25 @@ class PerformanceDeckStore(
 
     /** Per-grid bytes currently occupied by persisted performance deck configs grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val file = File(dir, CONFIG_FILE_NAME)
-            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
-            if (bytes > 0L) {
-                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                    ?: GridCacheKey.sanitize(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = CONFIG_FILE_NAME)
+    }
+
+    private fun effectiveGridEpochLocked(scope: String): Long {
+        var total = 0L
+        for ((clearedGridKey, count) in gridClearEpochs) {
+            if (AccountGridStorageHelper.matchesGridDirName(scope, clearedGridKey, ::sanitizeScope)) {
+                total += count
             }
         }
-        byGrid
+        return total
+    }
+
+    private fun isWriteEpochCurrentLocked(scope: String, expectedEpoch: WriteEpoch?): Boolean {
+        if (expectedEpoch == null) return true
+        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
+        if (expectedEpoch.gridEpoch != effectiveGridEpochLocked(scope)) return false
+        val currentAccountEpoch = accountClearEpochs[scope] ?: 0L
+        return expectedEpoch.accountEpoch == currentAccountEpoch
     }
 
     companion object {
@@ -360,20 +463,7 @@ class PerformanceDeckStore(
         /** True when [accountScope] belongs to [gridKey]. */
         fun matchesGrid(accountScope: String, gridKey: String): Boolean {
             if (accountScope.isBlank() || gridKey.isBlank()) return false
-            return matchesGridDirName(sanitizeScope(accountScope), gridKey)
-        }
-
-        private fun matchesGridDirName(dirName: String, gridKey: String): Boolean {
-            val safeGrid = sanitizeScope(gridKey)
-            val canonicalGrid = GridCacheKey.sanitize(gridKey)
-            if (safeGrid.isEmpty()) return false
-            val prefix = "${safeGrid}_"
-            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(dirName)
-            return if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                dirName == safeGrid || dirName.startsWith(prefix) || GridCacheKey.sanitize(dirName) == canonicalGrid
-            }
+            return AccountGridStorageHelper.matchesGridDirName(sanitizeScope(accountScope), gridKey, ::sanitizeScope)
         }
     }
 }

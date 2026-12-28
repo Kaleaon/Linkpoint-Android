@@ -23,8 +23,12 @@ import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -178,6 +182,9 @@ class CompanionSessionManagerTest {
         probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
             session.probeOrReconnectAfterHandover()
         },
+        rebindActiveTransportAction: suspend (ViewerSession) -> Boolean = { session ->
+            session.rebindActiveTransport()
+        },
         networkMonitor: NetworkMonitor = BasicNetworkMonitor(initialOnline = true),
         autoReconnectEnabledProvider: () -> Boolean = { true },
         credentialsProvider: (SavedAccountProfile) -> CompanionReconnectCredentials? = { null },
@@ -189,6 +196,10 @@ class CompanionSessionManagerTest {
         reconnectBaseDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_BASE_DELAY_MS,
         reconnectMaxDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_MAX_DELAY_MS,
         reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
+        monotonicClock: () -> Long = android.os.SystemClock::elapsedRealtime,
+        logoutAction: suspend (ViewerSession) -> Unit = { session ->
+            session.logout()
+        },
         loginAction: suspend (
             grid: Grid,
             profile: SavedAccountProfile,
@@ -222,6 +233,7 @@ class CompanionSessionManagerTest {
         heartbeatAction = heartbeatAction,
         completePendingPauseAction = completePendingPauseAction,
         probeAfterHandoverAction = probeAfterHandoverAction,
+        rebindActiveTransportAction = rebindActiveTransportAction,
         networkMonitor = networkMonitor,
         autoReconnectEnabledProvider = autoReconnectEnabledProvider,
         credentialsProvider = credentialsProvider,
@@ -231,6 +243,8 @@ class CompanionSessionManagerTest {
         reconnectBaseDelayMs = reconnectBaseDelayMs,
         reconnectMaxDelayMs = reconnectMaxDelayMs,
         reconnectDelayCalculator = reconnectDelayCalculator,
+        monotonicClock = monotonicClock,
+        logoutAction = logoutAction,
     )
 
     @Test
@@ -735,6 +749,79 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun trimMemoryTrimsLocalMeshesOnRetainedCompanionSessions() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            maxCompanionSessionsProvider = { 2 },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+            isAltActivelyViewed = { true },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val companionSession = requireNotNull(sessions[ariaScope])
+        val _ = companionSession.localMeshes.updateBudget(
+            maxEntries = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES,
+            maxTotalBytes = app.linkpoint.core.scene.LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
+        val decoded = mapOf("high_lod" to app.linkpoint.core.scene.LlMesh.Decoded("high_lod", emptyList(), false))
+        val tris = mapOf(app.linkpoint.core.scene.MeshLodTier.HIGH to 1)
+        for (i in 1..4) {
+            val _ = companionSession.localMeshes.register(
+                displayName = "AltMesh$i",
+                sourceFileName = "alt$i.dae",
+                sourceBytes = ByteArray(32),
+                decodedLods = decoded,
+                lodTriangleCounts = tris,
+            )
+        }
+        assertEquals(4, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(2, companionSession.localMeshes.size)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(0, companionSession.localMeshes.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun enforceSessionLimitDisconnectsExcessNonViewedCompanionsAndDisablesAutoReconnect() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        var dynamicCap = 2
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == kaiScope },
+            maxCompanionSessionsProvider = { dynamicCap },
+            deviceTierProvider = { DeviceTier.STANDARD },
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        assertEquals(2, manager.activeSessionCount())
+
+        // Within cap: enforceSessionLimit is a no-op.
+        manager.enforceSessionLimit()
+        assertEquals(2, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        // Downgrading cap to 1 retains actively viewed Kai and disconnects excess Aria with auto-reconnect cancelled.
+        dynamicCap = 1
+        manager.enforceSessionLimit()
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(listOf(kaiScope), manager.companionAlts.value.map { it.accountScope })
+        assertEquals(listOf(ariaScope), listener.detachedScopes)
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        manager.disconnectAll()
+    }
+
+    @Test
     fun reconnectCompanionRecoversAfterLoginFailureAndPreservesInbox() = runTest(UnconfinedTestDispatcher()) {
         val sessions = LinkedHashMap<String, ViewerSession>()
         var loginAttempts = 0
@@ -1003,6 +1090,71 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun rebindActiveTransportFansOutToActiveCompanionsAndReportsFailures() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val rebindCalls = mutableListOf<ViewerSession>()
+        var failAria = false
+        var throwAria = false
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            rebindActiveTransportAction = { session ->
+                val _ = rebindCalls.add(session)
+                val isAria = session === sessions[profileAria.normalizedIdentity()]
+                if (isAria && throwAria) {
+                    throw IllegalStateException("simulated rebind exception")
+                }
+                !(isAria && failAria)
+            },
+        )
+
+        // No active companions -> no-op returns true.
+        assertFalse(manager.hasActiveTransportSessions())
+        assertTrue(manager.rebindActiveTransport())
+        assertTrue(rebindCalls.isEmpty())
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(kaiSession, "_state", ConnectionState.RECONNECTING)
+        assertTrue(manager.hasActiveTransportSessions())
+
+        // Both CONNECTED and RECONNECTING companions rebind successfully.
+        assertTrue(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Returning false from one companion still rebinds siblings and returns false overall.
+        rebindCalls.clear()
+        failAria = true
+        assertFalse(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Throwing from one companion is isolated and returns false overall.
+        rebindCalls.clear()
+        failAria = false
+        throwAria = true
+        assertFalse(manager.rebindActiveTransport())
+        assertEquals(setOf(ariaSession, kaiSession), rebindCalls.toSet())
+
+        // Disconnected companions are skipped.
+        rebindCalls.clear()
+        throwAria = false
+        manager.disconnectCompanion(ariaScope)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        manager.disconnectCompanion(kaiScope)
+        assertFalse(manager.hasActiveTransportSessions())
+        assertTrue(manager.rebindActiveTransport())
+        assertTrue(rebindCalls.isEmpty())
+    }
+
+    @Test
     fun headlessCompanionSessionAttachesIsolatedErrorRecoveryManagerPerSession() = runTest(UnconfinedTestDispatcher()) {
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val sessions = LinkedHashMap<String, ViewerSession>()
@@ -1119,7 +1271,10 @@ class CompanionSessionManagerTest {
         assertTrue(manager.hasActiveAutoReconnect())
         assertEquals(1, manager.activeSessionCount())
         assertEquals(ConnectionState.RECONNECTING, manager.effectiveConnectionState())
-        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(1, 10, 2_000L, scheduledDeadlineElapsedMs = 2_000L),
+            manager.companionAutoReconnectState.value,
+        )
         assertEquals(0, wakeLockHeldCount)
 
         // Advance past 2s backoff -> attempt 1 fails transiently -> schedules 4s backoff.
@@ -1128,7 +1283,10 @@ class CompanionSessionManagerTest {
         assertEquals(2, loginCalls)
         assertTrue(wakeLockActiveDuringLogin)
         assertEquals(0, wakeLockHeldCount)
-        assertEquals(AutoReconnectState.Scheduled(2, 10, 4_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(2, 10, 4_000L, scheduledDeadlineElapsedMs = 4_000L),
+            manager.companionAutoReconnectState.value,
+        )
         assertTrue(manager.hasActiveAutoReconnect())
 
         // Advance past 4s backoff -> attempt 2 succeeds -> CONNECTED with inbox intact.
@@ -1287,7 +1445,10 @@ class CompanionSessionManagerTest {
         // Restore connectivity -> enters Scheduled(2_000ms), then wake early via wakeScheduledAutoReconnects().
         monitor.setOnlineStatus(true)
         runCurrent()
-        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+        assertEquals(
+            AutoReconnectState.Scheduled(1, 10, 2_000L, scheduledDeadlineElapsedMs = 2_000L),
+            manager.companionAutoReconnectState.value,
+        )
 
         manager.wakeScheduledAutoReconnects()
         runCurrent()
@@ -1478,5 +1639,469 @@ class CompanionSessionManagerTest {
                 listOf(AutoReconnectState.Idle, AutoReconnectState.Exhausted(10)),
             ),
         )
+        // Monotonic scheduledDeadlineElapsedMs takes precedence over smaller initial delayMs.
+        val earlierDeadlineLargerDelay = AutoReconnectState.Scheduled(
+            attempt = 3,
+            maxAttempts = 10,
+            delayMs = 30_000L,
+            scheduledDeadlineElapsedMs = 130_000L,
+        )
+        val laterDeadlineSmallerDelay = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 10,
+            delayMs = 10_000L,
+            scheduledDeadlineElapsedMs = 135_000L,
+        )
+        assertEquals(
+            earlierDeadlineLargerDelay,
+            resolveEffectiveAutoReconnectState(
+                listOf(laterDeadlineSmallerDelay, earlierDeadlineLargerDelay),
+            ),
+        )
+        val sameDeadlineSmallerDelay = AutoReconnectState.Scheduled(
+            attempt = 2,
+            maxAttempts = 10,
+            delayMs = 10_000L,
+            scheduledDeadlineElapsedMs = 130_000L,
+        )
+        assertEquals(
+            sameDeadlineSmallerDelay,
+            resolveEffectiveAutoReconnectState(
+                listOf(earlierDeadlineLargerDelay, sameDeadlineSmallerDelay),
+            ),
+        )
+    }
+
+    @Test
+    fun wakeScheduledAutoReconnectsAndAwaitWakesOnlyDueCompanionWhileNonAwaitingWakesAll() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val elapsed = java.util.concurrent.atomic.AtomicLong(100_000L)
+        val loginCallsByAccount = LinkedHashMap<String, Int>()
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, profile, _, _, _ ->
+                val scope = profile.normalizedIdentity()
+                loginCallsByAccount[scope] = (loginCallsByAccount[scope] ?: 0) + 1
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 20_000L },
+            monotonicClock = elapsed::get,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+        assertEquals(1, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Disconnect Aria at t=100_000ms (deadline = 120_000ms) and Kai at t=110_000ms (deadline = 130_000ms).
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        elapsed.set(110_000L)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        val earliestScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(120_000L, earliestScheduled.scheduledDeadlineElapsedMs)
+
+        // Before either deadline elapses (t=115_000ms), alarm wake must return false and keep both Scheduled.
+        elapsed.set(115_000L)
+        assertFalse(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        runCurrent()
+        assertEquals(1, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+
+        // At Aria's deadline (t=120_000ms), only Aria wakes and reconnects; Kai remains Scheduled at 130_000ms.
+        elapsed.set(120_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        runCurrent()
+        assertEquals(2, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+        assertEquals(
+            ConnectionState.CONNECTED,
+            manager.companionAlts.value.first { it.accountScope == ariaScope }.connectionState,
+        )
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            manager.companionAlts.value.first { it.accountScope == kaiScope }.connectionState,
+        )
+        val remainingScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(130_000L, remainingScheduled.scheduledDeadlineElapsedMs)
+
+        // Non-awaiting wakeScheduledAutoReconnects() (Doze exit / foreground) still wakes Kai immediately.
+        elapsed.set(122_000L)
+        manager.wakeScheduledAutoReconnects()
+        runCurrent()
+        assertEquals(2, loginCallsByAccount[kaiScope])
+        assertEquals(
+            ConnectionState.CONNECTED,
+            manager.companionAlts.value.first { it.accountScope == kaiScope }.connectionState,
+        )
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun connectedCompanionPauseTransitionsNotifyStateChanged() = runTest(UnconfinedTestDispatcher()) {
+        val listener = RecordingListener()
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = createdSessions,
+            // Defer pause so we can observe an explicit post-connect pause transition.
+            completePendingPauseAction = { },
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+        )
+
+        val result = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(result is CompanionStartResult.Started)
+        runCurrent()
+
+        val scopeKey = (result as CompanionStartResult.Started).accountScope
+        val session = createdSessions.getValue(scopeKey)
+        assertTrue(manager.areAllConnectedSessionsPaused())
+
+        val countAfterConnect = listener.activeCounts.size
+        setSessionFlow(session, "_agentPaused", false)
+        runCurrent()
+
+        assertFalse(manager.areAllConnectedSessionsPaused())
+        assertEquals(countAfterConnect + 1, listener.activeCounts.size)
+        assertEquals(1, listener.activeCounts.last())
+
+        setSessionFlow(session, "_agentPaused", true)
+        runCurrent()
+
+        assertTrue(manager.areAllConnectedSessionsPaused())
+        assertEquals(countAfterConnect + 2, listener.activeCounts.size)
+        assertEquals(1, listener.activeCounts.last())
+
+        // Disconnect and verify subsequent pause resets while disconnected do not emit spurious updates.
+        setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        val countAfterDisconnect = listener.activeCounts.size
+
+        setSessionFlow(session, "_agentPaused", false)
+        runCurrent()
+        assertEquals(countAfterDisconnect, listener.activeCounts.size)
+    }
+
+    @Test
+    fun disconnectAllLogsOutCompanionsConcurrentlyAndCancelsAutoReconnect() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val ariaLogoutStarted = CompletableDeferred<Unit>()
+        val kaiLogoutStarted = CompletableDeferred<Unit>()
+        val releaseLogouts = CompletableDeferred<Unit>()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = createdSessions,
+            loginAction = { _, profile, _, _, _ ->
+                val parts = profile.residentName.split(".")
+                fakeLoginResult(firstName = parts[0], lastName = parts[1])
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            logoutAction = { session ->
+                when (session) {
+                    createdSessions.values.elementAt(0) -> {
+                        val _ = ariaLogoutStarted.complete(Unit)
+                    }
+
+                    createdSessions.values.elementAt(1) -> {
+                        val _ = kaiLogoutStarted.complete(Unit)
+                    }
+                }
+                releaseLogouts.await()
+                setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            },
+        )
+
+        val first = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        val second = manager.startCompanion(
+            profile = profileKai,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(first is CompanionStartResult.Started)
+        assertTrue(second is CompanionStartResult.Started)
+        runCurrent()
+        assertEquals(2, manager.activeSessionCount())
+
+        val disconnectJob = launch {
+            manager.disconnectAll()
+        }
+        runCurrent()
+
+        // Both companions must be detached immediately and enter logoutAction concurrently
+        // before either logout completes.
+        assertFalse(manager.hasActiveCompanionSessions())
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(0, manager.activeSessionCount())
+        assertEquals(
+            setOf(
+                (first as CompanionStartResult.Started).accountScope,
+                (second as CompanionStartResult.Started).accountScope,
+            ),
+            listener.detachedScopes.toSet(),
+        )
+        assertTrue("First companion logout must start concurrently", ariaLogoutStarted.isCompleted)
+        assertTrue("Second companion logout must start concurrently before first finishes", kaiLogoutStarted.isCompleted)
+        assertFalse("disconnectAll() must await concurrent companion logouts", disconnectJob.isCompleted)
+
+        val _ = releaseLogouts.complete(Unit)
+        runCurrent()
+        assertTrue("disconnectAll() must complete once concurrent logouts finish", disconnectJob.isCompleted)
+    }
+
+    @Test
+    fun normalizedIdentityStaticHelperMatchesProfileAndPrimaryCollisionChecks() = runTest(UnconfinedTestDispatcher()) {
+        val staticScope = SavedAccountProfile.normalizedIdentity("  ${Grid.AGNI.key.uppercase()} ", "  aria.trader  ")
+        assertEquals(profileAria.normalizedIdentity(), staticScope)
+
+        var activePrimary = ""
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { activePrimary },
+        )
+
+        // When primary is idle (""), any saved account can start as a companion.
+        val startedWhileIdle = manager.startCompanion(
+            profile = profileAria,
+            grid = Grid.AGNI,
+            password = "secret",
+            mfaHash = "",
+            tosAccepted = true,
+        )
+        assertTrue(startedWhileIdle is CompanionStartResult.Started)
+        manager.disconnectCompanion(staticScope)
+
+        // When primary scope is populated via the static helper, collision checks reject start/reconnect.
+        activePrimary = SavedAccountProfile.normalizedIdentity(Grid.AGNI.key, "Aria.Trader")
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.startCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.reconnectCompanion(
+                profile = profileAria,
+                grid = Grid.AGNI,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectCompanionAwaitsLogoutAndCleansUpOnCancellation() = runTest(UnconfinedTestDispatcher()) {
+        val createdSessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = createdSessions,
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        assertTrue(manager.startCompanion(profileKai, Grid.AGNI, "secret", "", tosAccepted = true) is CompanionStartResult.Started)
+        runCurrent()
+
+        val ariaSession = requireNotNull(createdSessions[ariaScope])
+        val kaiSession = requireNotNull(createdSessions[kaiScope])
+        assertEquals(ConnectionState.CONNECTED, ariaSession.state.value)
+        assertEquals(ConnectionState.CONNECTED, kaiSession.state.value)
+
+        // Case 1: disconnectCompanion suspends until logoutDone completes.
+        val kaiDisconnectJob = launch { manager.disconnectCompanion(kaiScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(kaiScope))
+        assertEquals(ConnectionState.LOGGING_OUT, kaiSession.state.value)
+        assertTrue("disconnectCompanion should still be awaiting session.logout()", kaiDisconnectJob.isActive)
+
+        val kaiLogoutDone = readSessionLogoutDone(kaiSession)
+        assertNotNull(kaiLogoutDone)
+        val _ = kaiLogoutDone!!.complete(Unit)
+        kaiDisconnectJob.join()
+        assertEquals(ConnectionState.DISCONNECTED, kaiSession.state.value)
+
+        // Case 2: Canceling while awaiting logout rethrows CancellationException cleanly.
+        val ariaDisconnectJob = launch { manager.disconnectCompanion(ariaScope) }
+        runCurrent()
+        assertFalse(manager.isMonitoring(ariaScope))
+        assertEquals(ConnectionState.LOGGING_OUT, ariaSession.state.value)
+        assertTrue(ariaDisconnectJob.isActive)
+
+        ariaDisconnectJob.cancelAndJoin()
+        assertTrue(ariaDisconnectJob.isCancelled)
+    }
+
+    @Test
+    fun wakeScheduledAutoReconnectsAndAwaitRefreshesAggregateStateSynchronouslyWithoutRunCurrent() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val elapsed = java.util.concurrent.atomic.AtomicLong(100_000L)
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 20_000L },
+            monotonicClock = elapsed::get,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Disconnect Aria at t=100_000ms (deadline = 120_000ms) and Kai at t=110_000ms (deadline = 130_000ms).
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        elapsed.set(110_000L)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        val initialScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(120_000L, initialScheduled.scheduledDeadlineElapsedMs)
+
+        // At Aria's deadline, wakeScheduledAutoReconnectsAndAwait() must publish Kai's 130_000ms
+        // deadline synchronously before returning (without a trailing runCurrent()).
+        elapsed.set(120_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        val afterFirstWake = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(130_000L, afterFirstWake.scheduledDeadlineElapsedMs)
+
+        // At Kai's deadline, waking Kai must clear the Scheduled aggregate state synchronously
+        // before returning (without a trailing runCurrent()).
+        elapsed.set(130_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        assertFalse(manager.companionAutoReconnectState.value is AutoReconnectState.Scheduled)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun detachedGenerationCannotDeliverInboxEventAfterStatePublication() = runTest(UnconfinedTestDispatcher()) {
+        val ariaScope = profileAria.normalizedIdentity()
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        lateinit var manager: CompanionSessionManager
+        var detachOnNextPublication = false
+        var detached = false
+        val delivered = mutableListOf<ChatEntry>()
+        val listener = object : CompanionEventListener {
+            override fun onCompanionStateChanged(activeCount: Int) {
+                if (!detachOnNextPublication) return
+                detachOnNextPublication = false
+                // The collector has accepted a new event but has not yet invoked its event listener.
+                // Run detach synchronously until logout suspends, before the collector can continue.
+                val _ = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    manager.disconnectCompanion(ariaScope)
+                }
+            }
+
+            override fun onCompanionSessionDetached(accountScope: String) {
+                assertEquals(ariaScope, accountScope)
+                assertFalse(manager.isMonitoring(accountScope))
+                detached = true
+            }
+
+            override fun onCompanionIncomingIm(accountScope: String, residentName: String, entry: ChatEntry) {
+                val _ = delivered.add(entry)
+            }
+        }
+        manager = createManager(this, listener = listener, createdSessions = sessions)
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val oldSession = requireNotNull(sessions[ariaScope])
+        val oldEvent = ChatEntry(
+            id = 701L,
+            fromId = UUID.randomUUID(),
+            fromName = "Old session sender",
+            text = "Do not deliver after detach",
+            kind = ChatKind.IM,
+            timestampMs = 1_700_000_000_000L,
+        )
+        detachOnNextPublication = true
+        setSessionFlow(oldSession, "_chat", listOf(oldEvent))
+        assertTrue(detached)
+        assertTrue(delivered.isEmpty())
+
+        // A new generation of the same account still receives its own live messages.
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val replacement = requireNotNull(sessions[ariaScope])
+        val newEvent = oldEvent.copy(id = 702L, text = "Replacement session")
+        setSessionFlow(replacement, "_chat", listOf(newEvent))
+        assertEquals(listOf(newEvent), delivered)
+        manager.disconnectAll()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionLogoutDone(session: ViewerSession): CompletableDeferred<Unit>? {
+        val worldStateField = ViewerSession::class.java.getDeclaredField("worldState")
+        worldStateField.isAccessible = true
+        val worldState = worldStateField.get(session) ?: return null
+        val logoutDoneField = worldState.javaClass.getDeclaredField("logoutDone")
+        logoutDoneField.isAccessible = true
+        return logoutDoneField.get(worldState) as? CompletableDeferred<Unit>
     }
 }
