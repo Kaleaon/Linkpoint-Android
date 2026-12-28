@@ -9,6 +9,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.shared.TurnaroundCaptureCoordinator
 import app.linkpoint.viewer.world.shared.TurnaroundCaptureResult
 import app.linkpoint.viewer.world.shared.TurnaroundRetakeResult
@@ -132,8 +133,8 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
                         renderer = renderer,
                         requestHdr = false,
                         batterySaver = effectiveBatterySaver,
+                        capturePolicy = PixelCopyCapturePolicy.fromMaxLongEdgePx(tileMaxLongEdgePx),
                         thermalProtectionActive = thermalProtectionActive,
-                        maxLongEdgePx = tileMaxLongEdgePx,
                         showUiInSnapshot = false,
                         hostWindowView = hostWindowView,
                     )
@@ -245,8 +246,8 @@ internal fun WorldScreenState.retakeTurnaroundTile(tileIndex: Int) {
                         renderer = renderer,
                         requestHdr = false,
                         batterySaver = effectiveBatterySaver,
+                        capturePolicy = PixelCopyCapturePolicy.fromMaxLongEdgePx(tileMaxLongEdgePx),
                         thermalProtectionActive = thermalProtectionActive,
-                        maxLongEdgePx = tileMaxLongEdgePx,
                         showUiInSnapshot = false,
                         hostWindowView = hostWindowView,
                     )

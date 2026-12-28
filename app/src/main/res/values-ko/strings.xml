@@ -159,6 +159,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">위치 바꾸기</string>
     <string name="contact_sheet_swap_pick_prompt">%1$s와 바꿀 다른 타일을 탭하세요</string>
+    <string name="contact_sheet_swap_source_state">위치 바꾸기 대상으로 선택됨</string>
     <string name="contact_sheet_switch_angle_labels">각도 라벨</string>
     <string name="contact_sheet_switch_postcard_footer">엽서 바닥글</string>
     <string name="contact_sheet_switch_transparent_cutout">투명 누끼</string>

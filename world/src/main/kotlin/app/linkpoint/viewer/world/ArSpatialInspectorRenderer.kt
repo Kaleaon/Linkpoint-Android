@@ -502,6 +502,7 @@ class ArSpatialInspectorRenderer(
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
                 surfaceFrameRateApplier.reset()
+                pacingCoordinator.resetPresentationPacing()
                 surfaceLease.clear()
                 cancelScheduledFrame()
                 if (arCoreCameraFrameSubmitted) attachedSurface?.let(::concealCameraSurface)
@@ -538,6 +539,7 @@ class ArSpatialInspectorRenderer(
         if (paused) {
             displayPowerMonitor.stop()
             cancelScheduledFrame()
+            pacingCoordinator.resetPresentationPacing()
             hideArSurfaceWhilePaused()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
@@ -704,6 +706,7 @@ class ArSpatialInspectorRenderer(
         val generation = surfaceLease.created(holder) ?: return
         if (!paused) displayPowerMonitor.start(attachedSurface?.display)
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         vsyncDirty = true
         viewQualityDirty = true
         recreateSwapChain(holder, generation)
@@ -729,6 +732,7 @@ class ArSpatialInspectorRenderer(
         if (destroyed || !surfaceLease.destroyed(holder)) return
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         deactivateArCoreSession()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
@@ -805,6 +809,10 @@ class ArSpatialInspectorRenderer(
             )
             applyFramePassPolicy(framePassPolicy)
             if (activeRenderer.beginFrame(swapChain, frameTimeNanos)) {
+                pacingCoordinator.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = telemetry,
+                )?.let(activeRenderer::setPresentationTime)
                 if (framePassPolicy.renderCameraBackground) {
                     arCoreSceneLayer?.renderCameraBackground(activeRenderer, width, height)
                 }
@@ -843,6 +851,7 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         performanceHintController.close()
         surfaceFrameRateApplier.reset()
+        pacingCoordinator.resetPresentationPacing()
         cancelScheduledFrame()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
@@ -1382,7 +1391,7 @@ class ArSpatialInspectorRenderer(
             val primMesh = PrimVolume.build(prim.params)
             if (primMesh.faces.isEmpty()) continue
             primMesh.faces.forEachIndexed { faceIdx, meshFace ->
-                val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
+                val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_AR_INSPECTOR_FACE_APPEARANCE
                 val texId = faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
                 val meta = texId?.let { textureBudgetController.metadataFor(it) }
                 val decision = resolveBuildStudioFaceDecision(
@@ -1441,13 +1450,13 @@ class ArSpatialInspectorRenderer(
             val gpuFace = Geometry.upload(engine, face)
             val mi = if (litMaterialSupported) {
                 mats.faceLit(
-                    app = DEFAULT_MESH_APPEARANCE,
+                    app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
                     texture = null,
                     baseTextureRequiresShaderSrgbDecode = false,
                 )
             } else {
                 mats.face(
-                    app = DEFAULT_MESH_APPEARANCE,
+                    app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
                     texture = null,
                     blend = false,
                     light = lighting,
@@ -2081,24 +2090,6 @@ class ArSpatialInspectorRenderer(
         private const val FAR_PLANE_3D_METERS = 500.0f
         private const val AR_INDIRECT_LIGHT_INTENSITY = 28_000f
         private const val MAX_PRIM_FACES = 9
-
-        private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(0.82f, 0.84f, 0.88f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-            fullbright = false,
-        )
-
-        private val DEFAULT_MESH_APPEARANCE = FaceAppearance(
-            textureId = FaceAppearance.NULL_ID,
-            color = floatArrayOf(0.84f, 0.80f, 0.74f, 1f),
-            repeatU = 1f,
-            repeatV = 1f,
-            glow = 0f,
-            fullbright = false,
-        )
 
         internal fun defaultOrbitCameraFor(subject: ArSpatialInspectorSubject): BuildStudioCameraState {
             val center = Vec3(0f, 0f, subject.boundsSizeMeters.z * 0.5f)
