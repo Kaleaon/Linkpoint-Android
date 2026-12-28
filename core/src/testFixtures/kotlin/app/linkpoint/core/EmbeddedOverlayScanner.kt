@@ -16,7 +16,7 @@ import java.io.File
  */
 object EmbeddedOverlayScanner {
 
-    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf("Ui.kt", "Tab.kt", "Screen.kt")
+    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf("Ui.kt", "Tab.kt", "Screen.kt", "Section.kt", "Panels.kt")
     val MULTI_OVERLAY_FILE_SUFFIXES: Set<String> = setOf("Sheets.kt", "Dialogs.kt")
 
     data class DiscoveredEmbeddedOverlay(
@@ -33,7 +33,7 @@ object EmbeddedOverlayScanner {
         """^(?:(?:private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?([A-Za-z0-9_]+)\s*\(""",
     )
     private val MODAL_SHELL_INVOCATION_REGEX = Regex(
-        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog)\s*\(""",
+        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog|ConfirmDestructiveDialog)\s*\(""",
     )
     private val COMPOSABLE_ANNOTATION_REGEX = Regex("""(?<![A-Za-z0-9_])@Composable(?![A-Za-z0-9_])""")
 
