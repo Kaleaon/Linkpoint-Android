@@ -352,13 +352,22 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun fixedRowBlocksDoNotHoldMixedControlsOrDenseIconStrips() {
-        // Zero-allowlist WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
+        // Ratcheted WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
         // app/src/main/kotlin/app/linkpoint/viewer/ui/.
         // Non-wrapping Row blocks (excluding documented horizontalScroll docks and homogeneous
         // button-only/chip-only rows covered by their dedicated guardrails) must not hold 3+
-        // non-icon controls, 4+ total mixed controls, or 4+ icon buttons. Migrate to
+        // non-icon controls, 4+ total mixed controls, 4+ icon buttons, or 3+ icon buttons
+        // (including ThemedFilledTonalIconButton) beside weighted content. Migrate to
         // AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, or ThemedFlowActionRow.
-        val allowlist: Map<String, Int> = emptyMap()
+        val allowlist: Map<String, Int> = linkedMapOf(
+            "AutoReplaceSettingsScreen.kt" to 1,
+            "BomLayerCards.kt" to 1,
+            "GroupDetailView.kt" to 1,
+            "HopItineraryPanel.kt" to 1,
+            "QuickPrefsEditMode.kt" to 1,
+            "SoundScreen.kt" to 2,
+            "WorldCameraControlsSheet.kt" to 1,
+        )
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -661,6 +670,25 @@ class ReflowAndOverflowUiTest {
                 ThemedButton(onClick = {}) { Text("C") }
             }
         """.trimIndent()
+        val threeIconsBesideWeightedTextWithTonalIcon = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dance Wave", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ThemedFilledTonalIconButton(onClick = {}) { Icon(Icons.Filled.PlayArrow, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Edit, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Close, null) }
+            }
+        """.trimIndent()
+        val twoIconsBesideWeightedText = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dance Wave", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ThemedFilledTonalIconButton(onClick = {}) { Icon(Icons.Filled.PlayArrow, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Edit, null) }
+            }
+        """.trimIndent()
 
         assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedSwitchChipButtonInBox))
         assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedTextFieldsAndSurfaceIcons))
@@ -671,6 +699,8 @@ class ReflowAndOverflowUiTest {
         assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(flowIconStrip))
         assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(scrollingIconDock))
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(wrappedButtonsInExistingButtonScanner))
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(threeIconsBesideWeightedTextWithTonalIcon))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(twoIconsBesideWeightedText))
     }
 
     @Test
@@ -770,6 +800,7 @@ class ReflowAndOverflowUiTest {
         val textFields: Int = 0,
         val switches: Int = 0,
         val iconButtons: Int = 0,
+        val hasWeightedContent: Boolean = false,
     ) {
         val nonIconCount: Int
             get() = buttons + chips + textFields + switches
@@ -789,6 +820,7 @@ class ReflowAndOverflowUiTest {
             textFields = textFields + other.textFields,
             switches = switches + other.switches,
             iconButtons = iconButtons + other.iconButtons,
+            hasWeightedContent = hasWeightedContent || other.hasWeightedContent,
         )
     }
 
@@ -796,7 +828,10 @@ class ReflowAndOverflowUiTest {
         if (counts.isHomogeneousButtonsOnly || counts.isHomogeneousChipsOnly) {
             return false
         }
-        return counts.nonIconCount >= 3 || counts.totalCount >= 4 || counts.iconButtons >= 4
+        return counts.nonIconCount >= 3 ||
+            counts.totalCount >= 4 ||
+            counts.iconButtons >= 4 ||
+            (counts.hasWeightedContent && counts.iconButtons >= 3)
     }
 
     private fun pickHeavierBranch(a: RowControlCounts, b: RowControlCounts): RowControlCounts {
@@ -866,7 +901,7 @@ class ReflowAndOverflowUiTest {
                             "ThemedChip", "ThemedHudChip" -> RowControlCounts(chips = 1)
                             "ThemedTextField" -> RowControlCounts(textFields = 1)
                             "ThemedSwitchRow" -> RowControlCounts(switches = 1)
-                            "ThemedIconButton" -> RowControlCounts(iconButtons = 1)
+                            "ThemedIconButton", "ThemedFilledTonalIconButton" -> RowControlCounts(iconButtons = 1)
                             else -> RowControlCounts()
                         }
                         // Skipping balanced (...) also excludes nested leadingIcon/trailingIcon lambdas
@@ -891,6 +926,9 @@ class ReflowAndOverflowUiTest {
                     if (pos < endExclusive && masked[pos] == '(') {
                         val afterArgs = skipBalanced(masked, pos, '(', ')')
                         if (afterArgs < 0 || afterArgs > endExclusive) break
+                        if (containsWordInRange(masked, pos + 1, afterArgs - 1, "weight")) {
+                            counts += RowControlCounts(hasWeightedContent = true)
+                        }
                         pos = skipWhitespace(masked, afterArgs)
                     }
                     if (pos < endExclusive && masked[pos] == '{') {
@@ -905,6 +943,14 @@ class ReflowAndOverflowUiTest {
                     } else {
                         i += matchedWrapper.length
                     }
+                }
+
+                isWordAt(masked, i, "weight") -> {
+                    val pos = skipWhitespace(masked, i + 6)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        counts += RowControlCounts(hasWeightedContent = true)
+                    }
+                    i += 6
                 }
 
                 isWordAt(masked, i, "if") -> {
@@ -1586,6 +1632,7 @@ class ReflowAndOverflowUiTest {
             "ThemedTextField",
             "ThemedSwitchRow",
             "ThemedIconButton",
+            "ThemedFilledTonalIconButton",
         )
         val TRANSPARENT_ROW_WRAPPERS = listOf(
             "Box",
