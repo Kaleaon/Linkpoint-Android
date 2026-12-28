@@ -299,6 +299,7 @@ interface ViewerSessionBuildStudioApi {
         taskId: UUID,
         scripts: List<TaskInventoryItem>,
         target: ScriptTarget,
+        maxConcurrency: Int = app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY,
         onProgress: (BulkScriptRecompileProgress) -> Unit = {},
     ): BulkScriptRecompileProgress
     suspend fun saveTaskScript(taskId: UUID, itemId: UUID, source: String, isMono: Boolean, running: Boolean = true): ScriptCompileResult

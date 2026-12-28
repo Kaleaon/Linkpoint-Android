@@ -269,8 +269,9 @@ internal class ViewerSessionBuildStudioDelegate(
         taskId: UUID,
         scripts: List<TaskInventoryItem>,
         target: ScriptTarget,
+        maxConcurrency: Int,
         onProgress: (BulkScriptRecompileProgress) -> Unit,
-    ): BulkScriptRecompileProgress = with(session) { recompileTaskScriptsImpl(taskId, scripts, target, onProgress) }
+    ): BulkScriptRecompileProgress = with(session) { recompileTaskScriptsImpl(taskId, scripts, target, maxConcurrency, onProgress) }
     override suspend fun saveTaskScript(taskId: UUID, itemId: UUID, source: String, isMono: Boolean, running: Boolean): ScriptCompileResult = with(session) { saveTaskScriptImpl(taskId, itemId, source, isMono, running) }
     override suspend fun saveAgentScript(
         itemId: UUID,
