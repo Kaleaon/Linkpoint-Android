@@ -1242,7 +1242,8 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                                         val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
                                             (cofSlot == null && !rlva.canRemoveOutfit()) ||
                                             cofTargetId in lockedWearableTargetIds ||
-                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed
+                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed ||
+                                            !attachmentRlvaGate.canDetachUnsharedItem(listOf(cofEntry.id, cofTargetId), slot = cofSlot).isAllowed
                                         if (!slotLocked) {
                                             add(cofEntry.id)
                                         }

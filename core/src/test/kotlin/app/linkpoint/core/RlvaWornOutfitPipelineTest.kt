@@ -1058,6 +1058,103 @@ class RlvaWornOutfitPipelineTest {
     }
 
     @Test
+    fun `applyWearOutfitPlan replace under unsharedunwear preserves COF-only and unresolved unshared wearables while pruning unlocked #RLV wearables`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val rlvRootId = UUID(0, 90)
+        val unlockedRlvFolderId = UUID(0, 91)
+        val unsharedFolderId = UUID(0, 92)
+        val outfitFolderId = UUID(0, 93)
+
+        val cofOnlyUnsharedShirtId = UUID(52, 1)
+        val cofOnlyUnsharedShirtLinkId = UUID(52, 2)
+        val unresolvedUnsharedTargetId = UUID(52, 3)
+        val unresolvedUnsharedLinkId = UUID(52, 4)
+        val unlockedRlvShirtId = UUID(52, 5)
+        val unlockedRlvShirtLinkId = UUID(52, 6)
+        val newPantsId = UUID(52, 7)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(unlockedRlvFolderId, rlvRootId, "Unlocked", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(unsharedFolderId, MockGrid.INV_ROOT, "Regular Clothes", typeDefault = -1)
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(outfitFolderId, MockGrid.INV_ROOT, "New Outfit", typeDefault = -1)
+            extraFolderItems[unsharedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(cofOnlyUnsharedShirtId, unsharedFolderId, "COF-Only Unshared Shirt", assetType = 5, invType = 18, assetId = UUID(53, 1), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[unlockedRlvFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(unlockedRlvShirtId, unlockedRlvFolderId, "Unlocked RLV Shirt", assetType = 5, invType = 18, assetId = UUID(53, 5), flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[cofId] = listOf(
+                // COF-only unshared wearable link (known SHIRT slot, not present in wornWearables.value).
+                MockGrid.MockInventoryItemSpec(cofOnlyUnsharedShirtLinkId, cofId, "COF-Only Unshared Shirt", assetType = 24, invType = 18, assetId = cofOnlyUnsharedShirtId, flags = WearableType.SHIRT.code),
+                // Unresolved unshared clothing link (assetType = 24 AT_LINK, invType = 18 -> cofEffType == 5, flags == 0 -> cofSlot == null).
+                MockGrid.MockInventoryItemSpec(unresolvedUnsharedLinkId, cofId, "Unresolved Unshared Clothing Link", assetType = 24, invType = 18, assetId = unresolvedUnsharedTargetId, flags = 0),
+                // Unlocked #RLV wearable link (target lives inside #RLV/Unlocked -> unaffected by @unsharedunwear=n).
+                MockGrid.MockInventoryItemSpec(unlockedRlvShirtLinkId, cofId, "Unlocked RLV Shirt", assetType = 24, invType = 18, assetId = unlockedRlvShirtId, flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[outfitFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(newPantsId, outfitFolderId, "New Pants", assetType = 5, invType = 18, assetId = UUID(53, 7), flags = WearableType.PANTS.code),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-unsharedunwear-replace-cof-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(rlvRootId)
+                session.fetchInventoryFolder(unlockedRlvFolderId)
+                session.fetchInventoryFolder(unsharedFolderId)
+
+                // Mark worn wearables as synced from server (with none worn) so COF-only and unresolved
+                // wearable links reach the slotLocked pruning branch instead of the unsynced ambiguous guard.
+                session.wornWearablesStore.seedForTest(emptyMap(), syncedFromServer = true)
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@unsharedunwear=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "unsharedunwear active") {
+                    !session.rlva.canDetachUnshared()
+                }
+
+                val _ = session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                val cofItemsAfter = session.inventory.value.items[cofId].orEmpty()
+                val cofLinkIdsAfter = cofItemsAfter.map { it.id }.toSet()
+                val cofTargetIdsAfter = cofItemsAfter.map { session.inventory.value.linkTargetId(it) }.toSet()
+
+                assertTrue(
+                    "COF-only unshared wearable link must be preserved under @unsharedunwear=n",
+                    cofOnlyUnsharedShirtLinkId in cofLinkIdsAfter,
+                )
+                assertTrue(
+                    "Unresolved cofEffType == 5 unshared clothing link must be preserved under @unsharedunwear=n",
+                    unresolvedUnsharedLinkId in cofLinkIdsAfter,
+                )
+                assertFalse(
+                    "Unlocked #RLV wearable link must still be pruned during Replace Outfit under @unsharedunwear=n",
+                    unlockedRlvShirtLinkId in cofLinkIdsAfter,
+                )
+                assertTrue(
+                    "Incoming outfit wearable must be linked into COF",
+                    newPantsId in cofTargetIdsAfter,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `remoutfit force preserves #RLV folder-locked wearables while removing unlocked layers`(): Unit = runBlocking {
         val cofId = UUID(0, 46)
         val rlvRootId = UUID(0, 81)
