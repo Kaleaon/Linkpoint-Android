@@ -1172,7 +1172,8 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             assertEquals("Disabled DesktopTaskbarToggleButton must not fire clicks (light=$light)", 0, disabledToggleClicks)
         }
 
-        // Win95 and Winamp preserve Bevel3DFrameElement polarity and attach zero RoundedTactileBevelElements.
+        // Win95 and Winamp sink enabled Bevel3DFrameElement controls on press, attach zero
+        // RoundedTactileBevelElements, and keep disabled toggles raised.
         for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
             composeRule.runOnUiThread {
                 pack = retroPack
@@ -1180,6 +1181,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 triggerExpanded = false
                 pillFocused = false
                 toggleActive = false
+                disabledToggleClicks = 0
             }
             composeRule.waitForIdle()
 
@@ -1195,17 +1197,48 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
                 val _ = node.performTouchInput { down(center) }
                 composeRule.waitForIdle()
-                val pressedSharp = subtreeModifiersForTag(tag)
+                val pressedMods = subtreeModifiersForTag(tag)
+                assertTrue(
+                    "${retroPack.key} pressed $tag must attach zero RoundedTactileBevelElements",
+                    pressedMods.none { it is RoundedTactileBevelElement },
+                )
+                val pressedSharp = pressedMods
                     .filterIsInstance<Bevel3DFrameElement>()
                     .single()
-                assertFalse(
-                    "${retroPack.key} $tag Bevel3DFrameElement must keep unchanged polarity on pointer down",
+                assertTrue(
+                    "${retroPack.key} $tag Bevel3DFrameElement must sink on pointer down (sunken=true)",
                     pressedSharp.sunken,
                 )
 
                 val _ = node.performTouchInput { up() }
                 composeRule.waitForIdle()
             }
+            assertTrue("${retroPack.key} releasing DesktopMenuBarTrigger toggles expanded", triggerExpanded)
+            assertTrue("${retroPack.key} releasing DesktopTaskbarWindowPill toggles focused", pillFocused)
+            assertTrue("${retroPack.key} releasing DesktopTaskbarToggleButton toggles active", toggleActive)
+
+            val disabledToggleNode = composeRule.onNodeWithTag("press_desktop_toggle_disabled")
+            val disabledIdleMods = subtreeModifiersForTag("press_desktop_toggle_disabled")
+            assertTrue(
+                "${retroPack.key} disabled DesktopTaskbarToggleButton must attach zero RoundedTactileBevelElements",
+                disabledIdleMods.none { it is RoundedTactileBevelElement },
+            )
+            val disabledIdleSharp = disabledIdleMods.filterIsInstance<Bevel3DFrameElement>().single()
+            assertFalse("${retroPack.key} disabled DesktopTaskbarToggleButton must start raised", disabledIdleSharp.sunken)
+
+            val _ = disabledToggleNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedSharp = subtreeModifiersForTag("press_desktop_toggle_disabled")
+                .filterIsInstance<Bevel3DFrameElement>()
+                .single()
+            assertFalse(
+                "${retroPack.key} disabled DesktopTaskbarToggleButton must stay raised on pointer down",
+                disabledPressedSharp.sunken,
+            )
+
+            val _ = disabledToggleNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("${retroPack.key} disabled DesktopTaskbarToggleButton must not fire clicks", 0, disabledToggleClicks)
         }
     }
 

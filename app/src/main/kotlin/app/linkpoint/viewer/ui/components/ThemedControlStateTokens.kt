@@ -144,6 +144,21 @@ internal fun rememberRetroBevelPolarity(
 }
 
 @Composable
+internal fun rememberBevelRaised(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    selectedOrActive: Boolean = false,
+    enabled: Boolean = true,
+): Boolean {
+    val isPressed = if (enabled && (look.usesSkeuomorphTactileBevel() || look.usesRetroBevelChrome())) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    return !selectedOrActive && !isPressed
+}
+
+@Composable
 internal fun rememberSkeuomorphBevelRaised(
     look: ResolvedLook,
     interactionSource: MutableInteractionSource,
