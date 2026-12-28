@@ -71,6 +71,7 @@ enum class ViewerHostStringKey(
     COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT("Enter a whole-number amount of at least %1\$s."),
     COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE("This object has disabled all L\$ payment options."),
     COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER("You cannot send L\$ to yourself."),
+    CORE_NOTICE_RLVA_EDIT_RESTRICTED("Editing objects is blocked by RLVa restrictions."),
     CORE_NOTICE_RLVA_REZ_RESTRICTED("Rezzing objects is blocked by RLVa restrictions."),
     CORE_NOTICE_RLVA_SHARE_RESTRICTED("Sharing inventory is blocked by RLVa restrictions."),
     DEST_GRID_CONSOLE_TITLE("Grid Console"),

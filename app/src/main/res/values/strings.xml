@@ -928,6 +928,7 @@
         <item quantity="other">+%1$d more</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
+    <string name="group_role_abilities_search_label">Search role abilities</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Search %1$d ability…</item>
         <item quantity="other">Search %1$d abilities…</item>

@@ -942,6 +942,7 @@
         <item quantity="other">еще +%1$d</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
+    <string name="group_role_abilities_search_label">Поиск прав роли</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Поиск среди %1$d права…</item>
         <item quantity="few">Поиск среди %1$d прав…</item>

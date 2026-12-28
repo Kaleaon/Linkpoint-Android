@@ -882,6 +882,7 @@
         <item quantity="other">他 %1$d 件</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
+    <string name="group_role_abilities_search_label">役割の権限を検索</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d 件の権限を検索…</item>
     </plurals>
@@ -1222,7 +1223,7 @@
     <string name="inventory_bulk_verb_restoring">復元中</string>
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
-    <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_bulk_wear_add">着用 / 追加</string>
     <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
     <string name="inventory_clipboard_clear">消去</string>
@@ -1262,7 +1263,7 @@
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
     <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_empty_recent">最近のアイテムはまだインデックス化されていません。</string>
-    <string name="inventory_empty_worn">摩耗性や添付ファイルが見つかりません。</string>
+    <string name="inventory_empty_worn">着用中のウェアラブルや装着品が見つかりません。</string>
     <string name="inventory_filter_animations">アニメーション</string>
     <string name="inventory_filter_clothing">衣類の服</string>
     <string name="inventory_filter_copy">コピー</string>
