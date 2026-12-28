@@ -51,9 +51,9 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         on_cfg = _get_on_section(wf)
 
         self.assertNotIn("pull_request_target", on_cfg)
-        self.assertIn("push", on_cfg)
-        self.assertEqual(on_cfg["push"].get("branches"), ["main"])
-        self.assertTrue(on_cfg["push"].get("paths"), "push trigger must be path-filtered")
+        # No push-to-main trigger (CI trim, Dec 27, 2026): PR scans cover
+        # merged code and the weekly schedule re-scans main.
+        self.assertNotIn("push", on_cfg)
 
         self.assertIn("pull_request", on_cfg)
         self.assertEqual(on_cfg["pull_request"].get("branches"), ["main"])
@@ -68,10 +68,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
 
         concurrency = wf.get("concurrency") or {}
         self.assertTrue(str(concurrency.get("group") or "").strip())
-        self.assertEqual(
-            str(concurrency.get("cancel-in-progress") or "").strip(),
-            "${{ github.event_name == 'pull_request' }}",
-        )
+        self.assertIs(concurrency.get("cancel-in-progress"), True)
 
         jobs = wf.get("jobs") or {}
         self.assertEqual(list(jobs.keys()), ["analyze"])
