@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,7 +40,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +61,7 @@ import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.finalizeDebugSettingRollback
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
@@ -69,6 +74,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -165,6 +171,16 @@ internal fun DebugSettingsScreen(
         selectedEntryKey?.let { key -> allEntries.firstOrNull { it.key == key } }
     }
 
+    DisposableEffect(host) {
+        onDispose {
+            val pending = undoBanner
+            undoBanner = null
+            if (pending != null) {
+                host.finalizeDebugSettingRollback(pending.rollback)
+            }
+        }
+    }
+
     LaunchedEffect(undoBanner?.sequence) {
         val active = undoBanner ?: return@LaunchedEffect
         val timeoutMs = resolveAccessibleTimeoutMs(
@@ -177,6 +193,7 @@ internal fun DebugSettingsScreen(
             delay(timeoutMs)
             if (undoBanner?.sequence == active.sequence) {
                 undoBanner = null
+                host.finalizeDebugSettingRollback(active.rollback)
             }
         }
     }
@@ -225,9 +242,9 @@ internal fun DebugSettingsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val countLabel = if (filteredEntries.size == allEntries.size) {
-                            stringResource(R.string.debug_settings_key_count, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_key_count, allEntries.size, allEntries.size)
                         } else {
-                            stringResource(R.string.debug_settings_filtered_count, filteredEntries.size, allEntries.size)
+                            pluralStringResource(R.plurals.debug_settings_filtered_count, allEntries.size, filteredEntries.size, allEntries.size)
                         }
                         Text(
                             text = countLabel,
@@ -346,8 +363,9 @@ internal fun DebugSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
+                            val changedOnlyLabel = stringResource(R.string.debug_settings_changed_only)
                             Text(
-                                text = stringResource(R.string.debug_settings_changed_only),
+                                text = changedOnlyLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -357,7 +375,9 @@ internal fun DebugSettingsScreen(
                             ThemedSwitch(
                                 checked = changedOnly,
                                 onCheckedChange = { changedOnly = it },
-                                modifier = Modifier.testTag("debug_settings_changed_only_switch"),
+                                modifier = Modifier
+                                    .testTag("debug_settings_changed_only_switch")
+                                    .semantics { contentDescription = changedOnlyLabel },
                             )
                         }
                     }
@@ -473,70 +493,44 @@ internal fun DebugSettingsScreen(
                 }
             }
 
-            if (foldHeaderIntoList) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("debug_settings_list"),
-                    contentPadding = PaddingValues(
-                        top = densityTokens.compactSpacing,
-                        bottom = densityTokens.sectionSpacing,
-                    ).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                ) {
-                    item(key = "debug_settings_header") {
-                        headerContent()
+            val listState = rememberLazyListState()
+            MovableFoldableHeaderList(
+                foldHeaderIntoList = foldHeaderIntoList,
+                headerContent = { headerContent() },
+                modifier = Modifier.fillMaxSize(),
+                headerKey = "debug_settings_header",
+                listState = listState,
+                listModifier = {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("debug_settings_list")
+                },
+                contentPadding = PaddingValues(
+                    top = densityTokens.compactSpacing,
+                    bottom = densityTokens.sectionSpacing,
+                ).withShellOverlayBottom(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                if (filteredEntries.isEmpty()) {
+                    item(key = "debug_settings_empty_state") {
+                        emptyStateContent(
+                            if (foldHeaderIntoList) Modifier.fillMaxWidth() else Modifier.fillParentMaxSize(),
+                        )
                     }
-                    if (filteredEntries.isEmpty()) {
-                        item(key = "debug_settings_empty_state") {
-                            emptyStateContent(Modifier.fillMaxWidth())
-                        }
-                    } else {
-                        items(
-                            items = filteredEntries,
-                            key = { it.key },
-                        ) { entry ->
-                            DebugSettingRow(
-                                entry = entry,
-                                categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
-                                typeLabel = prefTypeLabel(entry.valueType),
-                                stackValueBelow = stackRowValue,
-                                maxValueWidth = maxRowValueWidth,
-                                onClick = { selectedEntryKey = entry.key },
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    headerContent()
-                    if (filteredEntries.isEmpty()) {
-                        emptyStateContent(Modifier.fillMaxSize())
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("debug_settings_list"),
-                            contentPadding = PaddingValues(
-                                top = densityTokens.compactSpacing,
-                                bottom = densityTokens.sectionSpacing,
-                            ).withShellOverlayBottom(),
-                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                        ) {
-                            items(
-                                items = filteredEntries,
-                                key = { it.key },
-                            ) { entry ->
-                                DebugSettingRow(
-                                    entry = entry,
-                                    categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
-                                    typeLabel = prefTypeLabel(entry.valueType),
-                                    stackValueBelow = stackRowValue,
-                                    maxValueWidth = maxRowValueWidth,
-                                    onClick = { selectedEntryKey = entry.key },
-                                )
-                            }
-                        }
+                } else {
+                    items(
+                        items = filteredEntries,
+                        key = { it.key },
+                    ) { entry ->
+                        DebugSettingRow(
+                            entry = entry,
+                            categoryLabel = categoryLabels[entry.category] ?: entry.category.wireKey,
+                            typeLabel = prefTypeLabel(entry.valueType),
+                            stackValueBelow = stackRowValue,
+                            maxValueWidth = maxRowValueWidth,
+                            onClick = { selectedEntryKey = entry.key },
+                        )
                     }
                 }
             }
@@ -557,6 +551,9 @@ internal fun DebugSettingsScreen(
             onReset = {
                 when (val result = host.resetDebugSetting(selectedEntry.key)) {
                     is DebugSettingResetResult.Success -> {
+                        undoBanner?.let { previous ->
+                            host.finalizeDebugSettingRollback(previous.rollback)
+                        }
                         refreshSeq += 1
                         selectedEntryKey = null
                         statusMessage = null
@@ -575,6 +572,9 @@ internal fun DebugSettingsScreen(
             onApply = { typedValue ->
                 when (val result = host.writeDebugSetting(selectedEntry.key, typedValue)) {
                     is DebugSettingWriteResult.Success -> {
+                        undoBanner?.let { previous ->
+                            host.finalizeDebugSettingRollback(previous.rollback)
+                        }
                         refreshSeq += 1
                         selectedEntryKey = null
                         statusMessage = null

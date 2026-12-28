@@ -25,6 +25,13 @@ import app.linkpoint.core.audio.MediaFilterPromptRequest
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.diagnostics.TextureConsoleEntry
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleStreamState
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -72,6 +79,7 @@ import app.linkpoint.viewer.PreTeleportRequest
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxPayload
@@ -186,7 +194,30 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 04. BuildStudioScriptRecompileSheet.kt
+        // 04. BuildStudioBulkContentPermissionsSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "build_studio_bulk_content_permissions_sheet",
+            displayName = "Build Studio Bulk Content Permissions Sheet",
+            relativeFilePath = "BuildStudioBulkContentPermissionsSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "build_bulk_content_permissions_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Ahern Plaza Kiosk",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 3,
+                    canMutate = true,
+                    applying = false,
+                    progress = null,
+                    result = null,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 04b. BuildStudioScriptRecompileSheet.kt
         ConcreteOverlayEntry(
             surfaceId = "build_studio_script_recompile_sheet",
             displayName = "Build Studio Bulk Script Recompile Sheet",
@@ -1203,6 +1234,21 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 61b. ProxySettingsSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "proxy_settings_sheet",
+            displayName = "Proxy Settings Sheet",
+            relativeFilePath = "ProxySettingsSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "proxy_settings_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                ProxySettingsSheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
         // 62. QuickPrefsDrawer.kt (catalog)
         catalogBacked("QuickPrefsDrawer.kt"),
         // 63. ReportAbuseDialog.kt
@@ -1341,6 +1387,63 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onRaiseMaturityAndRetry = {},
                     onOpenMaturitySettings = {},
                     onSkipAndRetryLater = {},
+                )
+            },
+        ),
+        // 70b. TextureConsoleSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "texture_console_sheet",
+            displayName = "Texture Console Sheet",
+            relativeFilePath = "TextureConsoleSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "texture_console_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                TextureConsoleSheet(
+                    snapshot = TextureConsoleSnapshot(
+                        entries = listOf(
+                            TextureConsoleEntry(
+                                id = OverlayFixtureFactory.TEXTURE_ITEM_ID,
+                                width = 1024,
+                                height = 1024,
+                                targetMaxDimension = 1024,
+                                streamState = TextureConsoleStreamState.POOLED_FULL,
+                                priorityTier = TextureConsoleEntry.TIER_SELF_AVATAR,
+                                distanceMeters = 2.4f,
+                                isPreviewMip = false,
+                                residentGpuBytes = 4L * 1024L * 1024L,
+                            ),
+                            TextureConsoleEntry(
+                                id = OverlayFixtureFactory.OBJECT_ID,
+                                width = 256,
+                                height = 256,
+                                targetMaxDimension = 512,
+                                streamState = TextureConsoleStreamState.STREAMING,
+                                priorityTier = 2,
+                                distanceMeters = 18.5f,
+                                isPreviewMip = true,
+                                residentGpuBytes = 256L * 1024L,
+                            ),
+                        ),
+                        totalResidentCount = 2,
+                        totalTrackedCount = 2,
+                        totalResidentGpuBytes = 4L * 1024L * 1024L + 256L * 1024L,
+                        truncated = false,
+                    ),
+                    trackedGpuMb = 48,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = TextureStreamerTelemetry(
+                        queuedCount = 1,
+                        activeCount = 1,
+                        readyForGpuCount = 2,
+                        readyForGpuBytes = 4L * 1024L * 1024L,
+                        asyncStreamsCompleted = 14L,
+                    ),
+                    isFrozen = true,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
                 )
             },
         ),
@@ -2895,6 +2998,128 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     worldInput = host.worldInput,
                     onDismiss = {},
                     onSave = {},
+                )
+            },
+        ),
+        // 130. AreaSearchFilterSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "area_search_filter_sheet",
+            displayName = "Area Search Filter Sheet",
+            relativeFilePath = "AreaSearchFilterSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "area_search_filter_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                AreaSearchFilterSheet(
+                    host = host,
+                    initialDraft = AreaSearchFilterDraft(),
+                    includeObjects = true,
+                    includeAvatars = true,
+                    onlyHoverText = false,
+                    onlyLights = false,
+                    freezeOrder = false,
+                    selectedRange = AreaSearchRange.REGION,
+                    onToggleIncludeObjects = {},
+                    onToggleIncludeAvatars = {},
+                    onToggleOnlyHoverText = {},
+                    onToggleOnlyLights = {},
+                    onToggleFreezeOrder = {},
+                    onSelectRange = {},
+                    onApply = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 131. ClearHistorySheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "clear_history_sheet",
+            displayName = "Clear History Sheet",
+            relativeFilePath = "ClearHistorySheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = CLEAR_HISTORY_SHEET_TAG,
+            rendersAsDialog = true,
+            content = { host ->
+                ClearHistorySheet(
+                    host = host,
+                    onDismissRequest = {},
+                    onCleared = {},
+                )
+            },
+        ),
+        // 132. CombatSettingsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_settings_dialog",
+            displayName = "Combat Settings Dialog",
+            relativeFilePath = "CombatSettingsDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "combat_settings_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                CombatSettingsDialog(
+                    host = host,
+                    isConnected = true,
+                    canManageEstate = true,
+                    onDismiss = {},
+                    onStatus = {},
+                )
+            },
+        ),
+        // 133. CombatStatusSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_status_sheet",
+            displayName = "Combat Status Sheet",
+            relativeFilePath = "CombatStatusSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "combat_status_sheet",
+            content = { host ->
+                CombatStatusSheet(
+                    host = host,
+                    onClose = {},
+                )
+            },
+        ),
+        // 134. HudToolbarToyboxSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_toolbar_toybox_sheet",
+            displayName = "HUD Toolbar Toybox Sheet",
+            relativeFilePath = "HudToolbarToyboxSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_toolbar_toybox_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                HudToolbarToyboxSheet(
+                    host = host,
+                    initialEdge = HudToolbarDockEdge.BOTTOM,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 135. RoutineNfcWriteDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "routine_nfc_write_dialog",
+            displayName = "Routine NFC Write Dialog",
+            relativeFilePath = "RoutineNfcWriteDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                RoutineNfcWriteDialog(
+                    routine = QuickRoutine(
+                        id = "photo-session",
+                        name = "Photo Session",
+                        summary = "Switch to photo lighting and hide HUDs.",
+                        icon = QuickRoutineIcon.PHOTO_CAMERA,
+                        steps = listOf(
+                            QuickRoutineStep(
+                                label = "Set midday lighting",
+                                toolName = "set_environment_preset",
+                            ),
+                        ),
+                    ),
+                    statusMessage = null,
+                    statusIsError = false,
+                    onWriteFeedback = { _, _, _ -> },
+                    onDismiss = {},
                 )
             },
         ),

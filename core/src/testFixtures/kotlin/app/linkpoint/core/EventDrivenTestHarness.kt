@@ -5,6 +5,7 @@ import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,13 @@ import java.util.concurrent.ConcurrentHashMap
  * inline (see NoWallClockPollingGuardrailTest). Callers must cancel the scope.
  */
 fun liveIoTestScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/**
+ * Dispatcher counterpart of [liveIoTestScope] for tests that must wrap or
+ * delegate to a real IO dispatcher (e.g. a counting/gating dispatcher)
+ * without naming Dispatchers.IO inline. Same sanctioned-factory rule.
+ */
+fun liveIoTestDispatcher(): CoroutineDispatcher = Dispatchers.IO
 
 /** Default deadlock-guard timeout for event-driven test awaiters. */
 const val DEFAULT_AWAIT_TIMEOUT_MS: Long = 10_000L

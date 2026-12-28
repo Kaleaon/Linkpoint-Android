@@ -59,6 +59,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -800,6 +803,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.world_inspect_attachments_search_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.world_inspect_attachments_search_placeholder),
@@ -894,19 +898,43 @@ internal fun InspectAvatarAttachmentsSheetContent(
             // Attachment cards or empty state
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        text = stringResource(
+                    val isFiltered = hasAnyAttachments && searchQuery.isNotBlank()
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.CARD,
+                        icon = if (hasAnyAttachments) {
+                            LinkpointIcons.Status.NoResults
+                        } else {
+                            LinkpointIcons.Avatar.Outfit
+                        },
+                        title = stringResource(
+                            if (hasAnyAttachments) {
+                                R.string.world_inspect_attachments_no_matches_title
+                            } else {
+                                R.string.world_inspect_attachments_empty_title
+                            },
+                        ),
+                        message = stringResource(
                             if (hasAnyAttachments) {
                                 R.string.world_inspect_attachments_no_matches
                             } else {
                                 R.string.world_avatar_health_complexity_empty
                             },
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        actionLabel = if (isFiltered) {
+                            stringResource(R.string.world_inspect_attachments_clear_search_cd)
+                        } else {
+                            null
+                        },
+                        onAction = if (isFiltered) {
+                            { onSearchQueryChange("") }
+                        } else {
+                            null
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "inspect_attachments_empty_clear_search",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = density.sectionSpacing)
                             .testTag("inspect_attachments_empty"),
                     )
                 }

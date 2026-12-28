@@ -88,6 +88,7 @@ import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -858,7 +859,8 @@ fun <T> ThemedSegmentedSelector(
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
         val effectiveFontScale = currentEffectiveFontScale()
-        val availableWindowWidthDp = rememberCompactNavBarAvailableWidthDp()
+        val clampedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+        val availableWindowWidthDp = clampedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp()
         val density = LocalDensity.current
         var measuredWidthPx by remember { mutableStateOf<Int?>(null) }
         val textMeasurer = rememberTextMeasurer()
@@ -1029,6 +1031,7 @@ fun <T> ThemedSegmentedSelector(
                     look.uppercaseLabels &&
                     look.headerLetterSpacing > 0.8f
                 val effectivePanelWidthDp = measuredWidthDp
+                    ?: clampedAvailableWidthDp?.let { (it - outerHorizontalPadding * 2).coerceAtLeast(0.dp) }
                 val useScroll = fillMaxWidth && (
                     adaptiveScroll ||
                         shouldScrollSegmentedSubViewBar(
@@ -1671,6 +1674,7 @@ internal fun ThemedHairlineChipTab(
     semanticsModifier: Modifier = Modifier,
     checked: Boolean? = null,
     role: Role? = null,
+    onClickLabel: String? = null,
 ) {
     val indication = LocalIndication.current
     val isActive = checked ?: (selected == true)
@@ -1683,6 +1687,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = resolvedToggleRole,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) {
                     { nextValue ->
                         if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
@@ -1702,6 +1707,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = role ?: Role.Tab,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) sound else null,
                 suppressWhenSelected = suppressSoundWhenSelected,
                 hapticEffect = HapticEffect.SELECTION_TICK,
@@ -1714,6 +1720,7 @@ internal fun ThemedHairlineChipTab(
                 interactionSource = interactionSource,
                 indication = indication,
                 enabled = enabled,
+                onClickLabel = onClickLabel,
                 role = role ?: Role.Button,
                 sound = if (playInteractionSound) sound else null,
                 hapticEffect = HapticEffect.CHIP_TAP,

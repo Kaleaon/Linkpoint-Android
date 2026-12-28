@@ -23,6 +23,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
+    strip_kotlin_comments_preserving_strings,
 )
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
@@ -138,7 +139,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinSliderControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialogsAndMenus.kt",
@@ -150,7 +151,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_snackbar_host_exempt_files=frozenset({"components/UndoSnackbar.kt"}),
         core_chrome_wrapper_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
@@ -164,7 +168,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
-                "components/AccessibleControls.kt",
+                "components/AccessibleToggleAndMenuControls.kt",
                 "components/ConfirmDestructiveDialog.kt",
             }
         ),
@@ -196,7 +200,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         desktop_chrome_adaptive_height_files=(
             "DesktopChrome.kt",
+            "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
             "components/DesktopChromeControls.kt",
         ),
         viewport_overlay_guarded_files=(
@@ -215,13 +225,15 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         raw_disabled_modifier_alpha_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedControlStateTokens.kt",
             }
         ),
         self_tinted_semantic_fill_helper_exempt_files=frozenset(
             {
-                "components/AccessibleControls.kt",
+                "components/AccessibleControlDefaults.kt",
                 "components/ThemedInlineStatusBanner.kt",
             }
         ),
@@ -234,7 +246,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         decorative_or_glass_gated_surface_fill_counts={
             "ControllerMappingDiagram.kt": 1,
             "WorldPhototoolsOverlay.kt": 1,
-            "components/SkinNativeControls.kt": 6,
+            "components/SkinNativeControlPalettes.kt": 3,
         },
         tracked_live_regression_budgets={},
         window_container_size_breakpoint_exempt_files=frozenset(
@@ -461,77 +473,6 @@ def load_ui_ratcheted_token_allowlists(
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
-
-@lru_cache(maxsize=16)
-def strip_kotlin_comments_preserving_strings(source: str) -> str:
-    """Strip // and nested /* ... */ comments while preserving strings, newlines, and offsets."""
-    n = len(source)
-    out: list[str] = []
-    i = 0
-    block_depth = 0
-    in_line_comment = False
-    in_string = False
-    in_raw_string = False
-    while i < n:
-        ch = source[i]
-        nxt = source[i + 1] if i + 1 < n else ""
-        if in_line_comment:
-            if ch == "\n":
-                in_line_comment = False
-                out.append("\n")
-            else:
-                out.append(" ")
-            i += 1
-        elif block_depth > 0:
-            if ch == "/" and nxt == "*":
-                block_depth += 1
-                out.append("  ")
-                i += 2
-            elif ch == "*" and nxt == "/":
-                block_depth -= 1
-                out.append("  ")
-                i += 2
-            else:
-                out.append("\n" if ch == "\n" else " ")
-                i += 1
-        elif in_raw_string:
-            if ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-                in_raw_string = False
-                out.append('"""')
-                i += 3
-            else:
-                out.append(ch)
-                i += 1
-        elif in_string:
-            if ch == "\\" and i + 1 < n:
-                out.append(ch)
-                out.append(nxt)
-                i += 2
-            else:
-                if ch == '"':
-                    in_string = False
-                out.append(ch)
-                i += 1
-        elif ch == "/" and nxt == "/":
-            in_line_comment = True
-            out.append("  ")
-            i += 2
-        elif ch == "/" and nxt == "*":
-            block_depth = 1
-            out.append("  ")
-            i += 2
-        elif ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-            in_raw_string = True
-            out.append('"""')
-            i += 3
-        elif ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
 
 
 def _compute_line_starts(lines: Sequence[str]) -> list[int]:
@@ -3340,12 +3281,21 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unshaped_modal_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
-        if rel_ui == "components/AccessibleControls.kt":
+        if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
             violations.extend(
                 find_function_circle_shape_violations(
                     source,
                     display,
-                    ("fun MasterAudioMuteButton(", "fun ThemedStatusBadge("),
+                    ("fun MasterAudioMuteButton(",),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+        if rel_ui == "components/AccessibleEntityStatusControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun ThemedStatusBadge(",),
                     require_functions=strict_manifest_checks,
                 )
             )
@@ -3530,8 +3480,16 @@ def check_ui_semantic_token_invariants(
             violations.extend(find_excessive_font_weight_violations(numbered, display))
             violations.extend(find_lcars_isolation_import_violations(source, display))
 
-        # ShellChromePrimitives.kt import isolation
-        if rel_ui == "ShellChromePrimitives.kt":
+        # ShellChromePrimitives.kt and extracted shell-chrome files import isolation
+        if rel_ui in {
+            "ShellBookBottomDockChrome.kt",
+            "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
+        }:
             violations.extend(
                 find_lcars_isolation_import_violations(
                     source,
@@ -3899,7 +3857,8 @@ def check_ui_semantic_token_invariants(
                     f"{_UI_PREFIX}{rel}:1: missing expected viewport overlay file"
                 )
         for req_ui in (
-            "components/AccessibleControls.kt",
+            "components/AccessibleToggleAndMenuControls.kt",
+            "components/AccessibleEntityStatusControls.kt",
             "components/ThemedControls.kt",
             "components/LcarsPrimitives.kt",
             "ShellChromePrimitives.kt",

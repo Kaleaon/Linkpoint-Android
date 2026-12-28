@@ -73,6 +73,7 @@ import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
@@ -285,6 +286,7 @@ class GlesWorldRenderer(
     )
     internal val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
     internal val riggedMeshCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, IntArray>()
+    internal var jellyDollSilhouetteBufs: List<GlesMeshBuffer>? = null
     internal val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
@@ -309,7 +311,14 @@ class GlesWorldRenderer(
     internal var waterHiddenLocalIds: Set<Long> = emptySet()
     internal val activeLights = ArrayList<GlesLightUniform>()
     internal val activeProjectors = ArrayList<GlesActiveProjector>()
+    internal var lastBudgetedLightIds = LongArray(app.linkpoint.viewer.world.shared.LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS)
+    internal var lastBudgetedLightCount = 0
+    internal var lastActiveProjectorIds = LongArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS)
+    internal var lastActiveProjectorCount = 0
     internal val projectorUniformBuffers = GlesProjectorUniformBuffers()
+    internal val lightSyncGate = app.linkpoint.core.scene.LightSyncGate()
+    internal val lightEntriesScratch = ArrayList<GlesLightSceneEntry>()
+    internal val lightCandidatesScratch = ArrayList<Pair<Long, GlesLightUniform>>()
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -381,6 +390,16 @@ class GlesWorldRenderer(
         get() = avatarTracker.avatarPhysicsDetail
         set(value) {
             avatarTracker.avatarPhysicsDetail = value
+        }
+
+    @Volatile
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
         }
 
     @Volatile override var dynamicResolutionEnabled: Boolean = true
@@ -1337,6 +1356,7 @@ class GlesWorldRenderer(
         ownerKey: Long,
         maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
         attachmentPoint: Int = 0,
+        isJellyDolled: Boolean = false,
     ): Int = computeGlesObjectSignature(
         o = o,
         lod = lod,
@@ -1346,6 +1366,7 @@ class GlesWorldRenderer(
         attachmentPoint = attachmentPoint,
         animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
+        isJellyDolled = isJellyDolled,
     )
 
     override fun trimMemory(aggressive: Boolean) {

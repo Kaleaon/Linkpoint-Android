@@ -556,6 +556,7 @@
     <string name="land_watchdog_dismiss_cd">Dismiss land quota warning</string>
     <string name="land_watchdog_edit_lease_title">Edit Rent Lease</string>
     <string name="land_watchdog_empty_state">No rent leases tracked yet. Pay a rental box, receive an expiry IM, or tap Add Lease.</string>
+    <string name="land_watchdog_empty_title">No rent leases tracked</string>
     <string name="land_watchdog_error_expiry_format">Use YYYY-MM-DD HH:MM for the expiry time.</string>
     <string name="land_watchdog_error_name_required">Enter a rent box or parcel name.</string>
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
@@ -984,6 +985,7 @@
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <string name="texture_console_action_copied">Copied</string>
+    <string name="texture_console_action_copied_cd">Copied texture UUID %1$s</string>
     <string name="texture_console_action_copy">Copy</string>
     <string name="texture_console_action_copy_cd">Copy texture UUID %1$s</string>
     <string name="texture_console_action_evict">Evict</string>
@@ -1025,12 +1027,11 @@
     <string name="texture_console_state_stream">STREAM</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s queued</string>
     <string name="texture_console_title">Texture Console</string>
-    <string name="texture_console_truncated_notice">Showing top %1$d of %2$d textures</string>
-    <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
-        <item quantity="other">Accepted from %1$s (%2$d items); delivery not yet confirmed — check your inventory.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Showing top %1$d of %2$d texture</item>
+        <item quantity="other">Showing top %1$d of %2$d textures</item>
     </plurals>
+    <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -1060,10 +1061,6 @@
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Creating folder &amp; copying %1$d item…</item>
         <item quantity="other">Creating folder &amp; copying %1$d items…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Delivered from %1$s (%2$d item).</item>
-        <item quantity="other">Delivered from %1$s (%2$d items).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
     <string name="unpack_fallback_item">Unpacked Item</string>
@@ -1302,6 +1299,7 @@
     <string name="world_animation_explorer_title">Animation Explorer</string>
     <string name="world_animation_explorer_unknown_source">Unknown source</string>
     <string name="world_ao_add_animation_chip">Add Animation</string>
+    <string name="world_ao_body_attachment_fallback">Body Attachment AO</string>
     <string name="world_ao_client_enabled_summary">Overrides Stand, Walk, Run, Fly, Hover, and Sit without scripted HUDs</string>
     <string name="world_ao_client_enabled_title">Client-Side AO Enabled</string>
     <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
@@ -1368,6 +1366,7 @@
     <string name="world_ao_rename_set_title">Rename AO Set</string>
     <string name="world_ao_section_animation_slots">Animation Slots</string>
     <string name="world_ao_section_sets">AO Sets</string>
+    <string name="world_ao_server_override_fallback">Server-side AO</string>
     <string name="world_ao_shuffle_chip">Shuffle</string>
     <string name="world_ao_sit_mode_always">Always</string>
     <string name="world_ao_sit_mode_always_summary">Always plays AO sit, even on scripted furniture and poseballs</string>
@@ -1376,6 +1375,7 @@
     <string name="world_ao_sit_mode_smart">Smart</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_stop_preview_anim_cd">Stop local preview of %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · Body AO conflict (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">Paused in Mouselook</string>
     <string name="world_ao_subtitle_no_override">Active · %1$s (no override assigned)</string>
@@ -1384,6 +1384,7 @@
         <item quantity="other">Off · %1$s (%2$d anims)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · Server AO conflict (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Yielded to %1$s</string>
@@ -1391,8 +1392,8 @@
     <string name="world_ao_tab_slots">AO Slots</string>
     <string name="world_ao_transport_idle_format">Active: %1$s</string>
     <string name="world_ao_transport_off">Client AO Off</string>
-    <string name="world_ao_yield_hud_summary">Pauses client AO when a worn scripted HUD animates your avatar</string>
-    <string name="world_ao_yield_hud_title">Yield to Worn HUD AO</string>
+    <string name="world_ao_yield_hud_summary">Pauses client AO when a worn HUD, body-attachment AO, or server-side override animates your avatar</string>
+    <string name="world_ao_yield_hud_title">Yield to External AO</string>
     <string name="world_area_search_action_clear_beacon">Clear beacon</string>
     <string name="world_area_search_action_derez">Derez</string>
     <string name="world_area_search_action_deselect">Deselect</string>
@@ -1593,6 +1594,17 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
     <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
     <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_beacon_chip_clear_cd">Clear beacon: %1$s</string>
+    <plurals name="world_beacon_chip_clear_cd_with_distance">
+        <item quantity="one">Clear beacon: %1$s, %2$d meter</item>
+        <item quantity="other">Clear beacon: %1$s, %2$d meters</item>
+    </plurals>
+    <string name="world_beacon_chip_clear_fallback_cd">Clear active beacon</string>
+    <plurals name="world_beacon_chip_clear_fallback_cd_with_distance">
+        <item quantity="one">Clear active beacon, %1$d meter</item>
+        <item quantity="other">Clear active beacon, %1$d meters</item>
+    </plurals>
+    <string name="world_beacon_chip_distance_suffix">· %1$dm</string>
     <string name="world_beacon_media">Media</string>
     <string name="world_beacon_media_title">Media Source Beacons</string>
     <string name="world_beacon_particle">Particles</string>
@@ -1846,7 +1858,10 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Studio plan contains %1$d prim, exceeding the maximum allowed limit of %2$d prims.</item>
+        <item quantity="other">Studio plan contains %1$d prims, exceeding the maximum allowed limit of %2$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">Root prim index %1$d is out of range for %2$d prim.</item>
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
@@ -1953,6 +1968,7 @@
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
+    <string name="world_build_studio_box_select">Box Select</string>
     <string name="world_build_studio_browse">Browse</string>
     <string name="world_build_studio_bulk_content_perms_all">All</string>
     <string name="world_build_studio_bulk_content_perms_apply">Apply to Matching Items</string>
@@ -1976,10 +1992,14 @@
         <item quantity="other">%1$d modifiable prims</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permissions</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Updating %1$d of %2$d matching items · %3$d skipped</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Updating %1$d of %2$d matching item · %3$d skipped</item>
+        <item quantity="other">Updating %1$d of %2$d matching items · %3$d skipped</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Scope</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Entire Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Selected Prim</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">Select at least one asset type to apply permissions.</string>
     <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
     <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
@@ -2032,9 +2052,14 @@
     <string name="world_build_studio_close">Close</string>
     <string name="world_build_studio_copy_all_to_inventory">Copy All to Inventory</string>
     <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_copy_center">Center Copy</string>
     <string name="world_build_studio_copy_face">Copy Face</string>
+    <string name="world_build_studio_copy_keep_tool">Keep Tool Selected</string>
+    <string name="world_build_studio_copy_pill_hint">Tap a surface to copy selection</string>
     <string name="world_build_studio_copy_position_cd">Copy position</string>
+    <string name="world_build_studio_copy_rotate">Rotate Copy</string>
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
+    <string name="world_build_studio_copy_selection">Copy Selection</string>
     <string name="world_build_studio_copy_shape">Copy Shape</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
@@ -2246,6 +2271,9 @@
     <string name="world_build_studio_mapping">Mapping</string>
     <string name="world_build_studio_mapping_default">Default</string>
     <string name="world_build_studio_mapping_planar">Planar</string>
+    <string name="world_build_studio_marquee_none_found">No eligible objects in selection box</string>
+    <string name="world_build_studio_marquee_pill_drag">Drag to box-select</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · %1$d selected</string>
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
@@ -2628,12 +2656,17 @@
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
+    <string name="world_build_studio_status_box_select_off">Box Select off</string>
+    <string name="world_build_studio_status_box_select_on">Box Select active — drag across viewport to select</string>
     <string name="world_build_studio_status_changed_shape">Changed shape to %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Cleared multi-select</string>
     <string name="world_build_studio_status_cleared_pbr_override">Cleared PBR override on %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Commit failed for %1$s. Reverted to last saved values.</string>
     <string name="world_build_studio_status_committed_pbr_override">Committed PBR override to %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Copied selection onto surface</string>
     <string name="world_build_studio_status_copied_to_inventory">Copied %1$s to Inventory</string>
+    <string name="world_build_studio_status_copy_selection_off">Copy Selection off</string>
+    <string name="world_build_studio_status_copy_selection_on">Copy Selection active — tap a surface to rez copies</string>
     <string name="world_build_studio_status_created_new_script">Created New Script in prim</string>
     <string name="world_build_studio_status_delink_requested">Delink requested</string>
     <string name="world_build_studio_status_duplicated_object">Duplicated object</string>
@@ -2670,6 +2703,12 @@
     <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
     <string name="world_build_studio_swatch_clear">Clear</string>
+    <string name="world_build_studio_swatch_clear_confirm_action">Clear Unpinned</string>
+    <plurals name="world_build_studio_swatch_clear_confirm_message">
+        <item quantity="one">Remove %1$d unpinned swatch from the tray? Pinned swatches will remain saved.</item>
+        <item quantity="other">Remove %1$d unpinned swatches from the tray? Pinned swatches will remain saved.</item>
+    </plurals>
+    <string name="world_build_studio_swatch_clear_confirm_title">Clear Unpinned Swatches?</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="one">%1$d / %2$d swatch</item>
         <item quantity="other">%1$d / %2$d swatches</item>
@@ -2683,6 +2722,7 @@
     <string name="world_build_studio_swatch_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_swatch_pick_face">Pick Face</string>
     <string name="world_build_studio_swatch_pin_cd">Pin swatch</string>
+    <string name="world_build_studio_swatch_removed_notice">Removed swatch “%1$s”</string>
     <string name="world_build_studio_swatch_sampled_status">Sampled %1$s</string>
     <string name="world_build_studio_swatch_save">Save</string>
     <string name="world_build_studio_swatch_saved_status">Saved swatch %1$s</string>
@@ -2850,6 +2890,11 @@
     <string name="world_confirm_derender_perm_action">Derender (Perm)</string>
     <string name="world_confirm_derender_perm_message">Permanently hides \"%1$s\" from your 3D view and adds it to your local Asset Blacklist until you remove it.</string>
     <string name="world_confirm_derender_perm_title">Permanently Derender?</string>
+    <plurals name="world_confirm_reset_scripts_message">
+        <item quantity="one">Reset %2$d script on %1$s? Live script state and memory will be cleared.</item>
+        <item quantity="other">Reset %2$d scripts on %1$s? Live script state and memory will be cleared.</item>
+    </plurals>
+    <string name="world_confirm_reset_scripts_title">Reset Scripts?</string>
     <string name="world_confirm_return_action">Return</string>
     <string name="world_confirm_return_object_message">Returns \"%1$s\" from the region to its owner\'s Lost and Found folder. This action runs on the simulator.</string>
     <string name="world_confirm_return_object_title">Return Object to Owner?</string>
@@ -3083,9 +3128,15 @@
         <item quantity="other">%1$d selected</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">Clear search</string>
+    <string name="world_gestures_create_unavailable_banner">New gestures cannot be created yet — your gestures folder is not available.</string>
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
+    <string name="world_gestures_dismiss_error_cd">Dismiss error</string>
     <string name="world_gestures_done_selecting">Done</string>
+    <string name="world_gestures_empty_active_title">No active gestures</string>
+    <string name="world_gestures_empty_inventory_search_title">No inventory matches</string>
+    <string name="world_gestures_empty_inventory_title">No inventory gestures</string>
+    <string name="world_gestures_empty_search_title">No matching gestures</string>
     <string name="world_gestures_enable_action">Enable gestures</string>
     <string name="world_gestures_enabled_label">Gestures enabled</string>
     <string name="world_gestures_fallback_name">Gesture %1$s</string>
@@ -3343,6 +3394,7 @@
     <string name="world_inspect_attachments_creator_profile">Creator Profile</string>
     <string name="world_inspect_attachments_derender_cd">Derender %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Derender Temp</string>
+    <string name="world_inspect_attachments_empty_title">No worn attachments</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d attachment</item>
         <item quantity="other">%1$s · %2$s ARC · %3$d attachments</item>
@@ -3352,6 +3404,7 @@
     <string name="world_inspect_attachments_mesh_badge">Mesh</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s tris</string>
     <string name="world_inspect_attachments_no_matches">No matching attachments.</string>
+    <string name="world_inspect_attachments_no_matches_title">No matching attachments</string>
     <string name="world_inspect_attachments_owner_profile">Owner Profile</string>
     <string name="world_inspect_attachments_search_placeholder">Search attachments or creators</string>
     <string name="world_inspect_attachments_sort_attach_point">Attach Point</string>
@@ -3803,7 +3856,10 @@
     <string name="world_map_landmark_saved_pinned">Landmark saved and pinned to Favorites</string>
     <string name="world_map_landmarks_all">All</string>
     <string name="world_map_landmarks_empty">No landmarks loaded yet. Bookmark your current spot or open Inventory Landmarks.</string>
+    <string name="world_map_landmarks_empty_favorites">No favorite landmarks yet.</string>
     <string name="world_map_landmarks_empty_filtered">No landmarks match \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">No matching landmarks</string>
+    <string name="world_map_landmarks_empty_title">No landmarks yet</string>
     <string name="world_map_landmarks_favorites">Favorites</string>
     <string name="world_map_landmarks_filter">Filter landmarks…</string>
     <string name="world_map_landmarks_locate">Locate</string>
@@ -4405,6 +4461,7 @@
     <string name="world_phototools_quality_ssr_title">Screen-Space Reflections (SSR)</string>
     <string name="world_phototools_quality_thermal_note">SSAO, TAA, and SSR are paused while thermal protection is active.</string>
     <string name="world_phototools_reset_cam">Reset Cam</string>
+    <string name="world_phototools_reset_cam_feedback">Camera reset to standard framing (FOV 60°, roll 0°).</string>
     <string name="world_phototools_reset_look">Reset Look</string>
     <string name="world_phototools_saturation_label">Saturation</string>
     <string name="world_phototools_save_look">Save Look</string>

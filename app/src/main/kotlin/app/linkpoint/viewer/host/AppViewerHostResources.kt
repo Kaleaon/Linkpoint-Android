@@ -72,6 +72,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
@@ -445,6 +446,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC -> R.string.quick_routine_trigger_source_nfc
         ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI -> R.string.quick_routine_trigger_source_uri
         ViewerHostStringKey.SERVICE_ACTION_DISCONNECT -> R.string.service_action_disconnect
+        ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL -> R.string.service_action_disconnect_all
         ViewerHostStringKey.SERVICE_ACTION_EVACUATE -> R.string.service_action_evacuate
         ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO -> R.string.service_action_mute_audio
         ViewerHostStringKey.SERVICE_ACTION_MUTE_READOUT -> R.string.service_action_mute_readout
@@ -496,9 +498,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_EXTERNAL -> R.string.settings_cache_operation_already_external
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_ALREADY_INTERNAL -> R.string.settings_cache_operation_already_internal
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED -> R.string.settings_cache_operation_clear_all_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING -> R.string.settings_cache_operation_clear_all_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_all_relog_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RUNNING -> R.string.settings_cache_operation_clear_all_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS -> R.string.settings_cache_operation_clear_all_success
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED -> R.string.settings_cache_operation_clear_failed
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING -> R.string.settings_cache_operation_clear_relog_running
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED -> R.string.settings_cache_operation_clear_relog_sign_in_required
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS -> R.string.settings_cache_operation_clear_relog_success
+        ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT -> R.string.settings_cache_operation_clear_relog_timeout
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING -> R.string.settings_cache_operation_clear_running
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SKIPPED -> R.string.settings_cache_operation_clear_skipped
         ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS -> R.string.settings_cache_operation_clear_success
@@ -568,6 +576,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_MCP_HUD_UNTRUSTED_RELAY_IDENTITY -> R.string.settings_mcp_hud_untrusted_relay_identity
         ViewerHostStringKey.SETTINGS_MCP_HUD_WANTS_TO_RUN -> R.string.settings_mcp_hud_wants_to_run
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE -> R.string.settings_outfits_appearance_body_shape
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_FAVORITES -> R.string.settings_outfits_appearance_favorites
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SAVED -> R.string.settings_outfits_appearance_saved
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS -> R.string.settings_outfits_appearance_starters
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_WORN -> R.string.settings_outfits_appearance_worn
@@ -1250,12 +1259,10 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_FAILED -> R.plurals.social_inventory_bulk_failed
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_PARTIAL -> R.plurals.social_inventory_bulk_partial
         ViewerHostPluralKey.SOCIAL_INVENTORY_BULK_SUCCEEDED -> R.plurals.social_inventory_bulk_succeeded
-        ViewerHostPluralKey.UNPACK_ACCEPTED_UNCONFIRMED_FROM -> R.plurals.unpack_accepted_unconfirmed_from
         ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED -> R.plurals.unpack_copied_and_returned
         ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER -> R.plurals.unpack_copied_into_folder
         ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY -> R.plurals.unpack_copying_to_inventory
         ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING -> R.plurals.unpack_creating_folder_and_copying
-        ViewerHostPluralKey.UNPACK_DELIVERED_FROM -> R.plurals.unpack_delivered_from
         ViewerHostPluralKey.UNPACK_ITEM_COUNT -> R.plurals.unpack_item_count
         ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED -> R.plurals.unpack_moved_and_returned
         ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER -> R.plurals.unpack_moved_into_folder

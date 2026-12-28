@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1170,6 +1172,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.RlvaEditRestricted ->
+        stringResource(R.string.world_drop_err_rlva_edit)
+
     StudioPlanPreflightBlocker.AnchorUnavailable ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
@@ -1499,7 +1504,11 @@ internal fun RezStudioPlanProgressSection(
                     .height(8.dp)
                     .clip(look.tileShape)
                     .background(cs.surfaceVariant)
-                    .semantics(mergeDescendants = true) {},
+                    .testTag("rez_studio_plan_progress_bar")
+                    .semantics(mergeDescendants = true) {
+                        progressBarRangeInfo =
+                            ProgressBarRangeInfo(current = fraction, range = 0f..1f)
+                    },
             ) {
                 Box(
                     modifier = Modifier
@@ -1517,6 +1526,7 @@ internal fun RezStudioPlanProgressSection(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),
             )
         }
     }

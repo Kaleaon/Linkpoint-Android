@@ -6,8 +6,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -19,9 +21,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -258,7 +257,7 @@ class InventoryPushAndFetchRefreshTest {
                 return HttpResponse(200, Llsd.toXml(mapOf("folders" to emptyList<Any>())).toByteArray())
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -401,7 +400,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -688,7 +687,7 @@ class InventoryPushAndFetchRefreshTest {
                 }
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -820,7 +819,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             // Connect with an inventory skeleton that has ONLY root (neither Objects nor Trash loaded yet).
@@ -979,7 +978,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1097,7 +1096,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1501,5 +1500,97 @@ class InventoryPushAndFetchRefreshTest {
         assertEquals(listOf(copyable2, noCopy), missingPropsResult.eligibleItems)
         assertEquals(1, missingPropsResult.movableCount)
         assertEquals(0, missingPropsResult.skippedNoCopyCount)
+    }
+
+    @Test
+    fun copyTaskInventoryToFolderRejectsInvalidDestinationsWithoutSendingUdp(): Unit = runBlocking {
+        val sim = FakeSim()
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val librarySubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
+        val unknownFolderId = UUID.fromString("00000000-0000-4000-8000-000000000999")
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val notices = session.notices.recordIn(scope)
+        try {
+            val login = buildLogin(sim, seedUrl = "").copy(
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+                    InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                ),
+                libraryRootId = libraryRootId.toString(),
+                librarySkeleton = listOf(
+                    InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                    InventoryFolder(librarySubfolderId, libraryRootId, "Objects", 6, 1),
+                ),
+            )
+            session.connect(login)
+            val _ = session.region.awaitState(what = "region") { it != null }
+            sim.packets.clear()
+
+            val invalidCases = listOf(
+                Messages.NULL_UUID to SessionNoticeReason.DestinationFolderNotFound,
+                unknownFolderId to SessionNoticeReason.DestinationFolderNotFound,
+                librarySubfolderId to SessionNoticeReason.CannotPlaceInLibrary,
+                currentOutfitId to SessionNoticeReason.CannotPlaceInCurrentOutfit,
+                trashId to SessionNoticeReason.UseMoveToTrashForTrash,
+            )
+
+            for ((invalidFolderId, expectedReason) in invalidCases) {
+                val noticesBefore = notices.value.size
+                val thrown = runCatching {
+                    session.copyTaskInventoryToFolder(
+                        localId = 7070L,
+                        folderId = invalidFolderId,
+                        itemId = UUID.randomUUID(),
+                    )
+                }.exceptionOrNull()
+                assertTrue(
+                    "Expected IllegalArgumentException for destination $invalidFolderId, got $thrown",
+                    thrown is IllegalArgumentException,
+                )
+                val _ = notices.awaitState(what = "typed notice $expectedReason for destination $invalidFolderId") { list ->
+                    list.drop(noticesBefore)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .any { it.typedReason == expectedReason }
+                }
+            }
+
+            assertEquals(
+                "Invalid destination folders must send zero MoveTaskInventory packets",
+                0,
+                sim.packets.count { it.first == Msg.MoveTaskInventory },
+            )
+            assertEquals(
+                "Invalid destination folders must schedule zero RequestTaskInventory packets",
+                0,
+                sim.packets.count { it.first == Msg.RequestTaskInventory },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
     }
 }

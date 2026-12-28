@@ -66,7 +66,10 @@ class VirtualTouchJoystickContractTest {
         assertTrue("Must hold horizontalMode via rememberUpdatedState", joystick.contains("rememberUpdatedState(horizontalMode)"))
         assertTrue("Must hold maxRadiusPx via rememberUpdatedState", joystick.contains("rememberUpdatedState(maxRadiusPx)"))
         assertTrue("Must hold onStateChanged via rememberUpdatedState", joystick.contains("rememberUpdatedState(onStateChanged)"))
-        assertTrue("Must use pointerInput(Unit) so mode/density changes do not cancel mid-drag", joystick.contains(".pointerInput(Unit)"))
+        assertTrue(
+            "Must key pointerInput on effectiveInputEnabled so focus/enable drops cancel drags while mode/density changes do not",
+            joystick.contains(".pointerInput(effectiveInputEnabled)"),
+        )
         assertTrue("Must reset state inside finally block on gesture cancellation", joystick.contains("} finally {") && joystick.contains("currentOnStateChanged(TouchJoystickState.NEUTRAL)"))
         assertTrue("Must align runRingRadius to maxRadiusPx via runRingRadiusPx", joystick.contains("VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)"))
     }
@@ -224,6 +227,84 @@ class VirtualTouchJoystickContractTest {
 
         assertTrue(
             "Mac Aqua joystick contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frostedJoystickIdleKnobAndRecessedBaseResolveOpaqueWhenGlassDisabled() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected at least one FROSTED layout pack", frostedPacks.isNotEmpty())
+
+        val joystickSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt")
+        assertTrue(
+            "VirtualTouchJoystick idle knob opaqueFallback must include SurfaceTreatment.FROSTED",
+            joystickSource.contains(
+                "opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled",
+            ),
+        )
+
+        val failures = mutableListOf<String>()
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val tag = "${pack.key}/${palette.key}"
+
+                val idleKnobGlassOff = resolveJoystickIdleKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    opaqueFallback = true,
+                )
+                if (idleKnobGlassOff.alpha != 1f) {
+                    failures += "$tag: idle knob with glassEnabled=false expected alpha 1.0f, got ${idleKnobGlassOff.alpha}"
+                }
+
+                val idleKnobGlassOn = resolveJoystickIdleKnobFillColor(
+                    colorScheme = cs,
+                    look = look,
+                    opaqueFallback = false,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && kotlin.math.abs(idleKnobGlassOn.alpha - JOYSTICK_IDLE_KNOB_FILL_ALPHA) > 0.01f) {
+                    failures += "$tag: idle knob with glassEnabled=true expected alpha ~$JOYSTICK_IDLE_KNOB_FILL_ALPHA, got ${idleKnobGlassOn.alpha}"
+                }
+
+                val recessedGlassOff = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    isPressed = false,
+                    isRunDetent = false,
+                    opaqueBaseFill = true,
+                    look = look,
+                    recessed = true,
+                    glassEnabled = false,
+                )
+                if (recessedGlassOff.baseFill.alpha != 1f) {
+                    failures += "$tag: recessed baseFill with glassEnabled=false expected alpha 1.0f, got ${recessedGlassOff.baseFill.alpha}"
+                }
+
+                val recessedGlassOn = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    isPressed = false,
+                    isRunDetent = false,
+                    opaqueBaseFill = false,
+                    look = look,
+                    recessed = true,
+                    glassEnabled = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && recessedGlassOn.baseFill.alpha >= 1f) {
+                    failures += "$tag: recessed baseFill with glassEnabled=true should stay translucent, got ${recessedGlassOn.baseFill.alpha}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted joystick opaque fallback failures (${failures.size}):\n" +
                 failures.take(20).joinToString("\n"),
             failures.isEmpty(),
         )

@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">Compra de tierra bloqueada: %1$s</string>
     <string name="commerce_buy_land_sale_price">Precio de venta</string>
     <string name="commerce_buy_land_select_group">Seleccionar Grupo Eligible</string>
-    <string name="commerce_buy_land_sent">Solicitud de compra de paquete enviado para L$ %1$s.</string>
+    <string name="commerce_buy_land_sent">Solicitud de compra de parcela enviada por L$ %1$s.</string>
     <string name="commerce_buy_land_shortfall">Saldo insuficiente: faltan L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Comprar Tierra</string>
@@ -238,7 +238,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Contenido de la nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Título de la nota</string>
     <string name="commerce_inventory_shopping_too_retry">Reintentar</string>
-    <string name="commerce_inventory_shopping_too_saving">Salvando…</string>
+    <string name="commerce_inventory_shopping_too_saving">Guardando…</string>
     <string name="commerce_ledger_amount">Importe</string>
     <string name="commerce_ledger_projected_balance">Saldo proyectado</string>
     <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>

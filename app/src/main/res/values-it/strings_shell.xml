@@ -237,6 +237,7 @@
         <item quantity="other">%1$s amici</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Nessun amico disponibile</string>
+    <string name="event_ready_kit_friends_empty_title">Nessun amico da invitare</string>
     <string name="event_ready_kit_friends_label">Amici da invitare</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selezionati</string>
     <string name="event_ready_kit_friends_picker_title">Seleziona amici da invitare</string>
@@ -1683,6 +1684,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Stato griglia in tempo reale</string>
     <string name="shell_help_no_region">Nessuna regione</string>
     <string name="shell_help_no_support_links">Questa griglia non pubblica link di supporto esterni.</string>
+    <string name="shell_help_no_support_links_title">Nessun link di supporto</string>
     <string name="shell_help_open_diagnostics">Apri diagnostica e segnalazioni bug</string>
     <string name="shell_help_support_links_title">Link di supporto e griglia</string>
     <string name="shell_help_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
@@ -2000,7 +2002,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu account (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un collegamento esterno ha richiesto un teletrasporto in-world verso questa regione e coordinate. Conferma per teletrasportarti ora.</string>
     <string name="shell_root_auto_reply">Risposta automatica</string>
@@ -2025,7 +2026,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Solo su invito</string>
     <string name="shell_root_group_open_enrollment">Iscrizione aperta</string>
     <string name="shell_root_ignore">Ignora</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Posizione nascosta</string>
     <string name="shell_root_log_out">Disconnetti</string>
@@ -2270,7 +2270,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Impossibile sedersi su \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Impossibile prendere \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Richiesta inviata per prendere \"%1$s\" nell\'inventario</string>
-    <string name="split_detail_object_taken_notice">\"%1$s\" spostato nell’inventario</string>
     <string name="split_detail_object_task_inventory_empty">Nessun contenuto in questo oggetto.</string>
     <string name="split_detail_object_task_inventory_loading">Caricamento contenuto dell\'oggetto…</string>
     <string name="split_detail_object_task_inventory_refresh">Aggiorna</string>

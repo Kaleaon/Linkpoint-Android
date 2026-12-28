@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -603,7 +601,7 @@ fun InlineTranscriptSearchBar(
                                 .testTag("${currentTestTagPrefix.value}_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Cancel,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.chat_inline_search_clear_cd),
                                 tint = inputCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -652,7 +650,7 @@ fun InlineTranscriptSearchBar(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 6.dp, bottom = bottomPadding),
+                                    .padding(top = LocalLinkpointDensity.current.compactSpacing, bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 searchInputField(
@@ -663,7 +661,7 @@ fun InlineTranscriptSearchBar(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
@@ -676,7 +674,7 @@ fun InlineTranscriptSearchBar(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 6.dp)
+                                            .padding(end = LocalLinkpointDensity.current.compactSpacing)
                                             .testTag("${testTagPrefix}_search_counter"),
                                     )
                                     InlineTranscriptSearchNavigationButtons(
@@ -694,8 +692,8 @@ fun InlineTranscriptSearchBar(
                                     .fillMaxWidth()
                                     .padding(
                                         start = LocalLinkpointDensity.current.screenPadding,
-                                        end = 4.dp,
-                                        top = 6.dp,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                        top = LocalLinkpointDensity.current.compactSpacing,
                                         bottom = bottomPadding,
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -711,7 +709,7 @@ fun InlineTranscriptSearchBar(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .padding(horizontal = 6.dp)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing)
                                         .testTag("${testTagPrefix}_search_counter"),
                                 )
 
@@ -730,7 +728,7 @@ fun InlineTranscriptSearchBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedButton(
@@ -888,7 +886,7 @@ internal fun ImInboxFilterBar(
         singleLine = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 4.dp)
+            .padding(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .worldTextInputFocus(worldInput)
             .testTag("im_inbox_search_input"),
     )

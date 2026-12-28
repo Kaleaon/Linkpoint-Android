@@ -79,18 +79,21 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
- * Propagates the paired semantic contrast color from a colored [ThemedSurface]
- * (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or `errorContainer`) or an opaque
- * colored [PanelChromeHeader] (such as `HeadStyle.SWEEP`) to descendant [ThemedButton] controls
- * with [ThemedButtonVariant.OUTLINED] or [ThemedButtonVariant.PRIMARY]. Standard surfaces reset
- * this local to `null` so nested cards restore default surface calibration.
+ * Propagates the paired semantic contrast color from a colored [ThemedSurface], [ThemedCard], or
+ * [ThemedClickableSurface] (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or
+ * `errorContainer`) or an opaque colored [PanelChromeHeader] (such as `HeadStyle.SWEEP`) to
+ * descendant [ThemedButton] controls with [ThemedButtonVariant.OUTLINED],
+ * [ThemedButtonVariant.PRIMARY], [ThemedButtonVariant.TONAL], or [ThemedButtonVariant.TEXT].
+ * Standard surfaces reset this local to `null` so nested cards restore default surface calibration.
  */
 internal val LocalThemedContainerContrastColor = compositionLocalOf<Color?> { null }
 
 /**
  * Propagates the opaque host container background color paired with
- * [LocalThemedContainerContrastColor] so [ThemedButtonVariant.PRIMARY] only adapts when its
- * default primary fill collides with the host container below [ResolvedLook.chromeFloor].
+ * [LocalThemedContainerContrastColor] so [ThemedButtonVariant.PRIMARY] and
+ * [ThemedButtonVariant.TONAL] only adapt when their default fills collide with the host container
+ * below [ResolvedLook.chromeFloor], and [ThemedButtonVariant.TEXT] verifies enabled and disabled
+ * foreground contrast against the host background.
  */
 internal val LocalThemedContainerBackgroundColor = compositionLocalOf<Color?> { null }
 
@@ -251,6 +254,21 @@ fun ThemedButton(
     } else {
         null
     }
+    val adaptedTonalColors = if (
+        colors == null &&
+        variant == ThemedButtonVariant.TONAL &&
+        containerContrastColor != null
+    ) {
+        resolveThemedContainerTonalButtonColors(
+            containerContrastColor = containerContrastColor,
+            containerBackgroundColor = containerBackgroundColor,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        null
+    }
     val resolvedColors = if (colors != null) {
         calibrateThemedButtonColors(
             colors = colors,
@@ -266,12 +284,31 @@ fun ThemedButton(
             colorScheme = cs,
             stateTokens = stateTokens,
         )
+    } else if (variant == ThemedButtonVariant.TEXT && containerContrastColor != null) {
+        val (textContent, textDisabledContent) = resolveThemedContainerTextButtonColors(
+            containerContrastColor = containerContrastColor,
+            containerBackgroundColor = containerBackgroundColor,
+            stateTokens = stateTokens,
+        )
+        ButtonDefaults.textButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = textContent,
+            disabledContainerColor = stateTokens.buttonTextDisabledContainerColor,
+            disabledContentColor = textDisabledContent,
+        )
     } else if (adaptedPrimaryColors != null) {
         ButtonDefaults.buttonColors(
             containerColor = adaptedPrimaryColors.first,
             contentColor = adaptedPrimaryColors.second,
             disabledContainerColor = stateTokens.buttonPrimaryDisabledContainerColor,
             disabledContentColor = stateTokens.buttonPrimaryDisabledContentColor,
+        )
+    } else if (adaptedTonalColors != null) {
+        ButtonDefaults.filledTonalButtonColors(
+            containerColor = adaptedTonalColors.first,
+            contentColor = adaptedTonalColors.second,
+            disabledContainerColor = stateTokens.buttonTonalDisabledContainerColor,
+            disabledContentColor = stateTokens.buttonTonalDisabledContentColor,
         )
     } else {
         resolveThemedButtonColors(variant, look, cs, stateTokens)
@@ -653,6 +690,77 @@ internal fun resolveThemedContainerPrimaryButtonColors(
     return adaptedContainer to adaptedContent
 }
 
+internal fun resolveThemedContainerTextButtonColors(
+    containerContrastColor: Color,
+    containerBackgroundColor: Color?,
+    stateTokens: ThemedControlStateTokens,
+): Pair<Color, Color> {
+    val hostBg = containerBackgroundColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?.copy(alpha = 1f)
+    val enabledContent = if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = containerContrastColor.copy(alpha = 1f),
+            bg = hostBg,
+            minRatio = ColorContrast.textFloor(stateTokens.highContrast),
+        )
+    } else {
+        containerContrastColor
+    }
+    val disabledContent = if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(enabledContent, hostBg, 0.32f),
+            bg = hostBg,
+            minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+        )
+    } else {
+        stateTokens.buttonTextDisabledContentColor
+    }
+    return enabledContent to disabledContent
+}
+
+internal fun resolveThemedContainerTonalButtonColors(
+    containerContrastColor: Color,
+    containerBackgroundColor: Color?,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+): Pair<Color, Color>? {
+    val hostBg = containerBackgroundColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?.copy(alpha = 1f)
+        ?: return null
+    val defaultFill = if (look.tonalButtonContainer.alpha < 1f) {
+        ColorContrast.compositeOver(look.tonalButtonContainer, hostBg)
+    } else {
+        look.tonalButtonContainer.copy(alpha = 1f)
+    }
+    if (ColorContrast.contrastRatio(defaultFill, hostBg) >= look.chromeFloor) {
+        return null
+    }
+    val adaptedContainer = ColorContrast.ensureMinContrast(
+        fg = containerContrastColor.copy(alpha = 1f),
+        bg = hostBg,
+        minRatio = look.chromeFloor,
+    )
+    val textFloor = ColorContrast.textFloor(stateTokens.highContrast)
+    val adaptedContent = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        ColorContrast.bestOnGlossedColor(
+            base = adaptedContainer,
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
+            preferred = hostBg,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = adaptedContainer,
+            preferred = hostBg,
+            alternate = colorScheme.onSurface,
+            minRatio = textFloor,
+        )
+    }
+    return adaptedContainer to adaptedContent
+}
+
 internal fun resolvePanelHeaderContainerContrastColor(style: PanelChromeStyle): Color? = if (
     !style.useMacAquaPinstripeHeader &&
     style.headerBackground != Color.Transparent &&
@@ -961,6 +1069,7 @@ fun ThemedFilledTonalIconButton(
     playInteractionSound: Boolean = true,
     active: Boolean = false,
     drawBevelRim: Boolean = true,
+    frostedBorderColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1035,7 +1144,10 @@ fun ThemedFilledTonalIconButton(
             baseContainer = baseContainer,
             alpha = 0.80f,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            rawBorderColor = cs.outlineVariant,
+            rawBorderColor = resolveFrostedIconButtonBorderColor(
+                frostedBorderColor = frostedBorderColor,
+                colorScheme = cs,
+            ),
             look = look,
             highlight = lp.specularHighlight,
             isLight = lp.isLight,
@@ -1044,6 +1156,11 @@ fun ThemedFilledTonalIconButton(
         null
     }
     val nestedFrostedIconButton = useNestedFrostedInset && baseContainer != Color.Transparent
+    val nestedInsetFill = if (nestedFrostedIconButton) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    } else {
+        Color.Unspecified
+    }
     val frostedModifier = when {
         frostedButtonSurface != null ->
             Modifier
@@ -1064,7 +1181,16 @@ fun ThemedFilledTonalIconButton(
         nestedFrostedIconButton ->
             Modifier
                 .clip(shape)
-                .border(border = resolveFrostedInsetBorder(look = look, colorScheme = cs), shape = shape)
+                .border(
+                    border = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = frostedBorderColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        insetColor = nestedInsetFill,
+                    ),
+                    shape = shape,
+                )
 
         else -> Modifier
     }
@@ -1102,17 +1228,16 @@ fun ThemedFilledTonalIconButton(
         )
 
         nestedFrostedIconButton -> {
-            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
             resolvedColors.copy(
-                containerColor = insetFill,
+                containerColor = nestedInsetFill,
                 contentColor = calibrateNestedFrostedForeground(
                     rawForeground = resolvedColors.contentColor,
                     look = look,
                     colorScheme = cs,
                     isLight = lp.isLight,
-                    insetColor = insetFill,
+                    insetColor = nestedInsetFill,
                 ),
-                disabledContainerColor = insetFill.copy(alpha = insetFill.alpha * 0.6f),
+                disabledContainerColor = nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f),
             )
         }
 
@@ -1124,6 +1249,20 @@ fun ThemedFilledTonalIconButton(
             containerColor = Color.Transparent,
             contentColor = aquaGelStyle.contentColor ?: resolvedColors.contentColor,
         )
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && !useNestedFrostedInset ->
+            resolvedColors.copy(
+                containerColor = if (resolvedColors.containerColor != Color.Transparent && resolvedColors.containerColor.alpha > 0f) {
+                    resolvedColors.containerColor.copy(alpha = 1f)
+                } else {
+                    resolvedColors.containerColor
+                },
+                disabledContainerColor = if (resolvedColors.disabledContainerColor != Color.Transparent && resolvedColors.disabledContainerColor.alpha > 0f) {
+                    resolvedColors.disabledContainerColor.copy(alpha = 1f)
+                } else {
+                    resolvedColors.disabledContainerColor
+                },
+            )
 
         else -> resolvedColors
     }

@@ -230,6 +230,7 @@ internal fun PostDisconnectChatSheet(
         closeTestTag = "post_disconnect_chat_close",
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -533,6 +534,7 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
+            val retainedFriendIds = rememberFriendIds(host)
             if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
@@ -550,6 +552,8 @@ internal fun PostDisconnectChatSheet(
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                    chatTextColors = chatDisplayPrefs.chatTextColors,
+                    friendIds = retainedFriendIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -578,6 +582,8 @@ internal fun PostDisconnectChatSheet(
                             chatFontSize = chatDisplayPrefs.chatFontSize,
                             showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                             showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                            chatTextColors = chatDisplayPrefs.chatTextColors,
+                            friendIds = retainedFriendIds,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

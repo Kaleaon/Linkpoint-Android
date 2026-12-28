@@ -113,7 +113,7 @@
     <string name="chat_link_open_specific_link">Link öffnen: %1$s</string>
     <string name="chat_logs_channels_more_cd">Weitere Protokollkanäle (%1$d)</string>
     <string name="contacts_open_link_failed">Keine App zum Öffnen dieses Links verfügbar.</string>
-    <string name="core_appearance_bake_in_progress">Aussehen wird gebacken…</string>
+    <string name="core_appearance_bake_in_progress">Aussehen-Bake läuft…</string>
     <string name="core_appearance_bake_requesting">Grid-Aussehens-Bake wird angefordert…</string>
     <string name="core_appearance_bake_syncing_shape">Körperform wird mit dem Grid synchronisiert…</string>
     <string name="core_appearance_failed_grid_bake_http">Grid-Bake fehlgeschlagen (HTTP %1$d)</string>
@@ -139,14 +139,14 @@
     <string name="core_appearance_failed_worn_shape_no_modify">Getragene Form ist nicht änderbar — stattdessen „Als neu speichern“ verwenden</string>
     <string name="core_appearance_save_new_shape">Neue Form wird im Inventar gespeichert…</string>
     <string name="core_appearance_save_new_wearable">Neue %1$s wird gespeichert…</string>
-    <string name="core_appearance_success_baked_on_grid">Aussehen im Grid gebacken</string>
+    <string name="core_appearance_success_baked_on_grid">Aussehen-Bake im Grid abgeschlossen</string>
     <string name="core_appearance_success_saved_and_equipped_new_shape">Neue Form \'%1$s\' gespeichert und angelegt</string>
     <string name="core_appearance_success_saved_and_synced_shape">Form gespeichert und mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_saved_body_shape">Körperform \'%1$s\' gespeichert und mit dem Grid synchronisiert</string>
-    <string name="core_appearance_success_saved_new_shape_baked">Neue Form \'%1$s\' gespeichert und im Grid gebacken</string>
+    <string name="core_appearance_success_saved_new_shape_baked">Neue Form \'%1$s\' gespeichert und im Grid verarbeitet</string>
     <string name="core_appearance_success_saved_new_shape_synced">Neue Form \'%1$s\' gespeichert und mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_saved_wearable">%1$s \'%2$s\' gespeichert</string>
-    <string name="core_appearance_success_saved_wearable_copy_baked">Kopie \'%1$s\' gespeichert und im Grid gebacken</string>
+    <string name="core_appearance_success_saved_wearable_copy_baked">Kopie \'%1$s\' gespeichert und im Grid verarbeitet</string>
     <string name="core_appearance_success_synced_body_shape">Körperform mit dem Grid synchronisiert</string>
     <string name="core_appearance_success_synced_to_grid">Aussehen mit dem Grid synchronisiert</string>
     <string name="core_appearance_upload_shape">Form wird ins Grid hochgeladen…</string>
@@ -397,6 +397,7 @@
     <string name="core_notice_rlva_edit_restricted">Das Bearbeiten von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa-Einschränkung aktiv: Umgebungseinstellungen können nicht geändert werden</string>
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
+    <string name="core_notice_rlva_gesture_restricted">Das Abspielen von Gesten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_im_restricted">RLVa-Einschränkung aktiv: Sofortnachrichten sind blockiert</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
@@ -901,6 +902,7 @@
         <item quantity="other">+%1$d weitere</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Berechtigungssuche leeren</string>
+    <string name="group_role_abilities_search_label">Rollenfähigkeiten durchsuchen</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">%1$d Berechtigung durchsuchen…</item>
         <item quantity="other">%1$d Berechtigungen durchsuchen…</item>
@@ -1015,6 +1017,7 @@
     <string name="hop_itinerary_name_label">Tourname</string>
     <string name="hop_itinerary_new_tour">Neue Tour</string>
     <string name="hop_itinerary_no_stops_hint">Füge Stopps aus Favoriten, Landmarken, Verlauf, SLURL-Eingabe oder Kalendererinnerungen hinzu.</string>
+    <string name="hop_itinerary_no_stops_title">Noch keine Stationen</string>
     <string name="hop_itinerary_progress_summary">Besucht: %1$d/%2$d · Zurückgestellt: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Tour %1$s für die nächste Anmeldung vorgemerkt (Stopps: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Hop-Tour umbenennen</string>
@@ -1030,6 +1033,57 @@
     <string name="hover_height_decrease_cd">Niedrigere Schwebeflughöhe um 0,01 Meter</string>
     <string name="hover_height_increase_cd">Höhe des Schwebekörpers um 0,01 Meter erhöhen</string>
     <string name="hover_height_reset">Zurücksetzen</string>
+    <string name="hud_toolbar_action_ao">Animations-Override</string>
+    <string name="hud_toolbar_action_build_studio">Bau-Studio</string>
+    <string name="hud_toolbar_action_cam">Kamera</string>
+    <string name="hud_toolbar_action_eep">Umgebung</string>
+    <string name="hud_toolbar_action_fly">Fliegen</string>
+    <string name="hud_toolbar_action_friends">Freunde</string>
+    <string name="hud_toolbar_action_gestures">Gesten</string>
+    <string name="hud_toolbar_action_groups">Gruppen</string>
+    <string name="hud_toolbar_action_inventory">Inventar</string>
+    <string name="hud_toolbar_action_mini_map">Minikarte</string>
+    <string name="hud_toolbar_action_outfits">Kleidung</string>
+    <string name="hud_toolbar_action_phototools">Fotowerkzeuge</string>
+    <string name="hud_toolbar_action_places">Orte</string>
+    <string name="hud_toolbar_action_poser">Avatar-Poser</string>
+    <string name="hud_toolbar_action_posture">Haltung</string>
+    <string name="hud_toolbar_action_radar">Umgebungsradar</string>
+    <string name="hud_toolbar_action_script_debug">Skript-Debug</string>
+    <string name="hud_toolbar_action_sit">Sitzen</string>
+    <string name="hud_toolbar_action_snapshot">Schnappschuss</string>
+    <string name="hud_toolbar_action_teleport_home">Nach Hause teleportieren</string>
+    <string name="hud_toolbar_action_terrain">Gelände</string>
+    <string name="hud_toolbar_action_world_map">Weltkarte</string>
+    <string name="hud_toolbar_action_worn_huds">Getragene HUDs</string>
+    <string name="hud_toolbar_active_section_header">AKTIV AM DOCK %1$s (%2$d)</string>
+    <string name="hud_toolbar_add_action_cd">%1$s zum Dock hinzufügen</string>
+    <string name="hud_toolbar_available_section_header">VERFÜGBARE AKTIONEN</string>
+    <string name="hud_toolbar_button_style_label">Schaltflächenstil</string>
+    <string name="hud_toolbar_buttons_title">Symbolleisten-Schaltflächen</string>
+    <string name="hud_toolbar_close_cd">Symbolleisten-Anpassung schließen</string>
+    <string name="hud_toolbar_customize_button">Symbolleisten-Schaltflächen anpassen</string>
+    <string name="hud_toolbar_dock_bottom">Unten</string>
+    <string name="hud_toolbar_dock_capacity_full">Voll (%1$d/%2$d)</string>
+    <string name="hud_toolbar_dock_left">Links</string>
+    <string name="hud_toolbar_dock_right">Rechts</string>
+    <string name="hud_toolbar_dock_selector_cd">Symbolleisten-Dockkante</string>
+    <string name="hud_toolbar_empty_dock">Noch keine Schaltflächen in diesem Dock. Tippe unten auf eine Aktion, um eine hinzuzufügen.</string>
+    <string name="hud_toolbar_long_press_hint">Symbolleisten-Schaltflächenoptionen</string>
+    <string name="hud_toolbar_menu_icons_and_labels">Symbole und Beschriftungen</string>
+    <string name="hud_toolbar_menu_icons_only">Nur Symbole</string>
+    <string name="hud_toolbar_menu_remove_button">Diese Schaltfläche entfernen</string>
+    <string name="hud_toolbar_menu_toolbar_buttons">Symbolleisten-Schaltflächen…</string>
+    <string name="hud_toolbar_move_down_cd">%1$s nach unten verschieben</string>
+    <string name="hud_toolbar_move_up_cd">%1$s nach oben verschieben</string>
+    <string name="hud_toolbar_no_matching_actions">Keine passenden Aktionen</string>
+    <string name="hud_toolbar_remove_action_cd">%1$s aus dem Dock entfernen</string>
+    <string name="hud_toolbar_reset_button">Zurücksetzen</string>
+    <string name="hud_toolbar_reset_undo">Symbolleisten-Schaltflächen auf Standard zurückgesetzt</string>
+    <string name="hud_toolbar_search_clear_cd">Suche löschen</string>
+    <string name="hud_toolbar_search_placeholder">Aktionen suchen…</string>
+    <string name="hud_toolbar_style_icons_and_labels">Symbole &amp; Namen</string>
+    <string name="hud_toolbar_style_icons_only">Nur Symbole</string>
     <string name="inbound_share_banner_from_app">Geteilt von %1$s · Bereit für JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Geteiltes Bild · Bereit für JPEG2000 (.j2c)</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -1208,7 +1262,7 @@
     <string name="inventory_bulk_verb_restoring">Wiederherstellung läuft</string>
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
-    <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_bulk_wear_add">Anziehen / Hinzufügen</string>
     <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
     <string name="inventory_clipboard_clear">Leeren</string>
@@ -1344,6 +1398,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_mutation_busy_notice">Eine andere Inventaraktion läuft bereits. Warte, bis sie abgeschlossen ist.</string>
+    <string name="inventory_mutation_offline_notice">Getrennt — verbinde dich erneut, um Änderungen anzuwenden.</string>
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
@@ -1710,6 +1766,9 @@
     <string name="more_profile_subtitle">Biografie, Empfehlungen, Gruppen und Bewohnerdetails</string>
     <string name="my_environments_active_badge">Aktiv</string>
     <string name="my_environments_empty">Keine EEP-Einstellungs-Assets in den geladenen Inventarordnern gefunden.</string>
+    <string name="my_environments_empty_filtered">Keine Umgebungen entsprechen deiner aktuellen Suche oder deinem Filter.</string>
+    <string name="my_environments_empty_filtered_title">Keine passenden Umgebungen</string>
+    <string name="my_environments_empty_title">Keine Umgebungen gefunden</string>
     <string name="my_environments_error_load_failed">Einstellungs-Asset konnte nicht geladen werden</string>
     <string name="my_environments_filter_all">Alle</string>
     <string name="my_environments_filter_day_cycle">Tageszyklus</string>
@@ -1962,6 +2021,23 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_favorites_action_add_cd">%1$s hinzufügen</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s anhängen</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s abnehmen</string>
+    <string name="outfits_favorites_action_remove_cd">%1$s aus Favoriten entfernen</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s ausziehen</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s tragen</string>
+    <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
+    <string name="outfits_favorites_status_dismiss_cd">Statusmeldung schließen</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d Kleidungsset</item>
+        <item quantity="other">%1$d Kleidungssets</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Alle</string>
+    <string name="outfits_folder_tree_back_cd">Zurück zu %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Noch keine Outfits in diesem Ordner.</string>
+    <string name="outfits_folder_tree_folders_section">Ordner (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meine Outfits</string>
     <string name="outfits_hygiene_broken_links_row">Defekte Links (%1$d)</string>
     <string name="outfits_hygiene_button">Aufräumen</string>
     <string name="outfits_hygiene_button_cd">Outfit-Aufräumprüfung öffnen</string>
@@ -2074,7 +2150,7 @@
     <string name="phototools_action_hide_hud">Verstecken HUD</string>
     <string name="phototools_action_locked_rlva">Verriegelt (RLVa)</string>
     <string name="phototools_action_my_environments">Meine Umgebungen</string>
-    <string name="phototools_action_saving">Rettung…</string>
+    <string name="phototools_action_saving">Speichern…</string>
     <string name="phototools_action_stitching">Heften…</string>
     <string name="phototools_action_upload_sl">Upload auf SL</string>
     <string name="phototools_action_uploading">Hochladen…</string>
@@ -2353,6 +2429,7 @@
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
+    <string name="service_action_disconnect_all">Alle trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
     <string name="service_action_skip_readout">Vorlesen überspringen</string>
@@ -2469,7 +2546,7 @@
     <string name="snapshot_preview_encoding_quote">Codierung von JPEG2000 &amp; Anforderung von Gebührenangebot…</string>
     <string name="snapshot_preview_fee_free">Gebühr: kostenlos</string>
     <string name="snapshot_preview_fee_paid">Bezahlt: L$%1$d</string>
-    <string name="snapshot_preview_fee_pending">Fee: Zitat zum Upload</string>
+    <string name="snapshot_preview_fee_pending">Gebühr: Angebot beim Upload</string>
     <string name="snapshot_preview_fee_quoted">Gebühr: L$%1$d</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr-API-Schlüssel</string>
     <string name="snapshot_preview_flickr_api_keys_action">API-Schlüssel</string>
@@ -2505,7 +2582,7 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr-Autorisierung abgelaufen. Bitte verbinde dein Konto erneut.</string>
     <string name="snapshot_preview_flickr_verifier_hint">Nicht automatisch zurückgekehrt? Gib den 9-stelligen Flickr-Bestätigungscode ein.</string>
     <string name="snapshot_preview_flickr_verifier_label">Bestätigungscode</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Gib den Bestätigungscode von Flickr ein.</string>
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
@@ -2566,8 +2643,10 @@
     <string name="snapshot_preview_uploading">Snapshot zum Fotoalbum hochladen…</string>
     <string name="social_identity_alt_of_badge">Alt von %1$s</string>
     <string name="social_identity_alt_single_badge">1 verknüpfter Alt</string>
-    <string name="social_identity_alts_count_badge">%1$d verknüpfte Alts</string>
-    <string name="social_identity_encounter_history_section">Begegnungsverlauf</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="one">%1$d verknüpfter Alt</item>
+        <item quantity="other">%1$d verknüpfte Alts</item>
+    </plurals>
     <string name="social_identity_link_alt_action">Alt verknüpfen</string>
     <string name="social_identity_link_alt_dialog_title">Alt mit %1$s verknüpfen</string>
     <string name="social_identity_link_alt_empty">Keine passenden Bewohner zum Verknüpfen gefunden.</string>
@@ -2580,11 +2659,20 @@
     <string name="social_identity_shared_note_label">Geteilt von verknüpftem Alt: %1$s</string>
     <string name="social_identity_unlink_alt_action">Trennen</string>
     <string name="social_identity_unlink_alt_cd">%1$s trennen</string>
-    <string name="social_recent_encounter_count_only">%1$d-mal getroffen</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="one">%1$d-mal getroffen</item>
+        <item quantity="other">%1$d-mal getroffen</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">Getroffen in %1$s, %2$s</string>
-    <string name="social_recent_encounter_parcel_region_count">Getroffen in %1$s, %2$s · %3$d-mal</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="one">Getroffen in %1$s, %2$s · %3$d-mal</item>
+        <item quantity="other">Getroffen in %1$s, %2$s · %3$d-mal</item>
+    </plurals>
     <string name="social_recent_encounter_region">Getroffen in %1$s</string>
-    <string name="social_recent_encounter_region_count">Getroffen in %1$s · %2$d-mal</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="one">Getroffen in %1$s · %2$d-mal</item>
+        <item quantity="other">Getroffen in %1$s · %2$d-mal</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar-Präsenz</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppen &amp; Konferenzen</string>
@@ -2978,7 +3066,7 @@
     <string name="uri_label_object_info">Objektinfo</string>
     <string name="uri_label_offer_teleport">Teleport anbieten</string>
     <string name="uri_label_offer_teleport_named">%1$s Teleport anbieten</string>
-    <string name="uri_label_parcel_info">Paketinformationen</string>
+    <string name="uri_label_parcel_info">Parzelleninformationen</string>
     <string name="uri_label_pay_resident">Bewohner bezahlen</string>
     <string name="uri_label_pay_resident_named">%1$s bezahlen</string>
     <string name="uri_label_place_info">Ortsinfo</string>
@@ -2994,10 +3082,10 @@
     <string name="uri_object_im_owner_label">Eigentümer</string>
     <string name="uri_object_im_teleport_cta">Teleportieren</string>
     <string name="uri_object_im_view_owner">Profil</string>
-    <string name="uri_parcel_inspector_loading">Angaben zum Ladepaket …</string>
+    <string name="uri_parcel_inspector_loading">Parzellendetails werden geladen…</string>
     <string name="uri_parcel_inspector_no_description">Keine Beschreibung.</string>
-    <string name="uri_parcel_inspector_title">Paketinformationen</string>
-    <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
+    <string name="uri_parcel_inspector_title">Parzelleninformationen</string>
+    <string name="uri_parcel_inspector_unavailable">Parzellendetails konnten nicht geladen werden.</string>
     <string name="uri_routine_confirm_body">Vor dem Ausführen dieser über %1$s ausgelösten Routine bestätigen:</string>
     <string name="uri_routine_confirm_run">Routine ausführen</string>
     <string name="uri_routine_confirm_steps_header">Schritte (%1$d)</string>
@@ -3150,7 +3238,6 @@
     <string name="world_quick_prefs_catalog_subtitle">Ausgewählte Viewer-Steuerelemente oben in den Schnelleinstellungen anpinnen.</string>
     <string name="world_quick_prefs_catalog_title">Einstellung hinzufügen</string>
     <string name="world_quick_prefs_catalog_type_choice">Auswahl</string>
-    <string name="world_quick_prefs_catalog_type_slider">Schieberegler</string>
     <string name="world_quick_prefs_catalog_type_slider_range">Schieberegler · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">Schalter</string>
     <string name="world_quick_prefs_edit_add_setting">Einstellung hinzufügen</string>
@@ -3175,7 +3262,10 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">Layout der Schnelleinstellungen zurücksetzen?</string>
     <string name="world_quick_prefs_edit_sections_header">ABSCHNITTE</string>
     <string name="world_quick_prefs_edit_show_section_cd">Abschnitt %1$s einblenden</string>
-    <string name="world_quick_prefs_edit_subtitle">Layout bearbeiten · %1$d angepinnt</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="one">Layout bearbeiten · %1$d angepinnt</item>
+        <item quantity="other">Layout bearbeiten · %1$d angepinnt</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">Alle Schnelleinstellungs-Abschnitte sind ausgeblendet. Tippe auf Bearbeiten, um sie anzupassen oder Standards wiederherzustellen.</string>
     <string name="world_quick_prefs_section_audio">Audio &amp; Töne</string>
     <string name="world_quick_prefs_section_beacons">Beacons &amp; Hervorhebungen</string>

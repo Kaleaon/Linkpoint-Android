@@ -23,7 +23,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -268,7 +267,7 @@ class AgentWearablesAndCofSyncTest {
     fun inboundAgentWearablesUpdatePopulatesWornWearablesAndIgnoresNullSlots() = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
@@ -324,7 +323,7 @@ class AgentWearablesAndCofSyncTest {
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val httpSignal = TestSignal()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls, signal = httpSignal), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
@@ -431,7 +430,7 @@ class AgentWearablesAndCofSyncTest {
                 }
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 buildHttp(
                     includeAis = false,
@@ -579,7 +578,7 @@ class AgentWearablesAndCofSyncTest {
     fun rlvaAddOutfitAndRemOutfitRestrictionsBlockWearableMutationsAndCofSync() = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
@@ -645,7 +644,7 @@ class AgentWearablesAndCofSyncTest {
             val httpSignal = TestSignal()
             val patchStarted = CompletableDeferred<Unit>()
             val allowPatchFinish = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
@@ -804,7 +803,7 @@ class AgentWearablesAndCofSyncTest {
             val shirt4AssetId = UUID.fromString("22222222-0000-4000-8000-000000000204")
             val calls = CopyOnWriteArrayList<HttpCall>()
             val httpSignal = TestSignal()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(removeFolderId, myOutfitsId, "Base Layer Outfit", -1, 1),
             )
@@ -1052,7 +1051,7 @@ class AgentWearablesAndCofSyncTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1115,7 +1114,7 @@ class AgentWearablesAndCofSyncTest {
             val httpSignal = TestSignal()
             val patchStarted = CompletableDeferred<Unit>()
             val allowPatchFinish = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Stack Outfit", -1, 1),
             )
@@ -1246,7 +1245,7 @@ class AgentWearablesAndCofSyncTest {
             val allowPreSyncPatchFinish = CompletableDeferred<Unit>()
             val postSyncPatchStarted = CompletableDeferred<Unit>()
             val allowPostSyncPatchFinish = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val login = buildLogin(sim).copy(secureSessionId = UUID.randomUUID().toString())
             val secureId = UUID.fromString(login.secureSessionId)
             val session = createTestViewerSession(
@@ -1502,7 +1501,7 @@ class AgentWearablesAndCofSyncTest {
             val allowShirtPatchFinish = CompletableDeferred<Unit>()
             val pantsPatchStarted = CompletableDeferred<Unit>()
             val allowPantsPatchFinish = CompletableDeferred<Unit>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,

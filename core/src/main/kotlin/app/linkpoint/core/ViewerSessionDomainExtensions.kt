@@ -664,6 +664,7 @@ internal fun ViewerSession.syncEffectiveDoNotDisturb() {
 
 internal fun ViewerSession.advanceSimulatorAnimationEpoch() {
     _simulatorAnimationEpoch.update { it + 1L }
+    scene.advanceAnimationEpoch()
 }
 
 /**
@@ -758,6 +759,13 @@ internal fun ViewerSession.resolveGroupNameOrNull(groupId: UUID): String? = grou
 internal suspend fun ViewerSession.fetchPendingGestureAssets() = gestureHandler.fetchPendingGestureAssets()
 
 internal fun ViewerSession.cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
+
+fun ViewerSession.cancelAllGesturePlayback() = gestureHandler.cancelAllGesturePlayback()
+
+internal fun ViewerSession.cancelGestureFetchAndPlaybackJobs() {
+    gestureHandler.cancelGestureFetchJobs()
+    gestureHandler.cancelAllGesturePlayback()
+}
 
 internal fun ViewerSession.areGesturesEnabled(): Boolean = gesturesEnabled()
 

@@ -7,6 +7,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
@@ -19,14 +21,16 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -170,7 +174,7 @@ class RlvaTeleportAndForceSitLockTest {
     fun crossObjectUnsitLockBlocksForceUnsitSitSitGroundAndTptoWhileSameObjectSucceeds() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -218,7 +222,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.rlvaRestrictions.awaitState(what = "barrier processed") {
                     !session.rlva.canReceiveChat()
                 }
-                delay(100)
 
                 assertEquals("Cross-object @unsit=force must be blocked", standUpBefore, grid.standUpCount.get())
                 assertEquals("Cross-object @sit:<uuid>=force while seated must be blocked", sitReqsBefore, grid.sitRequestsReceived.size)
@@ -262,7 +265,7 @@ class RlvaTeleportAndForceSitLockTest {
     @Test
     fun acceptTpAutoAcceptsLureWhileBusyAndFallsThroughWithoutToastWhenSeatedUnderUnsit() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
                 scope = scope,
@@ -324,7 +327,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.offers.awaitState(what = "seated @accepttp lure queued as pending offer") { list ->
                     list.any { it is PendingOffer.Lure && it.text == "Blocked while seated" }
                 }
-                delay(100)
                 assertEquals(
                     "Seated @unsit=n must block @accepttp auto-accept",
                     lureCountBeforeSeated,
@@ -345,5 +347,52 @@ class RlvaTeleportAndForceSitLockTest {
                 scope.cancel()
             }
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fullRegionAutoRetryCancelsWithoutNoticeAndManualRetryEmitsNoticeWhenSeatedUnderUnsit() = runTest {
+        val session = createTestViewerSession(
+            http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+            scope = backgroundScope,
+        ).apply {
+            _state.value = ConnectionState.CONNECTED
+            fullRegionAutoRetryDelaysMs = listOf(40L, 60L)
+            fullRegionAutoRetryTickMs = 15L
+        }
+        val notices = session.notices.recordIn(backgroundScope)
+
+        session.startTeleportSession("CrowdedRegion")
+        session.handleTeleportFailedForTest("region_full")
+        runCurrent()
+        assertNotNull("Expected autoRetry countdown to be active before seating", session.teleportSession.value?.autoRetry)
+        val errorsBeforeAutoRetry = notices.value.filterIsInstance<ViewerNotice.Error>().size
+
+        // Sit down and activate @unsit=n while the auto-retry timer is pending.
+        session.setRlvaEnabled(true)
+        session._isSeated.value = true
+        val collarId = UUID.randomUUID()
+        val _ = session.rlva.processCommand(collarId, "Collar", "@unsit=n")
+
+        advanceTimeBy(100L)
+        runCurrent()
+
+        val afterAutoRetry = session.teleportSession.value
+        assertNotNull(afterAutoRetry)
+        assertEquals(TeleportPhase.FAILED, afterAutoRetry!!.phase)
+        assertNull("Auto-retry must cancel cleanly when seated under @unsit=n", afterAutoRetry.autoRetry)
+        assertEquals(
+            "Cancelled auto-retry must not emit manual RLVa error notices",
+            errorsBeforeAutoRetry,
+            notices.value.filterIsInstance<ViewerNotice.Error>().size,
+        )
+
+        // Manual retry while seated under @unsit=n must stay failed and emit RlvaTeleportSeatedRestricted.
+        session.retryTeleport()
+        runCurrent()
+        assertEquals(TeleportPhase.FAILED, session.teleportSession.value?.phase)
+        val seatedErrors = notices.value.filterIsInstance<ViewerNotice.Error>()
+        assertEquals(errorsBeforeAutoRetry + 1, seatedErrors.size)
+        assertEquals(SessionNoticeReason.RlvaTeleportSeatedRestricted, seatedErrors.last().typedReason)
     }
 }

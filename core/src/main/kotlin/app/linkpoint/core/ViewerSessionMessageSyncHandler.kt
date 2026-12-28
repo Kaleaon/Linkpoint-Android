@@ -5,11 +5,9 @@ import app.linkpoint.core.ViewerSession.Companion.MIN_HOVER_HEIGHT
 import app.linkpoint.core.ViewerSession.Companion.sortRegionSearchResults
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
-import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RlvaChatFilter
@@ -89,39 +87,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         clearFlightState(clearPending = true)
                         needsAgentUpdate = true
                     }
-                    var runStateCleared = false
                     if (!rlva.canAlwaysRun() && _alwaysRun.value) {
                         _alwaysRun.value = false
-                        runStateCleared = true
                     }
-                    if (!rlva.canTempRun() && transientRunActive) {
-                        transientRunActive = false
-                        runStateCleared = true
-                    }
-                    val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
-                    if (!effectiveRunAllowed) {
-                        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                        synchronized(autoPilotLock) {
-                            if ((controlFlags and fastMask) != 0L) {
-                                controlFlags = controlFlags and fastMask.inv()
-                                needsAgentUpdate = true
-                            }
-                            if (_locomotion.value.isRunning) {
-                                _locomotion.update { it.copy(isRunning = false) }
-                            }
-                        }
-                    }
+                    reconcileRunControlFlagsAndLocomotion(forceAgentUpdate = needsAgentUpdate)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                     _rlvaAuditLog.value = rlva.auditLog()
                     if (!rlva.canReceiveChat()) {
                         clearLocalTypingPeers()
-                    }
-                    if (runStateCleared || !effectiveRunAllowed) {
-                        syncSimulatorAlwaysRun()
-                    }
-                    if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                        sendAgentUpdate()
                     }
                     enforceRlvaPendingSitRestrictions()
                     dispatchRlvaEffects(effects)
@@ -320,36 +294,42 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 receivedAt = now,
                 isFromWornHud = isWornHudObject(m.objectId),
             )
+            val isTextBox = queuedDialog.isTextBox
             _dialogs.update { queue ->
                 replacedDialogs.clear()
-                val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
-                if (existingIndex >= 0) {
-                    var maxExistingReceivedAt = Long.MIN_VALUE
-                    for (existing in queue) {
-                        if (existing.objectId == m.objectId) {
-                            replacedDialogs += existing
-                            if (existing.receivedAt > maxExistingReceivedAt) {
-                                maxExistingReceivedAt = existing.receivedAt
-                            }
+                var maxSameChannelReceivedAt = Long.MIN_VALUE
+                for (existing in queue) {
+                    if (existing.objectId == m.objectId && existing.channel == m.channel) {
+                        if (existing.receivedAt > maxSameChannelReceivedAt) {
+                            maxSameChannelReceivedAt = existing.receivedAt
                         }
                     }
-                    val nextReceivedAt = if (now <= maxExistingReceivedAt) {
-                        maxExistingReceivedAt + 1L
-                    } else {
-                        now
+                }
+                val nextReceivedAt = if (maxSameChannelReceivedAt != Long.MIN_VALUE && now <= maxSameChannelReceivedAt) {
+                    maxSameChannelReceivedAt + 1L
+                } else {
+                    now
+                }
+                queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                val existingIndex = queue.indexOfFirst {
+                    it.objectId == m.objectId && it.channel == m.channel && it.isTextBox == isTextBox
+                }
+                if (existingIndex >= 0) {
+                    for (existing in queue) {
+                        if (existing.objectId == m.objectId && existing.channel == m.channel && existing.isTextBox == isTextBox) {
+                            replacedDialogs += existing
+                        }
                     }
-                    queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
                     val updated = ArrayList<ScriptDialog>(queue.size)
                     queue.forEachIndexed { index, existing ->
                         if (index == existingIndex) {
                             updated += queuedDialog
-                        } else if (existing.objectId != m.objectId) {
+                        } else if (existing.objectId != m.objectId || existing.channel != m.channel || existing.isTextBox != isTextBox) {
                             updated += existing
                         }
                     }
                     updated
                 } else {
-                    queuedDialog = queuedDialog.copy(receivedAt = now)
                     (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
                 }
             }
@@ -385,6 +365,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.MeanCollisionAlert -> onMeanCollisionAlert(m.collisions)
+
+        is Incoming.HealthMessage -> onHealthMessageInternal(m.health)
 
         is Incoming.LoadURL -> {
             onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
@@ -464,6 +446,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 newRegionId = m.regionId,
             )
             onRegionDebugConsoleRegionChangedInternal(m.regionName)
+            recomputeParcelAllowsDamageInternal()
             refreshSwimmingState()
             if (activeCircuit != null && selfId != null && sid != null) {
                 activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -883,6 +866,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     _selfAnimationSources.value = cleanSources
                 }
                 val activeAnims = m.animations.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+                localAnimationTracker.reconcileSimulatorAnimations(activeAnims)
                 if (_selfActiveAnimations.value != activeAnims) {
                     _selfActiveAnimations.value = activeAnims
                 }
@@ -1213,6 +1197,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     regionSizeY = existing?.regionSizeY ?: activeRegionSizeY,
                 )
             }
+            recomputeParcelAllowsDamageInternal()
         }
 
         is Incoming.EstateOwnerMessage -> handleEstateOwnerReply(m.reply)
@@ -1580,89 +1565,5 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.Unhandled -> Unit
-    }
-}
-
-private fun ViewerSession.onGenericStreaming(m: Incoming.GenericStreaming) {
-    if (m.method != METHOD_GLTF_MATERIAL_OVERRIDE) {
-        unknownStreamingMethods += m.method
-        return
-    }
-    try {
-        scene.applyOverride(parseOverridePayload(m.data))
-    } catch (_: IllegalArgumentException) {
-        // Malformed override payload: drop it, apply nothing.
-    }
-}
-
-private fun ViewerSession.rejectLiveInventoryDelivery(
-    items: List<InventoryItem>,
-    callbackIds: List<Long>,
-    transactionId: UUID,
-) {
-    val syntheticIdsToRemove = LinkedHashSet<UUID>()
-    val failedDeferreds = ArrayList<CompletableDeferred<InventoryItem>>()
-    val hasTxId = transactionId != Messages.NULL_UUID
-    if (items.isEmpty()) {
-        if (hasTxId) {
-            for (pending in pendingCreations.toList()) {
-                if (pending.transactionId == transactionId && pendingCreations.remove(pending)) {
-                    if (pending.syntheticItemId != Messages.NULL_UUID) {
-                        syntheticIdsToRemove += pending.syntheticItemId
-                    }
-                    pending.deferred?.let { failedDeferreds += it }
-                }
-            }
-            for (pending in pendingInventoryUpdates.toList()) {
-                if (pending.transactionId == transactionId && pendingInventoryUpdates.remove(pending)) {
-                    failedDeferreds += pending.deferred
-                }
-            }
-        }
-    } else {
-        for ((index, item) in items.withIndex()) {
-            val cbId = callbackIds.getOrNull(index) ?: 0L
-            val matchedCreation = pendingCreations.firstOrNull { pending ->
-                (cbId != 0L && pending.callbackId == cbId) ||
-                    (hasTxId && pending.transactionId == transactionId)
-            }
-            if (matchedCreation != null && pendingCreations.remove(matchedCreation)) {
-                if (matchedCreation.syntheticItemId != Messages.NULL_UUID) {
-                    syntheticIdsToRemove += matchedCreation.syntheticItemId
-                }
-                matchedCreation.deferred?.let { failedDeferreds += it }
-            }
-            val matchedUpdate = pendingInventoryUpdates.firstOrNull { pending ->
-                (cbId != 0L && pending.callbackId == cbId) ||
-                    (hasTxId && pending.transactionId == transactionId) ||
-                    (item.id == pending.itemId && item.assetId == pending.expectedAssetId)
-            }
-            if (matchedUpdate != null && pendingInventoryUpdates.remove(matchedUpdate)) {
-                failedDeferreds += matchedUpdate.deferred
-            }
-        }
-    }
-    if (syntheticIdsToRemove.isNotEmpty()) {
-        updateInventoryState { st, index ->
-            var changed = false
-            for (itemId in syntheticIdsToRemove) {
-                if (index.remove(itemId) != null) changed = true
-            }
-            val updatedItems = st.items.mapValues { (_, list) ->
-                if (list.any { it.id in syntheticIdsToRemove }) {
-                    changed = true
-                    list.filterNot { it.id in syntheticIdsToRemove }
-                } else {
-                    list
-                }
-            }
-            if (changed) st.copy(items = updatedItems) else st
-        }
-    }
-    if (failedDeferreds.isNotEmpty()) {
-        val error = java.io.IOException("Simulator rejected inventory update")
-        for (deferred in failedDeferreds) {
-            val _ = deferred.completeExceptionally(error)
-        }
     }
 }

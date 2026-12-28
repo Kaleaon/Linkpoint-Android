@@ -136,6 +136,9 @@ interface WorldRenderEngine :
     var avatarPhysicsDetail: Float
         get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
         set(_) {}
+    var maxNonImpostorAvatars: Int
+        get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -192,6 +195,15 @@ interface WorldRenderEngine :
     var buildModeSelectionActive: Boolean
         get() = false
         set(_) {}
+    var boxSelectModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)?
+        get() = null
+        set(_) {}
+    var onMarqueeSelectionResult: ((List<Long>) -> Unit)?
+        get() = null
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}
@@ -227,6 +239,16 @@ interface WorldRenderEngine :
         get() = emptySet()
         set(_) {}
     var showHoverTextLabels: Boolean
+    var showWorldHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
+    var showHudHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
     var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig

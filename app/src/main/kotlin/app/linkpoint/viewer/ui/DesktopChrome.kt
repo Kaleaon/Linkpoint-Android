@@ -55,11 +55,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -787,6 +790,17 @@ internal fun DesktopMenuButtonsRow(
             else -> desktopChrome.onMenuAction(action)
         }
     }
+    val dispatchActionWithFocusRelease: (DesktopMenuAction, Boolean) -> Unit = { action, releaseFocus ->
+        dispatchAction(action)
+        if (releaseFocus && shouldReleaseMenuFocusAfterAction(
+                action = action,
+                floaters = desktopChrome.floaters,
+                isDesktopFloatersMode = isDesktopFloatersMode,
+            )
+        ) {
+            desktopChrome.onReleaseMenuFocus()
+        }
+    }
 
     val menuScrollState = rememberScrollState()
     val canScrollBackward by remember(menuScrollState) {
@@ -839,11 +853,6 @@ internal fun DesktopMenuButtonsRow(
                     if (result.consumed) {
                         val prevFocused = navState.focusedMenuIndex
                         navState = result.state
-                        if (result.releaseFocus) {
-                            desktopChrome.onReleaseMenuFocus()
-                        } else if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
-                            val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
-                        }
                         val action = result.invokedAction
                         if (action != null) {
                             resolveDesktopMenuActionSound(
@@ -851,8 +860,13 @@ internal fun DesktopMenuButtonsRow(
                                 floaters = desktopChrome.floaters,
                                 isDesktopFloatersMode = isDesktopFloatersMode,
                             )?.let(performUiAudio)
-                            dispatchAction(action)
+                            dispatchActionWithFocusRelease(action, result.releaseFocus)
                         } else {
+                            if (result.releaseFocus) {
+                                desktopChrome.onReleaseMenuFocus()
+                            } else if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
+                                val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
+                            }
                             result.sound?.let(performUiAudio)
                         }
                         true
@@ -941,7 +955,8 @@ internal fun DesktopMenuButtonsRow(
                     ThemedDropdownMenu(
                         expanded = isOpen,
                         onDismissRequest = {
-                            navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
+                            navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = false)
+                            desktopChrome.onReleaseMenuFocus()
                         },
                         shape = menuBarChrome.dropdownShape,
                         containerColor = when {
@@ -953,7 +968,7 @@ internal fun DesktopMenuButtonsRow(
                         modifier = Modifier
                             .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                             .then(
-                                if (isSharpBevel || look.flatOverlayChrome) {
+                                if (look.flatOverlayChrome) {
                                     Modifier
                                 } else {
                                     Modifier.desktopShadow(
@@ -988,8 +1003,11 @@ internal fun DesktopMenuButtonsRow(
                                             floaters = desktopChrome.floaters,
                                             isDesktopFloatersMode = isDesktopFloatersMode,
                                         )?.let(performUiAudio)
-                                        dispatchAction(action)
+                                        dispatchActionWithFocusRelease(action, result.releaseFocus)
                                     } else {
+                                        if (result.releaseFocus) {
+                                            desktopChrome.onReleaseMenuFocus()
+                                        }
                                         result.sound?.let(performUiAudio)
                                     }
                                     true
@@ -1075,9 +1093,14 @@ internal fun DesktopMenuButtonsRow(
                                     onClick = {
                                         navState = DesktopMenuNavigationReducer.closeMenu(
                                             navState,
-                                            restoreFocus = true,
+                                            restoreFocus = false,
                                         )
-                                        item.action?.let(dispatchAction)
+                                        val action = item.action
+                                        if (action != null) {
+                                            dispatchActionWithFocusRelease(action, true)
+                                        } else {
+                                            desktopChrome.onReleaseMenuFocus()
+                                        }
                                     },
                                     shape = menuBarChrome.dropdownShape,
                                     sound = itemSound,
@@ -1314,6 +1337,7 @@ internal fun DesktopTaskbar(
 ) {
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
+    val focusManager = LocalFocusManager.current
     val chatController = rememberDesktopTaskbarChatController(state)
 
     val lp = LocalLinkpoint.current
@@ -1506,6 +1530,20 @@ internal fun DesktopTaskbar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = taskbarMinHeight)
+                            .onKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown &&
+                                    keyEvent.key == Key.Escape &&
+                                    !keyEvent.isCtrlPressed &&
+                                    !keyEvent.isShiftPressed &&
+                                    !keyEvent.isAltPressed
+                                ) {
+                                    focusManager.clearFocus(force = true)
+                                    desktop.onReturnFocusToViewport()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                             .padding(horizontal = taskbarHorizontalPadding, vertical = taskbarVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1542,7 +1580,7 @@ internal fun DesktopTaskbar(
                                     .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("win95_start_button"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
                                 Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
                                 Text(
@@ -1567,6 +1605,7 @@ internal fun DesktopTaskbar(
                                 minWidth = widthCaps.chatMinWidth,
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
+                                onReturnFocusToViewport = desktop.onReturnFocusToViewport,
                                 shape = quickChatShape,
                                 submitFrameModifier = if (state.look.retroControlBevel.enabled) {
                                     Modifier.retroBevelChrome(state.look, RetroBevelPolarity.RAISED)
@@ -1593,7 +1632,7 @@ internal fun DesktopTaskbar(
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                         val openFloaters = remember(desktop.floaters) { desktop.floaters.filter { it.isOpen } }
                         DesktopTaskbarOverflowStrip(
-                            containerModifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f),
                             fillStripWidth = true,
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
@@ -1665,7 +1704,7 @@ internal fun DesktopTaskbar(
 
                         // 4. 8 default dock buttons from the 12-item CBTN palette
                         DesktopTaskbarOverflowStrip(
-                            containerModifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+                            modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
                             fillStripWidth = false,
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
@@ -1720,7 +1759,7 @@ internal fun DesktopTaskbar(
 
 @Composable
 private fun DesktopTaskbarOverflowStrip(
-    containerModifier: Modifier,
+    modifier: Modifier,
     fillStripWidth: Boolean,
     horizontalArrangement: Arrangement.Horizontal,
     isRtl: Boolean,
@@ -1742,7 +1781,7 @@ private fun DesktopTaskbarOverflowStrip(
         derivedStateOf { scrollState.canScrollForward }
     }
     Box(
-        modifier = containerModifier.desktopDockFlatOverflowEdgeDividers(
+        modifier = modifier.desktopDockFlatOverflowEdgeDividers(
             showStart = canScrollBackward,
             showEnd = canScrollForward,
             enabled = useFlatWireframeOverflowChrome,

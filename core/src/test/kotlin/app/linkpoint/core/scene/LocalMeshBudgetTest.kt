@@ -276,4 +276,52 @@ class LocalMeshBudgetTest {
         assertEquals(1024L, ex.maxBytes)
         assertEquals(0L, session.localMeshes.get(entry.id)?.contentVersion)
     }
+
+    @Test
+    fun initialLocalMeshMaxTotalBytesClampsSessionRegistryWithoutExceedingTierCap() = runTest {
+        val clampedCap = 2L * 1024L * 1024L
+        val clampedSession = createTestViewerSession(
+            http = noopHttp(),
+            scope = backgroundScope,
+            deviceTier = DeviceTier.STANDARD,
+            initialLocalMeshMaxTotalBytes = clampedCap,
+        )
+        assertEquals(LocalMeshRegistry.DEFAULT_MAX_ENTRIES, clampedSession.localMeshes.maxEntries)
+        assertEquals(clampedCap, clampedSession.localMeshes.maxTotalBytes)
+
+        // Passing a cap larger than the tier ceiling must still clamp to the tier ceiling.
+        val constrainedSession = createTestViewerSession(
+            http = noopHttp(),
+            scope = backgroundScope,
+            deviceTier = DeviceTier.CONSTRAINED,
+            initialLocalMeshMaxTotalBytes = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES,
+        )
+        assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, constrainedSession.localMeshes.maxEntries)
+        assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, constrainedSession.localMeshes.maxTotalBytes)
+
+        // Omitting initialLocalMeshMaxTotalBytes preserves backward-compatible tier defaults.
+        val defaultSession = createTestViewerSession(http = noopHttp(), scope = backgroundScope, deviceTier = DeviceTier.STANDARD)
+        assertEquals(LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES, defaultSession.localMeshes.maxTotalBytes)
+
+        // Oversized admission against the startup-clamped registry fails cleanly with LocalMeshBudgetExceededException.
+        val tightSession = createTestViewerSession(
+            http = noopHttp(),
+            scope = backgroundScope,
+            deviceTier = DeviceTier.CONSTRAINED,
+            initialLocalMeshMaxTotalBytes = 512L,
+        )
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+        val ex = assertThrows(LocalMeshBudgetExceededException::class.java) {
+            val _ = tightSession.localMeshes.register(
+                displayName = "TooBig",
+                sourceFileName = "toobig.dae",
+                sourceBytes = ByteArray(1024),
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+            )
+        }
+        assertEquals(512L, ex.maxBytes)
+        assertEquals(0, tightSession.localMeshes.size)
+    }
 }

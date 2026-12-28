@@ -38,6 +38,7 @@ class HeadingSemanticsContractTest {
         val files = when (file.name) {
             "MapScreen.kt" -> listOf(
                 file,
+                File(file.parentFile, "MapInspectorUi.kt"),
                 File(file.parentFile, "MapInspectorTeleportHeader.kt"),
             )
 
@@ -240,7 +241,7 @@ class HeadingSemanticsContractTest {
             description = "expose programmatic headings on gesture steps and local preview headers",
         )
         assertScreenExposesProgrammaticHeadings(
-            screenFile = "DestinationScreens.kt",
+            screenFile = "OfflineGridScreen.kt",
             minHeadings = 2,
             allowThemedSectionTitle = true,
             description = "expose programmatic headings on cached grids and password-reset card headers",

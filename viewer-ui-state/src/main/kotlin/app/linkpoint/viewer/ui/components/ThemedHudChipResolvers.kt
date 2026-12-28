@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -230,11 +231,32 @@ fun hudChipActiveBorderColor(
 fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipChromeFor(navChrome).activeCueThickness
 
 /**
- * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high-contrast mode) border color for
- * [ThemedHudChip] across all [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor],
- * including [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
+ * Resolved border colors for [ThemedHudChip]. When [separatorColor] is non-null (for example
+ * on active LCARS `ACCENT_ALWAYS` chips where a single color cannot meet contrast against both
+ * the bright active fill and the `#000000` backdrop), [ThemedHudChip] draws a dual-ring border:
+ * an outer [borderColor] ring painted over a wider inner [separatorColor] ring so every adjacent
+ * color boundary meets the active WCAG chrome floor.
  */
-fun hudChipBorderColor(
+@Immutable
+data class HudChipBorderColors(
+    val borderColor: Color,
+    val separatorColor: Color? = null,
+)
+
+/**
+ * Computes the WCAG 2.2 SC 1.4.11 (`>= 3.0:1`, or `>= 4.5:1` in high-contrast mode) border
+ * color and optional dark-gap separator color for [ThemedHudChip] across all [NavChrome] styles
+ * via exhaustive [LookResolver.hudChipChromeFor].
+ *
+ * For active [HudChipBorderColorRole.ACCENT_ALWAYS] chips (LCARS), follows the dark-gap dual-ring
+ * pattern from `LcarsChromeColors`: when [highContrast] is enabled or no single color can meet
+ * `chromeFloor` against both `referenceBg` and `colorScheme.background`, returns a dark-gap
+ * [HudChipBorderColors.separatorColor] calibrated against `referenceBg` and an outer
+ * [HudChipBorderColors.borderColor] calibrated against both `colorScheme.background` and
+ * `separatorColor`. Inactive LCARS chips and non-LCARS layouts preserve single-ring borders
+ * (`separatorColor == null`).
+ */
+fun hudChipBorderColors(
     active: Boolean,
     accent: Color,
     navChrome: NavChrome,
@@ -242,7 +264,7 @@ fun hudChipBorderColor(
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
-): Color {
+): HudChipBorderColors {
     val chipChrome = LookResolver.hudChipChromeFor(navChrome)
     val chromeFloor = if (highContrast) {
         ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
@@ -271,21 +293,50 @@ fun hudChipBorderColor(
             -> colorScheme.surfaceContainerHigh
         }
     }
-    return when (chipChrome.borderColorRole) {
-        HudChipBorderColorRole.ACCENT_ALWAYS -> if (active) {
-            ColorContrast.ensureMinContrastAgainstBoth(
-                fg = accent,
-                bg1 = referenceBg,
-                bg2 = colorScheme.background,
-                minRatio = chromeFloor,
+    if (chipChrome.borderColorRole == HudChipBorderColorRole.ACCENT_ALWAYS && active) {
+        val opaqueAccent = accent.copy(alpha = 1f)
+        val opaqueRefBg = referenceBg.copy(alpha = 1f)
+        val backdrop = colorScheme.background.copy(alpha = 1f)
+        val singleBandBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = opaqueAccent,
+            bg1 = opaqueRefBg,
+            bg2 = backdrop,
+            minRatio = chromeFloor,
+        )
+        val singleBandPasses = ColorContrast.contrastRatio(singleBandBorder, opaqueRefBg) >= chromeFloor &&
+            ColorContrast.contrastRatio(singleBandBorder, backdrop) >= chromeFloor
+        if (!highContrast && singleBandPasses) {
+            return HudChipBorderColors(borderColor = singleBandBorder)
+        }
+        val separatorColor = ColorContrast.ensureMinContrast(
+            fg = backdrop,
+            bg = opaqueRefBg,
+            minRatio = chromeFloor,
+        )
+        val outerBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = opaqueAccent,
+            bg1 = backdrop,
+            bg2 = separatorColor,
+            minRatio = chromeFloor,
+        )
+        val dualRingPasses = ColorContrast.contrastRatio(separatorColor, opaqueRefBg) >= chromeFloor &&
+            ColorContrast.contrastRatio(outerBorderColor, backdrop) >= chromeFloor &&
+            ColorContrast.contrastRatio(outerBorderColor, separatorColor) >= chromeFloor
+        return if (dualRingPasses || !singleBandPasses) {
+            HudChipBorderColors(
+                borderColor = outerBorderColor,
+                separatorColor = separatorColor,
             )
         } else {
-            ColorContrast.ensureMinContrast(
-                fg = accent,
-                bg = referenceBg,
-                minRatio = chromeFloor,
-            )
+            HudChipBorderColors(borderColor = singleBandBorder)
         }
+    }
+    val singleColor = when (chipChrome.borderColorRole) {
+        HudChipBorderColorRole.ACCENT_ALWAYS -> ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = referenceBg,
+            minRatio = chromeFloor,
+        )
 
         HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> if (highContrast) {
             ColorContrast.ensureMinContrast(fg = colorScheme.outlineVariant, bg = referenceBg, minRatio = chromeFloor)
@@ -357,12 +408,36 @@ fun hudChipBorderColor(
             }
         }
     }
+    return HudChipBorderColors(borderColor = singleColor)
 }
+
+/**
+ * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high-contrast mode) outer border
+ * color for [ThemedHudChip] across all [NavChrome] styles via [hudChipBorderColors].
+ */
+fun hudChipBorderColor(
+    active: Boolean,
+    accent: Color,
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
+): Color = hudChipBorderColors(
+    active = active,
+    accent = accent,
+    navChrome = navChrome,
+    colorScheme = colorScheme,
+    extra = extra,
+    glassEnabled = glassEnabled,
+    highContrast = highContrast,
+).borderColor
 
 data class HudChipBorderPolicy(
     val modifierBorder: BorderStroke?,
     val rimBorderColor: Color?,
     val rimBorderWidth: Dp,
+    val separatorBorder: BorderStroke? = null,
 )
 
 fun resolveHudChipBorderPolicy(
@@ -372,6 +447,7 @@ fun resolveHudChipBorderPolicy(
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
     highContrast: Boolean = false,
+    separatorBorder: BorderStroke? = null,
 ): HudChipBorderPolicy {
     val usesFrostedChipRim = LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
@@ -395,6 +471,7 @@ fun resolveHudChipBorderPolicy(
             modifierBorder = effectiveBorder,
             rimBorderColor = null,
             rimBorderWidth = 1.dp,
+            separatorBorder = separatorBorder,
         )
     }
 }

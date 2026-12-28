@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerState
@@ -16,7 +18,6 @@ import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -30,21 +31,11 @@ import java.io.File
 class RenderBackendCapabilitiesTest {
 
     private fun resolveAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/$relativePath"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/$relativePath"),
-        )
-        val file = candidates.first { it.isFile }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        val normalized = "src/main/kotlin/app/linkpoint/viewer/$relativePath"
+        if (File(normalized).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(normalized)
     }
 
     @Test
@@ -149,7 +140,7 @@ class RenderBackendCapabilitiesTest {
 
     @Test
     fun glesControlsAndPhototoolsCallbacksStayWired() {
-        val accessibleControls = resolveAppSource("ui/components/AccessibleControls.kt")
+        val accessibleControls = resolveAppSource("ui/components/AccessibleToggleAndMenuControls.kt")
         assertTrue(
             "ThemedSwitchRow must accept titleAccessory slot",
             accessibleControls.contains("fun ThemedSwitchRow(") &&
@@ -667,7 +658,7 @@ class RenderBackendCapabilitiesTest {
 
         // When the shared probe times out with a blank gpuRenderer, planet pre-flight and factory fail closed to OpenGL ES.
         val blocker = CompletableDeferred<Unit>()
-        val slowProbeJob = launch(Dispatchers.Default) { blocker.await() }
+        val slowProbeJob = launch(liveIoTestDispatcher()) { blocker.await() }
         try {
             val (timeoutMajor, timeoutMinor, timeoutCap) = awaitSharedRenderBackendProbe(
                 probeJob = slowProbeJob,
@@ -714,7 +705,7 @@ class RenderBackendCapabilitiesTest {
 
         // When the shared probe completes with a verified non-denylisted GPU, planet pre-flight selects Vulkan.
         var sharedStatus = coldStatus
-        val completingProbeJob = launch(Dispatchers.Default) {
+        val completingProbeJob = launch(liveIoTestDispatcher()) {
             sharedStatus = coldStatus.copy(
                 vulkanCapability = coldStatus.vulkanCapability.copy(gpuRenderer = "Adreno (TM) 740"),
             )

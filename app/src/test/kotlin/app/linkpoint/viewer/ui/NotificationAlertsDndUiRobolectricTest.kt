@@ -887,7 +887,7 @@ class NotificationAlertsDndUiRobolectricTest {
         val nonVipEffects = listOf(
             UiSoundEffect.TELEPORT,
             UiSoundEffect.INVENTORY_UNPACKED,
-            UiSoundEffect.PAYMENT,
+            UiSoundEffect.MONEY_INCREASE,
             UiSoundEffect.SNAPSHOT_SHUTTER,
         )
         for (effect in nonVipEffects) {
@@ -918,7 +918,7 @@ class NotificationAlertsDndUiRobolectricTest {
             listOf(
                 UiSoundEffect.TELEPORT to false,
                 UiSoundEffect.INVENTORY_UNPACKED to false,
-                UiSoundEffect.PAYMENT to false,
+                UiSoundEffect.MONEY_INCREASE to false,
                 UiSoundEffect.SNAPSHOT_SHUTTER to false,
                 UiSoundEffect.IM_RECEIVED to true,
             ),

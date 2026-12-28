@@ -164,6 +164,15 @@
       "composable": "ExperiencesScreen"
     },
     {
+      "id": "debug_settings",
+      "name": "Debug Settings",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DEBUG_SETTINGS",
+      "sourceFile": "DebugSettingsScreen.kt",
+      "composable": "DebugSettingsScreen"
+    },
+    {
       "id": "planet",
       "name": "My World",
       "tier": "android_only",

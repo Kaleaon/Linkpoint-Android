@@ -13,6 +13,8 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.LookAtTargetType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Quat
@@ -46,7 +48,7 @@ class GroundSitTest {
     fun groundSitAnimationTrackingStandUpLatchAndRlvaGates() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -146,7 +148,7 @@ class GroundSitTest {
     fun unconfirmedSitOnGroundLatchUsesMonotonicClockAndReturnsToIdleInForegroundAndBackground() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val wallClock = java.util.concurrent.atomic.AtomicLong(1_700_000_000_000L)
             val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
             try {
@@ -239,7 +241,7 @@ class GroundSitTest {
     @Test
     fun sitOnGroundReturnsFalseWhenDisconnectedOrReconnecting() = runBlocking {
         val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = FakeSim("GroundSitReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, scope)
@@ -308,7 +310,7 @@ class GroundSitTest {
     fun sitOnGroundWhileSeatedOnObjectStandsUpFirstThenGroundSits() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -383,7 +385,7 @@ class GroundSitTest {
     fun queuedGroundSitAfterStandCancelsOnTimeoutAndManualMovement() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val monoClock = java.util.concurrent.atomic.AtomicLong(20_000L)
             try {
                 val login = LoginClient.login(
@@ -458,7 +460,7 @@ class GroundSitTest {
     fun rlvaSitGroundSittpAndForceSitBypassWorkEndToEnd() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -537,7 +539,7 @@ class GroundSitTest {
     fun groundSitToObjectSitPreservesSitCameraAcrossDelayedParentingAndCleansUpOnTimeout() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val monoClock = java.util.concurrent.atomic.AtomicLong(50_000L)
             try {
                 val login = LoginClient.login(
@@ -655,7 +657,7 @@ class GroundSitTest {
     fun passiveCameraHeadingUpdatesPreserveQueuedGroundSitAfterStandWhileExplicitTurnCancelsIt() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -733,7 +735,7 @@ class GroundSitTest {
     fun deferredGroundSitAfterStandHonorsSitGroundRestrictionAppliedMidTransition() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -786,7 +788,7 @@ class GroundSitTest {
     fun sitOnBlockedByRlvaUnsitWhenParentedBeforeIsSeatedReconciles() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -841,7 +843,7 @@ class GroundSitTest {
     fun sitOnGroundClearsDirectionalMovementAndSprintFlagsWhilePreservingMouselook() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -913,7 +915,7 @@ class GroundSitTest {
     fun queuedGroundSitAfterStandSkipsAirborneUnparentAndConsumesPendingRequest() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1398,6 +1400,104 @@ class GroundSitTest {
                 session.logout()
             } finally {
                 val _ = executor.shutdownNow()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun haltMovementPreservesMouselookAndLookAtAndSetMouselookPreservesMovement() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mouselook Halt", "pw", deviceId = "mouselook-halt"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val selfId = UUID.fromString(login.agentId)
+                val sessionId = UUID.fromString(login.sessionId)
+                session.updateCameraPose(eye = Vec3(128f, 128f, 30f), center = Vec3(135f, 128f, 30f))
+
+                session.setMovement(
+                    forward = 1,
+                    strafe = 1,
+                    up = 0,
+                    turn = 1,
+                    fly = true,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertTrue(session.isMouselookActive)
+                val lookAtBeforeHalt = session.buildOutgoingLookAtPacket(selfId, sessionId)
+                assertNotNull(lookAtBeforeHalt)
+                val decodedBeforeHalt = Messages.parse(lookAtBeforeHalt!!.id, lookAtBeforeHalt.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedBeforeHalt.effects.single().lookAt!!.lookAtType)
+
+                val directionalAndSprintMask = AgentControl.AT_POS or
+                    AgentControl.AT_NEG or
+                    AgentControl.LEFT_POS or
+                    AgentControl.LEFT_NEG or
+                    AgentControl.UP_POS or
+                    AgentControl.UP_NEG or
+                    AgentControl.TURN_LEFT or
+                    AgentControl.TURN_RIGHT or
+                    AgentControl.YAW_POS or
+                    AgentControl.YAW_NEG or
+                    AgentControl.FAST_AT or
+                    AgentControl.FAST_LEFT or
+                    AgentControl.FAST_UP
+
+                grid.controlFlagsReceived.clear()
+                session.haltMovement()
+
+                assertTrue("haltMovement must preserve session mouselook state", session.isMouselookActive)
+                grid.awaitCondition(what = "haltMovement AgentUpdate preserving FLY and MOUSELOOK") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+                val lookAtAfterHalt = session.buildOutgoingLookAtPacket(selfId, sessionId)
+                assertNotNull(lookAtAfterHalt)
+                val decodedAfterHalt = Messages.parse(lookAtAfterHalt!!.id, lookAtAfterHalt.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedAfterHalt.effects.single().lookAt!!.lookAtType)
+
+                // Explicit setMouselook(true/false) must preserve directional + flight bits.
+                session.setMovement(forward = 1, strafe = 0, fly = true, mouselook = false)
+                assertFalse(session.isMouselookActive)
+                grid.controlFlagsReceived.clear()
+                session.setMouselook(true)
+                assertTrue(session.isMouselookActive)
+                grid.awaitCondition(what = "setMouselook(true) preserves AT_POS and FLY") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and AgentControl.AT_POS) != 0L &&
+                            (flags and AgentControl.FLY) != 0L
+                    }
+                }
+
+                grid.controlFlagsReceived.clear()
+                session.setMouselook(false)
+                assertFalse(session.isMouselookActive)
+                grid.awaitCondition(what = "setMouselook(false) clears only MOUSELOOK while preserving AT_POS and FLY") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.MOUSELOOK) == 0L &&
+                            (flags and AgentControl.AT_POS) != 0L &&
+                            (flags and AgentControl.FLY) != 0L
+                    }
+                }
+                val lookAtAfterExit = session.buildOutgoingLookAtPacket(selfId, sessionId)
+                assertNotNull(lookAtAfterExit)
+                val decodedAfterExit = Messages.parse(lookAtAfterExit!!.id, lookAtAfterExit.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.FREELOOK, decodedAfterExit.effects.single().lookAt!!.lookAtType)
+
+                session.logout()
+            } finally {
                 scope.cancel()
             }
         }

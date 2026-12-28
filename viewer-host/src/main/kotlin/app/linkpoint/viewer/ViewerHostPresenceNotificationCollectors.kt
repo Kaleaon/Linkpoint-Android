@@ -35,6 +35,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+private data class OutfitMetadataSyncPayload(
+    val entries: List<CachedOutfitMetadata>,
+    val pruneMissing: Boolean,
+    val excludedFolderIds: Set<UUID>,
+)
+
 internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
     scope.launch {
@@ -146,6 +152,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     firstSoundFriendId = friend.id
                 }
             }
+            var firstOfflineSoundFriendId: UUID? = null
             for (friend in newlyOffline) {
                 val decision = FriendPresenceAlertRouter.decide(
                     online = false,
@@ -171,9 +178,15 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                         ),
                     )
                 }
+                if (decision.playOfflineSound && firstOfflineSoundFriendId == null) {
+                    firstOfflineSoundFriendId = friend.id
+                }
             }
             if (firstSoundFriendId != null) {
                 playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
+            }
+            if (firstOfflineSoundFriendId != null) {
+                playUiSound(UiSoundEffect.FRIEND_OFFLINE, senderId = firstOfflineSoundFriendId)
             }
         }
     }
@@ -257,36 +270,33 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.teleportHistory.collect { hist ->
             if (hist.recentLocations.isEmpty()) return@collect
-            val sessionGridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }.trim()
-            if (sessionGridKey.isEmpty()) return@collect
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
+            val persistenceScope = connectedPersistenceScope() ?: return@collect
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            val sessionGridKey = persistenceScope.gridKey
             val merged = TeleportHistoryFilter.mergeRecent(
                 incoming = hist.recentLocations,
                 existing = prefs.loadRecentTeleportLocations(sessionGridKey),
             )
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
             prefs.saveRecentTeleportLocations(sessionGridKey, merged)
             if (prefs.canonicalGridCacheKey(sessionGridKey) == prefs.canonicalGridCacheKey(resolveActiveGrid().key)) {
                 recentTeleportLocations.value = merged
             }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-            if (residentName.isNotEmpty()) {
-                scheduleAppSearchLandmarksSync(
-                    accountScope = prefs.canonicalAccountScope(sessionGridKey, residentName),
-                    gridKey = sessionGridKey,
-                    residentName = residentName,
-                )
-            }
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            scheduleAppSearchLandmarksSync(
+                accountScope = persistenceScope.accountKey,
+                gridKey = sessionGridKey,
+                residentName = persistenceScope.residentName,
+            )
         }
     }
     scope.launch {
         session.resolvedFavoriteLandmarks.collect { snapshot ->
             if (!snapshot.loaded) return@collect
-            val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
-            val residentName = activeSessionResidentName.trim()
-                .ifEmpty { session.selfName?.trim().orEmpty() }
-                .ifEmpty { prefs.rememberedName.trim() }
-            if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+            if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@collect
+            val persistenceScope = connectedPersistenceScope() ?: return@collect
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
             val cached = snapshot.items.map { lm ->
                 CachedFavoriteLandmark(
                     name = lm.name,
@@ -296,21 +306,23 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                     z = lm.z,
                 )
             }
-            prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            prefs.saveCachedFavoriteLandmarks(persistenceScope.gridKey, persistenceScope.residentName, cached)
             cachedFavoritesRevision.value += 1L
             scheduleAppSearchLandmarksSync(
-                accountScope = prefs.canonicalAccountScope(gridKey, residentName),
-                gridKey = gridKey,
-                residentName = residentName,
+                accountScope = persistenceScope.accountKey,
+                gridKey = persistenceScope.gridKey,
+                residentName = persistenceScope.residentName,
             )
         }
     }
     scope.launch {
         session.inventory
             .map { inv ->
-                val myOutfitsId = session.myOutfitsFolderId() ?: return@map null
+                val myOutfitsId = inv.personalSystemFolderId(48) ?: return@map null
                 if (myOutfitsId !in inv.loaded) return@map null
-                inv.children(myOutfitsId).map { folder ->
+                val tree = inv.collectPersonalOutfitsTree(myOutfitsId)
+                val entries = tree.wearableOutfitFolders.map { folder ->
                     val itemCount = if (folder.id in inv.loaded) {
                         inv.items[folder.id]
                             .orEmpty()
@@ -324,12 +336,26 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                         itemCount = itemCount,
                     )
                 }
+                val categoryFolderIds = tree.categoryFolders.mapTo(LinkedHashSet()) { it.folder.id }
+                val allCategoriesLoaded = tree.categoryFolders.all { it.folder.id in inv.loaded }
+                OutfitMetadataSyncPayload(
+                    entries = entries,
+                    pruneMissing = allCategoriesLoaded,
+                    excludedFolderIds = categoryFolderIds,
+                )
             }
             .distinctUntilChanged()
-            .collect { entries ->
-                if (entries == null) return@collect
-                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collect
-                syncOutfitMetadataAsync(entries, accountScope)?.join()
+            .collect { payload ->
+                if (payload == null) return@collect
+                val persistenceScope = connectedPersistenceScope() ?: return@collect
+                if (!isPersistenceScopeActive(persistenceScope)) return@collect
+                syncOutfitMetadataAsync(
+                    entries = payload.entries,
+                    accountScope = persistenceScope.accountKey,
+                    persistenceScope = persistenceScope,
+                    pruneMissing = payload.pruneMissing,
+                    excludedFolderIds = payload.excludedFolderIds,
+                )?.join()
             }
     }
     scope.launch {
@@ -401,17 +427,12 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             session.scene.structuralRevision,
         ) { st, inv, appRev, structRev ->
             if (st != ConnectionState.CONNECTED) return@combine null
-            val cofId = session.currentOutfitFolderId() ?: return@combine null
-            val myOutfitsId = session.myOutfitsFolderId() ?: return@combine null
-            val outfitFolderIds = inv.children(myOutfitsId).mapTo(HashSet()) { it.id }
-            val baseOutfitId = inv.items[cofId]
-                .orEmpty()
-                .firstOrNull { item ->
-                    item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER &&
-                        item.assetId in outfitFolderIds
-                }
-                ?.assetId
-                ?: return@combine null
+            val cofId = inv.currentOutfitFolderId() ?: return@combine null
+            val myOutfitsId = inv.personalSystemFolderId(48) ?: return@combine null
+            val baseOutfitId = inv.activeBaseOutfitFolderId(cofId) ?: return@combine null
+            if (inv.isFolderInTrash(baseOutfitId) || inv.isLibraryFolder(baseOutfitId)) return@combine null
+            val outfitsTree = inv.collectPersonalOutfitsTree(myOutfitsId)
+            if (outfitsTree.wearableOutfitFolders.none { it.id == baseOutfitId }) return@combine null
             Triple(baseOutfitId, appRev, structRev)
         }
             .distinctUntilChanged()
@@ -509,6 +530,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                 is ViewerNotice.Info -> {
                     bugReporter.recordBreadcrumb("notice", notice.text)
                 }
+            }
+        }
+    }
+    scope.launch {
+        session.healthDrops.collect { drop ->
+            if (audioSettings.value.shouldPlayHealthReductionAlert(drop.dropAmount)) {
+                playUiSound(UiSoundEffect.HEALTH_REDUCTION, respectDoNotDisturb = false)
             }
         }
     }

@@ -112,6 +112,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -469,7 +470,7 @@ fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
     onReturnToDestination: (NavDestination) -> Unit = {},
-    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    visibleNavDestinations: List<NavDestination>? = null,
     onSelectNavDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
@@ -684,8 +685,9 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val sectionItems = resolveMoreSectionScreens(section, visibleNavDestinations)
-                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, visibleNavDestinations)
+                    val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
+                    val sectionItems = resolveMoreSectionScreens(section, effectiveVisibleNavDestinations)
+                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, effectiveVisibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
                     val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
                     val sectionExpanded = section !in collapsedSections
@@ -1040,7 +1042,10 @@ internal fun MoreHubTile(
             navChrome == NavChrome.SKEUOMORPH -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -1346,7 +1351,7 @@ internal fun buildMetroMoreTileModel(
     val defaultSubtitle = stringResource(screen.subtitleRes)
     val cofId = inventory.currentOutfitFolderId()
     val wornItemCount = cofId?.let { id -> inventory.items[id]?.count { it.assetType != 25 } } ?: 0
-    val savedOutfitCount = inventory.personalSystemFolderId(48)?.let { inventory.children(it).size } ?: 0
+    val savedOutfitCount = inventory.collectPersonalOutfitsTree().wearableOutfitFolders.size
     val outfitsBadgeCount = if (savedOutfitCount > 0) savedOutfitCount else wornItemCount
     val inventoryItemCount = inventory.totalLoadedItemCount()
     val subtitle =
@@ -1683,6 +1688,7 @@ internal fun MoreProfileCard(
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
     val profileShape = look.cardShape
+    val interactionSource = remember { MutableInteractionSource() }
     val dotColor =
         when (presenceStatus) {
             PresenceStatus.ONLINE -> cs.primary
@@ -1735,7 +1741,10 @@ internal fun MoreProfileCard(
             PreviewCardChrome.SKEUOMORPH_TACTILE -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -1837,7 +1846,12 @@ internal fun MoreProfileCard(
             .fillMaxWidth()
             .clip(profileShape)
             .then(profileDecor)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .testTag("more_item_my_profile"),
     ) {
         val profileContent: @Composable () -> Unit = {

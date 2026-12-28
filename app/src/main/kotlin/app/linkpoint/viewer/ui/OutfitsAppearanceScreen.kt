@@ -51,6 +51,7 @@ import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.OutfitCategoryFolderNode
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
@@ -137,6 +138,8 @@ fun OutfitsAppearanceScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
+                "favorites" -> FavoriteWearablesTab(host = host)
+
                 "outfits", "saved", "starters" -> if (showLayerManager) {
                     PredictiveBackContentHost(
                         enabled = true,
@@ -198,6 +201,7 @@ private fun OutfitsAndWornTab(
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var currentCategoryIdRaw by rememberSaveable { mutableStateOf<String?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
@@ -217,6 +221,12 @@ private fun OutfitsAndWornTab(
     val cofId = outfitsSnapshot.cofId
     val myOutfitsId = outfitsSnapshot.myOutfitsId
     val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
+    val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
+        resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
+    }
+    val breadcrumbTrail = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.breadcrumbTrail(currentCategoryId)
+    }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
     val updateInPlaceFallbackMsg = stringResource(R.string.outfits_update_in_place_fallback_success)
     val removeAllClothesFallbackMsg = stringResource(R.string.outfits_remove_all_clothes_fallback_success)
@@ -368,6 +378,7 @@ private fun OutfitsAndWornTab(
                 scope.launch {
                     loading = true
                     val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                    val categoryFolderIds = breadcrumbTrail.map { it.folder.id }.ifEmpty { listOfNotNull(currentCategoryId) }
                     failedOutfitIds = failedOutfitIds - toRefreshExpanded
                     loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                     try {
@@ -377,6 +388,7 @@ private fun OutfitsAndWornTab(
                                 myOutfitsId = myOutfitsId,
                                 loadedFolders = null,
                                 expandedOutfitIds = toRefreshExpanded,
+                                categoryFolderIds = categoryFolderIds,
                                 fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
                                 context = ctx,
                                 fetchFolders = host.session::fetchInventoryFolders,
@@ -495,6 +507,9 @@ private fun OutfitsAndWornTab(
             onExpandedOutfitIdsChange = { transform -> expandedOutfitIds = transform(expandedOutfitIds) },
             onLoadingOutfitIdsChange = { transform -> loadingOutfitIds = transform(loadingOutfitIds) },
             onFailedOutfitIdsChange = { transform -> failedOutfitIds = transform(failedOutfitIds) },
+            currentCategoryId = currentCategoryId,
+            breadcrumbTrail = breadcrumbTrail,
+            onCurrentCategoryIdRawChange = { currentCategoryIdRaw = it },
             onEditTags = { editTagsTarget = it },
             onRename = { renameTarget = it },
             onDelete = { deleteTarget = it },
@@ -776,6 +791,9 @@ private fun OutfitsSavedSubView(
     onEditTags: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onRename: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onDelete: (app.linkpoint.core.model.InventoryFolder) -> Unit,
+    currentCategoryId: UUID?,
+    breadcrumbTrail: List<OutfitCategoryFolderNode>,
+    onCurrentCategoryIdRawChange: (String?) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
     showStarterOnboardingBanner: Boolean,
     onOpenStartersSubView: () -> Unit,
@@ -802,17 +820,33 @@ private fun OutfitsSavedSubView(
     val myOutfitsId = outfitsSnapshot.myOutfitsId
     val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
     val outfitFolders = outfitsSnapshot.savedOutfitFolders
+    LaunchedEffect(isConnected, currentCategoryId, outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+        val catId = currentCategoryId ?: return@LaunchedEffect
+        if (isConnected && catId !in outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+            val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                host.session.fetchInventoryFolders(listOf(catId))
+            }
+            if (err != null) onStatus(OutfitStatusMessage(err, isError = true))
+        }
+    }
+    val topLevelCategories = remember(outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.directChildCategories(null)
+    }
+    val visibleCategories = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.directChildCategories(currentCategoryId)
+    }
     val availableOutfitTags = remember(outfitFolders, outfitTagsByFolder) {
         collectDistinctOutfitTags(outfitFolders.map { outfitTagsByFolder[it.id].orEmpty() })
     }
     val effectiveSelectedTag = remember(selectedTag, availableOutfitTags) {
         selectedTag?.takeIf { sel -> availableOutfitTags.any { it.matchesTag(sel) } }
     }
+    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null
     val filteredOutfitFolders =
         remember(
-            outfitFolders,
-            outfitsSnapshot.outfitFolderItems,
-            outfitsSnapshot.linkTargetRevision,
+            outfitsSnapshot,
+            currentCategoryId,
+            isSearchActive,
             searchQuery,
             pinnedIds,
             outfitTagsByFolder,
@@ -820,22 +854,19 @@ private fun OutfitsSavedSubView(
             outfitColorsByFolder,
             selectedColorArgb,
         ) {
+            val baseFolders = selectVisibleWearableOutfits(outfitsSnapshot, currentCategoryId, isSearchActive)
             val matched = InventoryActionLogic.filterSavedOutfits(
-                folders = outfitFolders,
+                folders = baseFolders,
                 state = host.session.inventory.value,
                 query = searchQuery,
                 tagsByFolderId = outfitTagsByFolder,
                 selectedTag = effectiveSelectedTag,
                 dominantColorsByFolderId = outfitColorsByFolder,
                 targetColorArgb = selectedColorArgb,
+                relativePathsByFolderId = outfitsSnapshot.outfitFolderRelativePaths,
             )
-            if (selectedColorArgb != null) {
-                matched
-            } else {
-                OutfitLookbookStore.sortOutfitsWithPinnedFirst(matched, pinnedIds)
-            }
+            if (selectedColorArgb != null) matched else OutfitLookbookStore.sortOutfitsWithPinnedFirst(matched, pinnedIds)
         }
-    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null
 
     val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
         if (!isOutfitMutationBusy && isConnected) {
@@ -1017,6 +1048,7 @@ private fun OutfitsSavedSubView(
                     host.requestWearableEdit(worn.wearableType, worn.itemId)
                 },
                 compactMode = compactMode,
+                folderPathSubtitle = if (isSearchActive) outfitsSnapshot.outfitFolderRelativePaths[folder.id] else null,
                 modifier = cardModifier,
             )
         }
@@ -1028,122 +1060,161 @@ private fun OutfitsSavedSubView(
         lookMeasure = look.measure,
         respectLookMeasure = false,
     )
-    Box(
+    PredictiveBackContentHost(
+        enabled = currentCategoryId != null,
+        onBack = { onCurrentCategoryIdRawChange(outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()) },
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 156.dp),
-            modifier = Modifier
-                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            outfitsReconnectingBannerItem(isConnected)
-            if (showStarterOnboardingBanner) {
-                item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
-                    OutfitsStarterOnboardingBanner(
-                        onChooseStarterAvatar = onOpenStartersSubView,
-                        onDismiss = onDismissStarterBanner,
-                    )
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 156.dp),
+                modifier = Modifier
+                    .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .testTag("outfits_content_grid"),
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                outfitsReconnectingBannerItem(isConnected)
+                if (showStarterOnboardingBanner) {
+                    item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
+                        OutfitsStarterOnboardingBanner(
+                            onChooseStarterAvatar = onOpenStartersSubView,
+                            onDismiss = onDismissStarterBanner,
+                        )
+                    }
                 }
-            }
-            if (tryOnSession != null || tryOnHandoff != null) {
-                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
-                    TryOnSandboxBannerHost(
-                        host = host,
-                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
-                    )
+                if (tryOnSession != null || tryOnHandoff != null) {
+                    item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                        TryOnSandboxBannerHost(
+                            host = host,
+                            maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                        )
+                    }
                 }
-            }
-            item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
-                heroHeader()
-            }
-            item(key = "sec_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
-                val savedTitle =
-                    if (isSearchActive) {
+                item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) { heroHeader() }
+                if (breadcrumbTrail.isNotEmpty()) {
+                    item(key = "outfits_breadcrumb_bar", span = { GridItemSpan(maxLineSpan) }) {
+                        OutfitsBreadcrumbBar(
+                            breadcrumbTrail = breadcrumbTrail,
+                            onNavigateRoot = { onCurrentCategoryIdRawChange(null) },
+                            onNavigateUp = { onCurrentCategoryIdRawChange(outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()) },
+                            onNavigateToCategory = { onCurrentCategoryIdRawChange(it.toString()) },
+                            testTagPrefix = "outfits",
+                        )
+                    }
+                }
+                if (topLevelCategories.isNotEmpty() && !isSearchActive) {
+                    item(key = "outfits_category_quick_chips", span = { GridItemSpan(maxLineSpan) }) {
+                        OutfitsCategoryQuickChipsRow(
+                            topLevelCategories = topLevelCategories,
+                            activeTopLevelCategoryId = breadcrumbTrail.firstOrNull()?.folder?.id,
+                            onSelectRoot = { onCurrentCategoryIdRawChange(null) },
+                            onSelectCategory = { onCurrentCategoryIdRawChange(it.toString()) },
+                            testTagPrefix = "outfits",
+                        )
+                    }
+                }
+                if (!isSearchActive && visibleCategories.isNotEmpty()) {
+                    item(key = "sec_outfit_folders", span = { GridItemSpan(maxLineSpan) }) {
+                        ThemedSectionTitle(stringResource(R.string.outfits_folder_tree_folders_section, visibleCategories.size))
+                    }
+                    gridItems(
+                        visibleCategories,
+                        key = { "outfit_cat_${it.folder.id}" },
+                        span = if (gridViewMode) null else { _ -> GridItemSpan(maxLineSpan) },
+                    ) { catNode ->
+                        OutfitCategoryFolderCard(
+                            node = catNode,
+                            onOpenFolder = { onCurrentCategoryIdRawChange(catNode.folder.id.toString()) },
+                            testTagPrefix = "outfits",
+                        )
+                    }
+                }
+                item(key = "sec_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
+                    val savedTitle = if (isSearchActive) {
                         "Saved Outfits (${filteredOutfitFolders.size}/${outfitFolders.size})"
                     } else {
-                        "Saved Outfits (${outfitFolders.size})"
+                        "Saved Outfits (${filteredOutfitFolders.size})"
                     }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    ThemedSectionTitle(savedTitle, modifier = Modifier.weight(1f))
-                    ThemedChip(
-                        label = stringResource(
-                            if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
-                        ),
-                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
-                        accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
-                        onClick = { gridViewMode = !gridViewMode },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
-                    )
-                }
-            }
-            item(key = "saved_outfit_color_filters", span = { GridItemSpan(maxLineSpan) }) {
-                OutfitColorSwatchFilterBar(
-                    selectedColorArgb = selectedColorArgb,
-                    onSelectColorArgb = { selectedColorArgb = it },
-                    testTagPrefix = "outfits",
-                    onMatchColorClick = { showColorMatcher = true },
-                )
-            }
-            if (availableOutfitTags.isNotEmpty()) {
-                item(key = "saved_outfit_tag_filters", span = { GridItemSpan(maxLineSpan) }) {
-                    OutfitTagFilterChipsRow(
-                        availableTags = availableOutfitTags,
-                        selectedTag = effectiveSelectedTag,
-                        onSelectTag = { selectedTag = it },
-                        testTagPrefix = "outfits",
-                    )
-                }
-            }
-            if (filteredOutfitFolders.isEmpty() && !loading) {
-                item(key = "no_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            when {
-                                myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
-                                isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
-                                else -> stringResource(R.string.settings_outfits_no_saved_folders)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                        ThemedSectionTitle(savedTitle, modifier = Modifier.weight(1f))
+                        ThemedChip(
+                            label = stringResource(
+                                if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
+                            ),
+                            icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                            accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
+                            onClick = { gridViewMode = !gridViewMode },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
                         )
-                        if (outfitFolders.isEmpty()) {
-                            ThemedButton(
-                                onClick = onOpenStartersSubView,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_saved_choose_starter_button"),
-                            ) {
-                                Text(stringResource(R.string.outfits_choose_starter_avatar))
+                    }
+                }
+                item(key = "saved_outfit_color_filters", span = { GridItemSpan(maxLineSpan) }) {
+                    OutfitColorSwatchFilterBar(
+                        selectedColorArgb = selectedColorArgb,
+                        onSelectColorArgb = { selectedColorArgb = it },
+                        testTagPrefix = "outfits",
+                        onMatchColorClick = { showColorMatcher = true },
+                    )
+                }
+                if (availableOutfitTags.isNotEmpty()) {
+                    item(key = "saved_outfit_tag_filters", span = { GridItemSpan(maxLineSpan) }) {
+                        OutfitTagFilterChipsRow(
+                            availableTags = availableOutfitTags,
+                            selectedTag = effectiveSelectedTag,
+                            onSelectTag = { selectedTag = it },
+                            testTagPrefix = "outfits",
+                        )
+                    }
+                }
+                if (filteredOutfitFolders.isEmpty() && (isSearchActive || visibleCategories.isEmpty()) && !loading) {
+                    item(key = "no_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            Text(
+                                when {
+                                    myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
+                                    isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
+                                    currentCategoryId != null -> stringResource(R.string.outfits_folder_tree_empty_folder)
+                                    else -> stringResource(R.string.settings_outfits_no_saved_folders)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            if (outfitFolders.isEmpty() && currentCategoryId == null) {
+                                ThemedButton(
+                                    onClick = onOpenStartersSubView,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("outfits_saved_choose_starter_button"),
+                                ) {
+                                    Text(stringResource(R.string.outfits_choose_starter_avatar))
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (gridViewMode) {
-                gridItems(filteredOutfitFolders, key = { "outfit_${it.id}" }) { folder ->
-                    renderSavedOutfitCard(folder, true, Modifier.fillMaxWidth())
-                }
-            } else {
-                gridItems(
-                    filteredOutfitFolders,
-                    key = { "outfit_${it.id}" },
-                    span = { GridItemSpan(maxLineSpan) },
-                ) { folder ->
-                    renderSavedOutfitCard(folder, false, Modifier.fillMaxWidth())
+                if (gridViewMode) {
+                    gridItems(filteredOutfitFolders, key = { "outfit_${it.id}" }) { folder ->
+                        renderSavedOutfitCard(folder, true, Modifier.fillMaxWidth())
+                    }
+                } else {
+                    gridItems(
+                        filteredOutfitFolders,
+                        key = { "outfit_${it.id}" },
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) { folder ->
+                        renderSavedOutfitCard(folder, false, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
@@ -1175,90 +1246,6 @@ private fun OutfitsSavedSubView(
             },
         )
     }
-}
-
-@Composable
-private fun OutfitsSavedLookbookCardItem(
-    host: ViewerHost,
-    outfitsSnapshot: OutfitsInventorySnapshot,
-    folder: app.linkpoint.core.model.InventoryFolder,
-    isActiveOutfit: Boolean,
-    isPinned: Boolean,
-    isExpanded: Boolean,
-    isLoadingContents: Boolean,
-    isFailedContents: Boolean,
-    onRetryLoadContents: () -> Unit,
-    isOutfitSwapBusy: Boolean,
-    isThisOutfitBusy: Boolean,
-    thumbnailRevision: Long,
-    isConnected: Boolean,
-    onWearItem: (InventoryItem, Boolean) -> Unit,
-    onTakeOffOrDetachItem: (InventoryItem) -> Unit,
-    onRemoveItemFromOutfit: (InventoryItem) -> Unit,
-    onToggleExpand: () -> Unit,
-    onTogglePin: () -> Unit,
-    onRefreshThumbnail: () -> Unit,
-    onWear: () -> Unit,
-    onAdd: () -> Unit,
-    onRemove: () -> Unit,
-    onRename: () -> Unit,
-    onEditTags: () -> Unit,
-    tags: List<OutfitTag>,
-    modifier: Modifier = Modifier,
-    dominantColors: List<Int> = emptyList(),
-    targetColorArgb: Int? = null,
-    onDelete: () -> Unit,
-    onFindOriginalItem: (InventoryItem) -> Unit,
-    onEditWearableItem: (WornWearable) -> Unit,
-    compactMode: Boolean,
-) {
-    val wornWearables = if (isExpanded) {
-        host.session.wornWearables.collectAsStateWithLifecycle().value
-    } else {
-        emptyMap()
-    }
-    val wornAttachmentIds = if (isExpanded) {
-        host.session.wornAttachmentIds.collectAsStateWithLifecycle().value
-    } else {
-        emptySet()
-    }
-    val invSnapshot = remember(outfitsSnapshot) { host.session.inventory.value }
-    SavedOutfitLookbookCard(
-        host = host,
-        inv = invSnapshot,
-        folder = folder,
-        isActiveOutfit = isActiveOutfit,
-        isPinned = isPinned,
-        isExpanded = isExpanded,
-        isLoadingContents = isLoadingContents,
-        isFailedContents = isFailedContents,
-        onRetryLoadContents = onRetryLoadContents,
-        isOutfitSwapBusy = isOutfitSwapBusy,
-        isThisOutfitBusy = isThisOutfitBusy,
-        thumbnailRevision = thumbnailRevision,
-        wornWearables = wornWearables,
-        wornAttachmentIds = wornAttachmentIds,
-        isConnected = isConnected,
-        onWearItem = onWearItem,
-        onTakeOffOrDetachItem = onTakeOffOrDetachItem,
-        onRemoveItemFromOutfit = onRemoveItemFromOutfit,
-        onToggleExpand = onToggleExpand,
-        onTogglePin = onTogglePin,
-        onRefreshThumbnail = onRefreshThumbnail,
-        onWear = onWear,
-        onAdd = onAdd,
-        onRemove = onRemove,
-        onRename = onRename,
-        onEditTags = onEditTags,
-        tags = tags,
-        dominantColors = dominantColors,
-        targetColorArgb = targetColorArgb,
-        onDelete = onDelete,
-        onFindOriginalItem = onFindOriginalItem,
-        onEditWearableItem = onEditWearableItem,
-        compactMode = compactMode,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -2543,7 +2530,7 @@ internal fun AppearanceWearableFetchEffect(
     onClearError: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
+    LaunchedEffect(selectedSlot, wornItemId, wornAssetId, layerOrder, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
         if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
             if (selectedSlot.allowsMultipleLayers) {

@@ -19,8 +19,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ServerDmHistoryClient
 import app.linkpoint.core.tools.GestureAsset
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -54,7 +52,8 @@ class CapabilityHttpsEnforcementTest {
         }
     }
 
-    private fun setConnectedSessionCaps(session: ViewerSession, capsMap: Map<String, String>) {
+    private fun setConnectedSessionCaps(session: ViewerSession, capsMap: Map<String, String>, scope: CoroutineScope) {
+        session.seedActiveUploadCircuitForTest(scope)
         session.agentIdBacking = agentId
         val sessionIdField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
         sessionIdField.isAccessible = true
@@ -69,6 +68,12 @@ class CapabilityHttpsEnforcementTest {
         capsField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         (capsField.get(session) as MutableStateFlow<Map<String, String>>).value = capsMap
+
+        session.circuit = app.linkpoint.core.net.Circuit(
+            scope = session.scope,
+            remote = java.net.InetSocketAddress("127.0.0.1", 9),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
     }
 
     private fun testInventoryItem(assetType: Int, invType: Int, name: String): InventoryItem = InventoryItem(
@@ -200,7 +205,7 @@ class CapabilityHttpsEnforcementTest {
     fun viewerSessionSurfacesClearSecretFreeErrorOnCleartextSeedAndReturnedCaps() = runBlocking {
         // Case A: remote cleartext seed URL
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val httpCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = FakeHttp { _, _ ->
@@ -250,7 +255,7 @@ class CapabilityHttpsEnforcementTest {
 
         // Case B: HTTPS seed returns cleartext public capability URLs -> preserved verbatim without error
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeHttp { url, _ ->
                     if (url == "https://sim.example.org/cap/seed") {
@@ -460,7 +465,7 @@ class CapabilityHttpsEnforcementTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http = http, scope = scope, endpointPolicy = policy)
                 setConnectedSessionCaps(
@@ -474,6 +479,7 @@ class CapabilityHttpsEnforcementTest {
                         "SendUserReportWithScreenshot" to "https://sim.example.org/abuse/step1",
                         "UpdateGestureAgentInventory" to "https://sim.example.org/gesture/step1",
                     ),
+                    scope,
                 )
 
                 val notecardItem = testInventoryItem(assetType = 7, invType = 7, name = "Note")
@@ -619,10 +625,10 @@ class CapabilityHttpsEnforcementTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(http = fakeHttp, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            setConnectedSessionCaps(session, emptyMap())
+            setConnectedSessionCaps(session, emptyMap(), scope)
 
             val fetchEnvMethod = ViewerSession::class.java.getDeclaredMethod(
                 "fetchEnvironmentOnce",
@@ -643,7 +649,7 @@ class CapabilityHttpsEnforcementTest {
             }
 
             // 1. Remote cleartext rejected for both GET and PUT without HTTP requests
-            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "http://sim.example.org/cap/ext-env"))
+            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "http://sim.example.org/cap/ext-env"), scope)
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking { invokeFetchEnvironmentOnce("http://sim.example.org/cap/ext-env") }
             }
@@ -654,14 +660,14 @@ class CapabilityHttpsEnforcementTest {
             assertTrue(putUrls.isEmpty())
 
             // 2. HTTPS accepted for both GET and PUT
-            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "https://sim.example.org/cap/ext-env"))
+            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "https://sim.example.org/cap/ext-env"), scope)
             invokeFetchEnvironmentOnce("https://sim.example.org/cap/ext-env")
             session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
             assertEquals(listOf("https://sim.example.org/cap/ext-env"), getUrls)
             assertEquals(listOf("https://sim.example.org/cap/ext-env"), putUrls)
 
             // 3. Loopback HTTP accepted for both GET and PUT
-            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "http://127.0.0.1:9000/cap/ext-env"))
+            setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "http://127.0.0.1:9000/cap/ext-env"), scope)
             invokeFetchEnvironmentOnce("http://127.0.0.1:9000/cap/ext-env")
             session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
             assertEquals(2, getUrls.size)

@@ -618,6 +618,43 @@ internal class ViewerSessionGestureHandler(
         jobs.forEach { it.cancel() }
     }
 
+    internal fun launchTrackedGesturePlayback(
+        itemId: UUID,
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
+        val job = session.scope.launch(start = CoroutineStart.LAZY, block = block)
+        val previous = session.gesturePlaybackJobs.put(itemId, job)
+        previous?.cancel()
+        val _ = job.invokeOnCompletion {
+            val _ = session.gesturePlaybackJobs.remove(itemId, job)
+        }
+        val _ = job.start()
+    }
+
+    fun cancelGesturePlayback(itemId: UUID) {
+        session.gesturePlaybackJobs.remove(itemId)?.cancel()
+    }
+
+    fun cancelGesturePlaybackBatch(itemIds: Collection<UUID>) {
+        for (itemId in itemIds) {
+            session.gesturePlaybackJobs.remove(itemId)?.cancel()
+        }
+    }
+
+    fun cancelAllGesturePlayback() {
+        val entries = session.gesturePlaybackJobs.entries.toList()
+        for ((itemId, job) in entries) {
+            val _ = session.gesturePlaybackJobs.remove(itemId, job)
+            job.cancel()
+        }
+    }
+
+    internal fun playChatTriggeredGesture(gesture: ActiveGesture) {
+        launchTrackedGesturePlayback(gesture.itemId) {
+            executeGestureSteps(gesture)
+        }
+    }
+
     fun deactivateGesture(itemId: UUID) {
         session.requireConnected()
         val invBefore = session._inventory.value
@@ -626,6 +663,10 @@ internal class ViewerSessionGestureHandler(
         session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, listOf(deactivateId)))
         session._activeGestures.update { list ->
             list.filterNot { it.itemId == itemId || it.itemId == deactivateId }
+        }
+        cancelGesturePlayback(itemId)
+        if (deactivateId != itemId) {
+            cancelGesturePlayback(deactivateId)
         }
         session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
             val cofId = session.currentOutfitFolderId() ?: return@enqueueCofMutationAndSync
@@ -681,6 +722,7 @@ internal class ViewerSessionGestureHandler(
             val _ = addAll(deactivateIds)
         }
         session._activeGestures.update { list -> list.filterNot { it.itemId in removedSet } }
+        cancelGesturePlaybackBatch(removedSet)
         if (syncCof) {
             val cofRawIds = rawIds.filterNot { rawId ->
                 invBefore.findItem(rawId)?.let { invBefore.isLibraryItem(it) } == true
@@ -724,7 +766,7 @@ internal class ViewerSessionGestureHandler(
         val _ = session._notices.tryEmit(
             ViewerNotice.Error(
                 text = reason,
-                typedReason = SessionNoticeReason.Generic(reason),
+                typedReason = SessionNoticeReason.RlvaGestureRestricted,
             ),
         )
     }
@@ -739,7 +781,7 @@ internal class ViewerSessionGestureHandler(
             return
         }
         session.requireConnected()
-        val _ = session.scope.launch {
+        launchTrackedGesturePlayback(gesture.itemId) {
             val resolved = if (gesture.loaded) {
                 gesture
             } else {
@@ -778,9 +820,9 @@ internal class ViewerSessionGestureHandler(
         val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return
         val existing = session._activeGestures.value.firstOrNull { it.itemId == resolved.id && it.loaded }
         if (existing != null) {
-            val _ = session.scope.launch { executeGestureSteps(existing) }
+            launchTrackedGesturePlayback(resolved.id) { executeGestureSteps(existing) }
         } else {
-            val _ = session.scope.launch {
+            launchTrackedGesturePlayback(resolved.id) {
                 val loaded = loadGestureAsset(resolved.id, assetId, resolved.name)
                 if (loaded != null) {
                     executeGestureSteps(loaded)
@@ -808,19 +850,29 @@ internal class ViewerSessionGestureHandler(
             return
         }
         if (session._state.value != ConnectionState.CONNECTED || session.circuit == null) return
+        if (!session.areGesturesEnabled()) return
         if (!session.rlva.canSendGesture()) {
             emitRlvaGestureRestrictedNotice()
             return
         }
         val maxWaitMs = (GestureEngine.MAX_WAIT_SECONDS * 1000f).toLong()
         val startedAnimations = LinkedHashSet<UUID>()
+        var exitedEarly = false
         try {
             for (step in gesture.steps) {
-                if (session._state.value != ConnectionState.CONNECTED || !session.rlva.canSendGesture()) break
+                if (
+                    session._state.value != ConnectionState.CONNECTED ||
+                    !session.areGesturesEnabled() ||
+                    !session.rlva.canSendGesture()
+                ) {
+                    exitedEarly = true
+                    break
+                }
                 when (step) {
                     is GestureStep.Animation -> {
                         val circuit = session.circuit ?: break
                         if (!isSentinelGestureId(step.assetId)) {
+                            session.localAnimationTracker.recordUpdate(step.assetId, !step.stop)
                             circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
                             if (step.stop) {
                                 val _ = startedAnimations.remove(step.assetId)
@@ -913,16 +965,24 @@ internal class ViewerSessionGestureHandler(
                     }
                 }
             }
+            if (exitedEarly) {
+                stopStartedAnimations(startedAnimations)
+            }
         } catch (e: CancellationException) {
-            val circuit = session.circuit
-            if (circuit != null && startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
-                withContext(NonCancellable) {
-                    for (animId in startedAnimations) {
-                        circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
-                    }
+            stopStartedAnimations(startedAnimations)
+            throw e
+        }
+    }
+
+    private suspend fun stopStartedAnimations(startedAnimations: Set<UUID>) {
+        val circuit = session.circuit
+        if (circuit != null && startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
+            withContext(NonCancellable) {
+                for (animId in startedAnimations) {
+                    session.localAnimationTracker.recordUpdate(animId, false)
+                    circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
                 }
             }
-            throw e
         }
     }
 

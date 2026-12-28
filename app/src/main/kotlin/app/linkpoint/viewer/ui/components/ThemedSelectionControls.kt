@@ -106,6 +106,7 @@ fun ThemedChip(
     accessibilityLabel: String? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     active: Boolean = false,
+    onClickLabel: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = resolveThemedChipAccentLook(LocalLinkpointLook.current, cs, accent)
@@ -201,7 +202,7 @@ fun ThemedChip(
     } else {
         null
     }
-    val frostedChipModifier = buildThemedChipFrostedModifier(
+    val frostedChipModifier = Modifier.buildThemedChipFrostedModifier(
         frostedChipSurface = frostedChipSurface,
         enabled = enabled,
         isActiveVisual = isActiveVisual,
@@ -353,14 +354,23 @@ fun ThemedChip(
             horizontalPadding = if (compactHairline) densityTokens.hudChipHorizontalPadding else densityTokens.menuItemHorizontalPadding,
             verticalPadding = if (compactHairline) densityTokens.menuItemVerticalPadding else densityTokens.controlVerticalPadding,
             trailingContent = trailingContent,
-            semanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
+            semanticsModifier = Modifier.resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
             checked = checked,
             role = role,
+            onClickLabel = onClickLabel,
         )
         return
     }
 
-    val chipSemanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, true)
+    val chipSemanticsModifier = Modifier.resolveThemedChipSemanticsModifier(
+        contentDescription = contentDescription,
+        accessibilityLabel = accessibilityLabel,
+        stateDescription = stateDescription,
+        role = role,
+        checked = checked,
+        includeRoleAndToggleState = true,
+        onClickLabel = onClickLabel,
+    )
     val chipTrailingIcon = wrapThemedChipTrailingContent(trailingContent)
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (effectiveSelected != null) {

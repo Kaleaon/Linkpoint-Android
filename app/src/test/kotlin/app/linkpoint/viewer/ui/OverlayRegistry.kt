@@ -207,6 +207,13 @@ fun OverlayMatrixHost(
         viewportHeightPx = (config.viewportHeightDp * baseDensity.density).toInt(),
         hingeThicknessPx = (24f * baseDensity.density).toInt(),
     )
+    val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, postureState) {
+        classifyWindowLayout(
+            widthDp = config.viewportWidthDp,
+            heightDp = config.viewportHeightDp,
+            posture = postureState,
+        )
+    }
     val hostView = LocalView.current
     val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
     DisposableEffect(hostView, imeBottomPx) {
@@ -267,6 +274,7 @@ fun OverlayMatrixHost(
         LocalDensity provides scaledDensity,
         LocalLayoutDirection provides config.layoutDirection,
         LocalWindowPosture provides postureState,
+        LocalWindowLayoutClass provides windowLayoutClass,
     ) {
         if (config.keypadActive && softKeyHost != null) {
             CompositionLocalProvider(

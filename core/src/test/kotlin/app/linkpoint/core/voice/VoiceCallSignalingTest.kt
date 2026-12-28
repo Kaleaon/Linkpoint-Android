@@ -2,13 +2,11 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.parseChatSessionResponse
 import app.linkpoint.core.postChatSessionRequest
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,7 +73,7 @@ class VoiceCallSignalingTest {
                 HttpResponse(500, ByteArray(0))
             }
         }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val session = ViewerSession(scope = sc, http = http)
 
@@ -107,7 +105,7 @@ class VoiceCallSignalingTest {
 
     @Test
     fun parseChatSessionResponseHandlesEmptyAndMalformedXmlGracefully() {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val session = ViewerSession(scope = sc, http = FakeHttp { _, _ -> HttpResponse(200, ByteArray(0)) })
             val (emptyBody, emptyInfo) = session.parseChatSessionResponse(ByteArray(0))

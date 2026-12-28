@@ -284,6 +284,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaImRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_im_restricted)
 
+    SessionNoticeReason.RlvaGestureRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_gesture_restricted)
+
     SessionNoticeReason.RlvaTeleportLocationRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_teleport_location_restricted)
 
@@ -325,6 +328,8 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaTouchRestricted -> LocalizedStringSpec(R.string.core_notice_rlva_touch_restricted)
 
     SessionNoticeReason.RlvaEditRestricted -> LocalizedStringSpec(R.string.core_notice_rlva_edit_restricted)
+
+    SessionNoticeReason.RlvaInventoryRestricted -> LocalizedStringSpec(R.string.world_rlva_inventory_locked_message)
 
     is SessionNoticeReason.RlvaSitDistanceExceeded ->
         LocalizedStringSpec(

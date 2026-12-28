@@ -3,6 +3,7 @@ package app.linkpoint.core.image
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitIdle
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -769,7 +770,7 @@ class LocalTextureRegistryTest {
             opaqueFormat = TexturePixelFormat.ASTC_4X4,
             alphaFormat = TexturePixelFormat.ASTC_4X4,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(
                 http = http,
@@ -858,7 +859,7 @@ class LocalTextureRegistryTest {
         val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
             listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val constrainedFetcher = TextureFetcher.forMemoryTier(
                 tier = TextureMemoryTier.CONSTRAINED,

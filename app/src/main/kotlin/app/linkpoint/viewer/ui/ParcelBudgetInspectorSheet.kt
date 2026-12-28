@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -609,7 +608,7 @@ internal fun ParcelBudgetInspectorSheet(
                     canManage = latestCanManage,
                     objectLabel = objLabel,
                 ) {
-                    host.session.returnObject(returnTarget.localId)
+                    val _ = host.session.returnObject(returnTarget.localId)
                 }
             },
             onDismiss = { pendingReturnRow = null },
@@ -617,7 +616,6 @@ internal fun ParcelBudgetInspectorSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParcelBudgetInspectorContent(
     snapshot: ParcelBudgetSnapshot,
@@ -899,7 +897,6 @@ internal fun ParcelBudgetInspectorContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParcelBudgetObjectRowCard(
     row: ParcelBudgetObjectRow,

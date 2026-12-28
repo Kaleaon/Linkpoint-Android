@@ -1333,6 +1333,37 @@ object Messages {
         groupId: UUID = NULL_UUID,
     ): Outgoing = objectDuplicateImpl(agentId, sessionId, localIds, offset, dupFlags, groupId)
 
+    /**
+     * Duplicate one or more objects onto a raycast target (`ObjectDuplicateOnRay`, Low 91).
+     */
+    fun objectDuplicateOnRay(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        groupId: UUID = NULL_UUID,
+        bypassRaycast: Boolean = false,
+        rayEndIsIntersection: Boolean = false,
+        copyCenters: Boolean = false,
+        copyRotates: Boolean = false,
+        rayTargetId: UUID = NULL_UUID,
+        dupFlags: Long = 0L,
+    ): Outgoing = objectDuplicateOnRayImpl(
+        agentId = agentId,
+        sessionId = sessionId,
+        localIds = localIds,
+        rayStart = rayStart,
+        rayEnd = rayEnd,
+        groupId = groupId,
+        bypassRaycast = bypassRaycast,
+        rayEndIsIntersection = rayEndIsIntersection,
+        copyCenters = copyCenters,
+        copyRotates = copyRotates,
+        rayTargetId = rayTargetId,
+        dupFlags = dupFlags,
+    )
+
     /** Link two or more prims into one linkset (`ObjectLink`, Low 115). The first ID in [localIds] becomes the root prim. */
     fun objectLink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing = objectLinkImpl(agentId, sessionId, localIds)
 

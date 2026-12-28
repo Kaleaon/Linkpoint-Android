@@ -16,6 +16,7 @@ class GlesShaderCatalogGoldenTest {
     @Test
     fun `every standard shaderPair matches pre-split GLSL output byte-for-byte`() {
         var checked = 0
+        val mismatches = mutableListOf<String>()
         for (id in GlesShaderProgramId.entries) {
             for (useEs3 in listOf(false, true)) {
                 for (profile in GlesShaderProfile.entries) {
@@ -23,21 +24,22 @@ class GlesShaderCatalogGoldenTest {
                     val expected = EXPECTED_STANDARD_DIGESTS[key]
                         ?: error("Missing golden digest for $key")
                     val pair = GlesShaderCatalog.shaderPair(id, useEs3 = useEs3, profile = profile)
-                    assertEquals(
-                        "GLSL mismatch for $key",
-                        expected,
-                        sha256(pair),
-                    )
+                    val actual = sha256(pair)
+                    if (actual != expected) {
+                        mismatches += "GLSL mismatch for $key expected=$expected actual=$actual"
+                    }
                     checked++
                 }
             }
         }
         assertEquals(EXPECTED_STANDARD_DIGESTS.size, checked)
+        assertEquals(emptyList<String>(), mismatches)
     }
 
     @Test
     fun `every instancedShaderPair matches pre-split GLSL output byte-for-byte`() {
         var nonNullCount = 0
+        val mismatches = mutableListOf<String>()
         for (id in GlesShaderProgramId.entries) {
             for (profile in GlesShaderProfile.entries) {
                 val key = id to profile
@@ -47,12 +49,16 @@ class GlesShaderCatalogGoldenTest {
                     assertNull("Expected null instanced shader for $key", pair)
                 } else {
                     val actual = requireNotNull(pair) { "Expected non-null instanced shader for $key" }
-                    assertEquals("Instanced GLSL mismatch for $key", expected, sha256(actual))
+                    val digest = sha256(actual)
+                    if (digest != expected) {
+                        mismatches += "Instanced GLSL mismatch for $key expected=$expected actual=$digest"
+                    }
                     nonNullCount++
                 }
             }
         }
         assertEquals(EXPECTED_INSTANCED_DIGESTS.size, nonNullCount)
+        assertEquals(emptyList<String>(), mismatches)
     }
 
     private fun sha256(pair: GlesShaderPair): String {

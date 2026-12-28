@@ -26,6 +26,27 @@ data class InventoryPaneState(
 )
 
 /**
+ * Lightweight routing snapshot for cross-pane writable target resolution.
+ * Excludes per-pane ephemeral fields (search query, selection, sub-view, paths, history)
+ * so edits in one pane do not recompose sibling inventory panes.
+ */
+data class InventoryPaneTargetSnapshot(
+    val instanceId: String,
+    val displayLabel: String = "",
+    val currentFolderId: UUID? = null,
+    val lastFocusedOrder: Long = 0L,
+    val isMounted: Boolean = false,
+)
+
+private fun InventoryPaneState.toTargetSnapshot(): InventoryPaneTargetSnapshot = InventoryPaneTargetSnapshot(
+    instanceId = instanceId,
+    displayLabel = displayLabel,
+    currentFolderId = currentFolderId,
+    lastFocusedOrder = lastFocusedOrder,
+    isMounted = isMounted,
+)
+
+/**
  * Writable destination folder exposed by another currently open inventory pane or floater.
  */
 data class InventoryOtherPaneTarget(
@@ -60,11 +81,27 @@ class InventoryMultiPaneCoordinator {
     private val _panes = MutableStateFlow<Map<String, InventoryPaneState>>(emptyMap())
     val panes: StateFlow<Map<String, InventoryPaneState>> = _panes.asStateFlow()
 
+    private val _paneTargets = MutableStateFlow<Map<String, InventoryPaneTargetSnapshot>>(emptyMap())
+    val paneTargets: StateFlow<Map<String, InventoryPaneTargetSnapshot>> = _paneTargets.asStateFlow()
+
     private val _dualPaneEnabled = MutableStateFlow(false)
     val dualPaneEnabled: StateFlow<Boolean> = _dualPaneEnabled.asStateFlow()
 
     private val _mountedInstances = MutableStateFlow<Set<String>>(emptySet())
     val mountedInstances: StateFlow<Set<String>> = _mountedInstances.asStateFlow()
+
+    private fun syncPaneTargetLocked(instanceId: String, state: InventoryPaneState) {
+        val next = state.toTargetSnapshot()
+        if (_paneTargets.value[instanceId] != next) {
+            _paneTargets.value = _paneTargets.value + (instanceId to next)
+        }
+    }
+
+    private fun removePaneTargetLocked(instanceId: String) {
+        if (instanceId in _paneTargets.value) {
+            _paneTargets.value = _paneTargets.value - instanceId
+        }
+    }
 
     fun paneState(instanceId: String): InventoryPaneState = _panes.value[instanceId] ?: InventoryPaneState(instanceId = instanceId)
 
@@ -77,13 +114,13 @@ class InventoryMultiPaneCoordinator {
         _mountedInstances.value = _mountedInstances.value + instanceId
         val existing = _panes.value[instanceId] ?: InventoryPaneState(instanceId = instanceId)
         val nextOrder = ++focusCounter
-        _panes.value = _panes.value + (
-            instanceId to existing.copy(
-                displayLabel = displayLabel.ifBlank { existing.displayLabel },
-                isMounted = true,
-                lastFocusedOrder = nextOrder,
-            )
-            )
+        val updated = existing.copy(
+            displayLabel = displayLabel.ifBlank { existing.displayLabel },
+            isMounted = true,
+            lastFocusedOrder = nextOrder,
+        )
+        _panes.value = _panes.value + (instanceId to updated)
+        syncPaneTargetLocked(instanceId, updated)
         wasEmpty
     }
 
@@ -95,7 +132,9 @@ class InventoryMultiPaneCoordinator {
         val hadAny = _mountedInstances.value.isNotEmpty()
         _mountedInstances.value = _mountedInstances.value - instanceId
         _panes.value[instanceId]?.let { existing ->
-            _panes.value = _panes.value + (instanceId to existing.copy(isMounted = false))
+            val updated = existing.copy(isMounted = false)
+            _panes.value = _panes.value + (instanceId to updated)
+            syncPaneTargetLocked(instanceId, updated)
         }
         hadAny && _mountedInstances.value.isEmpty()
     }
@@ -118,6 +157,11 @@ class InventoryMultiPaneCoordinator {
         if (updated != current || instanceId !in _panes.value) {
             _panes.value = _panes.value + (instanceId to updated)
         }
+        val currentTarget = current.toTargetSnapshot()
+        val updatedTarget = updated.toTargetSnapshot()
+        if (updatedTarget != currentTarget) {
+            _paneTargets.value = _paneTargets.value + (instanceId to updatedTarget)
+        }
         updated
     }
 
@@ -125,7 +169,9 @@ class InventoryMultiPaneCoordinator {
     fun markFocused(instanceId: String) {
         synchronized(lock) {
             val current = _panes.value[instanceId] ?: return
-            _panes.value = _panes.value + (instanceId to current.copy(lastFocusedOrder = ++focusCounter))
+            val updated = current.copy(lastFocusedOrder = ++focusCounter)
+            _panes.value = _panes.value + (instanceId to updated)
+            syncPaneTargetLocked(instanceId, updated)
         }
     }
 
@@ -137,6 +183,7 @@ class InventoryMultiPaneCoordinator {
             if (!enabled) {
                 _mountedInstances.value = _mountedInstances.value - DUAL_PANE_SECONDARY_ID
                 _panes.value = _panes.value - DUAL_PANE_SECONDARY_ID
+                removePaneTargetLocked(DUAL_PANE_SECONDARY_ID)
             }
         }
     }
@@ -148,6 +195,7 @@ class InventoryMultiPaneCoordinator {
         if (!next) {
             _mountedInstances.value = _mountedInstances.value - DUAL_PANE_SECONDARY_ID
             _panes.value = _panes.value - DUAL_PANE_SECONDARY_ID
+            removePaneTargetLocked(DUAL_PANE_SECONDARY_ID)
         }
         next
     }
@@ -161,6 +209,7 @@ class InventoryMultiPaneCoordinator {
         synchronized(lock) {
             _mountedInstances.value = _mountedInstances.value - instanceId
             _panes.value = _panes.value - instanceId
+            removePaneTargetLocked(instanceId)
             if (instanceId == DUAL_PANE_SECONDARY_ID) {
                 _dualPaneEnabled.value = false
             }
@@ -173,6 +222,10 @@ class InventoryMultiPaneCoordinator {
             _dualPaneEnabled.value = false
             _mountedInstances.value = _mountedInstances.value.filterTo(mutableSetOf()) { it == PRIMARY_INSTANCE_ID }
             _panes.value = _panes.value.filterKeys { it == PRIMARY_INSTANCE_ID }
+            val nextTargets = _paneTargets.value.filterKeys { it == PRIMARY_INSTANCE_ID }
+            if (nextTargets != _paneTargets.value) {
+                _paneTargets.value = nextTargets
+            }
         }
     }
 
@@ -183,6 +236,7 @@ class InventoryMultiPaneCoordinator {
             _dualPaneEnabled.value = false
             _mountedInstances.value = emptySet()
             _panes.value = emptyMap()
+            _paneTargets.value = emptyMap()
         }
     }
 
@@ -195,8 +249,25 @@ class InventoryMultiPaneCoordinator {
         inv: InventoryState,
         panesSnapshot: Map<String, InventoryPaneState> = _panes.value,
         mountedSnapshot: Set<String> = _mountedInstances.value,
+    ): InventoryOtherPaneTarget? = resolveOtherPaneTarget(
+        sourceInstanceId = sourceInstanceId,
+        inv = inv,
+        targetsSnapshot = panesSnapshot.mapValues { (_, state) -> state.toTargetSnapshot() },
+        mountedSnapshot = mountedSnapshot,
+    )
+
+    /**
+     * Resolves the best writable target folder from another currently open inventory pane
+     * using lightweight [InventoryPaneTargetSnapshot] routing metadata.
+     */
+    @JvmName("resolveOtherPaneTargetFromSnapshots")
+    fun resolveOtherPaneTarget(
+        sourceInstanceId: String,
+        inv: InventoryState,
+        targetsSnapshot: Map<String, InventoryPaneTargetSnapshot>,
+        mountedSnapshot: Set<String> = _mountedInstances.value,
     ): InventoryOtherPaneTarget? {
-        val candidates = panesSnapshot.values
+        val candidates = targetsSnapshot.values
             .asSequence()
             .filter { pane ->
                 pane.instanceId != sourceInstanceId &&
@@ -227,6 +298,23 @@ class InventoryMultiPaneCoordinator {
         inv: InventoryState,
         panesSnapshot: Map<String, InventoryPaneState> = _panes.value,
         mountedSnapshot: Set<String> = _mountedInstances.value,
+    ): Boolean = isTargetForAnotherPane(
+        instanceId = instanceId,
+        inv = inv,
+        targetsSnapshot = panesSnapshot.mapValues { (_, state) -> state.toTargetSnapshot() },
+        mountedSnapshot = mountedSnapshot,
+    )
+
+    /**
+     * True when at least one other open pane currently targets [instanceId] as its writable
+     * cross-pane transfer destination, evaluated from lightweight [InventoryPaneTargetSnapshot] metadata.
+     */
+    @JvmName("isTargetForAnotherPaneFromSnapshots")
+    fun isTargetForAnotherPane(
+        instanceId: String,
+        inv: InventoryState,
+        targetsSnapshot: Map<String, InventoryPaneTargetSnapshot>,
+        mountedSnapshot: Set<String> = _mountedInstances.value,
     ): Boolean {
         if (instanceId !in mountedSnapshot) return false
         return mountedSnapshot.any { otherId ->
@@ -234,7 +322,7 @@ class InventoryMultiPaneCoordinator {
                 resolveOtherPaneTarget(
                     sourceInstanceId = otherId,
                     inv = inv,
-                    panesSnapshot = panesSnapshot,
+                    targetsSnapshot = targetsSnapshot,
                     mountedSnapshot = mountedSnapshot,
                 )?.instanceId == instanceId
         }
