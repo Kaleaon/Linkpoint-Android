@@ -3,16 +3,17 @@ package app.linkpoint.viewer
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.media.ManagedExoPlayer
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.media.VideoTrackCaps
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -61,11 +62,16 @@ class ViewerHostStreamingCacheResetRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitCacheOperationNotRunning(host: ViewerHost) {
@@ -79,11 +85,16 @@ class ViewerHostStreamingCacheResetRobolectricTest {
 
     private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.switchActiveGridCache(grid)
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.switchActiveGridCache(grid)
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     @Test

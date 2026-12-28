@@ -48,7 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -167,6 +167,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,
@@ -179,6 +181,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
         selfId,
         activeLocaleTags,
         defaultLocale,
+        residentFallback,
+        teleportOfferFallback,
     ) {
         val ims = chat.filter { it.kind == ChatKind.IM }
         val imsBySession = ims.mapNotNull { entry -> entry.sessionId?.let { it to entry } }
@@ -189,6 +193,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
             openPeerId = null,
             openPeerName = "",
             selfId = selfId,
+            residentFallback = residentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
         buildInboundShareConversations(
             imThreads = imThreads,
@@ -292,8 +298,8 @@ internal fun InboundShareDestinationSheetContent(
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
-                    badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    badgeBorder = cs.primary.copy(alpha = 0.4f),
+                    badgeBackground = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
+                    badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
                             imageVector = Icons.Filled.ChatBubbleOutline,
@@ -318,14 +324,14 @@ internal fun InboundShareDestinationSheetContent(
                         val isGroup = dest is ShareConversationDestination.GroupChat
                         val initials = ConversationBubblePolicy.initialsFor(dest.displayName)
                         val badgeBg = if (isGroup) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                         } else {
-                            cs.subtleContainerTint(ContainerTone.SECONDARY)
+                            cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
-                            cs.primary.copy(alpha = 0.45f)
+                            cs.primary
                         } else {
-                            cs.secondary.copy(alpha = 0.45f)
+                            cs.secondary
                         }
                         val badgeTextColor = if (isGroup) cs.primary else cs.secondary
                         val subtitle = if (isGroup) {

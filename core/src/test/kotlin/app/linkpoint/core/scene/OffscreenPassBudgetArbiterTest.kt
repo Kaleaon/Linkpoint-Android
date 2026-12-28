@@ -368,4 +368,110 @@ class OffscreenPassBudgetArbiterTest {
         // Confirm peekPendingWork did not advance nextPrefilterMipLevel.
         assertEquals(0, scheduler.nextPrefilterMipLevel)
     }
+
+    @Test
+    fun sceneDepthPassUsesCameraUrgencyBandStarvationCeilingAndRespectsBudgetCap() {
+        assertEquals(0, OffscreenPassKind.SCENE_DEPTH.urgencyBand)
+        assertEquals(
+            FilamentRenderPolicy.OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES,
+            FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(OffscreenPassKind.SCENE_DEPTH),
+        )
+
+        val arbiter = OffscreenPassBudgetArbiter()
+
+        // Under budgetCap = 0 (e.g. gpuBackpressure / CONSERVE), optional SCENE_DEPTH defers.
+        val backpressurePlan = arbiter.planFrame(
+            budgetCapUnits = 0,
+            requests = listOf(
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.SCENE_DEPTH,
+                    eligible = true,
+                    costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                    missingOrInvalidTarget = true,
+                    isOptional = true,
+                ),
+            ),
+        )
+        assertTrue(backpressurePlan.executedPasses.isEmpty())
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+        assertEquals(1, arbiter.consecutiveDeferredFrames(OffscreenPassKind.SCENE_DEPTH))
+
+        // Under cap = 1 with competing camera-coupled passes, SCENE_DEPTH is promoted when it hits
+        // the camera-pass starvation ceiling.
+        arbiter.reset()
+        val ceiling = arbiter.starvationCeilingFor(OffscreenPassKind.SCENE_DEPTH)
+        var sceneDepthPromotedFrame = -1
+        for (frame in 0..(ceiling + 2)) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 1,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.WATER_PLANAR_REFLECTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.SCENE_DEPTH, eligible = true, costUnits = 1),
+                ),
+            )
+            assertEquals(1, plan.usedCostUnits)
+            if (plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)) {
+                sceneDepthPromotedFrame = frame
+                break
+            }
+        }
+        assertTrue(
+            "SCENE_DEPTH must execute within its starvation ceiling ($ceiling), ran on frame $sceneDepthPromotedFrame",
+            sceneDepthPromotedFrame in 0..ceiling,
+        )
+    }
+
+    @Test
+    fun projectorGoboAtlasPassUsesProjectorUrgencyBandStarvationCeilingAndRespectsBudgetCap() {
+        assertEquals(1, OffscreenPassKind.PROJECTOR_GOBO_ATLAS.urgencyBand)
+        assertEquals(
+            FilamentRenderPolicy.OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES,
+            FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(OffscreenPassKind.PROJECTOR_GOBO_ATLAS),
+        )
+
+        val arbiter = OffscreenPassBudgetArbiter()
+
+        // Under budgetCap = 0 (e.g. gpuBackpressure / CONSERVE), optional PROJECTOR_GOBO_ATLAS defers.
+        val backpressurePlan = arbiter.planFrame(
+            budgetCapUnits = 0,
+            requests = listOf(
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
+                    eligible = true,
+                    costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                    missingOrInvalidTarget = true,
+                    isOptional = true,
+                ),
+            ),
+        )
+        assertTrue(backpressurePlan.executedPasses.isEmpty())
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertEquals(1, arbiter.consecutiveDeferredFrames(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+
+        // Under cap = 1 with higher-urgency camera passes continuously eligible, PROJECTOR_GOBO_ATLAS
+        // is promoted when it reaches the projector starvation ceiling.
+        arbiter.reset()
+        val ceiling = arbiter.starvationCeilingFor(OffscreenPassKind.PROJECTOR_GOBO_ATLAS)
+        var goboPromotedFrame = -1
+        for (frame in 0..(ceiling + 2)) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 1,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.PROJECTOR_GOBO_ATLAS, eligible = true, costUnits = 1),
+                ),
+            )
+            assertEquals(1, plan.usedCostUnits)
+            if (plan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS)) {
+                goboPromotedFrame = frame
+                break
+            }
+        }
+        assertTrue(
+            "PROJECTOR_GOBO_ATLAS must execute within its starvation ceiling ($ceiling), ran on frame $goboPromotedFrame",
+            goboPromotedFrame in 0..ceiling,
+        )
+    }
 }

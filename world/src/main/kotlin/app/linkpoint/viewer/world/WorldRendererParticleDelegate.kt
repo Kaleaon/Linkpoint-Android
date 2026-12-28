@@ -1,12 +1,13 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
-import app.linkpoint.viewer.world.WorldRenderer.FilamentParticleBatchSlot
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -15,6 +16,17 @@ import java.util.UUID
 internal class WorldRendererParticleDelegate(
     private val host: WorldRenderer,
 ) {
+    private var cachedMuteEntries: List<MuteEntry>? = null
+    private var cachedMutedParticleIds: Set<UUID> = emptySet()
+
+    private fun resolveMutedParticleIds(entries: List<MuteEntry>): Set<UUID> {
+        if (entries === cachedMuteEntries) return cachedMutedParticleIds
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        cachedMuteEntries = entries
+        cachedMutedParticleIds = resolved
+        return resolved
+    }
+
     fun stepParticles(dt: Float) {
         with(host) {
             val effectsBudget = resolveEffectsBudget()
@@ -29,7 +41,7 @@ internal class WorldRendererParticleDelegate(
                 camX = eyeX,
                 camY = eyeY,
                 camZ = eyeZ,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
                 filter = renderDebugFilter,
                 isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
                 maxParticles = effectiveMaxParticles,
@@ -48,12 +60,15 @@ internal class WorldRendererParticleDelegate(
                         o,
                         session.scene,
                         isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                        isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
                     )?.let { it.first to it.second }
                 },
                 outBatches = particleStepBatches,
                 griefGuard = griefGuard,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
+                mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
             ).batches
             val l = particleLeftScratch
             val u = particleUpScratch
@@ -86,13 +101,15 @@ internal class WorldRendererParticleDelegate(
                     }
                     if (inactiveIdx < 0) break
                     val evicted = particleBatches.removeAt(inactiveIdx)
+                    materials.unregisterParticleInstance(evicted.materialInstance)
                     evicted.batch.destroy()
                     engine.destroyMaterialInstance(evicted.materialInstance)
                     if (evicted.boundTexture != null) {
                         gpuTextures.touch(evicted.textureId)
                     }
                 }
-                val baseMaterial = when (resolveFilamentParticleBlendPreset(blendMode)) {
+                val blendPreset = resolveFilamentParticleBlendPreset(blendMode)
+                val baseMaterial = when (blendPreset) {
                     FilamentParticleBlendPreset.TRANSPARENT -> materials.particle
                     FilamentParticleBlendPreset.ADD -> materials.particleAdd
                     FilamentParticleBlendPreset.MULTIPLY -> materials.particleMultiply
@@ -104,10 +121,17 @@ internal class WorldRendererParticleDelegate(
                 mi.setParameter("uDepthNear", CAMERA_NEAR)
                 mi.setParameter("uDepthFar", CAMERA_FAR)
                 mi.setParameter("uSoftFadeDistance", ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS)
+                materials.registerParticleInstance(mi)
                 val slot = FilamentParticleBatchSlot(
                     textureId = texId,
                     blendMode = blendMode,
-                    batch = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity),
+                    batch = ParticleBatch(
+                        engine = engine,
+                        scene = scene,
+                        material = mi,
+                        capacity = particleLimits.batchCapacity,
+                        blendPreset = blendPreset,
+                    ),
                     materialInstance = mi,
                 )
                 applyParticleDepthBinding(slot, effectiveParticleDepth, force = true)
@@ -190,6 +214,7 @@ internal class WorldRendererParticleDelegate(
                 if (touchTextures && slot.boundTexture != null) {
                     gpuTextures.touch(slot.textureId)
                 }
+                materials.unregisterParticleInstance(slot.materialInstance)
                 slot.batch.destroy()
                 engine.destroyMaterialInstance(slot.materialInstance)
             }

@@ -51,6 +51,29 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafReadGrantOwnership
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.dndOverrideLostChannelIds
+import app.linkpoint.viewer.data.friendPresenceLocalChat
+import app.linkpoint.viewer.data.friendPresenceSound
+import app.linkpoint.viewer.data.friendPresenceToast
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.data.notifyGroupChat
+import app.linkpoint.viewer.data.notifyIncomingVoiceCalls
+import app.linkpoint.viewer.data.notifyInventoryOffers
+import app.linkpoint.viewer.data.notifyLocalChat
+import app.linkpoint.viewer.data.notifyMcpApprovals
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyPrivateIm
+import app.linkpoint.viewer.data.notifyRadarAlerts
+import app.linkpoint.viewer.data.notifyVipFriendIm
+import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -69,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,10 +161,10 @@ internal class NotificationTonePickerCoordinator internal constructor(
 internal fun queryChannelCanBypassDnd(
     context: Context,
     versionedChannelId: String,
-): Boolean = runCatching {
-    val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
-    nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
-}.getOrDefault(false)
+): Boolean? = runCatching {
+    val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching null
+    nm.getNotificationChannel(versionedChannelId)?.canBypassDnd()
+}.getOrNull()
 
 private fun buildRingtonePickerIntent(
     ringtoneType: Int,
@@ -246,22 +270,38 @@ internal fun rememberNotificationTonePickerCoordinator(
             if (!requiresReadabilityCheck) {
                 applyTone(mappedTone)
             } else {
+                SafReadGrantOwnership.process.retainForOtherConsumer(pickedUri.toString())
+                val grantTaken = AtomicBoolean(false)
                 validationJob = scope.launch {
-                    val readable = withContext(currentIoDispatcher) {
-                        val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
-                        if (canRead) {
-                            val _ = NotificationToneUriValidator.takePersistableReadPermission(
-                                context = appContext,
-                                uri = pickedUri,
-                            )
+                    try {
+                        val readable = withContext(currentIoDispatcher) {
+                            val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
+                            if (canRead) {
+                                grantTaken.set(
+                                    NotificationToneUriValidator.takePersistableReadPermission(
+                                        context = appContext,
+                                        uri = pickedUri,
+                                    ),
+                                )
+                            }
+                            canRead
                         }
-                        canRead
-                    }
-                    if (validationGeneration.get() != generation) return@launch
-                    if (readable) {
-                        applyTone(mappedTone)
-                    } else {
-                        unreadableToneErrorVisible = true
+                        if (validationGeneration.get() != generation) {
+                            if (grantTaken.get()) {
+                                val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                            }
+                            return@launch
+                        }
+                        if (readable) {
+                            applyTone(mappedTone)
+                        } else {
+                            unreadableToneErrorVisible = true
+                        }
+                    } catch (ce: CancellationException) {
+                        if (grantTaken.get()) {
+                            val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                        }
+                        throw ce
                     }
                 }
             }
@@ -615,8 +655,8 @@ internal fun NotificationAlertsAndTonesPanel(
 
     val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
     val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
-    val vipCanBypassDnd by produceState(
-        initialValue = false,
+    val vipCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -630,8 +670,8 @@ internal fun NotificationAlertsAndTonesPanel(
         revision = vipIncomingVoiceRevision,
         isVipCaller = true,
     )
-    val vipIncomingVoiceCanBypassDnd by produceState(
-        initialValue = false,
+    val vipIncomingVoiceCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipIncomingVoiceChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -645,8 +685,8 @@ internal fun NotificationAlertsAndTonesPanel(
         revision = vipMissedVoiceRevision,
         isVipCaller = true,
     )
-    val vipMissedVoiceCanBypassDnd by produceState(
-        initialValue = false,
+    val vipMissedVoiceCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipMissedVoiceChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -769,7 +809,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         isVipCaller = true,
                     ),
                 )
-                openVipChannel = vipBypass && !standardBypass
+                openVipChannel = vipBypass == true && standardBypass != true
             },
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
@@ -842,7 +882,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         isVipCaller = true,
                     ),
                 )
-                openVipChannel = vipBypass && !standardBypass
+                openVipChannel = vipBypass == true && standardBypass != true
             },
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
@@ -1217,7 +1257,7 @@ internal fun NotificationAlertsAndTonesPanel(
 @Composable
 private fun VipDndOverrideStatusSection(
     channelTitle: String,
-    canBypassDnd: Boolean,
+    canBypassDnd: Boolean?,
     enabled: Boolean,
     onOpenChannelSettings: () -> Unit,
     statusTestTag: String = "sound_notif_vip_dnd_status",
@@ -1238,14 +1278,14 @@ private fun VipDndOverrideStatusSection(
         }
         Text(
             text = stringResource(
-                if (canBypassDnd) {
-                    R.string.sound_notif_vip_dnd_status_on
-                } else {
-                    R.string.sound_notif_vip_dnd_status_off
+                when (canBypassDnd) {
+                    true -> R.string.sound_notif_vip_dnd_status_on
+                    false -> R.string.sound_notif_vip_dnd_status_off
+                    null -> R.string.sound_notif_vip_dnd_status_unknown
                 },
             ),
             style = MaterialTheme.typography.labelMedium,
-            color = if (canBypassDnd) {
+            color = if (canBypassDnd == true) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -1254,7 +1294,7 @@ private fun VipDndOverrideStatusSection(
                 .linkpointPoliteStatus()
                 .testTag(statusTestTag),
         )
-        if (!canBypassDnd) {
+        if (canBypassDnd != true) {
             ThemedEntityActionButton(
                 actionLabel = stringResource(R.string.sound_notif_vip_dnd_open_settings),
                 entityName = channelLabel ?: channelTitle,

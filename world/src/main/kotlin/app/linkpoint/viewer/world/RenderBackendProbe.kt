@@ -89,7 +89,7 @@ data class InterruptedRenderAttempt(
 ) {
     /** True when the interrupted startup attempt was targeting Filament's native Vulkan backend. */
     val usedVulkan: Boolean
-        get() = resolvedApi == FilamentBackendApi.VULKAN || apiPreference == FilamentGraphicsApi.VULKAN
+        get() = resolvedApi?.let { it == FilamentBackendApi.VULKAN } ?: (apiPreference == FilamentGraphicsApi.VULKAN)
 }
 
 /**
@@ -721,15 +721,20 @@ object RenderBackendProbe {
     /**
      * Substrings in native tombstone traces or exit messages that uniquely identify a crash in
      * Filament's Vulkan backend (e.g., Filament 1.82.0's `CommandBufferAgeCounter` precondition
-     * panic after a failed `vkQueueSubmit`).
+     * panic after a failed `vkQueueSubmit`, or `createVkSurfaceKHR` / `vkCreateAndroidSurfaceKHR`
+     * aborting with `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR`).
      */
     internal val FILAMENT_VULKAN_NATIVE_CRASH_TOKENS: List<String> = listOf(
         "commandbufferagecounter",
         "vulkancommands",
         "vulkanswapchain",
+        "createvksurfacekhr",
         "vkqueuesubmit",
         "vkwaitforfences",
         "filamentvulkan",
+        "createvksurfacekhr",
+        "vkcreateandroidsurfacekhr",
+        "vk_error_native_window_in_use_khr",
     )
 
     const val VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL: String =
@@ -796,7 +801,8 @@ object RenderBackendProbe {
         if (FILAMENT_VULKAN_NATIVE_CRASH_TOKENS.any { token -> haystack.contains(token) }) {
             return true
         }
-        return haystack.contains("libfilament-jni.so") && haystack.contains("libvulkan")
+        return haystack.contains("libfilament-jni.so") &&
+            (haystack.contains("libvulkan") || haystack.contains("vkcreateandroidsurfacekhr"))
     }
 
     /**

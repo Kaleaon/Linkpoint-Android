@@ -749,6 +749,176 @@ class CustomThemeCodecTest {
     }
 
     @Test
+    fun auditCustomThemeContrastVoidModeFlagsFailingLightPaletteAccentsAndMatchesRenderedVoidSurfaces() {
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        val lightPalettes = Palettes.ALL.filter { it.light && !it.isDynamicPalette() }
+        assertEquals(17, lightPalettes.size)
+
+        for (palette in lightPalettes) {
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            val voidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                colors = colors,
+                fallbackColors = colors,
+                useVoidBackground = true,
+                fallbackLight = palette.light,
+            )
+            assertTrue(
+                "Expected void-mode contrast warnings for light palette ${palette.key}",
+                voidWarnings.isNotEmpty(),
+            )
+            assertTrue(
+                "All void-mode warnings must be below WCAG AA for ${palette.key}",
+                voidWarnings.all { it.ratio < CustomThemeCodec.CONTRAST_AA_MIN },
+            )
+            // Light-palette ink and ink2 are overridden to light void inks, so they must not fail on void surfaces
+            assertFalse(
+                "Void light ink should pass on void bg for ${palette.key}",
+                voidWarnings.any { it.foregroundKey == "ink" && it.backgroundKey == "bg" },
+            )
+            assertFalse(
+                "Void light ink2 should pass on void surf for ${palette.key}",
+                voidWarnings.any { it.foregroundKey == "ink2" && it.backgroundKey == "surf" },
+            )
+
+            // Verify shared OLED Void constants match rendered buildLinkpointColorScheme output
+            val scheme = buildLinkpointColorScheme(palette, voidLayout)
+            assertEquals(OledVoidTokens.BG, scheme.background)
+            assertEquals(OledVoidTokens.SURF, scheme.surface)
+            assertEquals(OledVoidTokens.SURF2, scheme.surfaceContainerHigh)
+            assertEquals(OledVoidTokens.SURF_LOW, scheme.surfaceContainerLow)
+            assertEquals(OledVoidTokens.LIGHT_INK, scheme.onSurface)
+            assertEquals(OledVoidTokens.LIGHT_INK2, scheme.onSurfaceVariant)
+        }
+
+        // Explicitly verify representative light palettes flag failing dark accents on OLED Void surfaces
+        val representativeKeys = listOf("retro_os", "paper", "aero", "win95_classic")
+        for (key in representativeKeys) {
+            val palette = Palettes.byKey(key)
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            val voidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                colors = colors,
+                fallbackColors = colors,
+                useVoidBackground = true,
+                fallbackLight = palette.light,
+            )
+            val failingForegrounds = voidWarnings.map { it.foregroundKey }.toSet()
+            assertTrue(
+                "Expected dark accent failure on OLED Void for $key, got $failingForegrounds",
+                failingForegrounds.any { it in setOf("pri", "sec", "sec2", "ok", "warn", "err") },
+            )
+        }
+    }
+
+    @Test
+    fun auditCustomThemeContrastNonVoidModeUnchangedAndDarkVoidPreservesUserInk() {
+        val defaultAudit = CustomThemeCodec.auditCustomThemeContrast(LIGHT_CUSTOM_COLORS)
+        val explicitNonVoidAudit = CustomThemeCodec.auditCustomThemeContrast(
+            colors = LIGHT_CUSTOM_COLORS,
+            useVoidBackground = false,
+            fallbackLight = true,
+        )
+        assertEquals(defaultAudit, explicitNonVoidAudit)
+
+        // Dark-polarity theme on a void layout overrides bg/surf/surf2 but keeps user ink/ink2
+        val darkWithDimInk = DARK_CUSTOM_COLORS.toMutableMap().apply {
+            put("ink", "#222230")
+            put("ink2", "#262634")
+        }
+        val darkVoidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = darkWithDimInk,
+            useVoidBackground = true,
+            fallbackLight = false,
+        )
+        assertTrue(darkVoidWarnings.any { it.foregroundKey == "ink" && it.backgroundKey == "bg" })
+        assertTrue(darkVoidWarnings.any { it.foregroundKey == "ink2" && it.backgroundKey == "surf" })
+    }
+
+    @Test
+    fun auditCustomThemeContrastHighContrastFloorSurfacesSubSevenPairsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val standardFloor = ColorContrast.textFloor(highContrast = false)
+        val highContrastFloor = ColorContrast.textFloor(highContrast = true)
+        assertEquals(4.5, standardFloor, 0.0001)
+        assertEquals(7.0, highContrastFloor, 0.0001)
+
+        var totalExtraHighContrastWarnings = 0
+        for (palette in Palettes.ALL) {
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            for (useVoid in listOf(false, true)) {
+                val standardWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                    colors = colors,
+                    fallbackColors = colors,
+                    minRatio = standardFloor,
+                    useVoidBackground = useVoid,
+                    fallbackLight = palette.light,
+                )
+                val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                    colors = colors,
+                    fallbackColors = colors,
+                    minRatio = highContrastFloor,
+                    useVoidBackground = useVoid,
+                    fallbackLight = palette.light,
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) high-contrast warnings must be a superset of AA warnings",
+                    hcWarnings.size >= standardWarnings.size,
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) all AA warnings must have ratio < 4.5",
+                    standardWarnings.all { it.ratio < standardFloor },
+                )
+                assertTrue(
+                    "${palette.key} (void=$useVoid) all high-contrast warnings must have ratio < 7.0",
+                    hcWarnings.all { it.ratio < highContrastFloor },
+                )
+                val standardLabels = standardWarnings.map { it.labelRes }.toSet()
+                val extraWarnings = hcWarnings.filter { it.labelRes !in standardLabels }
+                assertTrue(
+                    "${palette.key} (void=$useVoid) newly surfaced high-contrast warnings must fall in [4.5, 7.0)",
+                    extraWarnings.all { it.ratio >= standardFloor && it.ratio < highContrastFloor },
+                )
+                totalExtraHighContrastWarnings += extraWarnings.size
+            }
+        }
+        assertTrue(
+            "Expected canonical palettes to surface additional [4.5, 7.0) warnings under High-Contrast floor",
+            totalExtraHighContrastWarnings > 0,
+        )
+
+        // Synthetic mid-band pair (~5.7:1 on #000000 -> #888888): passes 4.5:1 but flagged at 7.0:1.
+        val base = Palettes.byKey("ink")
+        val fallback = CustomThemeCodec.fallbackColorsForPalette(base)
+        val midBandColors = fallback.toMutableMap().apply {
+            put("bg", "#000000")
+            put("surf", "#000000")
+            put("surf2", "#000000")
+            put("ink", "#FFFFFF")
+            put("ink2", "#888888")
+        }
+        val midRatio = ColorContrast.contrastRatio(Color(0xFF888888), Color(0xFF000000))
+        assertTrue("Expected synthetic ratio in [4.5, 7.0), got $midRatio", midRatio >= standardFloor && midRatio < highContrastFloor)
+
+        val stdWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = midBandColors,
+            fallbackColors = fallback,
+            minRatio = standardFloor,
+        )
+        val hcWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = midBandColors,
+            fallbackColors = fallback,
+            minRatio = highContrastFloor,
+        )
+        assertFalse(
+            "ink2 on surf (~5.7:1) must not warn at 4.5:1",
+            stdWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+        assertTrue(
+            "ink2 on surf (~5.7:1) must warn at 7.0:1",
+            hcWarnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf },
+        )
+    }
+
+    @Test
     fun prefsKeyRegistryRegistersCustomThemeKeyUnderAppearanceUi() {
         val spec = PrefsKeyRegistry.EXACT_KEYS.find { it.key == Prefs.KEY_CUSTOM_THEME_JSON }
         assertNotNull(spec)

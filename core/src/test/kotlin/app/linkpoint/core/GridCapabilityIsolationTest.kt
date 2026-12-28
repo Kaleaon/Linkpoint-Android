@@ -19,9 +19,6 @@ import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceController
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -265,7 +262,7 @@ class GridCapabilityIsolationTest {
         assertTrue("LocalGrid must not use Second Life STUN defaults", IceServerConfig.defaultStunServers("local").isEmpty())
         assertTrue("Custom grid must not use Second Life STUN defaults", IceServerConfig.defaultStunServers("custom-mygrid").isEmpty())
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
@@ -296,7 +293,7 @@ class GridCapabilityIsolationTest {
             initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val sharedAssetId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
             val activeAssetCap = AtomicReference("https://agni.example/cap/viewer-asset")
@@ -458,7 +455,7 @@ class GridCapabilityIsolationTest {
             initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val texId = UUID.fromString("11111111-2222-3333-4444-555555555555")
             val activeCap = AtomicReference("https://agni.example/cap/get-texture")
@@ -502,7 +499,7 @@ class GridCapabilityIsolationTest {
 
     @Test
     fun viewerSessionSetActiveGridResetsCapabilityProfileAndVoiceGridKey() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))

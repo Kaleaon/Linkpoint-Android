@@ -8,17 +8,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -40,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class MetroShellCompactChromeRobolectricTest {
@@ -248,7 +255,7 @@ class MetroShellCompactChromeRobolectricTest {
 
     @Test
     fun compactPhoneAppBar_truncatesLongStatusAndPreservesMoreButtonBoundsAt15xAnd20xFontScale() {
-        var activeFontScale by mutableStateOf(1.5f)
+        var activeFontScale by mutableFloatStateOf(1.5f)
         val longBalance = "L$999,999,999 · Very Long Second Life Region Name With Extra Telemetry Details"
 
         composeRule.setContent {
@@ -345,6 +352,86 @@ class MetroShellCompactChromeRobolectricTest {
         val _ = composeRule.onNodeWithTag("subview_tab_im").performClick()
         composeRule.waitForIdle()
         assertEquals("im", selectedSubView)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun wideMetroSubViewBar_usesStandardPivotStylingTallerThanCompactTier() {
+        var selectedStandard by mutableStateOf("local")
+        var selectedCompact by mutableStateOf("local")
+        val subViews = listOf(
+            SubViewEntry(id = "local", label = "Local Chat", shortLabel = "LOCAL"),
+            SubViewEntry(id = "im", label = "Instant Messages", shortLabel = "IM"),
+            SubViewEntry(id = "groups", label = "Groups", shortLabel = "GRP"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 840.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Column {
+                            Box(Modifier.testTag("wide_standard_subview_bar")) {
+                                ThemedSegmentedSubViewBar(
+                                    entries = subViews,
+                                    selectedId = selectedStandard,
+                                    onSelect = { selectedStandard = it },
+                                    compact = false,
+                                    rowTestTag = "wide_standard_subview_row",
+                                    testTagProvider = { entry -> "wide_standard_tab_${entry.id}" },
+                                )
+                            }
+                            Box(Modifier.testTag("wide_compact_subview_bar")) {
+                                ThemedSegmentedSubViewBar(
+                                    entries = subViews,
+                                    selectedId = selectedCompact,
+                                    onSelect = { selectedCompact = it },
+                                    compact = true,
+                                    rowTestTag = "wide_compact_subview_row",
+                                    testTagProvider = { entry -> "wide_compact_tab_${entry.id}" },
+                                )
+                            }
+                            Text("Wide chat sub-view body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val standardBounds = composeRule.onNodeWithTag("wide_standard_subview_bar").getUnclippedBoundsInRoot()
+        val compactBounds = composeRule.onNodeWithTag("wide_compact_subview_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide Metro standard sub-view bar height (${standardBounds.height}) should exceed compact height (${compactBounds.height})",
+            standardBounds.height > compactBounds.height,
+        )
+        val standardLayouts = mutableListOf<TextLayoutResult>()
+        val compactLayouts = mutableListOf<TextLayoutResult>()
+        val standardLayoutAction = composeRule.onNodeWithTag("wide_standard_tab_local")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        val compactLayoutAction = composeRule.onNodeWithTag("wide_compact_tab_local")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected TextLayoutResult on wide standard tab", standardLayoutAction?.invoke(standardLayouts) == true && standardLayouts.isNotEmpty())
+        assertTrue("Expected TextLayoutResult on wide compact tab", compactLayoutAction?.invoke(compactLayouts) == true && compactLayouts.isNotEmpty())
+        assertTrue(
+            "Wide Metro standard tab fontSize (${standardLayouts.first().layoutInput.style.fontSize}) should exceed compact fontSize (${compactLayouts.first().layoutInput.style.fontSize})",
+            standardLayouts.first().layoutInput.style.fontSize.value > compactLayouts.first().layoutInput.style.fontSize.value,
+        )
+        assertEquals(FontWeight.Normal, standardLayouts.first().layoutInput.style.fontWeight)
+        assertEquals(FontWeight.SemiBold, compactLayouts.first().layoutInput.style.fontWeight)
+        for (entry in subViews) {
+            val standardTabBounds = composeRule.onNodeWithTag("wide_standard_tab_${entry.id}").getUnclippedBoundsInRoot()
+            assertTrue("Wide sub-view ${entry.id} height ${standardTabBounds.height} >= 48.dp", standardTabBounds.height >= 47.5.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("wide_standard_tab_im").performClick()
+        composeRule.waitForIdle()
+        assertEquals("im", selectedStandard)
     }
 
     @Test

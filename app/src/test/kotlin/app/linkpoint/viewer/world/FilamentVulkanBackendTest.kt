@@ -16,7 +16,6 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -344,8 +343,8 @@ class FilamentVulkanBackendTest {
         val cacheDir = Files.createTempDirectory("filamat_vulkan_cache_isolation").toFile()
         try {
             val matSrc = sampleMatSource("prim_lit")
-            val openglCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.OPENGL.name, matSrc)
-            val vulkanCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.VULKAN.name, matSrc)
+            val openglCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.OPENGL.name, matSrc)
+            val vulkanCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.VULKAN.name, matSrc)
             assertNotEquals("Cache filenames must differ between OPENGL and VULKAN", openglCacheName, vulkanCacheName)
             assertTrue("OpenGL cache filename should include opengl tag: $openglCacheName", openglCacheName.contains("_opengl_"))
             assertTrue("Vulkan cache filename should include vulkan tag: $vulkanCacheName", vulkanCacheName.contains("_vulkan_"))
@@ -358,7 +357,7 @@ class FilamentVulkanBackendTest {
             // 1. Cold compile for OpenGL ES
             val coldGl = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.OPENGL.name,
+                targetApiName = MaterialTargetApi.OPENGL.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -368,13 +367,13 @@ class FilamentVulkanBackendTest {
                 },
             )
             assertEquals(MobileMaterialCompiler.SOURCE_MOBILE_COMPILED, coldGl.source)
-            assertEquals(MaterialBuilder.TargetApi.OPENGL.name, coldGl.targetApiName)
+            assertEquals(MaterialTargetApi.OPENGL.name, coldGl.targetApiName)
             assertArrayEquals(openglBytes, coldGl.bytes)
 
             // 2. Cold compile for Vulkan — must NOT delete the OpenGL ES cache file
             val coldVk = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.VULKAN.name,
+                targetApiName = MaterialTargetApi.VULKAN.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -384,7 +383,7 @@ class FilamentVulkanBackendTest {
                 },
             )
             assertEquals(MobileMaterialCompiler.SOURCE_MOBILE_COMPILED, coldVk.source)
-            assertEquals(MaterialBuilder.TargetApi.VULKAN.name, coldVk.targetApiName)
+            assertEquals(MaterialTargetApi.VULKAN.name, coldVk.targetApiName)
             assertArrayEquals(vulkanBytes, coldVk.bytes)
             assertNotEquals(coldGl.cacheFilePath, coldVk.cacheFilePath)
             assertTrue("OpenGL cache file must still exist after Vulkan compile", File(coldGl.cacheFilePath!!).isFile)
@@ -393,7 +392,7 @@ class FilamentVulkanBackendTest {
             // 3. Warm lookup for both APIs hits their respective isolated cache files with zero recompiles
             val warmGl = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.OPENGL.name,
+                targetApiName = MaterialTargetApi.OPENGL.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -401,7 +400,7 @@ class FilamentVulkanBackendTest {
             )
             val warmVk = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.VULKAN.name,
+                targetApiName = MaterialTargetApi.VULKAN.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -1043,6 +1042,31 @@ class FilamentVulkanBackendTest {
                 message = "Native Crash (SIG6)",
             ),
         )
+        val issue4350Tombstone = """
+            SIGABRT
+            SI_QUEUEr
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition\12in createVkSurfaceKHR:682\12reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            ServiceThread
+            /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so
+            /apex/com.android.runtime/lib64/bionic/libc.so
+        """.trimIndent()
+        assertTrue(
+            "Issue #4350 createVkSurfaceKHR / vkCreateAndroidSurfaceKHR tombstone without libvulkan frame must classify as Vulkan crash",
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = issue4350Tombstone,
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "in createVkSurfaceKHR:682",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "vkCreateAndroidSurfaceKHR failed with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR",
+            ),
+        )
         assertTrue(
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "VulkanCommands::flush vkQueueSubmit failed",
@@ -1061,8 +1085,36 @@ class FilamentVulkanBackendTest {
         )
         assertFalse(
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGABRT in /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so\n/vendor/lib64/egl/libGLES_mali.so",
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "",
                 message = "",
+            ),
+        )
+    }
+
+    @Test
+    fun `isFilamentVulkanNativeCrashTrace detects native window surface creation abort`() {
+        val issue4350Tombstone = """
+            SIGABRT
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition
+            in createVkSurfaceKHR:682
+            reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            base.apk!libfilament-jni.so
+        """.trimIndent()
+        assertTrue(RenderBackendProbe.isFilamentVulkanNativeCrashTrace(issue4350Tombstone))
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "reason: vkCreateAndroidSurfaceKHR with error=-1000000001\nbase.apk!libfilament-jni.so",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "reason: vkCreateAndroidSurfaceKHR with error=-1000000001\nlibhwui.so",
             ),
         )
     }
@@ -2079,6 +2131,28 @@ class FilamentVulkanBackendTest {
             FilamentGraphicsApi.AUTO,
             RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice),
         )
+        assertEquals("", prefs.renderAttemptMarker)
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
+    }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt respects explicit Vulkan request that actually ran GLES`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+
+        val revertedApi = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentFingerprint = "test/fp:15",
+            currentAppVersion = "1.5.0:150",
+        )
+        assertEquals(FilamentGraphicsApi.VULKAN, revertedApi)
+        assertEquals(RenderEngineBackend.OPENGL_ES.key, prefs.renderEngineBackendKey)
+        assertEquals(FilamentGraphicsApi.VULKAN, RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice))
         assertEquals("", prefs.renderAttemptMarker)
         assertEquals("", prefs.vulkanAutoFallbackFingerprint)
     }

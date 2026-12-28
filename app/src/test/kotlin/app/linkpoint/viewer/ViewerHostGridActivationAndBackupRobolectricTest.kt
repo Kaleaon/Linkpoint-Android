@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
@@ -17,10 +18,19 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.saveAvatarOverrides
+import app.linkpoint.viewer.data.saveChatTranslationAutoThreadIds
+import app.linkpoint.viewer.data.saveContacts
+import app.linkpoint.viewer.data.saveGroupChatMuteRules
+import app.linkpoint.viewer.data.saveRlvaTrustedOwners
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -39,6 +49,8 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
@@ -52,11 +64,16 @@ class ViewerHostGridActivationAndBackupRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
+        val scope = liveIoTestScope()
+        try {
+            val _ = scope.launch {
+                host.awaitGridCacheIdle()
+                val _ = done.complete(Unit)
+            }
+            runBlocking { withTimeout(10_000L) { done.await() } }
+        } finally {
+            scope.cancel()
         }
-        runBlocking { withTimeout(10_000L) { done.await() } }
     }
 
     private fun awaitActiveGridCacheKey(host: ViewerHost, expectedScope: String) {
@@ -626,6 +643,146 @@ class ViewerHostGridActivationAndBackupRobolectricTest {
         } finally {
             host.setCacheTotalLimitMb(originalLimitMb)
             awaitGridCacheIdleBlocking(host)
+        }
+    }
+
+    @Test
+    fun activeCompanionSessionAllowsGridSelectionAndBackupTransitionsWhileKeepingServiceKeepalive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+
+        val holdLatch = CountDownLatch(1)
+        val holdServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        holdServer.createContext("/") { exchange ->
+            val _ = holdLatch.await(15, TimeUnit.SECONDS)
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        holdServer.start()
+
+        val companionGrid = Grid(
+            key = "custom-companion-keepalive",
+            label = "Companion Hold Grid",
+            loginUrl = "http://127.0.0.1:${holdServer.address.port}/",
+            allowCleartextCaps = true,
+        )
+        val companionProfile = SavedAccountProfile(
+            gridKey = companionGrid.key,
+            gridLabel = companionGrid.label,
+            residentName = "Companion Alt",
+            startLocation = "last",
+        )
+
+        try {
+            val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+            val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+            val kitelyScope = GridCacheKey.fromGrid(Grid.KITELY)
+            val worldScope = GridCacheKey.fromGrid(Grid.MY_WORLD)
+
+            // Export a GRIDS_NAVIGATION backup targeting OSGRID before starting the companion alt.
+            prefs.gridKey = Grid.OSGRID.key
+            val backupJson = host.exportSettingsBackupJson(setOf(SettingsCategory.GRIDS_NAVIGATION))
+            val backupDoc = (SettingsBackupCodec.decode(backupJson) as SettingsBackupParseResult.Success).document
+
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitActiveGridCacheKey(host, agniScope)
+
+            val started = host.companionSessionManager.startCompanion(
+                profile = companionProfile,
+                grid = companionGrid,
+                password = "companion-password",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion alt to start", started is CompanionStartResult.Started)
+            assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
+            assertTrue(
+                "ViewerService keepalive predicate must remain true while a companion alt runs",
+                host.isAnySessionActiveOrReconnecting(),
+            )
+            assertFalse(
+                "Primary session predicate must remain false when only a companion alt runs",
+                host.isPrimarySessionActiveOrReconnecting(),
+            )
+
+            // 1. Grid selection on LoginScreen switches caches and display label while companion alt runs.
+            host.selectActiveGrid(Grid.KITELY.key)
+            awaitActiveGridCacheKey(host, kitelyScope)
+
+            assertEquals(Grid.KITELY, host.activeGrid.value)
+            assertEquals(kitelyScope, prefs.activeGridCacheKey)
+            assertEquals(kitelyScope, host.activeGridCacheKey.value)
+            assertEquals(Grid.KITELY.label, host.activeGridDisplayLabel.value)
+            assertEquals(kitelyScope, host.caches.activeGridKey())
+            assertEquals(host.caches.rootDirectory(), host.streamingCache.currentRootDir())
+
+            // 2. Settings backup import -> OSGRID switches caches while companion alt runs.
+            val _ = host.importSettingsBackup(backupDoc, setOf(SettingsCategory.GRIDS_NAVIGATION))
+            awaitActiveGridCacheKey(host, osgridScope)
+
+            assertEquals(Grid.OSGRID, host.activeGrid.value)
+            assertEquals(osgridScope, prefs.activeGridCacheKey)
+            assertEquals(osgridScope, host.activeGridCacheKey.value)
+            assertEquals(osgridScope, host.caches.activeGridKey())
+            assertEquals(host.caches.rootDirectory(), host.streamingCache.currentRootDir())
+
+            // 3. Settings reset -> AGNI switches caches while companion alt runs.
+            val resetRollback = host.resetSettingsCategories(setOf(SettingsCategory.GRIDS_NAVIGATION))
+            awaitActiveGridCacheKey(host, agniScope)
+
+            assertEquals(Grid.AGNI, host.activeGrid.value)
+            assertEquals(agniScope, prefs.activeGridCacheKey)
+            assertEquals(agniScope, host.activeGridCacheKey.value)
+            assertEquals(agniScope, host.caches.activeGridKey())
+
+            // 4. Settings rollback -> OSGRID switches caches while companion alt runs.
+            host.restoreSettingsRollback(resetRollback)
+            awaitActiveGridCacheKey(host, osgridScope)
+
+            assertEquals(Grid.OSGRID, host.activeGrid.value)
+            assertEquals(osgridScope, prefs.activeGridCacheKey)
+            assertEquals(osgridScope, host.activeGridCacheKey.value)
+            assertEquals(osgridScope, host.caches.activeGridKey())
+
+            // Companion alt is still active and keeps isAnySessionActiveOrReconnecting() true.
+            assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+
+            // 5. Active primary Linden session still blocks cache transitions.
+            setRetainedGrid(host, Grid.OSGRID)
+            host.loginUi.value = LoginUi.Working
+            assertTrue(host.isPrimarySessionActiveOrReconnecting())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+
+            host.selectActiveGrid(Grid.KITELY.key)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(Grid.OSGRID, host.activeGrid.value)
+            assertEquals(osgridScope, prefs.activeGridCacheKey)
+            assertEquals(osgridScope, host.caches.activeGridKey())
+
+            host.logout()
+            awaitActiveGridCacheKey(host, kitelyScope)
+
+            // 6. Active local world session still blocks cache transitions.
+            host.enterWorld(Grid.MY_WORLD, displayName = "Companion World Traveller")
+            awaitActiveGridCacheKey(host, worldScope)
+            assertTrue(host.isPrimarySessionActiveOrReconnecting())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(Grid.MY_WORLD, host.activeGrid.value)
+            assertEquals(worldScope, prefs.activeGridCacheKey)
+            assertEquals(worldScope, host.caches.activeGridKey())
+
+            host.leaveWorld()
+            awaitActiveGridCacheKey(host, agniScope)
+        } finally {
+            holdLatch.countDown()
+            runBlocking { host.companionSessionManager.disconnectAll() }
+            holdServer.stop(0)
         }
     }
 }
