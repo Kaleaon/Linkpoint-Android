@@ -9,10 +9,12 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -31,9 +33,6 @@ import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -163,6 +162,7 @@ class MemoryBudgetProfileTest {
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
                 assertEquals(MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES, profile.mapTileCacheBytes)
                 assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, profile.localTextureCacheBytes)
+                assertEquals(LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES, profile.localMeshCacheBytes)
                 assertEquals(SplitSpecularPackCache.DEFAULT_MAX_BYTES, profile.splitSpecularPackCacheBytes)
                 assertEquals(SplitSpecularPackCache.DEFAULT_MAX_ENTRIES, profile.splitSpecularPackCacheEntries)
                 assertEquals(
@@ -308,6 +308,11 @@ class MemoryBudgetProfileTest {
                 assertTrue(
                     "$label localTextureCacheBytes must stay <= constrained 4 MiB cap",
                     profile.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+                )
+                assertTrue(
+                    "$label localMeshCacheBytes must stay <= constrained 16 MiB cap",
+                    profile.localMeshCacheBytes <= LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES &&
+                        profile.localMeshCacheBytes < LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES,
                 )
                 assertTrue(
                     "$label sharedTexturePool must scale down",
@@ -739,7 +744,7 @@ class MemoryBudgetProfileTest {
         )
 
         // 3. SharedTextureCacheCoordinator (used by GpuTextures & GlesTextureCache) applies scaled initialBudgetBytes.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val dummyHttp = object : Http {
                 override suspend fun get(
@@ -874,6 +879,7 @@ class MemoryBudgetProfileTest {
         assertTrue(constrained.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
         assertTrue(constrained.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
         assertTrue(constrained.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES)
+        assertTrue(constrained.localMeshCacheBytes <= LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES)
         assertTrue(constrained.splitSpecularPackCacheBytes < SplitSpecularPackCache.DEFAULT_MAX_BYTES)
         assertTrue(constrained.splitSpecularPackCacheEntries < SplitSpecularPackCache.DEFAULT_MAX_ENTRIES)
         assertTrue(constrained.gpuSplitSpecularCacheBytes < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
@@ -917,6 +923,8 @@ class MemoryBudgetProfileTest {
         assertEquals(MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES, highEnd.mapTileCacheBytes)
         assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, standard.localTextureCacheBytes)
         assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, highEnd.localTextureCacheBytes)
+        assertEquals(LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES, standard.localMeshCacheBytes)
+        assertEquals(LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES, highEnd.localMeshCacheBytes)
     }
 
     @Test
@@ -1001,6 +1009,7 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.coilMemoryCacheBytes +
             constrainedLowRam.mapTileCacheBytes +
             constrainedLowRam.localTextureCacheBytes +
+            constrainedLowRam.localMeshCacheBytes +
             constrainedLowRam.sharedTexturePoolBytes +
             constrainedLowRam.sharedGeometryPoolBytes +
             constrainedLowRam.splitSpecularPackCacheBytes +
@@ -1010,11 +1019,49 @@ class MemoryBudgetProfileTest {
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",
             constrainedLowRam.mapTileCacheBytes in (512L * 1024L) until MemoryBudgetProfile.DEFAULT_MAP_TILE_CACHE_BYTES,
         )
+        assertTrue(
+            "2 GiB low-RAM localMeshCacheBytes (${constrainedLowRam.localMeshCacheBytes / MIB} MiB) must stay <= constrained 16 MiB cap",
+            constrainedLowRam.localMeshCacheBytes in (512L * 1024L)..LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
         val effectiveHeap = MemoryBudgetProfile.physicalRamHeapCeilingBytes(2L * GIB, isLowRamDevice = true)
         assertTrue(
-            "Total JVM heap cache including mapTileCacheBytes must remain <= 55% of effective heap",
+            "Total JVM heap cache including mapTileCacheBytes and localMeshCacheBytes must remain <= 55% of effective heap",
             constrainedLowRam.totalJvmHeapCacheBytes <= (effectiveHeap * 55L) / 100L,
         )
+    }
+
+    @Test
+    fun `localMeshCacheBytes scales across 128 to 448 MiB effective heaps and stays at or below 55 percent`() {
+        val cases = listOf(
+            Triple(128L * MIB, 2L * GIB, true),
+            Triple(192L * MIB, 2L * GIB, false),
+            Triple(256L * MIB, 3L * GIB, false),
+            Triple(384L * MIB, 4L * GIB, false),
+            Triple(448L * MIB, 6L * GIB, false),
+        )
+        var previousLocalMeshBytes = 0L
+        for ((expectedEffectiveHeap, ramBytes, isLowRam) in cases) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                isLowRamDevice = isLowRam,
+            )
+            val maxAllowed = (expectedEffectiveHeap * 55L) / 100L
+            assertTrue(
+                "Total JVM heap cache (${profile.totalJvmHeapCacheBytes}) must be <= 55% ($maxAllowed) for effective heap $expectedEffectiveHeap",
+                profile.totalJvmHeapCacheBytes <= maxAllowed,
+            )
+            assertTrue(
+                "localMeshCacheBytes (${profile.localMeshCacheBytes}) must stay <= 16 MiB on effective heap $expectedEffectiveHeap",
+                profile.localMeshCacheBytes <= LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            )
+            assertTrue(
+                "localMeshCacheBytes must scale monotonically across effective heaps",
+                profile.localMeshCacheBytes > previousLocalMeshBytes,
+            )
+            previousLocalMeshBytes = profile.localMeshCacheBytes
+        }
     }
 
     @Test

@@ -86,6 +86,12 @@
     <string name="bom_layer_channels_title">Bakes-on-Mesh-Kanäle (11)</string>
     <string name="bom_layer_clear_filter">Zurücksetzen</string>
     <string name="bom_layer_clear_slot_cd">Alle %1$s-Ebenen entfernen</string>
+    <string name="bom_layer_clear_slot_confirm_action">Slot leeren</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">%1$d getragene Ebene aus %2$s entfernen?</item>
+        <item quantity="other">Alle %1$d getragenen Ebenen aus %2$s entfernen?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">%1$s-Ebenen entfernen?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d Ebene</item>
         <item quantity="other">%1$d Ebenen</item>

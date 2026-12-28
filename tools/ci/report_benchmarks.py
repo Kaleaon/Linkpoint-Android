@@ -26,6 +26,7 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
+from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments
 from strict_json import (
     HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
     RUN_ID_RE as _RUN_ID_RE,
@@ -949,70 +950,6 @@ _KOTLIN_TOP_LEVEL_BOUNDARY_RE = re.compile(
     r"inline\b|open\b|final\b|val\b|var\b|const\b|class\b|object\b|companion\b|"
     r"interface\b|data\b|enum\b|sealed\b|\})"
 )
-
-
-def _strip_kotlin_comments(source: str) -> str:
-    """Strip Kotlin // line comments and /* ... */ block comments while preserving string literals."""
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    in_string = False
-    in_raw_string = False
-    escaped = False
-    block_comment_depth = 0
-    while i < n:
-        if block_comment_depth > 0:
-            if source[i : i + 2] == "/*":
-                block_comment_depth += 1
-                i += 2
-            elif source[i : i + 2] == "*/":
-                block_comment_depth -= 1
-                i += 2
-            else:
-                if source[i] == "\n":
-                    out.append("\n")
-                i += 1
-            continue
-        if in_raw_string:
-            if source[i : i + 3] == '"""':
-                out.append('"""')
-                in_raw_string = False
-                i += 3
-            else:
-                out.append(source[i])
-                i += 1
-            continue
-        if in_string:
-            ch = source[i]
-            out.append(ch)
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_string = False
-            i += 1
-            continue
-        if source[i : i + 2] == "//":
-            i += 2
-            while i < n and source[i] != "\n":
-                i += 1
-            continue
-        if source[i : i + 2] == "/*":
-            block_comment_depth = 1
-            i += 2
-            continue
-        if source[i : i + 3] == '"""':
-            out.append('"""')
-            in_raw_string = True
-            i += 3
-            continue
-        ch = source[i]
-        if ch == '"':
-            in_string = True
-        out.append(ch)
-        i += 1
-    return "".join(out)
 
 
 def _split_top_level_args(args_str: str) -> list[str]:

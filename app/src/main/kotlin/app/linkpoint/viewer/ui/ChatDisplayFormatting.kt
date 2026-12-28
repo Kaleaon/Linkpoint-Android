@@ -56,6 +56,27 @@ internal fun formatChatTimestamp(
 }
 
 /**
+ * Formats an IM or conference inbox row timestamp as a localized short time, respecting
+ * [showTimestamps] and omitting invalid or sentinel timestamps (`<= 0L` or
+ * `>= Long.MAX_VALUE - 1L` used for lure-only or newly opened empty threads).
+ */
+internal fun formatInboxRowTimestamp(
+    timestampMs: Long?,
+    showTimestamps: Boolean,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String? {
+    if (timestampMs == null || timestampMs <= 0L || timestampMs >= Long.MAX_VALUE - 1L) return null
+    return formatChatTimestamp(
+        timestampMs = timestampMs,
+        showTimestamps = showTimestamps,
+        showSeconds = false,
+        zoneId = zoneId,
+        locale = locale,
+    )
+}
+
+/**
  * Scales this [TextStyle]'s font size and line height multiplicatively by [chatFontSize]
  * so global `largeTypeEnabled` and Android system font scaling continue to compose cleanly.
  */

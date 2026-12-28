@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -149,7 +150,7 @@ class MaterialFetcherCacheTest {
                 maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MaterialFetcher(
                 http = blockingHttp,

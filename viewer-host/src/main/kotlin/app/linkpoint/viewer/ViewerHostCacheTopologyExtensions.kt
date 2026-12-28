@@ -64,6 +64,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     grid: Grid,
     updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
     clearUntilRelogGroupSnoozes: Boolean = true,
+    drainPendingPurges: Boolean = true,
 ) {
     val _ = advanceCacheTopologyEpoch()
     val targetKey = GridCacheKey.fromGrid(grid)
@@ -90,6 +91,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
     if (targetKey == caches.activeGridKey()) {
         activeGridCacheKey.value = targetKey
+        if (drainPendingPurges) {
+            val _ = drainPendingGridStoragePurgesLocked()
+        }
         return
     }
     cancelPendingLookbookWritesForGrid(caches.activeGridKey())
@@ -134,6 +138,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
             synchronized(cacheOverviewLock) { cacheOverview.value = caches.overview() }
             backgroundCache.requestSweep(force = false)
         }
+    }
+    if (drainPendingPurges) {
+        val _ = drainPendingGridStoragePurgesLocked()
     }
 }
 
@@ -551,4 +558,19 @@ internal suspend fun ViewerHost.clearGridCacheLocked(targetKey: String) {
         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }
