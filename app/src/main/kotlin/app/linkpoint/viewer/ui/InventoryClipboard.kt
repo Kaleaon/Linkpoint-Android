@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -844,7 +842,7 @@ internal fun InventoryClipboardBar(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ContentPaste,
+                    imageVector = LinkpointIcons.Action.Paste,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -894,7 +892,7 @@ internal fun InventoryClipboardBar(
                 if (projection.canPaste) {
                     ThemedChip(
                         label = pasteLabel,
-                        icon = Icons.Filled.ContentPaste,
+                        icon = LinkpointIcons.Action.Paste,
                         active = true,
                         enabled = pasteEnabled,
                         accessibilityLabel = stringResource(
