@@ -30,11 +30,7 @@ class ChatLinkRenderingTest {
             "ui/RootDestinationRouting.kt",
             "ui/RootHeaderActions.kt",
         ).joinToString("\n") { File(viewerDir(), it).readText() }
-        val hostSrc = listOf(
-            File(viewerDir(), "ViewerHost.kt"),
-            File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-            File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        ).first { it.isFile }.readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertTrue(chatSrc.contains("LinkifiedMessageText("))
         assertTrue(chatSrc.contains("host.handleViewerUri"))

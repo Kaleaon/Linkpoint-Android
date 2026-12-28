@@ -948,7 +948,7 @@ private fun Modifier.lcarsActivePrimaryBorderModifier(
     active: Boolean,
     shape: Shape,
 ): Modifier {
-    val hasActiveBorder = active &&
+    val hasActiveBorder = (active || look.highContrast) &&
         blockColors.borderColor != Color.Unspecified &&
         blockColors.borderColor.alpha > 0f
     if (!hasActiveBorder) return this
