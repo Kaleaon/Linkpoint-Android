@@ -6,6 +6,7 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -89,7 +90,7 @@ fun buildImComposeFriends(
     }
     return items.sortedWith(
         compareByDescending<ImComposeResidentItem> { it.online == true }
-            .thenBy { it.name.lowercase() },
+            .thenBy(LocaleCollation.stringComparator()) { it.name },
     )
 }
 
@@ -128,7 +129,7 @@ fun buildImComposeNearby(
     return items.sortedWith(
         compareBy<ImComposeResidentItem> { it.distanceMeters == null }
             .thenBy { it.distanceMeters ?: Double.POSITIVE_INFINITY }
-            .thenBy { it.name.lowercase() },
+            .thenBy(LocaleCollation.stringComparator()) { it.name },
     )
 }
 
@@ -259,4 +260,27 @@ fun buildResidentSuggestions(
         if (matches(name)) add(friend.id, name, sourceLabels.friend)
     }
     return out
+}
+
+/**
+ * Excludes [excludedIds] (e.g. current conference participants or the active 1:1 IM peer)
+ * from a list of resident picker suggestions while preserving source ordering.
+ */
+internal fun filterResidentSuggestionsExcluding(
+    suggestions: List<ResidentSuggestion>,
+    excludedIds: Set<UUID>,
+): List<ResidentSuggestion> {
+    if (excludedIds.isEmpty()) return suggestions
+    return suggestions.filterNot { it.agentId in excludedIds }
+}
+
+/**
+ * Computes a 1-2 character uppercase monogram for a resident name (e.g. `"Elena Vance"` -> `"EV"`).
+ */
+internal fun residentMonogramInitials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return "?"
+    val first = parts.first().first().uppercaseChar()
+    val second = parts.getOrNull(1)?.first()?.uppercaseChar()
+    return if (second != null) "$first$second" else "$first"
 }

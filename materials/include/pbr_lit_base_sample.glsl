@@ -44,3 +44,8 @@
         }
         vec4 base = tex;
         vec4 c = base * materialParams.uColor;
+//!ifdef PBR_LIT_INSTANCED_TINT
+        if (materialParams.uUseInstanceColors > 0.5) {
+            c *= materialParams.uInstanceColors[getInstanceIndex()];
+        }
+//!endif

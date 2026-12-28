@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -26,12 +30,18 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -611,5 +621,242 @@ class RadarPolarScopeAndInlineActionsTest {
         val _ = composeRule.onNodeWithTag("radar_canvas").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_ring_legend").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_nearest_readout").assertIsDisplayed()
+    }
+
+    @Test
+    fun radarDistanceChipColorsDifferentiateAllFourBandsWithWcagContrast() {
+        val colorPalette = Palettes.requireByKey("cyber_ice")
+        val colorCs = buildLinkpointColorScheme(colorPalette, LayoutPacks.DEFAULT)
+        val colorLp = buildLinkpointExtraColors(colorPalette, LayoutPacks.DEFAULT)
+        val colorLook = LookResolver.resolve(LayoutPacks.DEFAULT, colorCs, colorLp)
+        val colorBandColors = RadarDistanceBand.entries.associateWith { band ->
+            resolveRadarDistanceChipColors(
+                distanceBand = band,
+                parentSurface = colorLook.cardContrastSurface,
+                colorScheme = colorCs,
+                linkpointColors = colorLp,
+            )
+        }
+        assertEquals(
+            "All 4 distance bands must resolve distinct container colors on multi-accent palette",
+            4,
+            colorBandColors.values.map { it.containerColor }.toSet().size,
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT)
+            val look = LookResolver.resolve(LayoutPacks.DEFAULT, cs, lp)
+            val parentSurface = look.cardContrastSurface
+            val bandResults = RadarDistanceBand.entries.associateWith { band ->
+                resolveRadarDistanceChipColors(
+                    distanceBand = band,
+                    parentSurface = parentSurface,
+                    colorScheme = cs,
+                    linkpointColors = lp,
+                )
+            }
+            if (setOf(cs.primary, lp.ok, cs.tertiary).size == 3) {
+                assertEquals(
+                    "${palette.key}: distinct band accents must yield 4 distinct chip fills",
+                    4,
+                    bandResults.values.map { it.containerColor }.toSet().size,
+                )
+            }
+            for ((band, colors) in bandResults) {
+                val textRatio = ColorContrast.contrastRatio(colors.textColor, colors.effectiveBackground)
+                assertTrue(
+                    "${palette.key}/$band text contrast $textRatio < WCAG AA 4.5",
+                    textRatio >= ColorContrast.WCAG_AA_TEXT,
+                )
+                val borderParentRatio = ColorContrast.contrastRatio(colors.borderColor, parentSurface)
+                val borderChipRatio = ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground)
+                assertTrue(
+                    "${palette.key}/$band border contrast vs parent ($borderParentRatio) and chip ($borderChipRatio) < WCAG AA 3.0",
+                    borderParentRatio >= ColorContrast.WCAG_AA_CHROME &&
+                        borderChipRatio >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun radarCardBorderStyleUsesBandAccentForSelectionAndPrimaryForConference() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp)
+            val bandAccent = lp.ok
+
+            val selectedStyle = resolveRadarCardBorderStyle(
+                look = look,
+                colorScheme = cs,
+                isSelected = true,
+                isConferenceSelected = false,
+                selectedAccentColor = bandAccent,
+            )
+            val conferenceStyle = resolveRadarCardBorderStyle(
+                look = look,
+                colorScheme = cs,
+                isSelected = true,
+                isConferenceSelected = true,
+                selectedAccentColor = bandAccent,
+            )
+
+            when (look.look.card) {
+                CardStyle.QUIET -> {
+                    assertEquals(bandAccent, selectedStyle.accentBarColor)
+                    assertEquals(cs.primary, conferenceStyle.accentBarColor)
+                }
+
+                CardStyle.FLAT -> {
+                    assertNotNull(selectedStyle.accentBarColor)
+                    assertNotNull(conferenceStyle.accentBarColor)
+                    if (bandAccent != cs.primary) {
+                        assertNotEquals(selectedStyle.accentBarColor, conferenceStyle.accentBarColor)
+                    }
+                }
+
+                else -> {
+                    assertNotNull(selectedStyle.border)
+                    assertNotNull(conferenceStyle.border)
+                    if (bandAccent != cs.primary) {
+                        assertNotEquals(selectedStyle.border, conferenceStyle.border)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun radarScreenRendersFourDistanceBandsAndInvalidDistanceFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val whisperId = UUID(0L, 9101L)
+        val chatId = UUID(0L, 9102L)
+        val shoutId = UUID(0L, 9103L)
+        val farId = UUID(0L, 9104L)
+        val invalidId = UUID(0L, 9105L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(whisperId, "Maya Vance", x = 132, y = 132, z = 28, distance = 6.0),
+                NearbyAvatar(chatId, "Kira Solis", x = 112, y = 128, z = 25, distance = 16.0),
+                NearbyAvatar(shoutId, "Devon Kael", x = 169, y = 87, z = 21, distance = 58.0),
+                NearbyAvatar(farId, "Alex Resident", x = 128, y = 250, z = 37, distance = 142.0),
+                NearbyAvatar(invalidId, "Unknown Distance", x = 128, y = 128, z = 25, distance = -5.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(420.dp).height(900.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedRows = listOf(
+            whisperId to "6m",
+            chatId to "16m",
+            shoutId to "58m",
+            farId to "142m",
+            invalidId to "—",
+        )
+        val avatarListMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        for ((avatarId, distanceLabel) in expectedRows) {
+            val _ = composeRule.onNode(avatarListMatcher).performScrollToNode(hasTestTag("radar_row_$avatarId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_row_$avatarId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(distanceLabel).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun avatarRowExpandsPrimaryActionsFirstAndMoreToggleRevealsSecondaryActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val targetId = UUID(0L, 9201L)
+        val otherId = UUID(0L, 9202L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(targetId, "Maya Vance", x = 132, y = 132, z = 28, distance = 6.0),
+                NearbyAvatar(otherId, "Kira Solis", x = 112, y = 128, z = 25, distance = 16.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(420.dp).height(900.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primaryTags = listOf(
+            "radar_action_profile",
+            "radar_action_im",
+            "radar_action_track",
+            "radar_action_teleport",
+            "radar_action_offer",
+        )
+        val secondaryTags = listOf(
+            "radar_action_request",
+            "radar_action_follow",
+            "radar_action_lookat",
+            "radar_action_walk",
+            "radar_action_friend",
+            "radar_action_pay",
+            "radar_action_mark",
+        )
+
+        // Default expansion shows the 5 primary chips plus More and Moderation toggles.
+        val _ = composeRule.onNodeWithTag("radar_row_$targetId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        for (tag in primaryTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        }
+        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$targetId").performScrollTo().assertIsDisplayed()
+        for (tag in secondaryTags) {
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        // Tapping More reveals all 7 secondary chips.
+        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        for (tag in secondaryTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        }
+
+        // Tapping More again collapses secondary chips.
+        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        for (tag in secondaryTags) {
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        // Expanding More and switching to another avatar resets secondary actions to collapsed.
+        val _ = composeRule.onNodeWithTag("radar_action_more_$targetId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_action_request").performScrollTo().assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("radar_row_$otherId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_action_more_$otherId").performScrollTo().assertIsDisplayed()
+        for (tag in secondaryTags) {
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
     }
 }

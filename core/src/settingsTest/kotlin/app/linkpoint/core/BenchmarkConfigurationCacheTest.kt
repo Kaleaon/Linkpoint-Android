@@ -10,8 +10,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Behavioral regression test ensuring `:core:benchmarkTest` does not invalidate Gradle's
- * configuration cache when `GITHUB_SHA`, `GITHUB_REF_NAME`, or `GITHUB_REF` change between runs.
+ * Behavioral regression tests ensuring `:core:benchmarkTest`, `:core:liveTest`, and
+ * `-Plinkpoint.enableSpotless=false` preserve Gradle configuration-cache reuse.
  */
 class BenchmarkConfigurationCacheTest {
 
@@ -23,8 +23,9 @@ class BenchmarkConfigurationCacheTest {
         val projectCacheDir = tempFolder.newFolder("project-cache")
 
         val firstRun =
-            runCoreBenchmarkDryRun(
+            runGradleDryRun(
                 projectCacheDir = projectCacheDir,
+                taskPath = ":core:benchmarkTest",
                 envOverrides =
                 mapOf(
                     "GITHUB_SHA" to "1111111111111111111111111111111111111111",
@@ -43,8 +44,9 @@ class BenchmarkConfigurationCacheTest {
         )
 
         val secondRun =
-            runCoreBenchmarkDryRun(
+            runGradleDryRun(
                 projectCacheDir = projectCacheDir,
+                taskPath = ":core:benchmarkTest",
                 envOverrides =
                 mapOf(
                     "GITHUB_SHA" to "2222222222222222222222222222222222222222",
@@ -64,14 +66,92 @@ class BenchmarkConfigurationCacheTest {
         )
     }
 
+    @Test
+    fun disablingSpotlessReusesConfigurationCacheWhenRatchetPropertyChanges() {
+        val projectCacheDir = tempFolder.newFolder("project-cache-spotless-disabled")
+
+        val firstRun =
+            runGradleDryRun(
+                projectCacheDir = projectCacheDir,
+                taskPath = ":core:benchmarkTest",
+                extraArgs = listOf("-Plinkpoint.enableSpotless=false", "-PspotlessRatchetFrom=origin/main"),
+            )
+        assertEquals(
+            "Expected initial :core:benchmarkTest --dry-run with Spotless disabled to succeed:\n${firstRun.output}",
+            0,
+            firstRun.exitCode,
+        )
+        assertTrue(
+            "Expected initial run to store a configuration cache entry:\n${firstRun.output}",
+            firstRun.output.contains("Configuration cache entry stored."),
+        )
+
+        val secondRun =
+            runGradleDryRun(
+                projectCacheDir = projectCacheDir,
+                taskPath = ":core:benchmarkTest",
+                extraArgs = listOf("-Plinkpoint.enableSpotless=false", "-PspotlessRatchetFrom=none"),
+            )
+        assertEquals(
+            "Expected second :core:benchmarkTest --dry-run with different spotlessRatchetFrom to succeed:\n${secondRun.output}",
+            0,
+            secondRun.exitCode,
+        )
+        assertTrue(
+            "Expected second run with Spotless disabled to ignore spotlessRatchetFrom and reuse configuration cache:\n${secondRun.output}",
+            secondRun.output.contains("Reusing configuration cache.") ||
+                secondRun.output.contains("Configuration cache entry reused."),
+        )
+    }
+
+    @Test
+    fun coreLiveTestReusesConfigurationCache() {
+        val projectCacheDir = tempFolder.newFolder("project-cache-live-test")
+
+        val firstRun =
+            runGradleDryRun(
+                projectCacheDir = projectCacheDir,
+                taskPath = ":core:liveTest",
+                extraArgs = listOf("-Plinkpoint.enableSpotless=false"),
+            )
+        assertEquals(
+            "Expected initial :core:liveTest --dry-run to succeed:\n${firstRun.output}",
+            0,
+            firstRun.exitCode,
+        )
+        assertTrue(
+            "Expected initial :core:liveTest --dry-run to store a configuration cache entry:\n${firstRun.output}",
+            firstRun.output.contains("Configuration cache entry stored."),
+        )
+
+        val secondRun =
+            runGradleDryRun(
+                projectCacheDir = projectCacheDir,
+                taskPath = ":core:liveTest",
+                extraArgs = listOf("-Plinkpoint.enableSpotless=false"),
+            )
+        assertEquals(
+            "Expected second :core:liveTest --dry-run to succeed:\n${secondRun.output}",
+            0,
+            secondRun.exitCode,
+        )
+        assertTrue(
+            "Expected second :core:liveTest --dry-run to reuse configuration cache:\n${secondRun.output}",
+            secondRun.output.contains("Reusing configuration cache.") ||
+                secondRun.output.contains("Configuration cache entry reused."),
+        )
+    }
+
     private data class GradleResult(
         val exitCode: Int,
         val output: String,
     )
 
-    private fun runCoreBenchmarkDryRun(
+    private fun runGradleDryRun(
         projectCacheDir: File,
-        envOverrides: Map<String, String>,
+        taskPath: String,
+        extraArgs: List<String> = emptyList(),
+        envOverrides: Map<String, String> = emptyMap(),
     ): GradleResult {
         val repoRoot = resolveRepoRoot()
         val isWindows = System.getProperty("os.name").lowercase(Locale.ROOT).contains("win")
@@ -79,19 +159,20 @@ class BenchmarkConfigurationCacheTest {
         assertTrue("Gradle wrapper not found at ${wrapper.absolutePath}", wrapper.isFile)
 
         val command =
-            listOf(
-                wrapper.absolutePath,
-                ":core:benchmarkTest",
-                "--dry-run",
-                "-Plinkpoint.jvmOnly=true",
-                "--configuration-cache",
-                "--project-cache-dir",
-                projectCacheDir.absolutePath,
-                "--no-daemon",
-                "--offline",
-                "--no-build-cache",
-                "-Dorg.gradle.jvmargs=-Xmx512m",
-            )
+            buildList {
+                add(wrapper.absolutePath)
+                add(taskPath)
+                add("--dry-run")
+                add("-Plinkpoint.jvmOnly=true")
+                addAll(extraArgs)
+                add("--configuration-cache")
+                add("--project-cache-dir")
+                add(projectCacheDir.absolutePath)
+                add("--no-daemon")
+                add("--offline")
+                add("--no-build-cache")
+                add("-Dorg.gradle.jvmargs=-Xmx512m")
+            }
 
         val outputFile = File.createTempFile("gradle-benchmark-cc-", ".log", tempFolder.root)
         val processBuilder =
@@ -109,7 +190,7 @@ class BenchmarkConfigurationCacheTest {
         if (!finished) {
             val _ = process.destroyForcibly()
             val partial = if (outputFile.isFile) outputFile.readText(Charsets.UTF_8) else ""
-            throw AssertionError("Gradle :core:benchmarkTest --dry-run timed out after 180s.\nOutput:\n$partial")
+            throw AssertionError("Gradle $taskPath --dry-run timed out after 180s.\nOutput:\n$partial")
         }
         return GradleResult(
             exitCode = process.exitValue(),

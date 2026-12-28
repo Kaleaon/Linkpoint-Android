@@ -9,6 +9,7 @@ import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -19,11 +20,9 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoSlot
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,7 +50,7 @@ import kotlin.concurrent.thread
 class SessionFlightStateTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
         agentId = agent.toString(),
@@ -227,7 +226,7 @@ class SessionFlightStateTest {
                 val afterClear = sim.awaitState(what = "AgentUpdate after clear") { f -> f.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
                 assertEquals(0L, afterClear and AgentControl.LBUTTON_UP)
 
-                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and emits ML_LBUTTON_UP.
+                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and MOUSELOOK and emits ML_LBUTTON_UP.
                 s.setFlying(true)
                 s.setMovement(forward = 1, strafe = 0, fly = true, mouselook = true, primaryFire = true)
                 val _ = sim.awaitState(what = "ML_LBUTTON_DOWN and FLY AgentUpdate") { f ->
@@ -242,7 +241,7 @@ class SessionFlightStateTest {
                         (flags and AgentControl.ML_LBUTTON_UP) != 0L
                     }
                 }
-                assertEquals(AgentControl.FLY or AgentControl.ML_LBUTTON_UP, mouselookUp)
+                assertEquals(AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.ML_LBUTTON_UP, mouselookUp)
                 assertTrue(s.isFlying.value)
 
                 // 3. Disconnected haltMovement clears pendingFireUpFlags and transientRunActive so nothing leaks on reconnect.
@@ -689,6 +688,36 @@ class SessionFlightStateTest {
     }
 
     @Test
+    fun queuedFlightEnableCannotOvertakeGroundSit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val worker = synchronized(s.sitStateLock) {
+                    val flight = thread(name = "flight-waiting-for-sit", isDaemon = true) { s.setFlying(true) }
+                    val deadline = System.nanoTime() + 5_000_000_000L
+                    while (flight.state != Thread.State.BLOCKED && flight.isAlive && System.nanoTime() < deadline) {
+                        Thread.yield()
+                    }
+                    assertEquals("Flight request must be waiting for sitStateLock", Thread.State.BLOCKED, flight.state)
+                    assertTrue(s.sitOnGround())
+                    assertTrue(s.isSeated.value)
+                    flight
+                }
+                worker.join(5_000L)
+                assertFalse("Flight request must finish after sit lock release", worker.isAlive)
+                assertTrue(s.isSeated.value)
+                assertFalse("Queued flight must not enable while seated", s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun setFlyingTrueWhileSeatedIsNoOpAndEmitsErrorNoticeWithoutSettingFlyFlag(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
@@ -768,6 +797,7 @@ class SessionFlightStateTest {
         val crouchWalk = UUID.fromString("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
         val stand = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
         val walk = UUID.fromString("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")
+        val run = UUID.fromString("05ddbff8-aaa9-92a1-2b74-8fe77a29b445")
         val hover = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
         val sit = UUID.fromString("1a5fe8ac-a804-8a5d-7cbd-56bd83184568")
         val customAo = UUID.randomUUID()
@@ -798,10 +828,12 @@ class SessionFlightStateTest {
             AvatarAnimations.InferredPostureState(isFlyingSlow = true),
             AvatarAnimations.inferPostureState(listOf(UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6"))),
         )
-        assertEquals(
-            AvatarAnimations.InferredPostureState(isTyping = true),
-            AvatarAnimations.inferPostureState(listOf(AvatarAnimations.TYPE_ANIM_ID)),
-        )
+        // Typing alone (or typing + custom AO) is an overlay, not a built-in locomotion posture.
+        assertTrue(AvatarAnimations.isTypingActive(listOf(AvatarAnimations.TYPE_ANIM_ID)))
+        assertTrue(AvatarAnimations.isTypingActive(listOf(customAo, AvatarAnimations.TYPE_ANIM_ID)))
+        assertFalse(AvatarAnimations.isTypingActive(listOf(customAo)))
+        assertNull(AvatarAnimations.inferPostureState(listOf(AvatarAnimations.TYPE_ANIM_ID)))
+        assertNull(AvatarAnimations.inferPostureState(listOf(customAo, AvatarAnimations.TYPE_ANIM_ID)))
         assertEquals(
             AvatarAnimations.InferredPostureState(isCrouching = true),
             AvatarAnimations.inferPostureState(listOf(crouch)),
@@ -819,6 +851,18 @@ class SessionFlightStateTest {
             AvatarAnimations.inferPostureState(listOf(walk)),
         )
         assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(stand, AvatarAnimations.TYPE_ANIM_ID)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(walk, AvatarAnimations.TYPE_ANIM_ID)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(run, AvatarAnimations.TYPE_ANIM_ID)),
+        )
+        assertEquals(
             AvatarAnimations.InferredPostureState(),
             AvatarAnimations.inferPostureState(listOf(hover, fall)),
         )
@@ -827,15 +871,23 @@ class SessionFlightStateTest {
             AvatarAnimations.inferPostureState(listOf(sit, crouch)),
         )
 
-        // Custom AO typing override UUID sets isTyping = true alongside built-in TYPE_IDS.
+        // Custom AO typing override UUID is detected by isTypingActive and preserved on built-in locomotion.
         val customTyping = UUID.randomUUID()
-        assertEquals(
-            AvatarAnimations.InferredPostureState(isTyping = true),
+        assertTrue(AvatarAnimations.isTypingActive(listOf(customTyping), customTypingAnimationId = customTyping))
+        assertNull(
             AvatarAnimations.inferPostureState(listOf(customTyping), customTypingAnimationId = customTyping),
         )
         assertEquals(
             AvatarAnimations.InferredPostureState(isTyping = true),
             AvatarAnimations.inferPostureState(listOf(stand, customTyping), customTypingAnimationId = customTyping),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(walk, customTyping), customTypingAnimationId = customTyping),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(run, customTyping), customTypingAnimationId = customTyping),
         )
         assertEquals(
             AvatarAnimations.InferredPostureState(isTyping = true),
@@ -2782,6 +2834,9 @@ class SessionFlightStateTest {
                             (flags and AgentControl.UP_POS) != 0L
                     }
                 }
+                sim.awaitCondition(what = "sprinting AutoPilot emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true)
+                }
 
                 val beforeLand = sim.agentUpdates.size
                 s.setFlying(false)
@@ -2791,6 +2846,10 @@ class SessionFlightStateTest {
                 assertEquals("AutoPilot forward must be cleared", 0, s.locomotion.value.forward)
                 assertEquals("AutoPilot strafe must be cleared", 0, s.locomotion.value.strafe)
                 assertEquals("AutoPilot up must be cleared", 0, s.locomotion.value.up)
+
+                sim.awaitCondition(what = "setFlying(false) syncs SetAlwaysRun(false) after sprinting AutoPilot") {
+                    alwaysRunFlags(sim) == listOf(true, false)
+                }
 
                 val landedFlags = sim.awaitState(what = "AgentUpdate after setFlying(false) cancelling AutoPilot") { f ->
                     if (f.agentUpdates.size > beforeLand) {
@@ -2809,6 +2868,74 @@ class SessionFlightStateTest {
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                 assertFalse(s.isFlying.value)
 
+                // Persistent alwaysRun must remain enabled without emitting SetAlwaysRun(false) when setFlying(false) cancels sprinting AutoPilot.
+                s.setAlwaysRun(true)
+                sim.awaitCondition(what = "persistent alwaysRun emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true)
+                }
+                assertTrue(s.startAutoPilotTo(160f, 100f, 45f, label = "Sky Deck Persistent Run"))
+                assertTrue(s.isFlying.value)
+                val beforePersistentLand = sim.agentUpdates.size
+                s.setFlying(false)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
+                assertTrue("persistent alwaysRun must stay enabled", s.alwaysRun.value)
+                val _ = sim.awaitState(what = "AgentUpdate after setFlying(false) with persistent alwaysRun") { f ->
+                    if (f.agentUpdates.size > beforePersistentLand) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(
+                    "persistent alwaysRun must not emit SetAlwaysRun(false) on setFlying(false)",
+                    listOf(true, false, true),
+                    alwaysRunFlags(sim),
+                )
+                s.setAlwaysRun(false)
+                sim.awaitCondition(what = "disabling persistent alwaysRun emits SetAlwaysRun(false)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false)
+                }
+
+                // Walk-to-sit airborne AutoPilot: setFlying(false) must clear pendingSitRequest while awaiting arrival.
+                val sitTargetId = UUID(0x5170L, 1L)
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 101L,
+                        fullId = sitTargetId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        position = Vec3(160f, 100f, 45f),
+                        scale = Vec3(1f, 1f, 1f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                assertTrue("sitOn must create pendingSitRequest before walk-to-sit response", s.sitOn(sitTargetId))
+                s.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = sitTargetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                assertTrue("walk-to-sit response must set pendingSitRequest", s.hasPendingSitRequestForTest())
+                assertTrue("walk-to-sit response must start airborne AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("elevated walk-to-sit must enable flying", s.isFlying.value)
+                sim.awaitCondition(what = "walk-to-sit sprinting AutoPilot emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false, true)
+                }
+                s.setFlying(false)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse("setFlying(false) must clear pendingSitRequest when awaitingAutoPilotArrival", s.hasPendingSitRequestForTest())
+                assertFalse(s.isFlying.value)
+                sim.awaitCondition(what = "setFlying(false) cancelling walk-to-sit emits SetAlwaysRun(false)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false, true, false)
+                }
+
                 // Sanity check: while AutoPilot is Idle, setFlying(false) still preserves manual horizontal movement.
                 s.setMovement(forward = 1, strafe = 1, up = 1, fly = true)
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
@@ -2817,6 +2944,172 @@ class SessionFlightStateTest {
                 assertEquals(0, s.locomotion.value.up)
                 assertEquals(1, s.locomotion.value.forward)
                 assertEquals(1, s.locomotion.value.strafe)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun typingWithCustomAoPreservesPhysicsPostureAirborneGroundSitAndAoSlots() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            val customAoUuid = UUID.randomUUID()
+            val customTypingUuid = UUID.randomUUID()
+            val groundPlane = Vec4(0f, 0f, 1f, -20.0f)
+            try {
+                s.typingAnimationOverrideProvider = { customTypingUuid }
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Falling while typing with built-in TYPE_ANIM_ID + custom AO keeps FALL posture and blocks ground-sit.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 40f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                        velocity = Vec3(0f, 0f, -4.5f),
+                        acceleration = Vec3(0f, 0f, -9.8f),
+                        collisionPlane = Vec4.ZERO,
+                    ),
+                )
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid, AvatarAnimations.TYPE_ANIM_ID))
+                val _ = s.locomotion.awaitState(what = "falling + typing with custom AO") {
+                    it.isFalling && it.isTyping
+                }
+                assertTrue("Airborne falling while typing must block ground-sit", s.isAirborneForGroundSit())
+                assertEquals(AoSlot.FALL, s.locomotion.value.detectSlot())
+
+                // 2. Avatar object update reconciliation (followOwnAvatar) continues while typing is active:
+                //    transitioning to grounded clears isFalling while keeping isTyping = true.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 21.0f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                        velocity = Vec3.ZERO,
+                        acceleration = Vec3.ZERO,
+                        collisionPlane = groundPlane,
+                    ),
+                )
+                s.followOwnAvatar()
+                assertFalse("Landing while typing must clear isFalling via followOwnAvatar", s.locomotion.value.isFalling)
+                assertTrue("Landing while typing must keep isTyping true", s.locomotion.value.isTyping)
+                assertFalse("Grounded avatar must allow ground-sit", s.isAirborneForGroundSit())
+
+                // 3. Jumping while typing with customTypingUuid + custom AO keeps JUMP posture and blocks ground-sit.
+                s.setMovement(forward = 0, strafe = 0, up = 1)
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 22.5f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                        velocity = Vec3(0f, 0f, 3.0f),
+                        acceleration = Vec3.ZERO,
+                        collisionPlane = Vec4.ZERO,
+                    ),
+                )
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid, customTypingUuid))
+                val _ = s.locomotion.awaitState(what = "jumping + custom typing with custom AO") {
+                    it.isJumping && it.isTyping
+                }
+                assertTrue("Airborne jumping while typing must block ground-sit", s.isAirborneForGroundSit())
+                assertEquals(AoSlot.JUMP, s.locomotion.value.detectSlot())
+
+                // 4. Crouching and crouch-walking while typing with custom AO.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 21.0f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                        velocity = Vec3.ZERO,
+                        acceleration = Vec3.ZERO,
+                        collisionPlane = groundPlane,
+                    ),
+                )
+                s.setMovement(forward = 0, strafe = 0, up = -1)
+                s.followOwnAvatar()
+                assertTrue("Crouching while typing must stay true", s.locomotion.value.isCrouching)
+                assertTrue("Typing while crouching must stay true", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.CROUCH, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0, up = -1)
+                s.followOwnAvatar()
+                assertTrue("Crouch-walking while typing must stay true", s.locomotion.value.isCrouchWalking)
+                assertTrue("Typing while crouch-walking must stay true", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.CROUCH_WALK, s.locomotion.value.detectSlot())
+
+                // 5. Stopping typing while standing with custom AO clears isTyping.
+                s.setMovement(forward = 0, strafe = 0, up = 0)
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                val _ = s.locomotion.awaitState(what = "typing cleared when standing with custom AO") {
+                    !it.isTyping && !it.isCrouching && !it.isCrouchWalking
+                }
+
+                // 6. Flying and seated states with custom AO preserve and clear isTyping.
+                s.setFlying(true)
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid, AvatarAnimations.TYPE_ANIM_ID))
+                val _ = s.locomotion.awaitState(what = "flying + typing with custom AO") {
+                    it.isFlying && it.isTyping
+                }
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                val _ = s.locomotion.awaitState(what = "flying typing cleared with custom AO") {
+                    it.isFlying && !it.isTyping
+                }
+                s.setFlying(false)
+
+                assertTrue(s.sitOnGround())
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid, customTypingUuid))
+                val _ = s.locomotion.awaitState(what = "seated + custom typing with custom AO") {
+                    it.isGroundSitting && it.isTyping
+                }
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid))
+                val _ = s.locomotion.awaitState(what = "seated typing cleared with custom AO") {
+                    it.isGroundSitting && !it.isTyping
+                }
+                assertTrue(s.standUp())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun typingWithoutPhysicsSignalPreservesPriorPostureAndAppliesTypingFlag() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            val crouchUuid = UUID.fromString("201f3fdf-cb1f-dbec-201f-7333e328ae7c")
+            val customAoUuid = UUID.randomUUID()
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                // Establish prior crouching posture with no avatar SimObject (no physics signal yet).
+                sim.inject(avatarAnimationPacket(sim.agent, crouchUuid))
+                val _ = s.locomotion.awaitState(what = "initial crouching") { it.isCrouching && !it.isTyping }
+
+                // Custom AO + typing packet with no physics signal must keep isCrouching and set isTyping = true.
+                sim.inject(avatarAnimationPacket(sim.agent, customAoUuid, AvatarAnimations.TYPE_ANIM_ID))
+                val _ = s.locomotion.awaitState(what = "typing applied without physics signal") {
+                    it.isCrouching && it.isTyping
+                }
             } finally {
                 s.logout()
                 sc.cancel()

@@ -46,8 +46,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -91,7 +91,9 @@ internal fun OutfitColorSwatchFilterBar(
     onMatchColorClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
     val isPresetSelected = normalizedSelected != null &&
         PresetColorSwatch.entries.any { OutfitColorPalette.toOpaqueArgb(it.argb) == normalizedSelected }
@@ -101,11 +103,11 @@ internal fun OutfitColorSwatchFilterBar(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("${testTagPrefix}_color_filter_bar"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onMatchColorClick != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_color_match_button),
                 icon = LinkpointIcons.Media.Camera,
                 checked = normalizedSelected != null && !isPresetSelected,
@@ -118,8 +120,8 @@ internal fun OutfitColorSwatchFilterBar(
         }
 
         if (normalizedSelected != null && !isPresetSelected) {
-            val hex = String.format(Locale.ROOT, "#%06X", normalizedSelected and 0x00FFFFFF)
-            ThemedHudChip(
+            val hex = "#${(normalizedSelected and 0x00FFFFFF).toString(16).uppercase(Locale.ROOT).padStart(6, '0')}"
+            ThemedChip(
                 label = stringResource(R.string.outfits_color_swatch_sampled, hex),
                 icon = LinkpointIcons.Action.Close,
                 checked = true,
@@ -160,7 +162,7 @@ internal fun OutfitColorSwatchFilterBar(
                             if (isSelected) {
                                 Modifier
                                     .themedBorder(
-                                        width = 2.dp,
+                                        width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                         color = cs.secondary,
                                         shape = swatchShape,
                                     )
@@ -195,7 +197,9 @@ internal fun OutfitDominantPaletteRow(
 ) {
     if (dominantColors.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val matchPercent = remember(dominantColors, targetColorArgb) {
         targetColorArgb?.let { target ->
             OutfitColorPalette.minCieLabDistance(target, dominantColors)
@@ -211,7 +215,7 @@ internal fun OutfitDominantPaletteRow(
     ) {
         Row(
             modifier = Modifier.semantics { contentDescription = dotsDescription },
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (argb in dominantColors.take(maxDots)) {
@@ -285,13 +289,13 @@ internal fun ManualColorSwatchPickerDialog(
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)
                     val isSelected = normalizedSelected == opaque
-                    val hex = String.format(Locale.ROOT, "#%06X", opaque and 0x00FFFFFF)
+                    val hex = "#${(opaque and 0x00FFFFFF).toString(16).uppercase(Locale.ROOT).padStart(6, '0')}"
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -316,7 +320,7 @@ internal fun ManualColorSwatchPickerDialog(
                                     if (isSelected) {
                                         Modifier
                                             .themedBorder(
-                                                width = 2.dp,
+                                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                                 color = cs.primary,
                                                 shape = swatchShape,
                                             )
@@ -361,6 +365,7 @@ internal fun OutfitCameraColorMatcherHost(
     val hasCamera = hasCameraHardwareOverride ?: remember(ctx) { hasCameraHardware(ctx) }
     var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
+    var cameraPermissionPermanentlyDenied by remember { mutableStateOf(false) }
     var showManualPicker by remember { mutableStateOf(false) }
 
     val cameraPermissionRequester = rememberCameraPermissionRequester(
@@ -376,6 +381,7 @@ internal fun OutfitCameraColorMatcherHost(
                 cameraPermissionGranted = grantedNow
                 if (grantedNow) {
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 }
             }
         }
@@ -388,6 +394,9 @@ internal fun OutfitCameraColorMatcherHost(
     if (!visible) {
         if (showManualPicker) {
             showManualPicker = false
+        }
+        if (cameraPermissionPermanentlyDenied) {
+            cameraPermissionPermanentlyDenied = false
         }
         return
     }
@@ -407,12 +416,6 @@ internal fun OutfitCameraColorMatcherHost(
         return
     }
 
-    val isPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
-        isGranted = cameraPermissionGranted,
-        alreadyRequested = host.hasRequestedCameraPermission(),
-        shouldShowRationale = shouldShowCameraRationale(ctx),
-    )
-
     CameraColorEyedropperDialog(
         hasCameraHardware = hasCamera,
         cameraPermissionGranted = cameraPermissionGranted,
@@ -422,10 +425,15 @@ internal fun OutfitCameraColorMatcherHost(
                 onGranted = {
                     cameraPermissionGranted = true
                     cameraPermissionDenied = false
+                    cameraPermissionPermanentlyDenied = false
                 },
                 onDenied = {
                     cameraPermissionGranted = false
                     cameraPermissionDenied = true
+                    cameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+                        granted = false,
+                        shouldShowRationale = shouldShowCameraRationale(ctx),
+                    )
                 },
             )
         },
@@ -437,7 +445,7 @@ internal fun OutfitCameraColorMatcherHost(
             showManualPicker = true
         },
         cameraSessionBinder = cameraSessionBinder,
-        isCameraPermissionPermanentlyDenied = isPermanentlyDenied,
+        isCameraPermissionPermanentlyDenied = cameraPermissionPermanentlyDenied,
         onOpenAppSettings = {
             val _ = launchAppDetailsSettings(ctx)
         },
