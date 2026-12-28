@@ -333,8 +333,15 @@ internal fun AreaSearchInlineInspectContent(
     val scope = rememberCoroutineScope()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val obj = inspectHit.obj
     val targetId = inspectHit.fullId ?: obj.fullId
+    val rlvaAllowsEdit = if (!inspectHit.isAvatar) {
+        rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
+    } else {
+        true
+    }
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
     val mediaFace = SharedMediaLogic.resolveMediaFace(liveObj, inspectHit.faceIndex)
     val mediaImpl = if (targetId != null && mediaFace != null) {
@@ -434,12 +441,16 @@ internal fun AreaSearchInlineInspectContent(
             }
         }
 
+        if (!inspectHit.isAvatar && !rlvaAllowsEdit) {
+            BuildStudioRlvaEditBlockedBanner()
+        }
+
         ObjectInspectorHeroCard(
             displayName = inspectDisplayName,
             objectId = targetId,
             touchLabel = touchLabel,
             payEnabled = targetId != null && !isInspectSelfAvatar,
-            resetScriptsEnabled = targetId != null && !inspectHit.isAvatar,
+            resetScriptsEnabled = targetId != null && !inspectHit.isAvatar && rlvaAllowsEdit,
             derenderEnabled = targetId != null && !isInspectSelfAvatar,
             canTeleport = !isInspectSelfAvatar,
             canOpenOwnerProfile = ownerId != null,

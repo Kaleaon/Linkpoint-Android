@@ -152,12 +152,16 @@ class LiveSessionBuildBackend(
     override fun deleteObject(
         localId: Long,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.deleteObject(localId)
+    ): Boolean {
+        var deleted = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            deleted = session.deleteObject(localId)
+        }
+        return executed && deleted
     }
 
     override fun linkObjects(
@@ -733,16 +737,24 @@ class LiveSessionBuildBackend(
         itemId: UUID,
         running: Boolean,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedTaskAction(onError = onError) {
-        session.setScriptRunning(objectId, itemId, running)
+    ): Boolean {
+        var dispatched = false
+        val executed = runConnectedTaskAction(onError = onError) {
+            dispatched = session.setScriptRunning(objectId, itemId, running)
+        }
+        return executed && dispatched
     }
 
     override fun resetScript(
         objectId: UUID,
         itemId: UUID,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedTaskAction(onError = onError) {
-        session.resetScript(objectId, itemId)
+    ): Boolean {
+        var dispatched = false
+        val executed = runConnectedTaskAction(onError = onError) {
+            dispatched = session.resetScript(objectId, itemId)
+        }
+        return executed && dispatched
     }
 
     override fun copyInventoryToTask(

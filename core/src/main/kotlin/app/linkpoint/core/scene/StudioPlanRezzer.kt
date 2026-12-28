@@ -1301,7 +1301,9 @@ class ViewerSessionStudioPlanAdapter(
 
     override fun delinkObjects(localIds: List<Long>) = session.delinkObjects(localIds)
 
-    override fun deleteObject(localId: Long) = session.deleteObject(localId)
+    override fun deleteObject(localId: Long) {
+        val _ = session.deleteObject(localId)
+    }
 }
 
 /**
