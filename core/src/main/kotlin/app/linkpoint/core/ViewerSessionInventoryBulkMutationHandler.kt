@@ -96,6 +96,11 @@ private suspend fun ViewerSession.createInventoryLinkInternal(
         requireLinkTargetEligible(state, source)
     }
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaCreateLinkAllowed(
+        targetId = targetId,
+        source = source,
+        targetFolderId = targetFolderId,
+    )
     val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
     val linkAssetType = InventoryLinkScanner.ASSET_LINK
     val linkInvType = source?.invType ?: invType
@@ -178,6 +183,7 @@ internal suspend fun ViewerSession.createInventoryLinksBatchAsyncImpl(
 ): InventoryLinkBatchResult {
     requireConnected()
     requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+    requireRlvaDestinationAllowed(targetFolderId)
     if (requests.isEmpty()) return InventoryLinkBatchResult(emptyList())
 
     val initialState = _inventory.value
@@ -203,6 +209,11 @@ internal suspend fun ViewerSession.createInventoryLinksBatchAsyncImpl(
                 requireLinkTargetEligible(initialState, source)
             }
             val resolvedTargetId = source?.id ?: req.targetId
+            requireRlvaCreateLinkAllowed(
+                targetId = resolvedTargetId,
+                source = source,
+                targetFolderId = targetFolderId,
+            )
             val cleanName = req.name.trim().ifBlank { source?.name.orEmpty() }.take(63)
             val linkInvType = source?.invType ?: req.invType
             val linkDescription = source?.description ?: req.description

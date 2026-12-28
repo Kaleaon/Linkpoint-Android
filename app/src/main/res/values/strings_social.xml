@@ -1787,6 +1787,10 @@
     <string name="social_rlva_desc_setenv">Lock Environment</string>
     <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
     <string name="social_rlva_desc_share">Block Sharing</string>
+    <string name="social_rlva_desc_showhovertext">Hide Hovertext</string>
+    <string name="social_rlva_desc_showhovertextall">Hide All Hovertext</string>
+    <string name="social_rlva_desc_showhovertexthud">Hide HUD Hovertext</string>
+    <string name="social_rlva_desc_showhovertextworld">Hide World Hovertext</string>
     <string name="social_rlva_desc_showhud">Hide HUDs</string>
     <string name="social_rlva_desc_showinv">Lock Inventory</string>
     <string name="social_rlva_desc_showloc">Hide Location</string>
@@ -1814,6 +1818,8 @@
     <string name="social_rlva_flag_env_locked">Env locked</string>
     <string name="social_rlva_flag_fly_locked">Fly locked</string>
     <string name="social_rlva_flag_ground_sit_locked">Ground sit locked</string>
+    <string name="social_rlva_flag_hovertext_hidden">Hovertext hidden</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">HUD hovertext hidden</string>
     <string name="social_rlva_flag_hud_touch_locked">HUD touch locked</string>
     <string name="social_rlva_flag_huds_hidden">HUDs hidden</string>
     <string name="social_rlva_flag_inventory_locked">Inventory locked</string>
@@ -1827,6 +1833,7 @@
     <string name="social_rlva_flag_viewnote_locked">Notecards locked</string>
     <string name="social_rlva_flag_viewscript_locked">Scripts locked</string>
     <string name="social_rlva_flag_vision_sphere">Vision sphere</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">World hovertext hidden</string>
     <string name="social_rlva_flag_world_map_locked">World Map locked</string>
     <string name="social_rlva_guard_cam_max">Cam ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Cam ≥ %1$s</string>
