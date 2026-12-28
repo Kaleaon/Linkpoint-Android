@@ -281,6 +281,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
         }
     private val incomingCallRingtone get() = runtime.incomingCallRingtone
     private val navigationRequestSeq get() = runtime.navigationRequestSeq
+    private val persistenceIoDispatcher get() = runtime.persistenceIoDispatcher
     private val prefs get() = runtime.prefs
     private val resourcesReleased get() = runtime.resourcesReleased
     private var retainedGrid get() = runtime.retainedGrid
@@ -474,7 +475,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
         },
         cancelActiveTeleport = { with(host) { session.cancelTeleportSession() } },
         scope = scope,
-        ioDispatcher = runtime.persistenceIoDispatcher,
+        ioDispatcher = persistenceIoDispatcher,
     )
 
     /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */

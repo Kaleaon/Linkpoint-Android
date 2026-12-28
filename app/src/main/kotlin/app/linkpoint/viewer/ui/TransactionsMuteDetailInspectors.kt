@@ -12,7 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +33,9 @@ import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.viewer.LindenLedgerController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -41,6 +45,21 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/**
+ * Collects [LindenLedgerController.ledgerEntries] while binding the panel open/close lifecycle so
+ * disk hydration triggers on demand and aggressive memory trims preserve the open panel.
+ */
+@Composable
+internal fun rememberHydratedLindenLedgerEntries(
+    ledger: LindenLedgerController,
+): State<List<PaymentNotice>> {
+    DisposableEffect(ledger) {
+        ledger.onPanelOpened()
+        onDispose { ledger.onPanelClosed() }
+    }
+    return ledger.ledgerEntries.collectAsStateWithLifecycle()
+}
 
 /**
  * Transactions and mute-list detail inspectors, extracted verbatim from

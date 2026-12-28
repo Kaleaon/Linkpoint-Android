@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** Result of importing a shared [DecodedHopTour], indicating whether it was staged until next login. */
 data class HopTourImportResult(
@@ -87,12 +88,21 @@ class HopItineraryController(
     private val scope: CoroutineScope? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private data class PendingSave(
+        val accountScope: String,
+        val snapshot: HopItinerarySnapshot,
+    )
+
     private val lock = Any()
+    private val serializedIoDispatcher: CoroutineDispatcher? = scope?.let { ioDispatcher.limitedParallelism(1) }
     private var boundAccountScope: String? = null
     private var hydratedAccountScope: String? = null
     private var hydratingAccountScope: String? = null
+    private var bindGeneration: Long = 0L
+    private var locallyMutatedInGeneration: Boolean = false
     private var hydrationJob: Job? = null
     private var openPanelCount: Int = 0
+    private val pendingSavesByScope = HashMap<String, PendingSave>()
     private var lastCompletedAttemptId: Long = -1L
     private val pendingPreLoginTours = ArrayDeque<DecodedHopTour>()
 
@@ -114,10 +124,26 @@ class HopItineraryController(
             reset()
             return
         }
+        val coroutineScope = scope
+        val dispatcher = serializedIoDispatcher
+        if (coroutineScope == null || dispatcher == null) {
+            synchronized(lock) {
+                boundAccountScope = normalized
+                bindGeneration++
+                locallyMutatedInGeneration = false
+                lastCompletedAttemptId = -1L
+                hydratedAccountScope = null
+                hydrateSyncLocked(normalized)
+            }
+            return
+        }
+
         synchronized(lock) {
-            val accountChanged = boundAccountScope != normalized
+            val accountChanged = boundAccountScope == null || !boundAccountScope.equals(normalized, ignoreCase = true)
             boundAccountScope = normalized
             lastCompletedAttemptId = -1L
+            bindGeneration++
+            locallyMutatedInGeneration = false
             hydrationJob?.cancel()
             hydrationJob = null
             hydratingAccountScope = null
@@ -133,8 +159,8 @@ class HopItineraryController(
 
     /**
      * Idempotently hydrates persisted itineraries for the bound account (asynchronously on
-     * [ioDispatcher] when a [scope] is provided). Discards stale results if the bound account
-     * changes, resets, or is trimmed while in-flight.
+     * [serializedIoDispatcher] when a [scope] is provided). Discards stale results if the bound
+     * account changes, resets, or is trimmed while in-flight, and preserves newer local mutations.
      */
     fun ensureHydrated() {
         synchronized(lock) {
@@ -175,6 +201,8 @@ class HopItineraryController(
                 hydrationJob = null
                 hydratingAccountScope = null
                 hydratedAccountScope = null
+                bindGeneration++
+                locallyMutatedInGeneration = false
                 _state.value = HopItineraryUiState()
             } else if (current.pendingCrossGridStop != null) {
                 _state.value = current.copy(pendingCrossGridStop = null)
@@ -186,18 +214,52 @@ class HopItineraryController(
         val targetScope = boundAccountScope ?: return
         if (hydratedAccountScope == targetScope && pendingPreLoginTours.isEmpty()) return
         val coroutineScope = scope
-        if (coroutineScope == null) {
+        val dispatcher = serializedIoDispatcher
+        if (coroutineScope == null || dispatcher == null) {
             hydrateSyncLocked(targetScope)
             return
         }
         if (hydrationJob?.isActive == true && hydratingAccountScope == targetScope) return
         hydrationJob?.cancel()
+        val generation = bindGeneration
         hydratingAccountScope = targetScope
-        hydrationJob = coroutineScope.launch(ioDispatcher) {
+        hydrationJob = coroutineScope.launch(dispatcher) {
             val loaded = store.load(targetScope)
-            var snapToPersist: HopItinerarySnapshot? = null
             synchronized(lock) {
-                if (boundAccountScope != targetScope || hydratingAccountScope != targetScope) return@launch
+                if (
+                    bindGeneration != generation ||
+                    boundAccountScope != targetScope ||
+                    hydratingAccountScope != targetScope
+                ) {
+                    return@launch
+                }
+                hydratedAccountScope = targetScope
+                hydratingAccountScope = null
+                hydrationJob = null
+                if (locallyMutatedInGeneration) {
+                    if (pendingPreLoginTours.isNotEmpty()) {
+                        val currentUi = _state.value
+                        var snap = HopItinerarySnapshot(
+                            itineraries = currentUi.itineraries,
+                            activeItineraryId = currentUi.activeItineraryId,
+                            activePaused = currentUi.activePaused,
+                        )
+                        for (staged in pendingPreLoginTours) {
+                            val (next, _) = HopItineraryReducer.importTour(snap, staged, nowMs = clock())
+                            snap = next
+                        }
+                        pendingPreLoginTours.clear()
+                        _state.update {
+                            it.copy(
+                                itineraries = snap.itineraries,
+                                activeItineraryId = snap.activeItineraryId,
+                                activePaused = snap.activePaused,
+                            )
+                        }
+                        persistSnapshotLocked(targetScope, snap)
+                    }
+                    return@launch
+                }
                 var snap = loaded
                 if (pendingPreLoginTours.isNotEmpty()) {
                     for (staged in pendingPreLoginTours) {
@@ -205,11 +267,8 @@ class HopItineraryController(
                         snap = next
                     }
                     pendingPreLoginTours.clear()
-                    snapToPersist = snap
+                    persistSnapshotLocked(targetScope, snap)
                 }
-                hydratedAccountScope = targetScope
-                hydratingAccountScope = null
-                hydrationJob = null
                 _state.value = HopItineraryUiState(
                     itineraries = snap.itineraries,
                     activeItineraryId = snap.activeItineraryId,
@@ -219,7 +278,6 @@ class HopItineraryController(
                     pendingCrossGridStop = null,
                 )
             }
-            snapToPersist?.let { store.save(targetScope, it) }
         }
     }
 
@@ -267,7 +325,16 @@ class HopItineraryController(
             if (current != null && current.equals(normalized, ignoreCase = true)) {
                 resetLocked()
             }
-            store.clearAccount(normalized)
+            val _ = pendingSavesByScope.remove(scopeKey(normalized))
+            val coroutineScope = scope
+            val dispatcher = serializedIoDispatcher
+            if (coroutineScope == null || dispatcher == null) {
+                store.clearAccount(normalized)
+            } else {
+                val _ = coroutineScope.launch(dispatcher) {
+                    store.clearAccount(normalized)
+                }
+            }
         }
     }
 
@@ -283,7 +350,18 @@ class HopItineraryController(
             if (current != null && HopItineraryStore.matchesGrid(current, safeGrid)) {
                 resetLocked()
             }
-            store.clearGrid(gridCacheKey)
+            val _ = pendingSavesByScope.entries.removeIf { (_, pending) ->
+                HopItineraryStore.matchesGrid(pending.accountScope, safeGrid)
+            }
+            val coroutineScope = scope
+            val dispatcher = serializedIoDispatcher
+            if (coroutineScope == null || dispatcher == null) {
+                store.clearGrid(gridCacheKey)
+            } else {
+                val _ = coroutineScope.launch(dispatcher) {
+                    store.clearGrid(gridCacheKey)
+                }
+            }
         }
     }
 
@@ -292,6 +370,8 @@ class HopItineraryController(
         hydrationJob = null
         hydratingAccountScope = null
         hydratedAccountScope = null
+        bindGeneration++
+        locallyMutatedInGeneration = false
         boundAccountScope = null
         lastCompletedAttemptId = -1L
         _state.value = HopItineraryUiState()
@@ -340,8 +420,10 @@ class HopItineraryController(
      * index and active/paused state, or `null` if no account is bound or the tour does not exist.
      */
     fun deleteItineraryWithUndo(itineraryId: String): DeletedHopItinerary? = synchronized(lock) {
-        val scope = boundAccountScope ?: return@synchronized null
-        hydrateSyncLocked(scope)
+        val accountScope = boundAccountScope ?: return@synchronized null
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val originalIndex = currentUi.itineraries.indexOfFirst { it.id == itineraryId }
         if (originalIndex < 0) return@synchronized null
@@ -354,7 +436,7 @@ class HopItineraryController(
             activePaused = currentUi.activePaused,
         )
         val nextSnap = HopItineraryReducer.deleteItinerary(currentSnap, itineraryId)
-        store.save(scope, nextSnap)
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -368,8 +450,9 @@ class HopItineraryController(
                 },
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         DeletedHopItinerary(
-            accountScope = scope,
+            accountScope = accountScope,
             itinerary = removed,
             originalIndex = originalIndex,
             wasActive = wasActive,
@@ -382,9 +465,11 @@ class HopItineraryController(
      * the bound account changed or logged out, or if a tour with the same ID already exists.
      */
     fun restoreItinerary(deleted: DeletedHopItinerary): Boolean = synchronized(lock) {
-        val scope = boundAccountScope ?: return@synchronized false
-        if (!scope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
-        hydrateSyncLocked(scope)
+        val accountScope = boundAccountScope ?: return@synchronized false
+        if (!accountScope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val currentSnap = HopItinerarySnapshot(
             itineraries = currentUi.itineraries,
@@ -400,7 +485,7 @@ class HopItineraryController(
             wasPaused = deleted.wasPaused,
         )
         if (nextSnap == currentSnap) return@synchronized false
-        store.save(scope, nextSnap)
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -408,6 +493,7 @@ class HopItineraryController(
                 activePaused = nextSnap.activePaused,
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         true
     }
 
@@ -467,8 +553,10 @@ class HopItineraryController(
      * original index and stop state, or `null` if unbound or the tour/stop does not exist.
      */
     fun removeStopWithUndo(itineraryId: String, stopId: String): DeletedHopStop? = synchronized(lock) {
-        val scope = boundAccountScope ?: return@synchronized null
-        hydrateSyncLocked(scope)
+        val accountScope = boundAccountScope ?: return@synchronized null
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val itinerary = currentUi.itineraries.firstOrNull { it.id == itineraryId } ?: return@synchronized null
         val originalIndex = itinerary.stops.indexOfFirst { it.id == stopId }
@@ -480,7 +568,7 @@ class HopItineraryController(
             activePaused = currentUi.activePaused,
         )
         val nextSnap = HopItineraryReducer.removeStop(currentSnap, itineraryId, stopId, nowMs = clock())
-        store.save(scope, nextSnap)
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -497,8 +585,9 @@ class HopItineraryController(
                 },
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         DeletedHopStop(
-            accountScope = scope,
+            accountScope = accountScope,
             itineraryId = itineraryId,
             itineraryName = itinerary.name,
             stop = removed,
@@ -511,9 +600,11 @@ class HopItineraryController(
      * bound account changed or logged out, the tour no longer exists, or the stop ID already exists.
      */
     fun restoreStop(deleted: DeletedHopStop): Boolean = synchronized(lock) {
-        val scope = boundAccountScope ?: return@synchronized false
-        if (!scope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
-        hydrateSyncLocked(scope)
+        val accountScope = boundAccountScope ?: return@synchronized false
+        if (!accountScope.equals(deleted.accountScope, ignoreCase = true)) return@synchronized false
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val currentSnap = HopItinerarySnapshot(
             itineraries = currentUi.itineraries,
@@ -530,7 +621,7 @@ class HopItineraryController(
             nowMs = clock(),
         )
         if (nextSnap == currentSnap) return@synchronized false
-        store.save(scope, nextSnap)
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -538,6 +629,7 @@ class HopItineraryController(
                 activePaused = nextSnap.activePaused,
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         true
     }
 
@@ -558,6 +650,57 @@ class HopItineraryController(
         if (mutateSnapshot { snap -> snap.copy(activeItineraryId = itineraryId, activePaused = false) }) {
             _state.update { it.copy(hudCollapsed = false) }
         }
+    }
+
+    /**
+     * Atomically replaces any case-insensitive tour named [name] with a new tour containing up to
+     * [HopItineraryReducer.MAX_STOPS_PER_ITINERARY] [stops] and activates it in one snapshot update
+     * and one persistence write.
+     */
+    fun replaceAndStartItinerary(
+        name: String,
+        stops: List<HopItineraryStop>,
+    ): HopItinerary {
+        val cleanName = name.trim().ifEmpty { "Hop Tour" }
+        var created: HopItinerary? = null
+        var replacedActive = false
+        var replacedIds: Set<String> = emptySet()
+        val mutated = mutateSnapshot { snap ->
+            replacedIds = snap.itineraries
+                .filter { it.name.equals(cleanName, ignoreCase = true) }
+                .mapTo(HashSet()) { it.id }
+            replacedActive = snap.activeItineraryId != null && snap.activeItineraryId in replacedIds
+            val (next, item) = HopItineraryReducer.replaceAndStartItinerary(
+                snapshot = snap,
+                name = cleanName,
+                stops = stops,
+                nowMs = clock(),
+            )
+            created = item
+            next
+        }
+        if (mutated) {
+            _state.update { current ->
+                current.copy(
+                    hudCollapsed = false,
+                    activeTargetStopId = if (replacedActive) null else current.activeTargetStopId,
+                    pendingCrossGridStop = if (
+                        replacedActive ||
+                        current.pendingCrossGridStop?.itineraryId in replacedIds
+                    ) {
+                        null
+                    } else {
+                        current.pendingCrossGridStop
+                    },
+                )
+            }
+        }
+        return created ?: HopItineraryReducer.replaceAndStartItinerary(
+            snapshot = HopItinerarySnapshot(),
+            name = cleanName,
+            stops = stops,
+            nowMs = clock(),
+        ).second
     }
 
     fun pauseActiveItinerary() {
@@ -590,8 +733,8 @@ class HopItineraryController(
      * to a logged-out account or fallback file.
      */
     fun importTourWithResult(decoded: DecodedHopTour): HopTourImportResult = synchronized(lock) {
-        val scope = boundAccountScope
-        if (scope == null) {
+        val accountScope = boundAccountScope
+        if (accountScope == null) {
             while (pendingPreLoginTours.size >= HopItineraryReducer.MAX_ITINERARIES) {
                 val _ = pendingPreLoginTours.removeFirst()
             }
@@ -606,7 +749,9 @@ class HopItineraryController(
                 stagedForNextLogin = true,
             )
         }
-        hydrateSyncLocked(scope)
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val currentSnap = HopItinerarySnapshot(
             itineraries = currentUi.itineraries,
@@ -614,7 +759,7 @@ class HopItineraryController(
             activePaused = currentUi.activePaused,
         )
         val (nextSnap, imported) = HopItineraryReducer.importTour(currentSnap, decoded, nowMs = clock())
-        store.save(scope, nextSnap)
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -622,6 +767,7 @@ class HopItineraryController(
                 activePaused = nextSnap.activePaused,
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         HopTourImportResult(
             itinerary = imported,
             stagedForNextLogin = false,
@@ -740,7 +886,11 @@ class HopItineraryController(
         synchronized(lock) {
             val activeScope = boundAccountScope
             if (activeScope != null && hydratedAccountScope != activeScope) {
-                hydrateSyncLocked(activeScope)
+                if (scope == null || serializedIoDispatcher == null) {
+                    hydrateSyncLocked(activeScope)
+                } else {
+                    ensureHydratedLocked()
+                }
             }
         }
         val activeId = _state.value.activeItineraryId ?: return
@@ -796,8 +946,10 @@ class HopItineraryController(
     }
 
     private fun mutateSnapshot(transform: (HopItinerarySnapshot) -> HopItinerarySnapshot): Boolean = synchronized(lock) {
-        val scope = boundAccountScope ?: return false
-        hydrateSyncLocked(scope)
+        val accountScope = boundAccountScope ?: return false
+        if (scope == null || serializedIoDispatcher == null) {
+            hydrateSyncLocked(accountScope)
+        }
         val currentUi = _state.value
         val currentSnap = HopItinerarySnapshot(
             itineraries = currentUi.itineraries,
@@ -805,7 +957,8 @@ class HopItineraryController(
             activePaused = currentUi.activePaused,
         )
         val nextSnap = transform(currentSnap)
-        store.save(scope, nextSnap)
+        if (nextSnap == currentSnap) return true
+        locallyMutatedInGeneration = true
         _state.update {
             it.copy(
                 itineraries = nextSnap.itineraries,
@@ -813,6 +966,28 @@ class HopItineraryController(
                 activePaused = nextSnap.activePaused,
             )
         }
+        persistSnapshotLocked(accountScope, nextSnap)
         true
     }
+
+    private fun persistSnapshotLocked(accountScope: String, snapshot: HopItinerarySnapshot) {
+        val coroutineScope = scope
+        val dispatcher = serializedIoDispatcher
+        if (coroutineScope == null || dispatcher == null) {
+            store.save(accountScope, snapshot)
+            return
+        }
+        val key = scopeKey(accountScope)
+        val alreadyQueued = pendingSavesByScope.containsKey(key)
+        pendingSavesByScope[key] = PendingSave(accountScope = accountScope, snapshot = snapshot)
+        if (alreadyQueued) return
+        val _ = coroutineScope.launch(dispatcher) {
+            val pending = synchronized(lock) {
+                pendingSavesByScope.remove(key)
+            } ?: return@launch
+            store.save(pending.accountScope, pending.snapshot)
+        }
+    }
+
+    private fun scopeKey(accountScope: String): String = accountScope.trim().lowercase(Locale.US)
 }
