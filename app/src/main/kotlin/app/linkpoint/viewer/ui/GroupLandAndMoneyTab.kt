@@ -349,13 +349,17 @@ private fun GroupParcelsCard(
         modifier = Modifier.testTag("group_land_parcels_panel"),
     ) {
         if (teleportError != null) {
-            Text(
-                text = teleportError,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Assertive }
-                    .testTag("group_land_teleport_error"),
+            // Mirror c1174: group teleport error migrates
+            // to ThemedInline -- ERROR tone (assertive by
+            // default, explicit here), explicit bodySmall
+            // (footnote analog), no bottom/trailing
+            // action, testTag kept.
+            ThemedInlineStatusBanner(
+                message = teleportError,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_land_teleport_error"),
             )
         }
 

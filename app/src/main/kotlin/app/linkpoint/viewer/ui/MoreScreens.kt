@@ -1347,7 +1347,7 @@ internal fun buildMetroMoreTileModel(
     val defaultSubtitle = stringResource(screen.subtitleRes)
     val cofId = inventory.currentOutfitFolderId()
     val wornItemCount = cofId?.let { id -> inventory.items[id]?.count { it.assetType != 25 } } ?: 0
-    val savedOutfitCount = inventory.personalSystemFolderId(48)?.let { inventory.children(it).size } ?: 0
+    val savedOutfitCount = inventory.collectPersonalOutfitsTree().wearableOutfitFolders.size
     val outfitsBadgeCount = if (savedOutfitCount > 0) savedOutfitCount else wornItemCount
     val inventoryItemCount = inventory.totalLoadedItemCount()
     val subtitle =

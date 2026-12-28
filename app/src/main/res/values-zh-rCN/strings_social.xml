@@ -1435,7 +1435,7 @@
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
     <string name="social_profile_error_send_tp_offer">无法发送传送邀请。</string>
     <string name="social_profile_error_update_block_status">无法更新屏蔽状态。</string>
-    <string name="social_profile_extras_about_bio_second_life_511">关于生物(Second Life → %1$s/511)</string>
+    <string name="social_profile_extras_about_bio_second_life_511">关于简介（Second Life · %1$s/511）</string>
     <string name="social_profile_extras_add_friend">添加朋友</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
@@ -1445,7 +1445,7 @@
     <string name="social_profile_extras_delete_pick_cd">删除精选</string>
     <string name="social_profile_extras_description">说明</string>
     <string name="social_profile_extras_edit_own_profile">编辑自有配置</string>
-    <string name="social_profile_extras_first_life_bio_254">第一生命生物(%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">现实生活简介（%1$s/254）</string>
     <string name="social_profile_extras_first_life_photo_cd">现实生活照片</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">第一生命相片 UUID(可选)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 快照</string>

@@ -557,7 +557,7 @@
     <string name="region_debug_console_unavailable_disconnected">リージョンデバッグコンソールを使用するにはシミュレーターに接続してください。</string>
     <string name="region_debug_console_unavailable_permissions">シミュレーターコンソールコマンドを実行するには、エステート管理者またはリージョン所有者の権限が必要です。</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">物理的に基づくPBR材料、空IBL、カスケード太陽の影、および花</string>
+    <string name="render_engine_filament_subtitle">物理ベースのPBRマテリアル、空IBL、カスケード太陽影、ブルーム</string>
     <string name="render_engine_gles_subtitle">軽量GLES 3.0(ES 2.0フォールバック付き)シェーダー&amp;Lumiyaでモデル化されたドローリストエンジン</string>
     <string name="settings_abandon_land_confirm">土地を放棄</string>
     <string name="settings_abandon_land_message">\"%1$s\" (%2$s m²) を完全に放棄しますか？所有権は直ちに Governor Linden またはエステート所有者へ返還されます。この操作は元に戻せません。</string>

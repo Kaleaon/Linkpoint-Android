@@ -2212,7 +2212,7 @@
     <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
         <item quantity="other">%1$d 个经典插槽已启用 BoM</item>
     </plurals>
-    <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将目前已磨损的肢体部件、可穿戴物、BoM层和附件链接到 My Outfit 中的新文件夹中。</string>
+    <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将当前已穿戴的身体部件、可穿戴物、BoM 图层和附件链接到「我的装扮」中的新文件夹。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
     <string name="settings_outfit_bom_dialogs_rebaking">重生时…</string>
@@ -2221,11 +2221,11 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">保存并穿戴( W)</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">保存当前外观</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">保存外配对</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">创建一个新的可修改的形状,在身体部件中可以穿戴,佩戴,并请求一个服务器-Side外观烤制.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">在身体部件中创建一个新的可修改体型可穿戴物，穿戴它，并请求服务器端外观烘焙。</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">另存为新形状</string>
     <string name="settings_outfit_bom_dialogs_shape_name">形状名称</string>
     <string name="settings_outfit_bom_dialogs_take_off">脱去</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">网格上的可穿戴和烤箱</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">可穿戴物与 Bakes on Mesh</string>
     <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
     <plurals name="settings_outfit_bom_dialogs_wearables_count">
         <item quantity="other">%1$d 个可穿戴项</item>
@@ -2299,7 +2299,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">另存 %1$s 为副本</string>
     <string name="settings_outfits_appearance_saved">已保存</string>
     <string name="settings_outfits_appearance_saving_wearable">保存可穿戴的…</string>
-    <string name="settings_outfits_appearance_shape_baking">正在请求网格烘烤…</string>
+    <string name="settings_outfits_appearance_shape_baking">正在请求网格烘焙…</string>
     <string name="settings_outfits_appearance_shape_category_arms">手臂</string>
     <string name="settings_outfits_appearance_shape_category_body">身体</string>
     <string name="settings_outfits_appearance_shape_category_chin">下巴</string>
@@ -2348,7 +2348,7 @@
     <string name="settings_outfits_appearance_undo_unavailable_state">没有可撤销的编辑</string>
     <string name="settings_outfits_appearance_unsaved_changes">未保存的更改</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (副本)</string>
-    <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">无法从网格加载已穿戴的可穿戴物。已禁用保存以保护您的资产。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
     <string name="settings_outfits_appearance_worn">已穿戴</string>
     <string name="settings_outfits_appearance_xml_export">导出 XML</string>

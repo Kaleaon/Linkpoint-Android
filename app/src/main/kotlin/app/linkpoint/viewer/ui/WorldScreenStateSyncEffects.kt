@@ -759,6 +759,8 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
+    val avatarHealth by host.session.avatarHealth.collectAsStateWithLifecycle()
+    val parcelAllowsDamage by host.session.parcelAllowsDamage.collectAsStateWithLifecycle()
     val quickTouch by host.quickTouchEnabled.collectAsStateWithLifecycle()
 
     this.isSeated = isSeated
@@ -767,6 +769,8 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.isFlying = isFlying
     this.alwaysRun = alwaysRun
     this.parcelAllowsFly = parcelAllowsFly
+    this.avatarHealth = avatarHealth
+    this.parcelAllowsDamage = parcelAllowsDamage
     this.quickTouch = quickTouch
 }
 

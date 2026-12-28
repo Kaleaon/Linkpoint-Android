@@ -2093,6 +2093,16 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d completo</item>
+        <item quantity="many">%1$d completi</item>
+        <item quantity="other">%1$d completi</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Tutti</string>
+    <string name="outfits_folder_tree_back_cd">Torna a %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Nessun outfit in questa cartella.</string>
+    <string name="outfits_folder_tree_folders_section">Cartelle (%1$d)</string>
+    <string name="outfits_folder_tree_root">I miei outfit</string>
     <string name="outfits_hygiene_broken_links_row">Collegamenti interrotti (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenzione</string>
     <string name="outfits_hygiene_button_cd">Apri il controllo del guardaroba</string>
