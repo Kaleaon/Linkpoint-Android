@@ -22,6 +22,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ChatConversationKey
+import app.linkpoint.viewer.ChatNavigationState
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import java.util.UUID
 
 /**
  * Declutter slice 2a (#2444): the voice bar is a permanent row duplicating the shell header
@@ -135,6 +137,43 @@ internal fun shouldCollapseChatTabUtilities(
 }
 
 /**
+ * Evaluates whether a Chat thread (IM, Conference, or Group) is currently open for [activeSubView].
+ */
+internal fun isChatThreadOpenForSubView(
+    activeSubView: String,
+    chatNavState: ChatNavigationState,
+    imTarget: Pair<UUID, String>?,
+    conferenceTarget: Pair<UUID, String>?,
+    groupTarget: Pair<UUID, String>?,
+): Boolean = when (activeSubView) {
+    "local" -> false
+    "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
+    else -> chatNavState.activeGroup != null || groupTarget != null
+}
+
+/**
+ * Observes [host]'s Chat navigation and target state and returns `true` when a thread is
+ * currently open for [activeSubView].
+ */
+@Composable
+internal fun rememberIsChatThreadOpen(
+    host: ViewerHost,
+    activeSubView: String,
+): Boolean {
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
+    return isChatThreadOpenForSubView(
+        activeSubView = activeSubView,
+        chatNavState = chatNavState,
+        imTarget = imTarget,
+        conferenceTarget = conferenceTarget,
+        groupTarget = groupTarget,
+    )
+}
+
+/**
  * Trailing utility controls hosted inline inside [SubViewBarHost] / [ThemedSegmentedSubViewBar]
  * for Chat list views (`local`, `im`, `group`), replacing the legacy standalone `topChromeBar`.
  */
@@ -144,16 +183,7 @@ internal fun ChatSubViewTrailingActions(
     activeSubView: String,
     availableWidth: Dp,
 ) {
-    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
-    val imTarget by host.imTarget.collectAsStateWithLifecycle()
-    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
-    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
-    val isThreadOpen = when (activeSubView) {
-        "local" -> false
-        "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
-        else -> chatNavState.activeGroup != null || groupTarget != null
-    }
-    if (isThreadOpen) return
+    if (rememberIsChatThreadOpen(host = host, activeSubView = activeSubView)) return
 
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }

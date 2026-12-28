@@ -1189,10 +1189,18 @@ internal fun SubViewBarHost(
     val effectiveAvailableWidth = bookMaxWidthDp
         ?: LocalCompactNavBarAvailableWidth.current
         ?: rememberWindowWidthDp()
+    val isChatThreadOpen = if (trailingContent == null && screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+        rememberIsChatThreadOpen(
+            host = host,
+            activeSubView = resolved.selectedId,
+        )
+    } else {
+        false
+    }
     val effectiveTrailingContent: (@Composable RowScope.() -> Unit)? = when {
         trailingContent != null -> trailingContent
 
-        screenKey == ScreenSubViewRegistry.SCREEN_CHAT -> {
+        screenKey == ScreenSubViewRegistry.SCREEN_CHAT && !isChatThreadOpen -> {
             {
                 ChatSubViewTrailingActions(
                     host = host,
