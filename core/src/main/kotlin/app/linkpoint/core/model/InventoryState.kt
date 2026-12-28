@@ -90,6 +90,18 @@ data class InventoryState(
         precomputedLandmarkIndex = index
     }
 
+    private val rlvSharedFolderIndexLazy: Lazy<RlvSharedFolderIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        RlvSharedFolderIndex.build(this)
+    }
+
+    /**
+     * Lazily built, cycle-safe `#RLV` virtual folder index for this immutable inventory snapshot.
+     * Automatically invalidated whenever a new [InventoryState] snapshot is produced, and never
+     * initialized when RLVa is disabled.
+     */
+    internal val rlvSharedFolderIndex: RlvSharedFolderIndex
+        get() = if (rootId == null || folders.isEmpty()) RlvSharedFolderIndex.EMPTY else rlvSharedFolderIndexLazy.value
+
     internal fun copyWithFolderItemsDelta(
         folders: Map<UUID, InventoryFolder> = this.folders,
         items: Map<UUID, List<InventoryItem>> = this.items,

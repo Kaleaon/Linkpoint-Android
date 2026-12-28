@@ -367,4 +367,166 @@ class CompactChromeLazyScrollGuardrailTest {
             violations.isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedLazyColumnInThemedDialogAndAllowsOptOut() {
+        val badDialog =
+            """
+            @Composable
+            fun BadDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Bad Dialog",
+                    scrollableBody = false,
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        item { Text("Row") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val optOutDialog =
+            """
+            @Composable
+            fun OptOutDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "OptOut Dialog",
+                    scrollableBody = false,
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        item { Text("Row") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected unguarded LazyColumn inside ThemedDialog to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadDialog.kt", badDialog).isEmpty(),
+        )
+        assertTrue(
+            "Expected compactHeightScrollAdaptive = false on ThemedDialog to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("OptOutDialog.kt", optOutDialog).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsCrossFileLazyHelperInsideThemedDialog() {
+        val sources = mapOf(
+            "FolderDialog.kt" to
+                """
+                @Composable
+                fun FolderDialog(onDismiss: () -> Unit) {
+                    ThemedDialog(
+                        onDismissRequest = onDismiss,
+                        title = "Folders",
+                        scrollableBody = false,
+                    ) {
+                        SharedFolderList()
+                    }
+                }
+                """.trimIndent(),
+            "SharedFolderList.kt" to
+                """
+                @Composable
+                fun SharedFolderList() {
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        item { Text("Folder") }
+                    }
+                }
+                """.trimIndent(),
+        )
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSources(sources)
+        assertFalse("Expected cross-file LazyColumn inside ThemedDialog to fail", violations.isEmpty())
+        assertTrue(
+            "Expected violation to reference FolderDialog.kt and SharedFolderList.kt#SharedFolderList; got: $violations",
+            violations.any {
+                it.contains("FolderDialog.kt") &&
+                    it.contains("SharedFolderList.kt#SharedFolderList") &&
+                    it.contains("LazyColumn")
+            },
+        )
+    }
+
+    @Test
+    fun scannerFlagsNestedVerticalScrollInScrollingThemedDialogDirectlyAndViaHelper() {
+        val directNested =
+            """
+            @Composable
+            fun NestedScrollDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Gesture Editor",
+                ) {
+                    Column(modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                        Text("Content")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val helperNested =
+            """
+            @Composable
+            fun OuterNestedDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Gesture Editor",
+                ) {
+                    InnerAssetList()
+                }
+            }
+
+            @Composable
+            private fun InnerAssetList() {
+                Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                    Text("Asset")
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected direct nested verticalScroll inside scrolling ThemedDialog to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("NestedScrollDialog.kt", directNested).isEmpty(),
+        )
+        assertFalse(
+            "Expected helper nested verticalScroll inside scrolling ThemedDialog to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("OuterNestedDialog.kt", helperNested).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerAllowsVerticalScrollInsideNonScrollingThemedDialog() {
+        val nonScrollingDialog =
+            """
+            @Composable
+            fun ProfileLikeDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Profile",
+                    scrollableBody = false,
+                ) {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    Column(
+                        modifier = if (unifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                        },
+                    ) {
+                        Text("Profile body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertTrue(
+            "Expected verticalScroll inside ThemedDialog(scrollableBody = false) to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("ProfileLikeDialog.kt", nonScrollingDialog).isEmpty(),
+        )
+    }
 }

@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
@@ -147,6 +148,9 @@ interface AuroraWeatherFacade {
     val phototoolsSkyState: StateFlow<PhototoolsSkyState>
     val cinematicLook: StateFlow<CinematicLookSettings>
     val savedLookPresets: StateFlow<List<SavedLookPreset>>
+    val unifiedVisualPresets: StateFlow<List<UnifiedVisualPreset>>
+    val activeUnifiedPresetId: StateFlow<String?>
+    val lastUnifiedPresetApplyResult: StateFlow<UnifiedPresetApplyResult?>
     val pendingEepEditorSettingsItem: StateFlow<InventoryItem?>
     val pendingOpenEepEditor: StateFlow<Boolean>
 
@@ -170,6 +174,28 @@ interface AuroraWeatherFacade {
     fun saveCurrentLookPreset(name: String)
     fun applySavedLookPreset(preset: SavedLookPreset)
     fun deleteSavedLookPreset(id: String)
+    fun saveUnifiedVisualPreset(
+        name: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset?
+    fun overwriteUnifiedVisualPreset(
+        id: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset?
+    fun renameUnifiedVisualPreset(
+        id: String,
+        newName: String,
+    ): Boolean
+    fun deleteUnifiedVisualPreset(id: String)
+    suspend fun applyUnifiedVisualPreset(
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain> = preset.includedDomains,
+        cameraRig: CameraRig? = null,
+        onCameraChanged: () -> Unit = {},
+    ): UnifiedPresetApplyResult
+    fun clearUnifiedPresetNotice()
 }
 
 /**

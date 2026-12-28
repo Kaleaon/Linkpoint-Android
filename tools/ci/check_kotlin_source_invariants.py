@@ -50,8 +50,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
      sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count shard files
-     behind.
+     allowlisted file's site budget, leaving excess budget slack or stale
+     zero-count shard files behind, or any raw Icons.* reference under
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
      package-level wildcards, forbids excluded mutable, Bitmap-backed, or
@@ -215,6 +216,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_UI_STATE_UI_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui")
 UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
@@ -1542,18 +1544,23 @@ def find_stale_raw_material_icons_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
+    """Report allowlisted UI files that have 0 raw Icons.* calls or excess budget slack."""
     violations: list[str] = []
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
+        shard_rel = (
+            RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            / raw_material_icons_allowlist_shard_name(rel_path)
+        ).as_posix()
         if observed == 0:
-            shard_rel = (
-                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-                / raw_material_icons_allowlist_shard_name(rel_path)
-            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
                 f"delete {shard_rel}"
+            )
+        elif observed < budget:
+            violations.append(
+                f"{rel_path}: raw Icons.* allowlist budget ({budget}) exceeds observed count "
+                f"({observed}) by {budget - observed}; ratchet {shard_rel} down to {observed}"
             )
     return violations
 
@@ -2030,6 +2037,21 @@ def check_repo(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
+    viewer_ui_state_ui_dir = repo_root / VIEWER_UI_STATE_UI_KOTLIN_REL_PATH
+    if viewer_ui_state_ui_dir.is_dir():
+        for kt_file in sorted(
+            (p for p in viewer_ui_state_ui_dir.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(viewer_ui_state_ui_dir).as_posix(),
+        ):
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            state_raw_icon_violations, _ = find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                {},
+                registry_material_names=effective_registry_material_names,
+            )
+            violations.extend(state_raw_icon_violations)
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH

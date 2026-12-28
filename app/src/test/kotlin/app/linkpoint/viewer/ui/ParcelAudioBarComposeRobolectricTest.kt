@@ -96,10 +96,13 @@ class ParcelAudioBarComposeRobolectricTest {
             }
         }
 
-        // PLAYING -> LIVE badge, title, 48dp touch targets, semantics
+        // PLAYING -> LIVE badge, title, 48dp touch targets, semantics (starts collapsed; expand to inspect volume)
         val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_title").assertTextEquals("Synthwave - Night Drive")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge").assertTextContains("LIVE")
+        composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertTextEquals("65%")
         composeRule.onNodeWithTag("parcel_audio_bar_alert").assertDoesNotExist()
 
@@ -239,6 +242,8 @@ class ParcelAudioBarComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertTextEquals("42%")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button").performClick()
         composeRule.waitForIdle()
@@ -312,7 +317,7 @@ class ParcelAudioBarComposeRobolectricTest {
         )) {
             composeRule.runOnUiThread { activeChrome = chrome }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
             val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         }
     }
@@ -459,6 +464,8 @@ class ParcelAudioBarComposeRobolectricTest {
             .assertTextEquals("Skeuomorph Lounge")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge")
             .assertTextContains("LIVE")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent")
             .assertTextEquals("60%")
 

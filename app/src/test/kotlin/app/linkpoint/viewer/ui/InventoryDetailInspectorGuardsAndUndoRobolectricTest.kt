@@ -165,6 +165,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                         selectionState = selectionState,
                     ) {
                         Text("Inventory Primary")
@@ -302,6 +303,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Inventory Primary")
@@ -462,6 +464,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Inventory Primary")

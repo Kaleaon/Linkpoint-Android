@@ -650,7 +650,43 @@ class WearTileAndComplicationTest {
             putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, norm.appLanguageTag)
             putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, norm.uiSoundsEnabled)
             putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, norm.hapticFeedbackEnabled)
+            putString(WearPresenceKeys.KEY_PALETTE_KEY, norm.paletteKey)
         }
+    }
+
+    @Test
+    fun `paletteKey change persists in WearPresenceStore, propagates to tile model, and triggers tile refresh`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var tileRefreshCount = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshCount++ }
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        val first = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            presenceStatus = PresenceStatus.BUSY,
+            updatedAtMs = 1_000L,
+            paletteKey = "cobalt",
+        )
+        WearPresenceStore.update(context, first)
+        assertEquals(1, tileRefreshCount)
+        assertEquals("cobalt", WearPresenceStore.read(context).paletteKey)
+
+        val second = first.copy(paletteKey = "dracula")
+        WearPresenceStore.update(context, second)
+        assertEquals(2, tileRefreshCount)
+        assertEquals("dracula", WearPresenceStore.read(context).paletteKey)
+
+        val tileModel = mapWearTileModel(second)
+        assertEquals("dracula", tileModel.paletteKey)
+        assertEquals(
+            app.linkpoint.wear.ui.WearStatusPalette.resolve("dracula")
+                .statusArgb(connected = true, presenceStatus = PresenceStatus.BUSY),
+            tileModel.statusColorArgb,
+        )
+
+        val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(second))
+        assertEquals("dracula", decoded.paletteKey)
     }
 
     private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }

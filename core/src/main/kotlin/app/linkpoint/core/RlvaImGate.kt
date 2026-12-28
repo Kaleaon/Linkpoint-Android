@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -62,16 +63,77 @@ object RlvaImGate {
     }
 
     /**
+     * True if starting a new IM thread with [targetId] / [targetName] is allowed under `@startim`,
+     * `@startim_sec`, and `@startimto` (separate from `@sendim` and `@recvim`).
+     */
+    fun canStartIm(
+        rlva: RlvaEngine,
+        targetId: UUID?,
+        targetName: String? = null,
+    ): Boolean {
+        if (!targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
+        val effectiveTarget = targetId?.takeIf { it != Messages.NULL_UUID }
+        return rlva.canStartIm(effectiveTarget)
+    }
+
+    /**
+     * True if starting a group chat session for [groupId] is allowed under `@startim*`,
+     * `@sendim*`, and `@recvim*`.
+     */
+    fun canStartGroupSession(
+        rlva: RlvaEngine,
+        groupId: UUID?,
+    ): Boolean {
+        val effectiveGroup = groupId?.takeIf { it != Messages.NULL_UUID }
+        return rlva.canStartIm(effectiveGroup) &&
+            rlva.canSendIm(effectiveGroup) &&
+            rlva.canReceiveIm(effectiveGroup)
+    }
+
+    /**
      * True if starting an ad-hoc conference session with [invitees] is allowed under [rlva].
-     * Blocked under bare `@sendim=n` and when any non-Linden invitee is targeted by `@sendim:<uuid>=n`.
+     * Enforces `@startim*` and `@sendim*` across all non-Linden invitees.
      */
     fun canStartConference(
         rlva: RlvaEngine,
         invitees: Collection<UUID>,
         resolveName: (UUID) -> String? = { null },
     ): Boolean {
-        if (!rlva.canSendIm(null)) return false
-        return invitees.all { id -> canSendIm(rlva, id, resolveName(id)) }
+        if (invitees.isEmpty()) return rlva.canStartIm(null) && rlva.canSendIm(null)
+        return invitees.all { id ->
+            val name = resolveName(id)
+            canStartIm(rlva, id, name) && canSendIm(rlva, id, name)
+        }
+    }
+
+    /**
+     * True if accepting an incoming [PendingOffer.ConferenceInvitation] is allowed under [rlva].
+     * Exempts Linden Lab staff and enforces `@recvim*`, `@startim*`, and `@sendim*`.
+     */
+    fun canAcceptConferenceInvitation(
+        rlva: RlvaEngine,
+        invitation: PendingOffer.ConferenceInvitation,
+    ): Boolean {
+        val fromName = invitation.fromName
+        if (fromName.isNotBlank() && MuteListCodec.isLinden(fromName)) return true
+        val confId = invitation.sessionId.takeIf { it != Messages.NULL_UUID }
+        val fromId = invitation.fromId?.takeIf { it != Messages.NULL_UUID }
+        if (!canReceiveGroupOrConferenceIm(rlva, confId, fromId, fromName)) return false
+        if (fromId != null && rlva.canStartIm(null) && !canStartIm(rlva, fromId, fromName)) return false
+        val startAllowed = (fromId != null && canStartIm(rlva, fromId, fromName)) || canStartIm(rlva, confId)
+        if (!startAllowed) return false
+        if (fromId != null && rlva.canSendIm(null) && !canSendIm(rlva, fromId, fromName)) return false
+        return (fromId != null && canSendIm(rlva, fromId, fromName)) || canSendIm(rlva, confId)
+    }
+
+    internal fun checkStartImOrNotice(
+        session: ViewerSession,
+        targetId: UUID?,
+        targetName: String? = null,
+    ): Boolean {
+        if (canStartIm(session.rlva, targetId, targetName)) return true
+        emitImRestrictedNotice(session)
+        return false
     }
 
     internal fun checkSendImOrNotice(
@@ -80,12 +142,16 @@ object RlvaImGate {
         targetName: String? = null,
     ): Boolean {
         if (canSendIm(session.rlva, targetId, targetName)) return true
-        val _ = session._notices.tryEmit(
-            ViewerNotice.Error(
-                "Instant messages are restricted by RLVa",
-                typedReason = SessionNoticeReason.RlvaImRestricted,
-            ),
-        )
+        emitImRestrictedNotice(session)
+        return false
+    }
+
+    internal fun checkStartGroupSessionOrNotice(
+        session: ViewerSession,
+        groupId: UUID?,
+    ): Boolean {
+        if (canStartGroupSession(session.rlva, groupId)) return true
+        emitImRestrictedNotice(session)
         return false
     }
 
@@ -94,12 +160,25 @@ object RlvaImGate {
         invitees: Collection<UUID>,
     ): Boolean {
         if (canStartConference(session.rlva, invitees) { id -> session.names[id] }) return true
+        emitImRestrictedNotice(session)
+        return false
+    }
+
+    internal fun checkAcceptConferenceInvitationOrNotice(
+        session: ViewerSession,
+        invitation: PendingOffer.ConferenceInvitation,
+    ): Boolean {
+        if (canAcceptConferenceInvitation(session.rlva, invitation)) return true
+        emitImRestrictedNotice(session)
+        return false
+    }
+
+    private fun emitImRestrictedNotice(session: ViewerSession) {
         val _ = session._notices.tryEmit(
             ViewerNotice.Error(
                 "Instant messages are restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaImRestricted,
             ),
         )
-        return false
     }
 }

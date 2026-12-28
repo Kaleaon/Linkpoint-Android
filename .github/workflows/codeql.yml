@@ -46,8 +46,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-default-setup:
+    name: Check CodeQL Default Setup
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Fail fast if GitHub CodeQL Default Setup is active
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WORKFLOWS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100")"
+          DEFAULT_SETUP_STATE="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select(.path == "dynamic/github-code-scanning/codeql") | .state] | first // "not_found"')"
+          if [ "${DEFAULT_SETUP_STATE}" = "active" ]; then
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "## CodeQL Default Setup Conflict"
+                echo ""
+                echo "\`dynamic/github-code-scanning/codeql\` is currently \`active\` on \`${GITHUB_REPOSITORY}\`."
+                echo "GitHub rejects SARIF uploads from \`.github/workflows/codeql.yml\` while Default Setup is enabled, so the 3-runner \`analyze\` matrix was skipped to avoid guaranteed failures."
+                echo ""
+                echo "### Remediation"
+                echo "Follow \`docs/CI-DEFAULT-SETUP-CUTOVER.md\` (Step 1) to switch Code Scanning from Default Setup to Advanced Setup:"
+                echo "1. Open **Settings -> Code security -> Code scanning -> CodeQL analysis** and switch to **Advanced** (or disable Default Setup), or run:"
+                echo "   \`\`\`sh"
+                echo "   gh api --method PATCH -H \"Accept: application/vnd.github+json\" repos/${GITHUB_REPOSITORY}/code-scanning/default-setup -f state=not-configured"
+                echo "   \`\`\`"
+                echo "2. Drain any queued \`dynamic/*\` runs and re-run \`.github/workflows/codeql.yml\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            echo "::error::GitHub CodeQL Default Setup (dynamic/github-code-scanning/codeql) is still active. Switch to Advanced Setup per docs/CI-DEFAULT-SETUP-CUTOVER.md before running .github/workflows/codeql.yml."
+            exit 1
+          fi
+          echo "CodeQL Default Setup check passed (dynamic/github-code-scanning/codeql state: ${DEFAULT_SETUP_STATE})."
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: check-default-setup
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -121,6 +121,8 @@ internal fun matchCreatedInventoryCandidateInternal(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
+    folderId: UUID? = null,
+    ownerId: UUID? = null,
 ): InventoryItem? {
     val eligible = items.filter { candidate ->
         candidate.id !in beforeIds &&
@@ -128,6 +130,17 @@ internal fun matchCreatedInventoryCandidateInternal(
             candidate.assetType == assetType
     }
     if (eligible.isEmpty()) return null
+    if (invType == INV_TYPE_WEARABLE && (folderId != null || ownerId != null)) {
+        // A cache snapshot is not a correlated creation response. Do not bind
+        // an ambiguous, foreign-owned, wrong-folder or wrong-slot wearable.
+        return eligible.singleOrNull {
+            it.invType == invType &&
+                (folderId == null || it.parentId == folderId) &&
+                (ownerId == null || it.ownerId == ownerId) &&
+                (it.flags and 0xFF) == (wearableType and 0xFF) &&
+                name.isNotBlank() && it.name.equals(name, ignoreCase = true)
+        }
+    }
 
     fun List<InventoryItem>.pickByName(): InventoryItem? = if (name.isNotBlank()) {
         firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -216,6 +229,14 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     val resolvedNextOwnerMask = nextOwnerMask ?: categoryDefaults.nextOwnerMask
     val resolvedGroupMask = (groupMask ?: categoryDefaults.groupMask) and 0xFFFFFFFFL
     val resolvedEveryoneMask = (everyoneMask ?: categoryDefaults.everyoneMask) and 0xFFFFFFFFL
+    val expectedAgentId = agentId
+    val expectedSessionId = sessionId
+    fun requireCreationSession() {
+        if (session.circuit !== circuit || agentIdBacking != expectedAgentId || sessionIdBacking != expectedSessionId) {
+            throw CancellationException("Inventory creation session changed")
+        }
+    }
+    requireCreationSession()
     val beforeIds = _inventory.value.items[folderId]
         .orEmpty()
         .mapNotNullTo(HashSet()) { item -> item.id.takeUnless { it == Messages.NULL_UUID } }
@@ -223,8 +244,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     val registeredPending = ArrayList<PendingInventoryCreation>(2)
     val observedDeliveryEvents = AtomicInteger(0)
     var pollAttemptsExecuted = 0
-    var retriesSent = 0
-    var lastFolderFetchError: Throwable? = null
+    var lastFolderFetchErrorType: String? = null
 
     fun resolveSecondarySystemFolderId(): UUID? {
         val inv = _inventory.value
@@ -233,6 +253,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     }
 
     fun sendCreateRequest() {
+        requireCreationSession()
         val callbackId = nextInventoryCallbackId()
         val txId = resolveUdpInventoryCreationTransactionId(
             invType = invType,
@@ -258,8 +279,8 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
         }
         circuit.send(
             Messages.createInventoryItem(
-                agentId = agentId,
-                sessionId = sessionId,
+                agentId = expectedAgentId,
+                sessionId = expectedSessionId,
                 folderId = folderId,
                 transactionId = txId,
                 callbackId = callbackId,
@@ -311,6 +332,8 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
             wearableType = wearableType,
             name = name,
             rejectNullItemId = rejectNullItemId,
+            folderId = folderId,
+            ownerId = expectedAgentId,
         )?.let { return it }
         val secondaryFolder = resolveSecondarySystemFolderId() ?: return null
         return matchCreatedInventoryCandidateInternal(
@@ -321,6 +344,8 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
             wearableType = wearableType,
             name = name,
             rejectNullItemId = rejectNullItemId,
+            folderId = secondaryFolder,
+            ownerId = expectedAgentId,
         )
     }
 
@@ -343,6 +368,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                 wearableType = wearableType,
                 name = name,
                 rejectNullItemId = rejectNullItemId,
+                ownerId = expectedAgentId,
             )
             if (matched != null) {
                 val _ = replyDeferred.complete(matched)
@@ -365,67 +391,39 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     try {
         sendCreateRequest()
         created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-            ?: awaitCompletedReplyOrNull()
-            ?: findInFolder()
+        requireCreationSession()
+        created = created ?: awaitCompletedReplyOrNull() ?: findInFolder()
         // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
         if (created == null) {
             if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) {
                 awaitCapabilitiesIfPending()
             }
             val totalPolls = udpInventoryFallbackPollAttempts.coerceAtLeast(0)
-            val maxRetries = udpInventoryCreateMaxRetries.coerceAtLeast(0).coerceAtMost(1)
-            val retryTriggerPolls = if (totalPolls >= 2) {
-                (totalPolls - 1).coerceAtMost(((totalPolls * 2) / 3).coerceAtLeast(1))
-            } else {
-                Int.MAX_VALUE
-            }
             val baseDelayMs = udpInventoryFallbackPollDelayMs.coerceAtLeast(1L)
             val maxDelayMs = udpInventoryFallbackPollMaxDelayMs.coerceAtLeast(baseDelayMs)
-            var lastFolderFetchSucceeded = false
-            var passAttemptIndex = 0
             for (attempt in 0 until totalPolls) {
-                val backoffDelayMs = (baseDelayMs * (1L shl passAttemptIndex.coerceAtMost(10)))
+                val backoffDelayMs = (baseDelayMs * (1L shl attempt.coerceAtMost(10)))
                     .coerceIn(1L, maxDelayMs)
-                passAttemptIndex++
                 created = raceReplyAgainstDelay(backoffDelayMs)
+                requireCreationSession()
                 if (created != null) break
                 pollAttemptsExecuted++
-                try {
+                val fetched = try {
                     markInventoryFolderStale(folderId)
                     fetchInventoryFolder(folderId, force = true)
-                    lastFolderFetchSucceeded = true
+                    true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    lastFolderFetchSucceeded = false
-                    lastFolderFetchError = e
+                    lastFolderFetchErrorType = e::class.java.simpleName
+                    false
                 }
-                created = awaitCompletedReplyOrNull() ?: findInFolder()
+                requireCreationSession()
+                created = awaitCompletedReplyOrNull() ?: if (fetched) findInFolder() else null
                 if (created != null) break
+                // An empty folder snapshot cannot prove the first non-idempotent
+                // create did not commit. Never send a fresh transaction here.
 
-                // Allow at most one idempotent retry only after folder reconciliation confirms absence
-                // and only when at least one poll remains to observe the retried creation.
-                val canRetry = retriesSent < maxRetries &&
-                    attempt + 1 >= retryTriggerPolls &&
-                    attempt < totalPolls - 1 &&
-                    lastFolderFetchSucceeded &&
-                    !replyDeferred.isCompleted
-                if (canRetry) {
-                    // Double-check local folder state right before resending to avoid duplicates.
-                    created = awaitCompletedReplyOrNull() ?: findInFolder()
-                    if (created != null) break
-                    retriesSent++
-                    passAttemptIndex = 0
-                    sendCreateRequest()
-                    created = try {
-                        withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    } ?: awaitCompletedReplyOrNull() ?: findInFolder()
-                    if (created != null) break
-                }
             }
         }
     } finally {
@@ -435,6 +433,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
             val _ = pendingCreations.remove(pending)
         }
     }
+    requireCreationSession()
     val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
     var resultItem = finalItem
     if (finalItem != null) {
@@ -453,8 +452,8 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                 }
                 circuit.send(
                     Messages.updateInventoryItem(
-                        agentId = agentId,
-                        sessionId = sessionId,
+                        agentId = expectedAgentId,
+                        sessionId = expectedSessionId,
                         item = updatedItem,
                     ),
                 )
@@ -493,8 +492,8 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
         item = resultItem,
         elapsedMs = elapsedMs,
         pollAttempts = pollAttemptsExecuted,
-        retriesSent = retriesSent,
-        lastFolderFetchError = lastFolderFetchError,
+        retriesSent = 0,
+        lastFolderFetchErrorType = lastFolderFetchErrorType,
         targetFolderItemCount = finalFolderItems.size,
         filteredCandidateCount = countFilteredInventoryCandidates(
             items = finalFolderItems,

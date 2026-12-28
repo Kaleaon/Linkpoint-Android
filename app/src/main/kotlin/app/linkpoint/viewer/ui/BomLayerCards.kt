@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,7 +114,7 @@ internal fun BomChannelInspectorCard(
                                 R.string.bom_layer_sketch_channel_action,
                                 stringResource(diag.spec.shortLabelRes()),
                             ),
-                            icon = Icons.Filled.Brush,
+                            icon = LinkpointIcons.Action.Brush,
                             onClick = onSketchChannel,
                             modifier = Modifier.testTag("bom_channel_sketch_button"),
                         )
