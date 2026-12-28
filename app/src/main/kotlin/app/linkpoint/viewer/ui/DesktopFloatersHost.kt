@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -627,10 +628,9 @@ internal fun DesktopFloatersHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(remainingSafeAreaInsets)
-                    .padding(shellOverlayInsets)
+                    .worldHudOverlayInsetPadding(shellOverlayInsets)
                     .consumeWindowInsets(shellOverlayWindowInsets)
-                    .consumeWindowInsets(safeAreaInsets)
+                    .consumeWindowInsets(WindowInsets.safeDrawing)
                     .testTag("desktop_camera_hud_overlay"),
             ) {
                 desktopCameraHudOverlay()
