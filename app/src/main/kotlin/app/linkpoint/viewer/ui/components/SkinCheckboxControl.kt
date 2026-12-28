@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
  * Skin-native visual indicator for [ThemedCheckboxRow].
@@ -57,6 +59,16 @@ fun SkinCheckboxIndicator(
     )
 }
 
+internal fun resolveTerminalCheckboxCheckTint(
+    colorScheme: ColorScheme,
+    resolved: ResolvedLook,
+): Color = ColorContrast.bestOnColor(
+    container = colorScheme.primary,
+    preferred = colorScheme.onPrimary,
+    alternate = colorScheme.background,
+    minRatio = resolved.textFloor,
+)
+
 @Composable
 private fun SkinCheckboxIndicatorContent(
     checked: Boolean,
@@ -84,7 +96,7 @@ private fun SkinCheckboxIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    val fg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.background, ColorContrast.WCAG_AA_TEXT)
+                    val fg = resolveTerminalCheckboxCheckTint(colorScheme = cs, resolved = resolved)
                     Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
                 }
             }

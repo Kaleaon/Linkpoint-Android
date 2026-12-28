@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
 
 /**
@@ -82,6 +84,21 @@ fun SkinSwitchIndicator(
     )
 }
 
+internal fun resolveTerminalSwitchForeground(
+    checked: Boolean,
+    colorScheme: ColorScheme,
+    resolved: ResolvedLook,
+): Color {
+    val fill = if (checked) colorScheme.primary else colorScheme.background
+    return if (checked) {
+        ColorContrast.bestOnColor(fill, colorScheme.onPrimary, colorScheme.background, resolved.textFloor)
+    } else if (resolved.highContrast) {
+        ColorContrast.ensureMinContrast(colorScheme.onSurfaceVariant, fill, resolved.textFloor)
+    } else {
+        colorScheme.onSurfaceVariant
+    }
+}
+
 @Composable
 private fun SkinSwitchIndicatorContent(
     checked: Boolean,
@@ -99,11 +116,7 @@ private fun SkinSwitchIndicatorContent(
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
             val fill = if (checked) cs.primary else cs.background
-            val fg = if (checked) {
-                ColorContrast.bestOnColor(fill, cs.onPrimary, cs.background, ColorContrast.WCAG_AA_TEXT)
-            } else {
-                cs.onSurfaceVariant
-            }
+            val fg = resolveTerminalSwitchForeground(checked = checked, colorScheme = cs, resolved = resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)

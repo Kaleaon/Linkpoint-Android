@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -66,6 +68,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -496,7 +499,42 @@ internal fun PolishedGlassShell(
     }
 }
 
-/** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
+internal data class TerminalShellChromeTokens(
+    val ruleWidth: Dp,
+    val railDividerColor: Color,
+    val railSeparatorColor: Color,
+    val barDividerColor: Color,
+)
+
+internal fun resolveTerminalShellChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): TerminalShellChromeTokens {
+    val accent = colorScheme.primary
+    return TerminalShellChromeTokens(
+        ruleWidth = look.controlBorderWidth,
+        railDividerColor = ColorContrast.resolveInteractiveBorderColor(
+            borderColor = accent.copy(alpha = 0.5f),
+            backgrounds = listOf(colorScheme.surface),
+            minRatio = look.chromeFloor,
+            clampOpaque = look.highContrast,
+        ),
+        railSeparatorColor = ColorContrast.resolveInteractiveBorderColor(
+            borderColor = accent.copy(alpha = 0.5f),
+            backgrounds = listOf(colorScheme.surface, colorScheme.background),
+            minRatio = look.chromeFloor,
+            clampOpaque = look.highContrast,
+        ),
+        barDividerColor = ColorContrast.resolveInteractiveBorderColor(
+            borderColor = accent.copy(alpha = 0.65f),
+            backgrounds = listOf(colorScheme.surface),
+            minRatio = look.chromeFloor,
+            clampOpaque = look.highContrast,
+        ),
+    )
+}
+
+/** 2. Terminal: crisp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 internal fun TerminalWireframeShell(
     state: ShellChromeState,
@@ -509,7 +547,8 @@ internal fun TerminalWireframeShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val terminalChrome = resolveTerminalShellChromeTokens(state.look, cs)
+    val chromeRuleWidth = terminalChrome.ruleWidth
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
@@ -541,7 +580,10 @@ internal fun TerminalWireframeShell(
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = terminalChrome.railDividerColor,
+                    )
                 }
                 Text(
                     stringResource(R.string.shell_root_nav),
@@ -562,7 +604,7 @@ internal fun TerminalWireframeShell(
                             .defaultMinSize(minWidth = 48.dp)
                             .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
-                            .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape)
+                            .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = state.look.controlBorderWidth, shape = navShape)
                             .background(if (active) cs.primaryContainer else cs.surface, navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -593,7 +635,10 @@ internal fun TerminalWireframeShell(
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+            ThemedVerticalDivider(
+                thickness = chromeRuleWidth,
+                color = terminalChrome.railSeparatorColor,
+            )
         }
 
         ShellScaffoldFrame(
@@ -612,7 +657,12 @@ internal fun TerminalWireframeShell(
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f)) },
+                        rule = {
+                            ThemedHorizontalDivider(
+                                thickness = chromeRuleWidth,
+                                color = terminalChrome.barDividerColor,
+                            )
+                        },
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -648,7 +698,7 @@ internal fun TerminalWireframeShell(
                     ThemedHorizontalDivider(
                         modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
                         thickness = chromeRuleWidth,
-                        color = cs.primary.copy(alpha = 0.65f),
+                        color = terminalChrome.barDividerColor,
                     )
                     val terminalBarHorizontalPadding = (spacingUnit * 0.2f).coerceIn(2.dp, 4.dp)
                     val terminalInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)
@@ -677,7 +727,7 @@ internal fun TerminalWireframeShell(
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
-                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape).background(
+                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = state.look.controlBorderWidth, shape = navShape).background(
                                     if (active) cs.primaryContainer else Color.Transparent,
                                     navShape,
                                 ).shellTabSelectable(

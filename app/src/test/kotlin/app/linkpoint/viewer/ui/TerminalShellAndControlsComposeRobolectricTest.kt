@@ -35,6 +35,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -54,11 +55,15 @@ import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxCheckTint
+import app.linkpoint.viewer.ui.components.resolveTerminalSliderThumbBorderColor
+import app.linkpoint.viewer.ui.components.resolveTerminalSwitchForeground
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import org.junit.Assert.assertEquals
@@ -407,6 +412,223 @@ class TerminalShellAndControlsComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("skin_checkbox_terminal", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("skin_radio_terminal", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("skin_slider_thumb_terminal", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun terminalWireframeShellHighContrastUsesTwoDpRulesAndVerifiedDividerContrast() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        for (palette in listOf(darkPalette, lightPalette)) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = true)
+            val tokens = resolveTerminalShellChromeTokens(look, cs)
+
+            assertEquals("${palette.key} ruleWidth must be 2.dp in high contrast", 2.dp, tokens.ruleWidth)
+            assertEquals(look.controlBorderWidth, tokens.ruleWidth)
+            assertTrue(
+                "${palette.key} railDividerColor must meet 4.5:1 against surface",
+                ColorContrast.compositedContrastRatio(tokens.railDividerColor, cs.surface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} railSeparatorColor must meet 4.5:1 against surface",
+                ColorContrast.compositedContrastRatio(tokens.railSeparatorColor, cs.surface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} railSeparatorColor must meet 4.5:1 against background",
+                ColorContrast.compositedContrastRatio(tokens.railSeparatorColor, cs.background) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} barDividerColor must meet 4.5:1 against surface",
+                ColorContrast.compositedContrastRatio(tokens.barDividerColor, cs.surface) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+        }
+
+        val standardBudget = resolveTerminalRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+            fontScale = 1.0f,
+        )
+        val highContrastBudget = resolveTerminalRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 2.dp,
+            fontScale = 1.0f,
+        )
+        assertEquals(standardBudget.extraFixedHeight + 1.dp, highContrastBudget.extraFixedHeight)
+
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = true,
+                ) {
+                    val state = ShellChromeState(
+                        title = "Local Chat",
+                        subtitle = "Ahern",
+                        balance = "L$ 1,250",
+                        isWide = false,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = state,
+                    ) {
+                        Text("HIGH_CONTRAST_PHONE_BODY")
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_terminal_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_terminal_bar_top_divider").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+    }
+
+    @Test
+    fun terminalModalChromeTokensHighContrastMeetsTwoDpBorderAndContrastFloors() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val typography = Typography()
+        for (palette in listOf(darkPalette, lightPalette)) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = true)
+            val tokens = modalChromeTokens(
+                pack = LayoutPacks.TERMINAL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+
+            assertEquals("${palette.key} modal borderWidth must be 2.dp in high contrast", 2.dp, tokens.borderWidth)
+            val borderStroke = tokens.border
+            assertNotNull("${palette.key} modal BorderStroke must be non-null", borderStroke)
+            assertEquals("${palette.key} modal BorderStroke width must be 2.dp in high contrast", 2.dp, borderStroke?.width)
+
+            assertTrue(
+                "${palette.key} modal borderColor must meet 4.5:1",
+                ColorContrast.contrastRatio(tokens.borderColor, tokens.opaqueSurfaceRef) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal dragHandleColor must meet 4.5:1",
+                ColorContrast.contrastRatio(tokens.dragHandleColor, tokens.opaqueSurfaceRef) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal closeIconTint must meet 4.5:1",
+                ColorContrast.contrastRatio(tokens.panelStyle.closeIconTint, tokens.headerBackgroundRef) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal contentColor must meet 7.0:1",
+                ColorContrast.contrastRatio(tokens.contentColor, tokens.opaqueSurfaceRef) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal headerForeground must meet 7.0:1",
+                ColorContrast.contrastRatio(tokens.headerForeground, tokens.headerBackgroundRef) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal subtitleColor must meet 7.0:1",
+                ColorContrast.contrastRatio(tokens.subtitleColor, tokens.subtitleBackgroundRef) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal destructiveContent must meet 7.0:1",
+                ColorContrast.contrastRatio(tokens.destructiveContent, tokens.destructiveContainer) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+            assertTrue(
+                "${palette.key} modal dismissContent must meet 7.0:1",
+                ColorContrast.contrastRatio(tokens.dismissContent, tokens.opaqueSurfaceRef) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+        }
+    }
+
+    @Test
+    fun terminalNativeControlsHighContrastMeetBorderWidthAndContrastFloors() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        for (palette in listOf(darkPalette, lightPalette)) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = true)
+
+            assertEquals("${palette.key} controlBorderWidth must be 2.dp in high contrast", 2.dp, look.controlBorderWidth)
+
+            val switchCheckedFg = resolveTerminalSwitchForeground(checked = true, colorScheme = cs, resolved = look)
+            val switchUncheckedFg = resolveTerminalSwitchForeground(checked = false, colorScheme = cs, resolved = look)
+            assertTrue(
+                "${palette.key} TERMINAL_BRACKET checked foreground must meet 7.0:1",
+                ColorContrast.contrastRatio(switchCheckedFg, cs.primary) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+            assertTrue(
+                "${palette.key} TERMINAL_BRACKET unchecked foreground must meet 7.0:1",
+                ColorContrast.contrastRatio(switchUncheckedFg, cs.background) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+
+            val checkboxFg = resolveTerminalCheckboxCheckTint(colorScheme = cs, resolved = look)
+            assertTrue(
+                "${palette.key} TERMINAL_BOX check tint must meet 7.0:1",
+                ColorContrast.contrastRatio(checkboxFg, cs.primary) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01,
+            )
+
+            val sliderBorder = resolveTerminalSliderThumbBorderColor(colorScheme = cs, resolved = look)
+            assertTrue(
+                "${palette.key} TERMINAL_BLOCK slider thumb border must meet 4.5:1 against primary",
+                ColorContrast.compositedContrastRatio(sliderBorder, cs.primary) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = true,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Box(modifier = Modifier.padding(4.dp)) {
+                            SkinSwitchIndicator(checked = true, enabled = true)
+                        }
+                        Box(modifier = Modifier.padding(4.dp)) {
+                            SkinCheckboxIndicator(checked = true, enabled = true)
+                        }
+                        Box(modifier = Modifier.padding(4.dp)) {
+                            SkinRadioIndicator(selected = true, enabled = true)
+                        }
+                        SkinSlider(
+                            value = 0.5f,
+                            onValueChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("skin_switch_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_checkbox_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_radio_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_slider_thumb_terminal", useUnmergedTree = true).assertIsDisplayed()

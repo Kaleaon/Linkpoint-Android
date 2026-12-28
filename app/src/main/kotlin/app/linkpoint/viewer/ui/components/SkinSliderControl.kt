@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 
@@ -58,6 +60,16 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
+internal fun resolveTerminalSliderThumbBorderColor(
+    colorScheme: ColorScheme,
+    resolved: ResolvedLook,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = colorScheme.onPrimary.copy(alpha = 0.7f),
+    backgrounds = listOf(colorScheme.primary),
+    minRatio = resolved.chromeFloor,
+    clampOpaque = resolved.highContrast,
+)
+
 internal fun resolveSkinSliderAlpha(
     enabled: Boolean,
     highContrast: Boolean = false,
@@ -140,12 +152,16 @@ fun SkinSlider(
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = resolved.controlThumbShape
+                            val thumbBorderColor = resolveTerminalSliderThumbBorderColor(
+                                colorScheme = cs,
+                                resolved = resolved,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .background(cs.primary, shape)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape)
+                                    .border(resolved.controlBorderWidth, thumbBorderColor, shape)
                                     .testTag("skin_slider_thumb_terminal"),
                             )
                         }

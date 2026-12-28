@@ -144,8 +144,9 @@ internal fun resolveThemedDialogFooterChrome(
 }
 
 /**
- * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
- * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
+ * Resolves WCAG-verified modal chrome tokens (`>= resolved.textFloor` text, `>= resolved.chromeFloor`
+ * border, drag-handle, and close-icon contrast) from [panelChromeStyle] and [ResolvedLook] for any
+ * palette × layout pair.
  */
 internal fun modalChromeTokens(
     pack: LayoutPack,
@@ -362,7 +363,11 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
-        else -> headerFg
+        else -> ColorContrast.ensureMinContrast(
+            fg = headerFg,
+            bg = headerBgRef,
+            minRatio = textFloor,
+        )
     }
 
     val subtitleBgRef = when {
@@ -496,7 +501,11 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
-        else -> BorderStroke(borderWidth, borderColor)
+        else -> resolved.borderStroke(
+            color = borderColor,
+            width = borderWidth,
+            containerColor = opaqueSurfaceRef,
+        )
     }
 
     val rawDragHandleColor = when {

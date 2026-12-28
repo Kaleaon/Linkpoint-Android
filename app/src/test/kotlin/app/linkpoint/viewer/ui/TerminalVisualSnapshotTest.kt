@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -67,12 +68,17 @@ object TerminalVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "TerminalVisualSnapshotTest",
     testMethodNames = listOf(
         "compactLandscape640dpTerminalShellRail",
+        "compactLandscape640dpTerminalShellRailHighContrast",
         "compactPhone360dpTerminalShellDark",
+        "compactPhone360dpTerminalShellDarkHighContrast",
         "compactPhone360dpTerminalShellFontScale150",
         "compactPhone360dpTerminalShellLight",
         "compactPhone360dpTerminalSkinNativeControls",
+        "compactPhone360dpTerminalSkinNativeControlsHighContrast",
         "compactPhone360dpTerminalThemedBottomSheet",
+        "compactPhone360dpTerminalThemedBottomSheetHighContrast",
         "compactPhone360dpTerminalThemedDialog",
+        "compactPhone360dpTerminalThemedDialogHighContrast",
         "tablet1024dpTerminalWideRailShell",
     ),
 )
@@ -204,6 +210,7 @@ class TerminalVisualSnapshotTest {
     private fun TerminalDeterministicFixture(
         palette: PaletteDef = darkPalette,
         fontScale: Float = 1.0f,
+        highContrast: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -212,7 +219,11 @@ class TerminalVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = palette, layout = terminalPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = terminalPack,
+                highContrastOverride = highContrast,
+            ) {
                 content()
             }
         }
@@ -225,6 +236,7 @@ class TerminalVisualSnapshotTest {
         isCompactHeight: Boolean = false,
         palette: PaletteDef = darkPalette,
         fontScale: Float = 1.0f,
+        highContrast: Boolean = false,
         selectedDestination: NavDestination = NavDestination.CHAT,
         title: String = "Local Chat",
         subtitle: String = "Ahern (128, 128)",
@@ -233,6 +245,7 @@ class TerminalVisualSnapshotTest {
         TerminalDeterministicFixture(
             palette = palette,
             fontScale = fontScale,
+            highContrast = highContrast,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -485,6 +498,190 @@ class TerminalVisualSnapshotTest {
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkinCheckboxIndicator(checked = true, enabled = true)
+                        SkinCheckboxIndicator(checked = false, enabled = true)
+                        SkinCheckboxIndicator(checked = true, enabled = false)
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkinRadioIndicator(selected = true, enabled = true)
+                        SkinRadioIndicator(selected = false, enabled = true)
+                        SkinRadioIndicator(selected = true, enabled = false)
+                    }
+                    SkinSlider(
+                        value = 0.65f,
+                        onValueChange = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SkinSlider(
+                        value = 0.35f,
+                        onValueChange = {},
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalShellDarkHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalShellFixture(
+                host = host,
+                isWide = false,
+                palette = darkPalette,
+                highContrast = true,
+            ) {
+                TerminalViewportSampleContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpTerminalShellRailHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                palette = darkPalette,
+                highContrast = true,
+            ) {
+                TerminalViewportSampleContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalThemedDialogHighContrast() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ThemedDialog(
+                        title = "Teleport Confirmation",
+                        subtitle = "Ahern (128, 128, 25)",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                            ) {
+                                Text("Execute")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "> Confirm region jump to Ahern landing point.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRootSnapshot(settleTimeMs = 500L)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalThemedBottomSheetHighContrast() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Terminal Session",
+                        subtitle = "Circuit Diagnostics",
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "> UDP CIRCUIT: 42ms RTT | LOSS 0.0%",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "> CAPS QUEUE: CONNECTED",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureDialogOrRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalSkinNativeControlsHighContrast() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalDeterministicFixture(palette = darkPalette, highContrast = true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = "[ TERMINAL CONTROLS // HC ]",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkinSwitchIndicator(checked = true, enabled = true)
+                        SkinSwitchIndicator(checked = false, enabled = true)
+                        SkinSwitchIndicator(checked = true, enabled = false)
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
