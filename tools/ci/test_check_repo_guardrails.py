@@ -66,23 +66,33 @@ FIXTURE_FILES = (
     "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
     "media-audio/src/main/AndroidManifest.xml",
+    "media-audio/src/test/kotlin/app/linkpoint/viewer/mediaaudio/TestMediaAudioApp.kt",
     "media-audio/src/test/resources/robolectric.properties",
     "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
+    "viewer-contracts/src/test/kotlin/app/linkpoint/viewer/contracts/TestViewerContractsApp.kt",
     "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
+    "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
     "viewer-data/src/test/resources/robolectric.properties",
     "viewer-host/build.gradle.kts",
+    "viewer-host/src/test/kotlin/app/linkpoint/viewer/TestViewerHostApp.kt",
     "viewer-host/src/test/resources/robolectric.properties",
     "viewer-theme/build.gradle.kts",
+    "viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/TestViewerThemeApp.kt",
+    "viewer-theme/src/test/resources/robolectric.properties",
     "viewer-ui-state/build.gradle.kts",
+    "viewer-ui-state/src/test/kotlin/app/linkpoint/viewer/uistate/TestViewerUiStateApp.kt",
+    "viewer-ui-state/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/test/kotlin/app/linkpoint/wear/TestWearApp.kt",
     "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",
+    "world/src/test/kotlin/app/linkpoint/viewer/world/TestWorldApp.kt",
     "world/src/test/resources/robolectric.properties",
 )
 
@@ -172,6 +182,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 root / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
             )
             polling_guardrail_stub.write_text(STUB_POLLING_GUARDRAIL_TEST, encoding="utf-8")
+            shutil.copy2(
+                REPO_ROOT / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+                root / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+            )
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -257,6 +271,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(self._snapshot_root / rel_file, dest)
             os.chmod(dest, dest.stat().st_mode | stat.S_IWUSR)
+        for module_name, package_name in (
+            ("media-audio", "app.linkpoint.viewer.mediaaudio"),
+            ("viewer-contracts", "app.linkpoint.viewer.contracts"),
+            ("viewer-data", "app.linkpoint.viewer.data"),
+            ("viewer-host", "app.linkpoint.viewer"),
+            ("viewer-theme", "app.linkpoint.viewer.theme"),
+            ("viewer-ui-state", "app.linkpoint.viewer.uistate"),
+            ("wear", "app.linkpoint.wear"),
+            ("world", "app.linkpoint.viewer.world"),
+        ):
+            polling_stub = (
+                tmpdir
+                / module_name
+                / "src/test/kotlin"
+                / Path(*package_name.split("."))
+                / "NoWallClockPollingGuardrailTest.kt"
+            )
+            polling_stub.parent.mkdir(parents=True, exist_ok=True)
+            polling_stub.write_text(
+                _stub_polling_guardrail_test(module_name, package_name),
+                encoding="utf-8",
+            )
         return tmpdir
 
     def _run_guardrails(
