@@ -2166,6 +2166,7 @@
         <item quantity="other">%2$d件中%1$d件表示 · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">ナビゲーションレイアウト</string>
+    <string name="settings_nav_layout_pivot_preview_title">ピボットのプレビュー</string>
     <string name="settings_nav_layout_preset_builder">ビルダー</string>
     <string name="settings_nav_layout_preset_custom">カスタム</string>
     <string name="settings_nav_layout_preset_default">デフォルト</string>
@@ -2179,12 +2180,16 @@
     <string name="settings_nav_layout_show_cd">%1$sを表示</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
     <string name="settings_nav_layout_status_hidden">非表示</string>
+    <string name="settings_nav_layout_status_pivot_bar">ピボットバーとレール</string>
+    <string name="settings_nav_layout_status_pivot_overflow">その他とワイドレール</string>
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
+    <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>
     <string name="settings_nav_layout_swap_start_cd">%1$sを別の移動先と入れ替える</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">ワイドレールのプレビュー</string>
     <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_notifications_allow_button">通知を許可</string>

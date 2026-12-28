@@ -104,6 +104,7 @@ internal data class WorldHudBaseMetrics(
     val activeQuotaAlert: LandQuotaAlert?,
     val activeTopBanner: TopCenterBannerKind?,
     val activeTopBannerHeightDp: Dp,
+    val containerOriginInWindow: IntOffset = IntOffset.Zero,
 )
 
 internal data class WorldHudMacroAndDesktopState(
@@ -662,6 +663,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         activeQuotaAlert = activeQuotaAlert,
         activeTopBanner = activeTopBanner,
         activeTopBannerHeightDp = activeTopBannerHeightDp,
+        containerOriginInWindow = hudContainerOriginInWindow,
     )
 }
 
@@ -1207,7 +1209,11 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         isOneHandedActive = base.effectiveOneHandedMode.isActive,
         measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
     )
-    val maxSafeInlineBottomPadding = (base.maxHeight - 120.dp).coerceAtLeast(0.dp)
+    val effectiveInlineViewportHeight = resolveWorldInlineEffectiveViewportHeightDp(
+        viewportHeightDp = base.maxHeight,
+        foldableSafePanes = base.foldableSafePanes,
+    )
+    val maxSafeInlineBottomPadding = (effectiveInlineViewportHeight - 120.dp).coerceAtLeast(0.dp)
     val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
         baseBottomCenterPadding = baseInlineBottomPadding,
         isSeated = isSeated,
@@ -1223,8 +1229,11 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
         minimapHeightDp = minimapClusters.minimapClearance.minimapBudget.totalHeightDp,
     )
     val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
-        viewportHeightDp = base.maxHeight,
-        topClearanceDp = effectiveInlineTopClearance,
+        viewportHeightDp = effectiveInlineViewportHeight,
+        topClearanceDp = resolveWorldInlineEffectiveTopClearanceDp(
+            topClearanceDp = effectiveInlineTopClearance,
+            foldableSafePanes = base.foldableSafePanes,
+        ),
         inlineBottomPaddingDp = inlineBottomPadding,
     )
     val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
@@ -1366,8 +1375,13 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
                 effectiveShowEdgeVoiceCaptionPills ||
                 (hud2dEditLayoutMode && hudVisibility.showSoundRadar)
             )
+    val windowPosture = LocalWindowPosture.current
     val soundRadarObstacles = if (soundRadarVisible) {
-        resolveSoundRadarObstacleRects(state = state, keypadActive = keypadActive)
+        resolveSoundRadarObstacleRects(
+            state = state,
+            keypadActive = keypadActive,
+            windowPosture = windowPosture,
+        )
     } else {
         emptyList()
     }
@@ -1436,6 +1450,7 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
 private fun WorldScreenState.resolveSoundRadarObstacleRects(
     state: WorldHudOverlayResolvedState,
     keypadActive: Boolean,
+    windowPosture: WindowPostureState = WindowPostureState.FLAT,
 ): List<HudRect> {
     val base = state.base
     val macroDesktop = state.macroDesktop
@@ -1522,6 +1537,14 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         null
     }
     val perfLagMeasured = hud2dClusterSizesDp[Hud2dClusterId.PERF_LAG]
+    val hingeObstacleBounds = resolveSoundRadarHingeObstacleRect(
+        posture = windowPosture,
+        viewportWidthDp = base.maxWidth.value,
+        viewportHeightDp = base.maxHeight.value,
+        density = density.density,
+        containerOriginXPx = base.containerOriginInWindow.x.toFloat(),
+        containerOriginYPx = base.containerOriginInWindow.y.toFloat(),
+    )
     return collectSoundRadarHudObstacles(
         viewportWidthDp = base.maxWidth.value,
         viewportHeightDp = base.maxHeight.value,
@@ -1552,6 +1575,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         extraHudPadTopDp = base.extraHudPadTop.value,
         extraHudPadBottomDp = base.extraHudPadBottom.value,
         trailingDrawerClearanceDp = base.trailingDrawerClearance.value,
+        hingeObstacleBounds = hingeObstacleBounds,
     )
 }
 
@@ -1670,15 +1694,22 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
             defaultModeModifierProvider = { overlayMetrics ->
                 val isBookConstrained = overlayMetrics.isConstrained &&
                     overlayMetrics.postureKind == DevicePostureKind.BOOK
+                val isTabletopConstrained = overlayMetrics.isConstrained &&
+                    overlayMetrics.postureKind == DevicePostureKind.TABLETOP
                 val endPadding = if (isBookConstrained) {
                     HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH
                 } else {
                     maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH, base.trailingDrawerClearance)
                 }
+                val effectiveBottomPadding = clampTabletopOverlayBottomPaddingDp(
+                    bottomPaddingDp = macroDesktop.macroStripBottomPadding,
+                    paneHeightDp = overlayMetrics.paneHeightDp,
+                    isTabletopConstrained = isTabletopConstrained,
+                )
                 Modifier.padding(
                     start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + base.extraHudPadH,
                     end = endPadding,
-                    bottom = macroDesktop.macroStripBottomPadding,
+                    bottom = effectiveBottomPadding,
                 )
             },
         ) { _ ->

@@ -463,6 +463,8 @@ internal fun ConnectingScreen(
     }
 }
 
+internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
@@ -513,7 +515,7 @@ internal fun Main(
     }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
+    var sidePaneVisible by rememberSaveable { mutableStateOf(DEFAULT_SIDE_PANE_VISIBLE) }
     val splitSelectionState = remember { NonWorldSplitSelectionState() }
     val activeAccountScope = host.activeAccountKey()
     LaunchedEffect(activeAccountScope, state) {
@@ -1061,15 +1063,25 @@ internal fun Main(
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
+                val showFavoritesBarOnChatPref by host.showFavoritesBarOnChat.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
                 val showFavoritesBar =
-                    remember(isZen, showFavoritesBarPref, rlvaEnabled, rlvaRestrictions) {
+                    remember(
+                        isZen,
+                        showFavoritesBarPref,
+                        showFavoritesBarOnChatPref,
+                        currentDestination,
+                        rlvaEnabled,
+                        rlvaRestrictions,
+                    ) {
                         PlacesUiLogic.shouldShowFavoritesBar(
                             isZen = isZen,
                             showFavoritesBarPref = showFavoritesBarPref,
                             rlvaEnabled = rlvaEnabled,
                             canTeleportLandmark = session.rlva.canTeleportLandmark(),
+                            destination = currentDestination,
+                            showFavoritesBarOnChatPref = showFavoritesBarOnChatPref,
                         )
                     }
                 val backdropLook = LocalLinkpointLook.current
@@ -1090,11 +1102,14 @@ internal fun Main(
                                 blurRadiusDp = if (backdropLook.paletteBlurEnabled) backdropLook.paletteBlurRadius else 0f,
                             ),
                     ) {
+                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
+                        val bookBarModifier = subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier
                         if (showFavoritesBar) {
-                            FavoritesBar(host = host)
+                            FavoritesBar(host = host, modifier = bookBarModifier)
                         }
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
-                            LovenseConsentBanner(host)
+                            LovenseConsentBanner(host = host, modifier = bookBarModifier)
                         }
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -1105,8 +1120,6 @@ internal fun Main(
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
                         val shellNavChrome = LocalLinkpointLayout.current.navChrome
-                        val shellUseStartRail = LocalShellCompactHeightPolicy.current.useStartRail
-                        val subViewBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(shellUseStartRail, subViewLeadingOffsetDp)
                         val shellInSplitPane = LocalInSplitCockpitPane.current
                         val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
@@ -1351,6 +1364,7 @@ internal fun Main(
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
     val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
+    val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
     LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
         val current = automationBanner ?: return@LaunchedEffect
@@ -1362,10 +1376,18 @@ internal fun Main(
                 onUndo = { host.stopQuickRoutine() },
             )
         } else if (current.canUndo) {
+            val actionLabel = if (
+                current.isVenueProfile &&
+                current.actionLabel == app.linkpoint.viewer.ParcelVenueProfileController.ACTION_KEEP
+            ) {
+                venueKeepLabel
+            } else {
+                automationUndoLabel
+            }
             val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
                 hostState = snack,
                 message = current.message,
-                undoLabel = automationUndoLabel,
+                undoLabel = actionLabel,
                 onUndo = { host.undoLastAutomationExecution() },
             )
         }
@@ -1405,7 +1427,7 @@ internal fun Main(
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
-        var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
+        val subscreenHeaderController = remember { ShellSubscreenHeaderController() }
 
         Box(
             Modifier
@@ -1663,8 +1685,8 @@ internal fun Main(
                             splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
                             isSplitCockpitOpen = isSplitCockpitOpen,
                             viewportWidthDp = maxWidth,
-                            subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
-                                moreSubscreenHeader
+                            subscreenHeader = if (hostMoreHeaderInShell) {
+                                subscreenHeaderController.activeHeader
                             } else {
                                 null
                             },
@@ -1705,15 +1727,16 @@ internal fun Main(
                         },
                     )
                     val moreSubscreenHeaderHost: ((ShellSubscreenHeader?) -> Unit)? =
-                        remember(hostMoreHeaderInShell) {
+                        remember(hostMoreHeaderInShell, subscreenHeaderController) {
                             if (hostMoreHeaderInShell) {
-                                { header -> moreSubscreenHeader = header }
+                                { header -> subscreenHeaderController.set("more_subscreen", header) }
                             } else {
                                 null
                             }
                         }
                     CompositionLocalProvider(
                         LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
+                        LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
                         LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
                         LocalShellCompactHeightPolicy provides compactPolicy,
                     ) {

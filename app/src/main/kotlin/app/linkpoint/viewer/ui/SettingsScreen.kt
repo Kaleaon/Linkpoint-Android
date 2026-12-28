@@ -1318,6 +1318,11 @@ internal fun SettingsScreen(
                                 }
 
                                 SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
+                                    val effectiveNavChrome = resolveEffectiveNavChrome(
+                                        requested = activeLayout.navChrome,
+                                        keypadActive = LocalKeypadMode.current.isKeypadActive,
+                                    )
+                                    val useWideRail = currentLinkpointWindowClass().useWideRail
                                     SettingsNavigationLayoutPanel(
                                         host = host,
                                         accentColor = SettingsThemeStyle.sectionAccent(
@@ -1330,6 +1335,8 @@ internal fun SettingsScreen(
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,
                                         collapseToggleTestTag = headerTag,
+                                        effectiveNavChrome = effectiveNavChrome,
+                                        useWideRail = useWideRail,
                                     )
                                 }
 

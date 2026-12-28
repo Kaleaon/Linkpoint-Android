@@ -616,6 +616,10 @@ internal fun VipDndOverrideStatusBanner(
 internal fun NotificationAlertsAndTonesPanel(
     host: ViewerHost,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val ctx = LocalContext.current
     val appContext = remember(ctx) { ctx.applicationContext ?: ctx }
@@ -1004,6 +1008,10 @@ internal fun NotificationAlertsAndTonesPanel(
         title = stringResource(R.string.sound_notif_panel_title),
         subtitle = stringResource(R.string.sound_notif_panel_subtitle),
         modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
     ) {
         NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
         if (dndOverrideLostChannels.isNotEmpty()) {

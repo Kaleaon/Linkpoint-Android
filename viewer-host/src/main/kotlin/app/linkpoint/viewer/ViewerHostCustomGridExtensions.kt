@@ -12,6 +12,7 @@ import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
+import app.linkpoint.viewer.data.ShoppingWishlistStore
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.addPendingGridStoragePurge
@@ -333,6 +334,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             hopItineraryController.clearAccount(accountScope)
         }
     }
+    shoppingWishlistController.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ShoppingWishlistStore.matchesGrid(accountScope, gridCacheKey)) {
+            shoppingWishlistController.clearAccount(accountScope)
+        }
+    }
     cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
     offlineInventorySnapshotStore.clearGrid(gridCacheKey)
     cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey)
@@ -461,6 +468,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 landWatchdog.clearAccount(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccount(accountScope)
+                                shoppingWishlistController.clearAccount(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
                                 cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                 offlineInventorySnapshotStore.clearAccount(accountScope)
@@ -496,6 +504,9 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 )
                             }
                         }
+                        // Even after a grid switch, a sweep may have sampled the deleted
+                        // grid's preserved stores during cleanup. Reject that late publication.
+                        val _ = advanceCacheTopologyEpoch()
                         publishCacheOverview(caches.overview())
                     }
                 }

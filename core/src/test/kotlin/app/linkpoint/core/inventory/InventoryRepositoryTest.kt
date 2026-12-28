@@ -1364,6 +1364,56 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun lateConcurrentAisSuccessDoesNotCloseBreakerOpenedByHttp410(): Unit = runTest {
+        var nowMs = 1_000L
+        val lateStarted = CompletableDeferred<Unit>()
+        val releaseLateSuccess = CompletableDeferred<Unit>()
+        val aisAttempts = mutableListOf<String>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                aisAttempts += folderId
+                when (folderId) {
+                    "late" -> {
+                        val _ = lateStarted.complete(Unit)
+                        releaseLateSuccess.await()
+                    }
+
+                    "gone" -> throw AisHttpException(410, "Gone")
+                }
+                return "ais-moved-$folderId"
+            }
+
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+        }
+        val repo = InventoryRepository(ais, udpDataSource, cooldownMs = 10_000L, clockMs = { nowMs })
+        val late = launch {
+            assertEquals("ais-moved-late", repo.moveCategory("late", "destination"))
+        }
+        lateStarted.await()
+        assertEquals("gone", repo.moveCategory("gone", "destination"))
+        assertTrue(repo.isAisDisabled)
+        val _ = releaseLateSuccess.complete(Unit)
+        late.join()
+
+        assertTrue("A pre-breaker success must not close OPEN", repo.isAisDisabled)
+        nowMs += 5_000L
+        assertEquals("during-cooldown", repo.moveCategory("during-cooldown", "destination"))
+        assertEquals(listOf("late", "gone"), aisAttempts)
+        assertEquals(2, udpDataSource.operationLog.size)
+
+        nowMs += 5_000L
+        assertEquals("ais-moved-probe", repo.moveCategory("probe", "destination"))
+        assertFalse(repo.isAisDisabled)
+        assertEquals("ais-moved-recovered", repo.moveCategory("recovered", "destination"))
+        assertEquals(listOf("late", "gone", "probe", "recovered"), aisAttempts)
+        assertEquals(2, udpDataSource.operationLog.size)
+    }
+
+    @Test
     fun testDeleteItemsWithVersionsFallsBackToUdpAndTripsBreakerImmediatelyOnHttp410() = runBlocking {
         val aisAttempted = mutableListOf<String>()
         val mutatedFolders = mutableListOf<String>()

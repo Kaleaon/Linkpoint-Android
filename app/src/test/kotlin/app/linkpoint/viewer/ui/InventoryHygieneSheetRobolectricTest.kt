@@ -1,0 +1,233 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.linkpoint.core.inventory.InventoryLinkScanner
+import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.model.InventoryCrawlProgress
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class InventoryHygieneSheetRobolectricTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val rootId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+    private val libraryRootId = UUID.fromString("00000000-0000-0000-0000-000000000002")
+    private val clothingId = UUID.fromString("00000000-0000-0000-0000-000000000010")
+    private val objectsId = UUID.fromString("00000000-0000-0000-0000-000000000011")
+    private val receivedId = UUID.fromString("00000000-0000-0000-0000-000000000012")
+    private val myOutfitsId = UUID.fromString("00000000-0000-0000-0000-000000000013")
+    private val cofId = UUID.fromString("00000000-0000-0000-0000-000000000014")
+    private val trashId = UUID.fromString("00000000-0000-0000-0000-000000000015")
+
+    private fun baseFolders(): LinkedHashMap<UUID, InventoryFolder> = linkedMapOf(
+        rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+        libraryRootId to InventoryFolder(libraryRootId, null, "Library", typeDefault = 8, version = 1),
+        clothingId to InventoryFolder(clothingId, rootId, "Clothing", typeDefault = 5, version = 1),
+        objectsId to InventoryFolder(objectsId, rootId, "Objects", typeDefault = 6, version = 1),
+        receivedId to InventoryFolder(receivedId, rootId, "Received Items", typeDefault = 52, version = 1),
+        myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", typeDefault = 48, version = 1),
+        cofId to InventoryFolder(cofId, rootId, "Current Outfit", typeDefault = 46, version = 1),
+        trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+    )
+
+    private fun item(
+        id: UUID = UUID.randomUUID(),
+        parentId: UUID,
+        name: String,
+        assetType: Int = 6,
+        assetId: UUID? = UUID.randomUUID(),
+        canCopy: Boolean = true,
+    ): InventoryItem = InventoryItem(
+        id = id,
+        parentId = parentId,
+        name = name,
+        assetType = assetType,
+        invType = assetType,
+        description = "",
+        assetId = assetId,
+        ownerMask = if (canCopy) InventoryItem.PERM_ALL else (InventoryItem.PERM_ALL and InventoryItem.PERM_COPY.inv()),
+    )
+
+    @Test
+    fun duplicatesTabShowsKeepAndNoCopyGuardsAndConfirmsTrash() {
+        val folders = baseFolders()
+        val jacketsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        folders[jacketsId] = InventoryFolder(jacketsId, clothingId, "Jackets", typeDefault = -1, version = 1)
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Streetwear", typeDefault = 47, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepJacket = item(parentId = jacketsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val surplusJacket = item(parentId = receivedId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val noCopyJacket = item(parentId = objectsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = false)
+        val outfitLink = item(
+            parentId = outfitId,
+            name = "Cyber Jacket",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                jacketsId to listOf(keepJacket),
+                receivedId to listOf(surplusJacket),
+                objectsId to listOf(noCopyJacket),
+                outfitId to listOf(outfitLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val trashedItems = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, itemIds -> trashedItems += itemIds },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_dup_group_$sharedAsset").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_dup_copy_locked_${noCopyJacket.id}").assertIsDisplayed()
+        composeRule.onNodeWithText("No Copy · Protected").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep · 1 outfit link").assertIsDisplayed()
+
+        // Only surplusJacket is auto-selected; confirm trash moves it.
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(surplusJacket.id), trashedItems)
+    }
+
+    @Test
+    fun incompleteCrawlBannerTriggersScanAndBlocksEmptyFolderSweep() {
+        val folders = baseFolders()
+        val unloadedFolderId = UUID.randomUUID()
+        folders[unloadedFolderId] = InventoryFolder(unloadedFolderId, objectsId, "Unloaded Box", typeDefault = -1, version = 1)
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys - unloadedFolderId,
+        )
+
+        var crawlTriggered = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = 7, totalFolders = 8),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = { crawlTriggered = true },
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_scan_remaining_btn").assertIsDisplayed().performClick()
+        assertTrue(crawlTriggered)
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_empty_blocked_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_trash_empty_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun folderBloatTabJumpsToSelectedFolderOnTap() {
+        val folders = baseFolders()
+        val megaId = UUID.randomUUID()
+        folders[megaId] = InventoryFolder(megaId, objectsId, "Mega Props", typeDefault = -1, version = 1)
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                megaId to listOf(
+                    item(parentId = megaId, name = "Chair 1"),
+                    item(parentId = megaId, name = "Chair 2"),
+                ),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        var jumpedFolder: InventoryFolder? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = { jumpedFolder = it },
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_bloat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_bloat_row_$megaId").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(megaId, jumpedFolder?.id)
+    }
+}

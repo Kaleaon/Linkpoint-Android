@@ -80,6 +80,51 @@ class PlacesAndMapSearchTest {
                 canTeleportLandmark = false,
             ),
         )
+        // Chat hides Favorites bar by default to keep transcript dominant
+        assertFalse(
+            PlacesUiLogic.shouldShowFavoritesBar(
+                isZen = false,
+                showFavoritesBarPref = true,
+                rlvaEnabled = false,
+                canTeleportLandmark = true,
+                destination = NavDestination.CHAT,
+            ),
+        )
+        // Chat shows Favorites bar when user explicitly opts in
+        assertTrue(
+            PlacesUiLogic.shouldShowFavoritesBar(
+                isZen = false,
+                showFavoritesBarPref = true,
+                rlvaEnabled = false,
+                canTeleportLandmark = true,
+                destination = NavDestination.CHAT,
+                showFavoritesBarOnChatPref = true,
+            ),
+        )
+        // Chat opt-in still respects global Favorites bar toggle and RLVa restrictions
+        assertFalse(
+            PlacesUiLogic.shouldShowFavoritesBar(
+                isZen = false,
+                showFavoritesBarPref = false,
+                rlvaEnabled = false,
+                canTeleportLandmark = true,
+                destination = NavDestination.CHAT,
+                showFavoritesBarOnChatPref = true,
+            ),
+        )
+        // Non-Chat destinations (World, Map, Radar, Friends) preserve Favorites bar by default
+        for (nonChat in listOf(NavDestination.WORLD, NavDestination.MAP, NavDestination.RADAR, NavDestination.FRIENDS)) {
+            assertTrue(
+                "Expected Favorites bar shown on $nonChat",
+                PlacesUiLogic.shouldShowFavoritesBar(
+                    isZen = false,
+                    showFavoritesBarPref = true,
+                    rlvaEnabled = false,
+                    canTeleportLandmark = true,
+                    destination = nonChat,
+                ),
+            )
+        }
     }
 
     @Test
@@ -175,7 +220,7 @@ class PlacesAndMapSearchTest {
         assertTrue(placesSrc.contains("ThemedSwitchRow("))
         assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(placesSrc))
 
-        assertTrue(rootSrc.contains("FavoritesBar(host = host)"))
+        assertTrue(rootSrc.contains("FavoritesBar(host = host,"))
         assertTrue(rootSrc.contains("PlacesDrawer("))
 
         // placesDrawerOpen must be reset on disconnect, logout, and account switch (>= 3 resets)
