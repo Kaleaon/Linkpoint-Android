@@ -1235,23 +1235,23 @@ private fun CacheBackgroundMaintenancePanel(
         }
         ThemedInlineStatusBanner(
             message =
-                if (overview.diskPressureActive) {
-                    stringResource(
-                        R.string.settings_cache_disk_pressure_low,
-                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                    )
-                } else {
-                    stringResource(
-                        R.string.settings_cache_disk_pressure_healthy,
-                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                    )
-                },
+            if (overview.diskPressureActive) {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_low,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            } else {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_healthy,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            },
             tone =
-                if (overview.diskPressureActive) {
-                    StatusBadgeTone.ERROR
-                } else {
-                    StatusBadgeTone.NEUTRAL
-                },
+            if (overview.diskPressureActive) {
+                StatusBadgeTone.ERROR
+            } else {
+                StatusBadgeTone.NEUTRAL
+            },
             textStyle = MaterialTheme.typography.labelSmall,
             liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
