@@ -1591,6 +1591,8 @@ fun AreaSearchPanel(
 
                                     is BuyObjectResult.InvalidSale -> result.formatLocalized(context)
 
+                                    is BuyObjectResult.BlockedByRlva -> result.typedReason.formatLocalized(context)
+
                                     BuyObjectResult.Disconnected -> disconnectedMsg
                                 }
                             } catch (_: IllegalStateException) {

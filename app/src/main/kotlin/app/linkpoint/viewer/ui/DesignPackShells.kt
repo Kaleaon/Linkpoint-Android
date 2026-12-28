@@ -262,8 +262,10 @@ internal fun PipBoyConsoleShell(
                 )
             )
         val useFloatingTelemetry = isCompactWorldMode ||
-            (!dockTelemetryInRail && compactPolicy.useStartRail &&
-                state.selectedDestination == NavDestination.WORLD)
+            (
+                !dockTelemetryInRail && compactPolicy.useStartRail &&
+                    state.selectedDestination == NavDestination.WORLD
+                )
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
                 val railBudget = resolvePipBoyRailChromeBudget(
@@ -457,7 +459,7 @@ internal fun PipBoyConsoleShell(
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                 modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                             )
                             ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
@@ -1261,16 +1263,18 @@ internal fun StargateCommandShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val effectiveFontScale = currentEffectiveFontScale()
     val chevronLayout = resolveStargateHeaderChevronLayout(
         collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,
         viewportWidth = viewportWidth,
-        fontScale = currentEffectiveFontScale(),
+        fontScale = effectiveFontScale,
     )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
     val railBudget = resolveStargateRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        fontScale = effectiveFontScale,
     )
 
     Row(

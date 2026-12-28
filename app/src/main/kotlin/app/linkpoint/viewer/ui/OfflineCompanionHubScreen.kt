@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -340,13 +341,18 @@ internal fun OfflineCompanionHubScreen(
                     ThemedHorizontalDivider()
                 }
             }
+            val movableChatLogsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                selectedAccount?.let { account ->
+                    OfflineChatLogsTab(
+                        host = host,
+                        account = account,
+                        hubHeaderContent = headerContent,
+                    )
+                }
+            }
 
             if (useCompactUnifiedHubScroll && selectedTab == OfflineHubTab.CHAT_LOGS && accountOptions.isNotEmpty() && selectedAccount != null) {
-                OfflineChatLogsTab(
-                    host = host,
-                    account = selectedAccount,
-                    hubHeaderContent = hubHeader,
-                )
+                movableChatLogsTab(hubHeader)
             } else if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
                 Column(
                     modifier = Modifier
@@ -409,10 +415,7 @@ internal fun OfflineCompanionHubScreen(
                             }
                         } else {
                             when (selectedTab) {
-                                OfflineHubTab.CHAT_LOGS -> OfflineChatLogsTab(
-                                    host = host,
-                                    account = selectedAccount,
-                                )
+                                OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(null)
 
                                 OfflineHubTab.LANDMARKS -> OfflineLandmarksTab(
                                     host = host,

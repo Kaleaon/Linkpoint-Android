@@ -196,6 +196,7 @@ class InventoryTexturePreviewExportRobolectricTest {
                     item = embeddedItem,
                     onDismiss = {},
                     loadTexture = { sampleTextureData() },
+                    decodeDispatcher = Dispatchers.Main.immediate,
                 )
             }
         }

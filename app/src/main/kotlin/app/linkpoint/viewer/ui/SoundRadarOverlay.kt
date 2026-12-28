@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -94,6 +95,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -136,6 +138,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
+internal const val SOUND_RADAR_HINGE_PANE_TEST_TAG = "world_sound_radar_hinge_pane"
 internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
 internal const val SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG = "world_sound_radar_caption_pills_canvas"
 internal const val SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG = "world_sound_radar_edit_preview_lanes"
@@ -873,258 +876,284 @@ internal fun SoundRadarOverlayContent(
 
     // Fixed outer inset (pack-invariant footprint): do not derive from the
     // density-varying textButtonHorizontalPadding button-interior token.
+    val density = LocalDensity.current
     val startPad = 8.dp + extraHudPadH
     val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
-    BoxWithConstraints(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxSize()
-            .padding(
-                start = startPad,
-                end = endPad,
-                top = hudTopClearance,
-                bottom = hudBottomClearance,
-            )
-            .testTag(SOUND_RADAR_OVERLAY_TEST_TAG),
-    ) {
-        val obstacleLayout = remember(
-            maxWidth,
-            maxHeight,
-            startPad,
-            hudTopClearance,
-            showRadarRing,
-            obstacleRects,
-            clampedScale,
-        ) {
-            computeSoundRadarObstacleAwareLayout(
-                overlayWidthDp = maxWidth.value,
-                overlayHeightDp = maxHeight.value,
-                overlayOriginXdp = startPad.value,
-                overlayOriginYdp = hudTopClearance.value,
-                showRadarRing = showRadarRing,
-                obstacleRects = obstacleRects,
-                scale = clampedScale,
-            )
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        paneContentAlignment = Alignment.Center,
+        paneTestTag = SOUND_RADAR_HINGE_PANE_TEST_TAG,
+        modifier = modifier.fillMaxSize(),
+    ) { overlayMetrics ->
+        val isBookConstrained = overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK
+        val isTabletopConstrained = overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+        val effectiveEndPad = if (isBookConstrained) startPad else endPad
+        val effectiveBottomPad = if (isTabletopConstrained) 0.dp else hudBottomClearance
+        val paneOriginXdp = if (overlayMetrics.isConstrained) {
+            with(density) { overlayMetrics.safePanePx.leftPx.toDp().value }
+        } else {
+            0f
         }
-        val ringDiameter = obstacleLayout.ringDiameterDp.dp
-        if (showRadarRing && ringDiameter > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .padding(
-                        start = obstacleLayout.ringStartInsetDp.dp,
-                        end = obstacleLayout.ringEndInsetDp.dp,
-                        top = obstacleLayout.ringTopInsetDp.dp,
-                        bottom = obstacleLayout.ringBottomInsetDp.dp,
-                    )
-                    .size(ringDiameter),
+        val paneOriginYdp = if (overlayMetrics.isConstrained) {
+            with(density) { overlayMetrics.safePanePx.topPx.toDp().value }
+        } else {
+            0f
+        }
+        BoxWithConstraints(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = startPad,
+                    end = effectiveEndPad,
+                    top = hudTopClearance,
+                    bottom = effectiveBottomPad,
+                )
+                .testTag(SOUND_RADAR_OVERLAY_TEST_TAG),
+        ) {
+            val obstacleLayout = remember(
+                maxWidth,
+                maxHeight,
+                paneOriginXdp,
+                paneOriginYdp,
+                startPad,
+                hudTopClearance,
+                showRadarRing,
+                obstacleRects,
+                clampedScale,
             ) {
-                Canvas(
+                computeSoundRadarObstacleAwareLayout(
+                    overlayWidthDp = maxWidth.value,
+                    overlayHeightDp = maxHeight.value,
+                    overlayOriginXdp = paneOriginXdp + startPad.value,
+                    overlayOriginYdp = paneOriginYdp + hudTopClearance.value,
+                    showRadarRing = showRadarRing,
+                    obstacleRects = obstacleRects,
+                    scale = clampedScale,
+                )
+            }
+            val ringDiameter = obstacleLayout.ringDiameterDp.dp
+            if (showRadarRing && ringDiameter > 0.dp) {
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
+                        .padding(
+                            start = obstacleLayout.ringStartInsetDp.dp,
+                            end = obstacleLayout.ringEndInsetDp.dp,
+                            top = obstacleLayout.ringTopInsetDp.dp,
+                            bottom = obstacleLayout.ringBottomInsetDp.dp,
+                        )
+                        .size(ringDiameter),
                 ) {
-                    drawSoundRadarRing(
-                        blips = blips,
-                        colors = colors,
-                        navChrome = pack.navChrome,
-                        aeroGlossColors = aeroGlossColors,
-                        aeroRingBase = aeroRingBase,
-                        glassEnabled = glassEnabled,
-                        selectedBlipId = activeSelectedBlip?.id,
-                        focusedBlipId = focusedBlipId,
-                    )
-                }
-                if (interactiveBlipsEnabled) {
-                    val ringCenterDp = obstacleLayout.ringDiameterDp * 0.5f
-                    val ringRadiusDp = (ringCenterDp - SOUND_RADAR_RING_INSET_DP).coerceAtLeast(16f)
-                    val halfTargetDp = SOUND_RADAR_BLIP_HIT_TARGET_DP * 0.5f
-                    for (blip in blips) {
-                        if (blip.kind == SoundRadarBlipKind.VOICE) continue
-                        val sourceKey = blip.mixerSourceKey ?: blip.sourceId ?: continue
-                        key(blip.id) {
-                            val centerDp = computeSoundRadarBlipCenterPx(
-                                azimuthRad = blip.azimuthRad,
-                                ringCenter = Offset(ringCenterDp, ringCenterDp),
-                                ringRadiusPx = ringRadiusDp,
-                            )
-                            val distanceText = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
-                            val blipContentDesc = stringResource(
-                                R.string.world_sound_radar_blip_cd,
-                                blip.label,
-                                distanceText,
-                            )
-                            val blipInteractionSource = remember { MutableInteractionSource() }
-                            val blipFocusRequester = remember { FocusRequester() }
-                            Box(
-                                modifier = Modifier
-                                    .offset(
-                                        x = (centerDp.x - halfTargetDp).dp,
-                                        y = (centerDp.y - halfTargetDp).dp,
-                                    )
-                                    .size(SOUND_RADAR_BLIP_HIT_TARGET_DP.dp)
-                                    .focusRequester(blipFocusRequester)
-                                    .onFocusChanged { focusState ->
-                                        if (focusState.isFocused) {
-                                            focusedBlipId = blip.id
-                                        } else if (focusedBlipId == blip.id) {
-                                            focusedBlipId = null
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
+                    ) {
+                        drawSoundRadarRing(
+                            blips = blips,
+                            colors = colors,
+                            navChrome = pack.navChrome,
+                            aeroGlossColors = aeroGlossColors,
+                            aeroRingBase = aeroRingBase,
+                            glassEnabled = glassEnabled,
+                            selectedBlipId = activeSelectedBlip?.id,
+                            focusedBlipId = focusedBlipId,
+                        )
+                    }
+                    if (interactiveBlipsEnabled) {
+                        val ringCenterDp = obstacleLayout.ringDiameterDp * 0.5f
+                        val ringRadiusDp = (ringCenterDp - SOUND_RADAR_RING_INSET_DP).coerceAtLeast(16f)
+                        val halfTargetDp = SOUND_RADAR_BLIP_HIT_TARGET_DP * 0.5f
+                        for (blip in blips) {
+                            if (blip.kind == SoundRadarBlipKind.VOICE) continue
+                            val sourceKey = blip.mixerSourceKey ?: blip.sourceId ?: continue
+                            key(blip.id) {
+                                val centerDp = computeSoundRadarBlipCenterPx(
+                                    azimuthRad = blip.azimuthRad,
+                                    ringCenter = Offset(ringCenterDp, ringCenterDp),
+                                    ringRadiusPx = ringRadiusDp,
+                                )
+                                val distanceText = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
+                                val blipContentDesc = stringResource(
+                                    R.string.world_sound_radar_blip_cd,
+                                    blip.label,
+                                    distanceText,
+                                )
+                                val blipInteractionSource = remember { MutableInteractionSource() }
+                                val blipFocusRequester = remember { FocusRequester() }
+                                Box(
+                                    modifier = Modifier
+                                        .offset(
+                                            x = (centerDp.x - halfTargetDp).dp,
+                                            y = (centerDp.y - halfTargetDp).dp,
+                                        )
+                                        .size(SOUND_RADAR_BLIP_HIT_TARGET_DP.dp)
+                                        .focusRequester(blipFocusRequester)
+                                        .onFocusChanged { focusState ->
+                                            if (focusState.isFocused) {
+                                                focusedBlipId = blip.id
+                                            } else if (focusedBlipId == blip.id) {
+                                                focusedBlipId = null
+                                            }
                                         }
-                                    }
-                                    .semantics {
-                                        contentDescription = blipContentDesc
-                                    }
-                                    .linkpointFocusRing(
-                                        interactionSource = blipInteractionSource,
-                                        shape = LocalLinkpointLook.current.badgeShape,
-                                    )
-                                    .audioClickable(
-                                        interactionSource = blipInteractionSource,
-                                        indication = null,
-                                        role = Role.Button,
-                                        sound = null,
-                                    ) {
-                                        restoreBlipFocusRequester = blipFocusRequester
-                                        selectedBlipSnapshot = blip
-                                    }
-                                    .testTag("sound_radar_blip_hit_$sourceKey"),
-                            )
+                                        .semantics {
+                                            contentDescription = blipContentDesc
+                                        }
+                                        .linkpointFocusRing(
+                                            interactionSource = blipInteractionSource,
+                                            shape = LocalLinkpointLook.current.badgeShape,
+                                        )
+                                        .audioClickable(
+                                            interactionSource = blipInteractionSource,
+                                            indication = null,
+                                            role = Role.Button,
+                                            sound = null,
+                                        ) {
+                                            restoreBlipFocusRequester = blipFocusRequester
+                                            selectedBlipSnapshot = blip
+                                        }
+                                        .testTag("sound_radar_blip_hit_$sourceKey"),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-        if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
-            val previewLaneStyle = remember(look) { resolveSoundRadarEditPreviewLaneStyle(look) }
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
-            ) {
-                val laneStroke = Stroke(
-                    width = previewLaneStyle.strokeWidth.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
-                )
-                val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
-                val laneFill = cs.primary.copy(alpha = 0.08f)
-                val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
-                val cornerPx = previewLaneStyle.cornerRadius.toPx()
-                val corner = CornerRadius(cornerPx, cornerPx)
-                val chamferCutPx = pillFrameStyle.cornerSizeDp.toPx()
-                val drawPreviewLane: (Float, Float, Float, Float) -> Unit = { leftPx, topPx, wPx, hPx ->
-                    if (pillFrameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
-                        buildChamferedRectPath(
-                            path = pillPath,
-                            left = leftPx,
-                            top = topPx,
-                            width = wPx,
-                            height = hPx,
-                            cutPx = chamferCutPx,
-                        )
-                        drawPath(path = pillPath, color = laneFill)
-                        drawPath(path = pillPath, color = laneBorder, style = laneStroke)
-                    } else {
-                        val topLeft = Offset(leftPx, topPx)
-                        val rectSize = Size(wPx, hPx)
-                        drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawLaneRoundRect(
-                            color = laneBorder,
-                            topLeft = topLeft,
-                            size = rectSize,
-                            cornerRadius = corner,
-                            style = laneStroke,
-                        )
-                    }
-                }
-                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
-                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
-                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
-                        val hPx = interval.heightDp.dp.toPx()
-                        if (hPx < 24.dp.toPx()) continue
-                        drawPreviewLane(edgeMarginPx, interval.topDp.dp.toPx(), wPx, hPx)
-                    }
-                }
-                if (obstacleLayout.rightEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
-                    val wPx = obstacleLayout.rightEdgeMaxPillWidthDp.dp.toPx()
-                    val leftPx = (size.width - edgeMarginPx - wPx).coerceAtLeast(edgeMarginPx)
-                    for (interval in obstacleLayout.rightEdgeSafeIntervals) {
-                        val hPx = interval.heightDp.dp.toPx()
-                        if (hPx < 24.dp.toPx()) continue
-                        drawPreviewLane(leftPx, interval.topDp.dp.toPx(), wPx, hPx)
-                    }
-                }
-            }
-        }
-        if (captionPills.isNotEmpty() && maxWidth > 0.dp && maxHeight > 0.dp) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG),
-            ) {
-                drawOffScreenVoiceCaptionPills(
-                    pills = captionPills,
-                    colors = pillColors,
-                    textMeasurer = textMeasurer,
-                    speakerStyle = speakerStyle,
-                    distanceStyle = distanceStyle,
-                    captionStyle = captionStyle,
-                    chevronPath = chevronPath,
-                    pillPath = pillPath,
-                    cornerStyle = pillFrameStyle.cornerStyle,
-                    chamferCutDp = pillFrameStyle.cornerSizeDp,
-                    obstacleLayout = obstacleLayout,
-                    scale = clampedScale,
-                    useAeroGloss = pillFrameStyle.useAeroGloss,
-                    aeroAccent = pillFrameStyle.aeroAccent,
-                    aeroHighlight = pillFrameStyle.aeroHighlight,
-                    useFrostedGlass = pillFrameStyle.useFrostedGlass,
-                    frostedHighlight = pillFrameStyle.frostedHighlight,
-                    frostedIsLight = pillFrameStyle.frostedIsLight,
-                    useAquaPorcelain = pillFrameStyle.useAquaPorcelain,
-                    aquaHighlight = pillFrameStyle.aquaHighlight,
-                    aquaShadow = pillFrameStyle.aquaShadow,
-                    aquaIsLight = pillFrameStyle.aquaIsLight,
-                    glassEnabled = glassEnabled,
-                )
-            }
-        }
-        if (activeSelectedBlip != null && interactiveBlipsEnabled) {
-            val sourceKey = activeSelectedBlip.mixerSourceKey ?: activeSelectedBlip.sourceId
-            if (sourceKey != null) {
-                AccessibleModalOverlayHost(
-                    paneTitle = activeSelectedBlip.label,
-                    onDismiss = { selectedBlipSnapshot = null },
-                    scrimColor = Color.Transparent,
-                    contentAlignment = Alignment.BottomCenter,
-                    scrimTestTag = SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG,
-                    restoreFocusRequester = restoreBlipFocusRequester,
-                    focusKey = activeSelectedBlip.id,
-                ) { headerFocusRequester, dismissOverlay ->
-                    SoundRadarQuickMutePopover(
-                        blip = activeSelectedBlip,
-                        sourceKey = sourceKey,
-                        overrides = sourceOverrides,
-                        headerFocusRequester = headerFocusRequester,
-                        onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
-                        onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
-                        onOpenMixer = {
-                            if (onOpenMixer != null) {
-                                selectedBlipSnapshot = null
-                                onOpenMixer()
-                            } else {
-                                dismissOverlay()
-                            }
-                        },
-                        onDismiss = dismissOverlay,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = startPad,
-                                end = startPad,
-                                bottom = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            )
-                            .widthIn(max = 360.dp)
-                            .fillMaxWidth(),
+            if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
+                val previewLaneStyle = remember(look) { resolveSoundRadarEditPreviewLaneStyle(look) }
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
+                ) {
+                    val laneStroke = Stroke(
+                        width = previewLaneStyle.strokeWidth.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
                     )
+                    val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
+                    val laneFill = cs.primary.copy(alpha = 0.08f)
+                    val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
+                    val cornerPx = previewLaneStyle.cornerRadius.toPx()
+                    val corner = CornerRadius(cornerPx, cornerPx)
+                    val chamferCutPx = pillFrameStyle.cornerSizeDp.toPx()
+                    val drawPreviewLane: (Float, Float, Float, Float) -> Unit = { leftPx, topPx, wPx, hPx ->
+                        if (pillFrameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                            buildChamferedRectPath(
+                                path = pillPath,
+                                left = leftPx,
+                                top = topPx,
+                                width = wPx,
+                                height = hPx,
+                                cutPx = chamferCutPx,
+                            )
+                            drawPath(path = pillPath, color = laneFill)
+                            drawPath(path = pillPath, color = laneBorder, style = laneStroke)
+                        } else {
+                            val topLeft = Offset(leftPx, topPx)
+                            val rectSize = Size(wPx, hPx)
+                            drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                            drawLaneRoundRect(
+                                color = laneBorder,
+                                topLeft = topLeft,
+                                size = rectSize,
+                                cornerRadius = corner,
+                                style = laneStroke,
+                            )
+                        }
+                    }
+                    if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                        val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
+                        for (interval in obstacleLayout.leftEdgeSafeIntervals) {
+                            val hPx = interval.heightDp.dp.toPx()
+                            if (hPx < 24.dp.toPx()) continue
+                            drawPreviewLane(edgeMarginPx, interval.topDp.dp.toPx(), wPx, hPx)
+                        }
+                    }
+                    if (obstacleLayout.rightEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                        val wPx = obstacleLayout.rightEdgeMaxPillWidthDp.dp.toPx()
+                        val leftPx = (size.width - edgeMarginPx - wPx).coerceAtLeast(edgeMarginPx)
+                        for (interval in obstacleLayout.rightEdgeSafeIntervals) {
+                            val hPx = interval.heightDp.dp.toPx()
+                            if (hPx < 24.dp.toPx()) continue
+                            drawPreviewLane(leftPx, interval.topDp.dp.toPx(), wPx, hPx)
+                        }
+                    }
+                }
+            }
+            if (captionPills.isNotEmpty() && maxWidth > 0.dp && maxHeight > 0.dp) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG),
+                ) {
+                    drawOffScreenVoiceCaptionPills(
+                        pills = captionPills,
+                        colors = pillColors,
+                        textMeasurer = textMeasurer,
+                        speakerStyle = speakerStyle,
+                        distanceStyle = distanceStyle,
+                        captionStyle = captionStyle,
+                        chevronPath = chevronPath,
+                        pillPath = pillPath,
+                        cornerStyle = pillFrameStyle.cornerStyle,
+                        chamferCutDp = pillFrameStyle.cornerSizeDp,
+                        obstacleLayout = obstacleLayout,
+                        scale = clampedScale,
+                        useAeroGloss = pillFrameStyle.useAeroGloss,
+                        aeroAccent = pillFrameStyle.aeroAccent,
+                        aeroHighlight = pillFrameStyle.aeroHighlight,
+                        useFrostedGlass = pillFrameStyle.useFrostedGlass,
+                        frostedHighlight = pillFrameStyle.frostedHighlight,
+                        frostedIsLight = pillFrameStyle.frostedIsLight,
+                        useAquaPorcelain = pillFrameStyle.useAquaPorcelain,
+                        aquaHighlight = pillFrameStyle.aquaHighlight,
+                        aquaShadow = pillFrameStyle.aquaShadow,
+                        aquaIsLight = pillFrameStyle.aquaIsLight,
+                        glassEnabled = glassEnabled,
+                    )
+                }
+            }
+            if (activeSelectedBlip != null && interactiveBlipsEnabled) {
+                val sourceKey = activeSelectedBlip.mixerSourceKey ?: activeSelectedBlip.sourceId
+                if (sourceKey != null) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = activeSelectedBlip.label,
+                        onDismiss = { selectedBlipSnapshot = null },
+                        scrimColor = Color.Transparent,
+                        contentAlignment = Alignment.BottomCenter,
+                        scrimTestTag = SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG,
+                        restoreFocusRequester = restoreBlipFocusRequester,
+                        focusKey = activeSelectedBlip.id,
+                    ) { headerFocusRequester, dismissOverlay ->
+                        SoundRadarQuickMutePopover(
+                            blip = activeSelectedBlip,
+                            sourceKey = sourceKey,
+                            overrides = sourceOverrides,
+                            headerFocusRequester = headerFocusRequester,
+                            onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
+                            onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
+                            onOpenMixer = {
+                                if (onOpenMixer != null) {
+                                    selectedBlipSnapshot = null
+                                    onOpenMixer()
+                                } else {
+                                    dismissOverlay()
+                                }
+                            },
+                            onDismiss = dismissOverlay,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = startPad,
+                                    end = startPad,
+                                    bottom = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                )
+                                .widthIn(max = 360.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

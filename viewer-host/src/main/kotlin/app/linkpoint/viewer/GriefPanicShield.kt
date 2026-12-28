@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualComfortMode
+import app.linkpoint.core.scene.VisualComfortSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,32 @@ data class GriefPanicShieldState(
      * saved ARC ceiling.
      */
     fun effectiveMaxAvatarComplexity(savedMaxComplexity: Int): Int = savedMaxComplexity
+
+    /**
+     * Effective [VisualComfortMode] while Panic Shield is active without mutating saved
+     * preferences: forces [VisualComfortMode.STRICT] while active and restores [savedMode]
+     * cleanly when deactivated.
+     */
+    fun effectiveVisualComfortMode(savedMode: VisualComfortMode): VisualComfortMode = if (active) VisualComfortMode.STRICT else savedMode
+
+    /**
+     * Effective [VisualComfortSettings] while Panic Shield is active without mutating saved
+     * preferences: disables bloom, freezes flashing textures, suppresses lightning, and enables
+     * strobe auto-quarantine while active, restoring [savedSettings] cleanly when deactivated.
+     */
+    fun effectiveVisualComfortSettings(savedSettings: VisualComfortSettings): VisualComfortSettings = if (active) VisualComfortSettings.PANIC_SHIELD else savedSettings
+
+    /** Whether bloom should be disabled in-memory by Panic Shield. */
+    val effectiveDisableBloom: Boolean
+        get() = active
+
+    /** Whether discrete flashing animated textures should be frozen in-memory by Panic Shield. */
+    val effectiveFreezeFlashingTextures: Boolean
+        get() = active
+
+    /** Whether storm lightning boosts should be zeroed in-memory by Panic Shield. */
+    val effectiveSuppressLightning: Boolean
+        get() = active
 }
 
 /**

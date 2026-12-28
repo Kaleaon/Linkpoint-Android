@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugMessageKind
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
@@ -488,5 +489,130 @@ class ProjectedScriptErrorBadgesTest {
         )!!
         assertEquals(expectedFallback.x, fallbackBadges.single().screenX, 0.5f)
         assertEquals(expectedFallback.y, fallbackBadges.single().screenY, 0.5f)
+    }
+
+    @Test
+    fun projectScriptErrorBadgesIgnoresNonErrorObjectChatAndCountsOnlyDebugErrors() {
+        val scene = SceneStore()
+        val chatOnlyId = UUID.randomUUID()
+        val mixedId = UUID.randomUUID()
+        val posA = Vec3(128f, 128f, 25f)
+        val posB = Vec3(128f, 130f, 25f)
+
+        scene.putForTest(SimObject(localId = 501L, fullId = chatOnlyId, position = posA, scale = Vec3(1f, 1f, 2f)))
+        scene.putForTest(SimObject(localId = 502L, fullId = mixedId, position = posB, scale = Vec3(1f, 1f, 2f)))
+
+        val chatOnlyGroup = ScriptDebugObjectGroup(
+            objectId = chatOnlyId,
+            objectName = "Chatty HUD",
+            ownerId = UUID.randomUUID(),
+            position = posA,
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 10L,
+                    objectId = chatOnlyId,
+                    objectName = "Chatty HUD",
+                    ownerId = null,
+                    position = posA,
+                    message = "Owner status ping",
+                    timestampMs = 1_700_000_000_000L,
+                    kind = ScriptDebugMessageKind.OWNER_SAY,
+                ),
+                ScriptDebugEntry(
+                    id = 11L,
+                    objectId = chatOnlyId,
+                    objectName = "Chatty HUD",
+                    ownerId = null,
+                    position = posA,
+                    message = "Door opened",
+                    timestampMs = 1_700_000_001_000L,
+                    kind = ScriptDebugMessageKind.OBJECT_CHAT,
+                ),
+            ),
+            unreadCount = 2,
+            lastTimestampMs = 1_700_000_001_000L,
+        )
+
+        val mixedGroup = ScriptDebugObjectGroup(
+            objectId = mixedId,
+            objectName = "Mixed Prim",
+            ownerId = UUID.randomUUID(),
+            position = posB,
+            entries = listOf(
+                ScriptDebugEntry(
+                    id = 20L,
+                    objectId = mixedId,
+                    objectName = "Mixed Prim",
+                    ownerId = null,
+                    position = posB,
+                    message = "Math error",
+                    timestampMs = 1_700_000_002_000L,
+                    kind = ScriptDebugMessageKind.DEBUG_ERROR,
+                ),
+                ScriptDebugEntry(
+                    id = 21L,
+                    objectId = mixedId,
+                    objectName = "Mixed Prim",
+                    ownerId = null,
+                    position = posB,
+                    message = "Owner notice",
+                    timestampMs = 1_700_000_003_000L,
+                    kind = ScriptDebugMessageKind.OWNER_SAY,
+                ),
+                ScriptDebugEntry(
+                    id = 22L,
+                    objectId = mixedId,
+                    objectName = "Mixed Prim",
+                    ownerId = null,
+                    position = posB,
+                    message = "Stack-Heap Collision",
+                    timestampMs = 1_700_000_004_000L,
+                    kind = ScriptDebugMessageKind.DEBUG_ERROR,
+                ),
+            ),
+            unreadCount = 3,
+            lastTimestampMs = 1_700_000_004_000L,
+        )
+
+        val badges = WorldLabelProjector.projectScriptErrorBadges(
+            scene = scene,
+            groups = listOf(chatOnlyGroup, mixedGroup),
+            selfAvatarId = null,
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            width = 1080,
+            height = 1920,
+        )
+        assertEquals(1, badges.size)
+        assertEquals(mixedId, badges.single().objectId)
+        assertEquals(2, badges.single().errorCount)
+
+        // Coordinator with only non-error object chat produces no badges
+        val coordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showHoverTextLabels = false
+            showAvatarNameplateLabels = false
+        }
+        coordinator.update(
+            scene = scene,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = testPose(),
+            fovDegrees = 60f,
+            nearPlane = 0.25f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            nowNanos = 100_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            scriptDebugGroups = listOf(chatOnlyGroup),
+        )
+        assertTrue(coordinator.projectedScriptErrorBadges.value.isEmpty())
     }
 }
