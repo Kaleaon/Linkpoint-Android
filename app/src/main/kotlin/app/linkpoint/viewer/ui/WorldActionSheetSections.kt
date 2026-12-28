@@ -174,15 +174,20 @@ internal fun resolveObjectDisplayName(
     props: ObjectPropertiesInfo?,
     knownNames: Map<UUID, String>,
     fallbackLabel: String = "Unnamed object",
+    allowHoverTextFallback: Boolean = true,
 ): String {
     val fullId = obj.fullId
     return props?.name?.takeIf { it.isNotBlank() }
         ?: fullId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
-        ?: obj.text
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.take(42)
-            ?.takeIf { it.isNotBlank() }
+        ?: if (allowHoverTextFallback) {
+            obj.text
+                ?.lineSequence()
+                ?.firstOrNull()
+                ?.take(42)
+                ?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         ?: fallbackLabel
 }
 
