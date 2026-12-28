@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -292,7 +291,6 @@ internal fun ContactSheetGridPreview(
                             if (isSwapSource && !isRetakingThis) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    shape = CircleShape,
                                     containerColor = cs.tertiaryContainer,
                                     borderColor = cs.tertiary,
                                     modifier = Modifier
@@ -423,7 +421,6 @@ internal fun ContactSheetGridSelectorRow(
                 onClick = { if (enabled) onSelectPreset(preset) },
                 enabled = enabled,
                 role = ThemedSurfaceRole.TILE,
-                shape = CircleShape,
                 containerColor = if (isSelected) {
                     cs.subtleContainerTint(ContainerTone.PRIMARY)
                 } else {
