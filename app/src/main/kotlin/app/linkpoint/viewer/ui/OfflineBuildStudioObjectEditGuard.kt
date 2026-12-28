@@ -2,14 +2,20 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -438,4 +444,70 @@ internal fun OfflineBuildStudioDiscardEditsDialog(
         confirmTestTag = "build_studio_discard_confirm",
         dismissTestTag = "build_studio_discard_cancel",
     )
+}
+
+internal class BuildStudioFocusCoordinator {
+    var activeFocusRequester: FocusRequester? = null
+    var activeFocusKey: Any? = null
+    var isLayoutTransitioning: Boolean = false
+}
+
+internal val LocalBuildStudioFocusCoordinator = compositionLocalOf<BuildStudioFocusCoordinator?> { null }
+
+@Composable
+internal fun Modifier.preserveBuildStudioFocus(focusKey: Any? = null): Modifier {
+    val coordinator = LocalBuildStudioFocusCoordinator.current ?: return this
+    val requester = remember { FocusRequester() }
+    DisposableEffect(coordinator, requester, focusKey) {
+        if (focusKey != null && coordinator.activeFocusKey == focusKey) {
+            coordinator.activeFocusRequester = requester
+            val _ = runCatching { requester.requestFocus() }
+        }
+        onDispose {
+            if (coordinator.activeFocusRequester === requester) {
+                coordinator.activeFocusRequester = null
+            }
+            if (focusKey != null && coordinator.activeFocusKey == focusKey && !coordinator.isLayoutTransitioning) {
+                coordinator.activeFocusKey = null
+            }
+        }
+    }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged { focusState ->
+            if (focusState.isFocused) {
+                coordinator.activeFocusRequester = requester
+                coordinator.activeFocusKey = focusKey
+            } else if (coordinator.activeFocusRequester === requester && !coordinator.isLayoutTransitioning) {
+                coordinator.activeFocusRequester = null
+                if (coordinator.activeFocusKey == focusKey) {
+                    coordinator.activeFocusKey = null
+                }
+            }
+        }
+}
+
+@Composable
+internal fun OfflineBuildStudioEditLinkedBarHost(
+    state: OfflineBuildStudioState,
+    selectedPrim: SimObject?,
+    runGuardedAction: (() -> Unit) -> Unit,
+) {
+    if (selectedPrim == null) return
+    val linksetMembers = remember(selectedPrim.localId, state.revision) {
+        state.scene.linksetMembers(selectedPrim)
+    }
+    if (linksetMembers.size >= 2) {
+        BuildStudioEditLinkedBar(
+            liveSelectedObject = selectedPrim,
+            linksetMembers = linksetMembers,
+            editLinkedEnabled = state.editLinkedEnabled,
+            onToggleEditLinked = { enabled ->
+                runGuardedAction { state.toggleEditLinked(enabled) }
+            },
+            onSelectObject = { next ->
+                runGuardedAction { state.selectPrim(next.localId) }
+            },
+        )
+    }
 }

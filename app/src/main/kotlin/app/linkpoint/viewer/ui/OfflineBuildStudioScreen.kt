@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,9 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -82,7 +78,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -2662,47 +2657,6 @@ internal fun OfflineBuildStudioScreen(
     )
 }
 
-private class BuildStudioFocusCoordinator {
-    var activeFocusRequester: FocusRequester? = null
-    var activeFocusKey: Any? = null
-    var isLayoutTransitioning: Boolean = false
-}
-
-private val LocalBuildStudioFocusCoordinator = compositionLocalOf<BuildStudioFocusCoordinator?> { null }
-
-@Composable
-internal fun Modifier.preserveBuildStudioFocus(focusKey: Any? = null): Modifier {
-    val coordinator = LocalBuildStudioFocusCoordinator.current ?: return this
-    val requester = remember { FocusRequester() }
-    DisposableEffect(coordinator, requester, focusKey) {
-        if (focusKey != null && coordinator.activeFocusKey == focusKey) {
-            coordinator.activeFocusRequester = requester
-            val _ = runCatching { requester.requestFocus() }
-        }
-        onDispose {
-            if (coordinator.activeFocusRequester === requester) {
-                coordinator.activeFocusRequester = null
-            }
-            if (focusKey != null && coordinator.activeFocusKey == focusKey && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusKey = null
-            }
-        }
-    }
-    return this
-        .focusRequester(requester)
-        .onFocusChanged { focusState ->
-            if (focusState.isFocused) {
-                coordinator.activeFocusRequester = requester
-                coordinator.activeFocusKey = focusKey
-            } else if (coordinator.activeFocusRequester === requester && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusRequester = null
-                if (coordinator.activeFocusKey == focusKey) {
-                    coordinator.activeFocusKey = null
-                }
-            }
-        }
-}
-
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> R.string.offline_dressing_room_light_soft_studio
     DressingRoomLightingPreset.WARM_PORTRAIT -> R.string.offline_dressing_room_light_warm_portrait
@@ -2894,30 +2848,5 @@ internal fun OfflineBuildViewportControlBar(
                     .testTag("offline_build_viewport_inspect_ar"),
             )
         }
-    }
-}
-
-@Composable
-private fun OfflineBuildStudioEditLinkedBarHost(
-    state: OfflineBuildStudioState,
-    selectedPrim: SimObject?,
-    runGuardedAction: (() -> Unit) -> Unit,
-) {
-    if (selectedPrim == null) return
-    val linksetMembers = remember(selectedPrim.localId, state.revision) {
-        state.scene.linksetMembers(selectedPrim)
-    }
-    if (linksetMembers.size >= 2) {
-        BuildStudioEditLinkedBar(
-            liveSelectedObject = selectedPrim,
-            linksetMembers = linksetMembers,
-            editLinkedEnabled = state.editLinkedEnabled,
-            onToggleEditLinked = { enabled ->
-                runGuardedAction { state.toggleEditLinked(enabled) }
-            },
-            onSelectObject = { next ->
-                runGuardedAction { state.selectPrim(next.localId) }
-            },
-        )
     }
 }
