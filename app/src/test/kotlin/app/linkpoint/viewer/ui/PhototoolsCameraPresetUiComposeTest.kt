@@ -56,6 +56,8 @@ class PhototoolsCameraPresetUiComposeTest {
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_presets").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val input = composeRule.onNodeWithTag("phototools_camera_preset_name_input")
         input.performScrollTo().assertIsDisplayed()
@@ -116,6 +118,8 @@ class PhototoolsCameraPresetUiComposeTest {
         }
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_presets").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Save two auto-named shots with blank input
@@ -201,6 +205,8 @@ class PhototoolsCameraPresetUiComposeTest {
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_rail").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Select two keyframes from saved bookmarks
         composeRule.onNodeWithTag("phototools_rail_keyframe_bm_start").performScrollTo().performClick()
@@ -261,6 +267,8 @@ class PhototoolsCameraPresetUiComposeTest {
         }
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_rail").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // With zero bookmarks and no preset selected, Preview, Record, and Save are disabled.

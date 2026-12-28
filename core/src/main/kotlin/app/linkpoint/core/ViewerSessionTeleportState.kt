@@ -36,6 +36,8 @@ internal class ViewerSessionTeleportState {
 
     @Volatile var preservedFailedTeleportIsLandmark: Boolean = false
 
+    @Volatile var preservedFailedTeleportLureSenderId: UUID? = null
+
     @Volatile var teleportCancelled: Boolean = false
 
     @Volatile var lastTeleportProgressMessage: String = ""
@@ -189,6 +191,11 @@ internal var ViewerSession.preservedFailedTeleportIsLandmark: Boolean
     get() = teleportState.preservedFailedTeleportIsLandmark
     set(value) {
         teleportState.preservedFailedTeleportIsLandmark = value
+    }
+internal var ViewerSession.preservedFailedTeleportLureSenderId: UUID?
+    get() = teleportState.preservedFailedTeleportLureSenderId
+    set(value) {
+        teleportState.preservedFailedTeleportLureSenderId = value
     }
 internal var ViewerSession.teleportCancelled: Boolean
     get() = teleportState.teleportCancelled

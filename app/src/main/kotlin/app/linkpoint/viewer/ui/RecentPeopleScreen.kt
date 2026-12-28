@@ -413,6 +413,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             showDetail = activePerson != null,
             onDismissDetail = { selectedPersonId = null },
             detailSheetTitle = detailSheetTitle,
+            layoutKey = isExpanded,
             primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight() },
             detailTwoPaneModifier = {
                 Modifier

@@ -62,21 +62,29 @@ internal fun DiagnosticsTelemetryBreakdownSection(
         )
         MovableTwoPaneContainer(
             useTwoPane = useTwoColumn,
-            modifier = Modifier.fillMaxWidth(),
-            twoPaneModifier = Modifier.testTag("diagnostics_breakdown_two_column"),
-            stackedModifier = Modifier.testTag("diagnostics_breakdown_single_column"),
+            layoutKey = useTwoColumn,
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .testTag("diagnostics_breakdown_two_column"),
+            stackedModifier = Modifier
+                .fillMaxWidth()
+                .testTag("diagnostics_breakdown_single_column"),
+            primaryTwoPaneModifier = { Modifier.weight(1f) },
+            secondaryTwoPaneModifier = { Modifier.weight(1f) },
+            primaryStackedModifier = { Modifier.fillMaxWidth() },
+            secondaryStackedModifier = { Modifier.fillMaxWidth() },
             horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
             verticalAlignment = Alignment.Top,
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-            primaryContent = { paneMod ->
+            primaryContent = { paneModifier ->
                 SimulatorPhysicsBreakdownCard(
                     simTelemetry = simTelemetry,
                     region = region,
                     isLive = isLive,
-                    modifier = paneMod,
+                    modifier = paneModifier,
                 )
             },
-            secondaryContent = { paneMod ->
+            secondaryContent = { paneModifier ->
                 NetworkProtocolBreakdownCard(
                     networkTelemetry = networkTelemetry,
                     region = region,
@@ -84,7 +92,7 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     isLive = isLive,
                     simTelemetry = simTelemetry,
                     assetTelemetry = assetTelemetry,
-                    modifier = paneMod,
+                    modifier = paneModifier,
                 )
             },
         )

@@ -2035,7 +2035,6 @@
     <string name="shell_notification_center_send_teleport">Отправить телепорт</string>
     <string name="shell_notification_center_show_all">Показать все</string>
     <string name="shell_notification_center_submit">Отправить</string>
-    <string name="shell_notification_center_teleport_now">Телепортироваться</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Открыть полный экран уведомлений</string>
     <string name="shell_notification_hub_empty_im">Нет социальных или интерактивных уведомлений</string>

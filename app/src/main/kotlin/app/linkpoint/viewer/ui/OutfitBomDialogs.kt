@@ -331,8 +331,10 @@ fun AttachmentPointPickerDialog(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 300.dp),
+                .adaptiveDialogListHeight(
+                    columnScope = this,
+                    unifiedScrollMaxHeight = 300.dp,
+                ),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
                 val blockReason = pointBlockReason?.invoke(ptId, addMode)
