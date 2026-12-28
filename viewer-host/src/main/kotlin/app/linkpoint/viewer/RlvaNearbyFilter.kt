@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,10 @@ class RlvaNearbyFilter(
 ) {
     private fun evaluateCanShowNearby(): Boolean = !rlvaEnabled.value || canShowNearbyProvider()
 
-    private fun evaluateVisibleNearby(): List<NearbyAvatar> = if (evaluateCanShowNearby()) rawNearby.value else emptyList()
+    private fun evaluateVisibleNearby(): List<NearbyAvatar> = filter(
+        nearby = rawNearby.value,
+        canShowNearby = evaluateCanShowNearby(),
+    )
 
     /**
      * `true` when nearby avatars may be shown (either RLVa is disabled or `@shownearby=n` is not
@@ -44,9 +48,33 @@ class RlvaNearbyFilter(
     val visibleNearby: StateFlow<List<NearbyAvatar>> = DerivedStateFlow(
         getValue = ::evaluateVisibleNearby,
         upstream = combine(rawNearby, rlvaEnabled, rlvaRestrictions) { nearby, enabled, _ ->
-            if (!enabled || canShowNearbyProvider()) nearby else emptyList()
+            filter(
+                nearby = nearby,
+                canShowNearby = !enabled || canShowNearbyProvider(),
+            )
         }.distinctUntilChanged(),
     )
+
+    companion object {
+        fun canShowNearby(
+            rlvaEnabled: Boolean,
+            rlva: RlvaEngine,
+        ): Boolean = !rlvaEnabled || rlva.canShowNearby()
+
+        fun filter(
+            nearby: List<NearbyAvatar>,
+            canShowNearby: Boolean,
+        ): List<NearbyAvatar> = if (canShowNearby) nearby else emptyList()
+
+        fun filter(
+            nearby: List<NearbyAvatar>,
+            rlvaEnabled: Boolean,
+            rlva: RlvaEngine,
+        ): List<NearbyAvatar> = filter(
+            nearby = nearby,
+            canShowNearby = canShowNearby(rlvaEnabled = rlvaEnabled, rlva = rlva),
+        )
+    }
 }
 
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)

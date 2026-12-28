@@ -104,7 +104,8 @@ internal fun BoxScope.WorldMinimapHud(
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
     }
-    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames) {
+    LaunchedEffect(trackedAvatarId, trackedAvatar?.x, trackedAvatar?.y, trackedAvatar?.z, rlvaCanShowNames, canShowNearby) {
+        if (!canShowNearby) return@LaunchedEffect
         val av = trackedAvatar ?: return@LaunchedEffect
         val label = if (!rlvaCanShowNames) {
             MinimapAccessibility.MASKED_RESIDENT_NAME

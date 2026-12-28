@@ -7,6 +7,7 @@ import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.griefGuard
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.net.Messages
@@ -23,15 +24,19 @@ import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.audio.CommuteBriefingController
 import app.linkpoint.viewer.audio.CommuteBriefingStrings
 import app.linkpoint.viewer.data.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,6 +46,8 @@ import java.io.File
 import java.util.UUID
 
 interface ViewerHostSocialPresenceDomain {
+    val canShowNearby: StateFlow<Boolean>
+    val visibleNearby: StateFlow<List<NearbyAvatar>>
     val groupChatSilence: StateFlow<GroupChatSilenceState>
     fun isGroupMuted(
         groupId: UUID,
@@ -261,6 +268,49 @@ internal class ViewerHostSocialPresenceDomainImpl(
     internal val _groupChatSilence = MutableStateFlow(
         GroupChatSilenceState(persisted = prefs.loadGroupChatMuteRules()),
     )
+
+    private val rlvaPolicyScope by lazy {
+        CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined)
+    }
+
+    /**
+     * Reactive RLVa `@shownearby` permission for user-facing, search, MCP, and companion surfaces.
+     */
+    override val canShowNearby: StateFlow<Boolean> by lazy {
+        combine(
+            host.rlvaEnabled,
+            session.rlvaRestrictions,
+        ) { rlvaOn, _ ->
+            RlvaNearbyFilter.canShowNearby(rlvaEnabled = rlvaOn, rlva = session.rlva)
+        }.stateIn(
+            scope = rlvaPolicyScope,
+            started = SharingStarted.Eagerly,
+            initialValue = RlvaNearbyFilter.canShowNearby(
+                rlvaEnabled = host.rlvaEnabled.value,
+                rlva = session.rlva,
+            ),
+        )
+    }
+
+    /**
+     * Policy-filtered nearby avatar list for UI, search, MCP, and companion consumers.
+     * Raw [app.linkpoint.core.ViewerSession.nearby] stays intact for protocol and rendering state.
+     */
+    override val visibleNearby: StateFlow<List<NearbyAvatar>> by lazy {
+        combine(
+            session.nearby,
+            canShowNearby,
+        ) { nearby, allowed ->
+            RlvaNearbyFilter.filter(nearby = nearby, canShowNearby = allowed)
+        }.stateIn(
+            scope = rlvaPolicyScope,
+            started = SharingStarted.Eagerly,
+            initialValue = RlvaNearbyFilter.filter(
+                nearby = session.nearby.value,
+                canShowNearby = canShowNearby.value,
+            ),
+        )
+    }
 
     /** Single reactive source of truth for per-group chat mute and timed snooze rules. */
     override val groupChatSilence: StateFlow<GroupChatSilenceState> = _groupChatSilence.asStateFlow()

@@ -34,8 +34,8 @@ import java.util.UUID
  *   (or Privacy Shield) forbids names.
  * - [hideLocation] redacts location details in teleport lure and teleport request previews via
  *   [PrivacyShieldPolicy.redactLocation] when RLVa `@showloc` (or Privacy Shield) forbids location.
- * - [hideNearby] suppresses nearby avatar snapshots when RLVa `@shownearby=n` (or Privacy Shield)
- *   forbids nearby presence.
+ * - [hideNearby] suppresses nearby avatar entries and counts in radar snapshots when RLVa
+ *   `@shownearby=n` (or Privacy Shield) forbids showing nearby avatars.
  */
 data class WearCompanionPrivacyPolicy(
     val privacyShieldActive: Boolean = false,

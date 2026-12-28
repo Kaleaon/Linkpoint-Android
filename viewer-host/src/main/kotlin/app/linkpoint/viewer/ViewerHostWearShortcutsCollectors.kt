@@ -81,12 +81,12 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         rlvaEnabled,
         session.rlvaRestrictions,
         canShowNearby,
-    ) { shieldActive, rlvaOn, _, canShowNearbyAllowed ->
+    ) { shieldActive, rlvaOn, _, showNearby ->
         WearCompanionPrivacyPolicy.resolve(
             privacyShieldActive = shieldActive,
             canShowNames = !rlvaOn || session.rlva.canShowNames(),
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
-            canShowNearby = canShowNearbyAllowed,
+            canShowNearby = showNearby,
         )
     }.distinctUntilChanged()
     scope.launch {

@@ -486,6 +486,7 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
@@ -1470,14 +1471,14 @@ fun AreaSearchPanel(
             initialDraft = filterDraft,
             includeObjects = includeObjects,
             includeAvatars = effectiveIncludeAvatars,
-            canShowNearby = canShowNearby,
             onlyHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
+            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
             onToggleOnlyLights = { onlyLights = !onlyLights },
             onToggleFreezeOrder = { freezeOrder = !freezeOrder },

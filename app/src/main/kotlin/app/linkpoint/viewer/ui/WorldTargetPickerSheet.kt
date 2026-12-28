@@ -195,6 +195,7 @@ internal fun WorldTargetPickerSheet(
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val objectProperties by session.objectProperties.collectAsStateWithLifecycle()
     val friends by session.friends.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -202,6 +203,11 @@ internal fun WorldTargetPickerSheet(
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.OBJECTS
+    } else {
+        selectedFilter
+    }
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
@@ -217,7 +223,6 @@ internal fun WorldTargetPickerSheet(
     }
 
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
-    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
         TargetPickerFilter.ALL
     } else {
@@ -263,8 +268,11 @@ internal fun WorldTargetPickerSheet(
     WorldTargetPickerSheetContent(
         entries = entries,
         selectedFilter = effectiveFilter,
-        onSelectFilter = { selectedFilter = it },
-        canShowNearby = canShowNearby,
+        onSelectFilter = { next ->
+            if (canShowNearby || next != TargetPickerFilter.AVATARS) {
+                selectedFilter = next
+            }
+        },
         onSelectEntry = { entry ->
             val liveHit = resolveLiveTargetPickHit(
                 scene = session.scene,
@@ -278,6 +286,7 @@ internal fun WorldTargetPickerSheet(
         onOpenAreaSearch = onOpenAreaSearch,
         onClose = onClose,
         embeddedInSheet = embeddedInSheet,
+        canShowNearby = canShowNearby,
         modifier = modifier,
     )
 }
@@ -343,7 +352,8 @@ internal fun WorldTargetPickerSheetContent(
             )
             TargetPickerFilterChip(
                 label = stringResource(R.string.world_area_search_avatars),
-                selected = selectedFilter == TargetPickerFilter.AVATARS,
+                selected = canShowNearby && selectedFilter == TargetPickerFilter.AVATARS,
+                enabled = canShowNearby,
                 onClick = { onSelectFilter(TargetPickerFilter.AVATARS) },
                 enabled = canShowNearby,
                 modifier = Modifier.testTag("world_target_picker_filter_avatars"),
