@@ -324,7 +324,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
-                "wear": False,
+                "wear": True,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -1021,11 +1021,37 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"], flags)
                 self.assertTrue(flags["mockgrid"], flags)
                 self.assertTrue(flags["app"], flags)
-                self.assertFalse(flags["wear"], flags)
+                self.assertTrue(flags["wear"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
+
+    def test_app_test_shard_timings_triggers_core_and_app_without_unrelated_jobs(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/app_test_shard_timings.json"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "firestore_rules": False,
+                "spotless": False,
+                "spotless_full": False,
+                "android_spotless": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": True,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
 
     def test_wall_clock_polling_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]

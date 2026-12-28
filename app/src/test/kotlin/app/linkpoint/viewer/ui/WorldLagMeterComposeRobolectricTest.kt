@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.zIndex
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.diagnostics.LagSeverity
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.tools.HopItinerary
@@ -1516,5 +1517,119 @@ class WorldLagMeterComposeRobolectricTest {
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun cyberpunkLagFillFractionMatchesPipBoyGaugeSegmentsAndStaleRules() {
+        val segmentCount = 8
+        for (severity in LagSeverity.entries) {
+            for (isLive in listOf(true, false)) {
+                val fraction = resolveCyberpunkLagFillFraction(severity = severity, isLive = isLive)
+                val pipBoySegments = resolvePipBoyLagGaugeSegments(
+                    severity = severity,
+                    isLive = isLive,
+                    segmentCount = segmentCount,
+                )
+                assertEquals(
+                    "Cyberpunk fill fraction for $severity (isLive=$isLive) must match Pip-Boy segments",
+                    pipBoySegments.toFloat() / segmentCount.toFloat(),
+                    fraction,
+                    0.0001f,
+                )
+            }
+        }
+        assertEquals(1f, resolveCyberpunkLagFillFraction(LagSeverity.NORMAL, isLive = true), 0.0001f)
+        assertEquals(0.5f, resolveCyberpunkLagFillFraction(LagSeverity.WARNING, isLive = true), 0.0001f)
+        assertEquals(0.25f, resolveCyberpunkLagFillFraction(LagSeverity.CRITICAL, isLive = true), 0.0001f)
+        assertEquals(0f, resolveCyberpunkLagFillFraction(LagSeverity.UNKNOWN, isLive = true), 0.0001f)
+        assertEquals(0f, resolveCyberpunkLagFillFraction(LagSeverity.NORMAL, isLive = false), 0.0001f)
+    }
+
+    @Test
+    fun lagMeterAccentHeightReservesVerticalBudgetForCyberpunkAndStackedHeights() {
+        assertEquals(
+            lagMeterAccentHeight(NavChrome.PIP_BOY, clampedScale = 1f, compactBudget = true),
+            lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1f, compactBudget = true),
+        )
+        assertEquals(5.dp, lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1f, compactBudget = true))
+        assertEquals(
+            lagMeterAccentHeight(NavChrome.STARGATE_COMMAND, clampedScale = 1.25f, compactBudget = false),
+            lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1.25f, compactBudget = false),
+        )
+        assertEquals(12.5.dp, lagMeterAccentHeight(NavChrome.CYBERPUNK, clampedScale = 1.25f, compactBudget = false))
+        assertEquals(0.dp, lagMeterAccentHeight(NavChrome.BOTTOM_BAR, clampedScale = 1f, compactBudget = false))
+
+        val cyberHeaderHeight = lagMeterCollapsedHeaderContentHeight(
+            navChrome = NavChrome.CYBERPUNK,
+            clampedScale = 1f,
+            compactBudget = true,
+        )
+        val defaultHeaderHeight = lagMeterCollapsedHeaderContentHeight(
+            navChrome = NavChrome.BOTTOM_BAR,
+            clampedScale = 1f,
+            compactBudget = true,
+        )
+        assertEquals(defaultHeaderHeight + 5.dp, cyberHeaderHeight)
+
+        val budget = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 220.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = true,
+            perfMonitorExpanded = false,
+            lagMeterCollapsedHeaderHeight = cyberHeaderHeight,
+            perfMonitorCollapsedHeaderHeight = perfMonitorCollapsedHeaderContentHeight(
+                navChrome = NavChrome.CYBERPUNK,
+                clampedScale = 1f,
+                compactBudget = true,
+            ),
+        )
+        assertTrue(
+            "Allocated Cyberpunk lag meter max height (${budget.lagMeterMaxHeight}) must accommodate header ($cyberHeaderHeight)",
+            budget.lagMeterMaxHeight >= cyberHeaderHeight,
+        )
+    }
+
+    @Test
+    fun cyberpunkLagMeterOverlayRendersHeaderRuleAndTelemetryCardsOn360dpPhone() {
+        val nowMs = 50_000L
+        val topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = 56.dp)
+        val slot1MaxWidth = computeTopStartAvailableWidth(
+            viewportWidthDp = 360.dp,
+            topStartEndPadding = topStartEndPadding,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = LayoutPacks.CYBERPUNK) {
+                Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                    WorldLagMeterOverlay(
+                        worldStats = sampleWorldStats(),
+                        simTelemetry = sampleServerLagTelemetry(nowMs),
+                        regionName = "Bay City - Rollers",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        maxWidth = slot1MaxWidth,
+                        initialExpanded = false,
+                        nowMsOverride = nowMs,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_cyberpunk_telemetry_rule").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_causes_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_section").assertIsDisplayed()
     }
 }
