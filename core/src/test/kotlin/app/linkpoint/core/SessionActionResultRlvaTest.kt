@@ -41,7 +41,7 @@ class SessionActionResultRlvaTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun createConnectedSession(scope: CoroutineScope): ViewerSession {
-        val session = ViewerSession(http = fakeHttp(), scope = scope)
+        val session = createTestViewerSession(http = fakeHttp(), scope = scope)
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
         val login = LoginResult(
