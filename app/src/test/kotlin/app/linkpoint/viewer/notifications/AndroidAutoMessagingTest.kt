@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.ViewerSession
@@ -30,8 +31,10 @@ import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -48,8 +51,16 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class AndroidAutoMessagingTest {
 
+    private val managedScopes = ArrayList<CoroutineScope>()
+
     private lateinit var context: Context
     private lateinit var notificationManager: NotificationManager
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @Before
     fun setUp() {
@@ -348,7 +359,7 @@ class AndroidAutoMessagingTest {
         var canShowNames = false
         var canSendIm = false
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -460,12 +471,263 @@ class AndroidAutoMessagingTest {
         val shieldPosted = shadowOf(notificationManager).getNotification(7110)
         assertNotNull(shieldPosted)
         assertEquals(NotificationCompat.CATEGORY_ERROR, shieldPosted.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldPosted.visibility)
         assertEquals(
             context.getString(R.string.privacy_shield_redacted_chat_sender),
             shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
         )
         assertEquals(expectedBlockedText, shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
         assertTrue(compatActionsOf(shieldPosted).none { !it.remoteInputs.isNullOrEmpty() })
+    }
+
+    @Test
+    fun postDirectReplySentRedactsContentSuppressesBubblesAndAppliesPrivateVisibilityUnderPrivacyShield() {
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        var shieldActive = false
+        var privacyChecks = 0
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = {
+                privacyChecks++
+                shieldActive
+            },
+        )
+
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
+            replyText = "Meet me at secret parcel 42",
+            notificationId = 7112,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        // With Privacy Shield active: redact title, body, sender, suppress bubbles/shortcuts and inline Reply.
+        shieldActive = true
+        privacyChecks = 0
+        poster.postDirectReplySent(request, senderName = "SecretAvatar", timestampMs = 12_000L)
+        assertEquals(1, privacyChecks)
+
+        val shieldPosted = shadowOf(notificationManager).getNotification(7112)
+        assertNotNull(shieldPosted)
+        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
+        val selfLabel = context.getString(R.string.notif_direct_reply_you)
+
+        assertEquals(NotificationCompat.CATEGORY_MESSAGE, shieldPosted.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldPosted.visibility)
+        val shieldExtraTitle = shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        assertTrue(shieldExtraTitle.startsWith(redactedSender))
+        assertFalse(shieldExtraTitle.contains("Alice"))
+        assertFalse(shieldExtraTitle.contains("SecretAvatar"))
+        assertEquals(redactedBody, shieldPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertNull(shieldPosted.bubbleMetadata)
+        assertNull(shieldPosted.shortcutId)
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == "conv_im_$peerId" })
+
+        val shieldStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shieldPosted)
+        assertNotNull(shieldStyle)
+        assertEquals(redactedSender, shieldStyle!!.conversationTitle?.toString())
+        assertEquals(1, shieldStyle.messages.size)
+        assertEquals(redactedBody, shieldStyle.messages.single().text.toString())
+        assertEquals(selfLabel, shieldStyle.messages.single().person?.name?.toString())
+        assertFalse(shieldStyle.messages.single().text.toString().contains("secret parcel"))
+
+        val shieldActions = compatActionsOf(shieldPosted)
+        assertFalse(shieldActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
+        assertTrue(shieldActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+
+        // With Privacy Shield inactive: keep plaintext title, body, sender, bubble/shortcut, and inline Reply.
+        shieldActive = false
+        privacyChecks = 0
+        poster.postDirectReplySent(request.copy(notificationId = 7113), senderName = "SecretAvatar", timestampMs = 13_000L)
+        assertEquals(1, privacyChecks)
+
+        val normalPosted = shadowOf(notificationManager).getNotification(7113)
+        assertNotNull(normalPosted)
+        assertTrue(
+            normalPosted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty().startsWith("Alice"),
+        )
+        assertEquals("Meet me at secret parcel 42", normalPosted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertEquals("conv_im_$peerId", normalPosted.shortcutId)
+        assertNotNull(normalPosted.bubbleMetadata)
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == "conv_im_$peerId" })
+
+        val normalStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(normalPosted)
+        assertNotNull(normalStyle)
+        assertEquals("Alice", normalStyle!!.conversationTitle?.toString())
+        assertEquals("Meet me at secret parcel 42", normalStyle.messages.single().text.toString())
+        assertEquals("SecretAvatar", normalStyle.messages.single().person?.name?.toString())
+
+        val normalActions = compatActionsOf(normalPosted)
+        assertTrue(normalActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
+        assertTrue(normalActions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+    }
+
+    @Test
+    fun shieldActivationCancelsStandalonePlaintextResultsAndRepostsTrackedConversation() {
+        var shieldActive = false
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            ioDispatcher = Dispatchers.Unconfined,
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val peer = UUID.randomUUID()
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peer, sessionId = peer, peerName = "Fixture Peer"),
+            replyText = "Fixture reply",
+            notificationId = 7300,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        try {
+            poster.postDirectReplySent(request, "Fixture Self", 10_000L)
+            poster.postDirectReplyQueued(request.copy(notificationId = 7301), "Fixture Self", 10_001L, null)
+            poster.postDirectReplyDisconnected(request.copy(notificationId = 7302))
+            poster.postDirectReplyStaleSession(request.copy(notificationId = 7303))
+            poster.postDirectReplyBlocked(request.copy(notificationId = 7304))
+            val unrelatedId = 7305
+            val unrelated = NotificationCompat.Builder(context, BackgroundNotificationChannel.PRIVATE_IM.channelId)
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Unrelated fixture")
+                .build()
+            notificationManager.notify(unrelatedId, unrelated)
+            for (id in 7300..7305) {
+                assertNotNull("Fixture notification $id posted before Shield", shadowOf(notificationManager).getNotification(id))
+            }
+            assertTrue(manager.store.activeConversations().isEmpty())
+
+            // Existing activation returned early for the empty store and leaked these cards.
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            for (id in 7300..7304) {
+                assertNull("Standalone unredacted direct result $id must be dismissed", shadowOf(notificationManager).getNotification(id))
+            }
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+
+            // A live tracked card uses its normal redaction/repost path, never cancellation.
+            shieldActive = false
+            manager.onIncomingChatEntry(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peer,
+                    fromName = "Fixture Peer",
+                    text = "Fixture incoming",
+                    sessionId = peer,
+                    timestampMs = 10_002L,
+                ),
+            )
+            val trackedId = manager.store.activeConversations().single().notificationId
+            poster.postDirectReplySent(request.copy(notificationId = trackedId), "Fixture Self", 10_003L)
+            shieldActive = true
+            manager.onPrivacyShieldStateChanged(true)
+            val reposted = shadowOf(notificationManager).getNotification(trackedId)
+            assertNotNull(reposted)
+            val repostedTitle = reposted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+            assertTrue(repostedTitle.startsWith(context.getString(R.string.privacy_shield_redacted_chat_sender)))
+            assertFalse(repostedTitle.contains("Fixture"))
+            assertFalse(reposted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty().contains("Fixture"))
+            assertNotNull(shadowOf(notificationManager).getNotification(unrelatedId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun postDirectReplyDisconnectedAndStaleSessionRedactTitleAndApplyPrivateVisibilityUnderPrivacyShield() {
+        val groupId = UUID.randomUUID()
+        var shieldActive = false
+        var privacyChecks = 0
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = {
+                privacyChecks++
+                shieldActive
+            },
+        )
+
+        val disconnectedRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Secret Builders"),
+            replyText = "On my way",
+            notificationId = 7114,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val staleRequest = disconnectedRequest.copy(notificationId = 7115)
+        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
+        val expectedDisconnectedText = context.getString(R.string.notif_direct_reply_disconnected_text)
+        val expectedReconnectLabel = context.getString(R.string.notif_direct_reply_disconnected_action)
+        val expectedStaleText = context.getString(R.string.notif_direct_reply_session_changed_text)
+
+        // Non-shield parity: plaintext group title preserved.
+        privacyChecks = 0
+        poster.postDirectReplyDisconnected(disconnectedRequest)
+        assertEquals(1, privacyChecks)
+        val normalDisconnected = shadowOf(notificationManager).getNotification(7114)
+        assertNotNull(normalDisconnected)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, normalDisconnected.category)
+        assertEquals("Secret Builders", normalDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(expectedDisconnectedText, normalDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertTrue(compatActionsOf(normalDisconnected).any { it.title?.toString() == expectedReconnectLabel })
+
+        privacyChecks = 0
+        poster.postDirectReplyStaleSession(staleRequest)
+        assertEquals(1, privacyChecks)
+        val normalStale = shadowOf(notificationManager).getNotification(7115)
+        assertNotNull(normalStale)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, normalStale.category)
+        assertEquals("Secret Builders", normalStale.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(expectedStaleText, normalStale.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+
+        // Privacy Shield active: redact title and enforce VISIBILITY_PRIVATE while retaining Reconnect action.
+        shieldActive = true
+        privacyChecks = 0
+        poster.postDirectReplyDisconnected(disconnectedRequest)
+        assertEquals(1, privacyChecks)
+        val shieldDisconnected = shadowOf(notificationManager).getNotification(7114)
+        assertNotNull(shieldDisconnected)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, shieldDisconnected.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldDisconnected.visibility)
+        assertEquals(redactedSender, shieldDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(expectedDisconnectedText, shieldDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertTrue(compatActionsOf(shieldDisconnected).any { it.title?.toString() == expectedReconnectLabel })
+        assertTrue(compatActionsOf(shieldDisconnected).none { !it.remoteInputs.isNullOrEmpty() })
+
+        privacyChecks = 0
+        poster.postDirectReplyStaleSession(staleRequest)
+        assertEquals(1, privacyChecks)
+        val shieldStale = shadowOf(notificationManager).getNotification(7115)
+        assertNotNull(shieldStale)
+        assertEquals(NotificationCompat.CATEGORY_ERROR, shieldStale.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldStale.visibility)
+        assertEquals(redactedSender, shieldStale.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        assertEquals(expectedStaleText, shieldStale.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertTrue(compatActionsOf(shieldStale).none { !it.remoteInputs.isNullOrEmpty() })
     }
 
     @Test
@@ -485,7 +747,7 @@ class AndroidAutoMessagingTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val manager = BackgroundNotificationManager(
             session = session,
@@ -693,11 +955,13 @@ class AndroidAutoMessagingTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun seedUnreadImCount(host: ViewerHost, sessionId: UUID, count: Int) {
-        val backingField = host.session.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
-        val backing = backingField.get(host.session) as MutableMap<UUID, Int>
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply { isAccessible = true }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val backingField = socialState.javaClass.getDeclaredField("unreadImCountsBacking").apply { isAccessible = true }
+        val backing = backingField.get(socialState) as MutableMap<UUID, Int>
         backing[sessionId] = count
-        val flowField = host.session.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
-        val flow = flowField.get(host.session) as MutableStateFlow<Map<UUID, Int>>
+        val flowField = socialState.javaClass.getDeclaredField("_unreadImCounts").apply { isAccessible = true }
+        val flow = flowField.get(socialState) as MutableStateFlow<Map<UUID, Int>>
         flow.value = LinkedHashMap(backing)
     }
 }

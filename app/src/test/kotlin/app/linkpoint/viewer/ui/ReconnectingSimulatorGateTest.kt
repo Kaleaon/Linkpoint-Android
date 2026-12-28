@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -20,10 +22,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -32,38 +32,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 
 class ReconnectingSimulatorGateTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
-
-    private fun readResFile(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/res/$relativePath"),
-            File("app/src/main/res/$relativePath"),
-            File("../app/src/main/res/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun runConnectedSessionActionSkipsAndReportsWhenSessionIsNotConnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -86,7 +65,7 @@ class ReconnectingSimulatorGateTest {
             }
             val scriptOk = runConnectedSessionAction(session, msg, reported::add) {
                 executed = true
-                session.setScriptRunning(UUID.randomUUID(), UUID.randomUUID(), false)
+                val _ = session.setScriptRunning(UUID.randomUUID(), UUID.randomUUID(), false)
             }
             val estateOk = runConnectedSessionAction(session, msg, reported::add) {
                 executed = true
@@ -108,7 +87,7 @@ class ReconnectingSimulatorGateTest {
     fun runConnectedSessionActionRunsWhenConnectedAndCatchesDisconnectRaceCondition() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-reconnect-gate-test").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -171,8 +150,8 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun rootAndBalanceDialogGateRefreshBalanceWhileKeepingCachedDialogOpenable() {
-        val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
-        val paymentModal = readAppSource("app/linkpoint/viewer/ui/LindenPaymentModal.kt")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
+        val paymentModal = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Root.kt must derive isConnected from ConnectionState.CONNECTED",
@@ -198,9 +177,9 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun buildStudioSheetGatesSimulatorControlsAndShowsReconnectingBanner() {
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioPbrSection.kt")
+        val buildStudio = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "BuildStudioSheet must collect session.state",
@@ -230,7 +209,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun lslScriptEditorDialogGatesActionsAndAvoidsOptimisticRunningMutationOnFailure() {
-        val lslEditor = readAppSource("app/linkpoint/viewer/ui/LslScriptEditorDialog.kt")
+        val lslEditor = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "LslScriptEditorDialog must collect host.session.state",
@@ -261,8 +240,8 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun estateToolsSectionGatesSimulatorActionsAndKeepsBroadcastInputActive() {
-        val estate = readAppSource("app/linkpoint/viewer/ui/EstateToolsSection.kt")
-        val stringsShell = readResFile("values/strings_shell.xml")
+        val estate = loadPackage("app", "app.linkpoint.viewer.ui")
+        val stringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
 
         assertTrue(
             "EstateToolsSection must collect host.session.state",
@@ -297,7 +276,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun runConnectedSessionActionGuardsChatSearchTeleportAndPeopleActionsWhenDisconnected() = runBlocking {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -352,7 +331,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun worldActionSheetGuardsMutatingActionsAndShowsReconnectingBanner() {
-        val worldAction = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val worldAction = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldActionSheet must collect session.state",
@@ -390,9 +369,10 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun chatScreenGatesActionsShowsBannerAndPreservesDraftsWhenDisconnected() {
-        val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") +
-            "\n" + readAppSource("app/linkpoint/viewer/ui/GroupsChat.kt") +
-            "\n" + readAppSource("app/linkpoint/viewer/ui/GroupChatPanels.kt")
+        val chat = loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "ChatScreen must collect host.session.state",
@@ -500,7 +480,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun destinationScreensGateTransactionsRefreshAndTeleportActions() {
-        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt")
+        val destinations = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "TransactionsScreen must collect session.state",
@@ -522,7 +502,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun gridSearchScreenGatesTabSwitchSubmitAndInspectorActions() {
-        val gridSearch = readAppSource("app/linkpoint/viewer/ui/GridSearchScreen.kt")
+        val gridSearch = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "GridSearchScreen must collect host.session.state",
@@ -560,7 +540,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun peopleScreensGateFriendsAndRadarMutatingControls() {
-        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val people = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "PeopleScreens must collect host.session.state",
@@ -590,8 +570,8 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun mapScreenGatesSimulatorActionsWhileKeepingLocalControlsInteractive() {
-        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt")
+        val map = loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "MapScreen must collect host.session.state",
@@ -622,7 +602,7 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun placesDrawerGatesLandmarkTeleportAndPreservesDrawerOnFailure() {
-        val places = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
+        val places = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "PlacesDrawer must collect host.session.state",
@@ -727,9 +707,9 @@ class ReconnectingSimulatorGateTest {
         val candidates = filterAddToTaskInventoryCandidates(state, "")
         assertEquals(listOf(normalItem.id), candidates.map { it.id })
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioObjectTab.kt")
+        val buildStudio = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "BuildStudioSheet must guard no-copy moves with !invItem.canOwnerCopy",
             buildStudio.contains("if (!invItem.canOwnerCopy)"),
@@ -744,8 +724,8 @@ class ReconnectingSimulatorGateTest {
                 buildStudio.contains("if (err is CancellationException) throw err"),
         )
 
-        val viewerHost = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val copyFn = viewerHost.substringAfter("suspend fun copyTaskItemToInventory(").substringBefore("fun recordInventoryDelivery(")
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val copyFn = viewerHost.substringAfter("internal suspend fun ViewerHost.copyTaskItemToInventoryImpl(").substringBefore("\n}")
         assertTrue(
             "ViewerHost.copyTaskItemToInventory must route via session.defaultFolderForAssetType(item.assetType)",
             copyFn.contains("session.defaultFolderForAssetType(item.assetType)"),
@@ -759,7 +739,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun runConnectedSessionActionGuardsTouchObjectWhileDisconnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -783,7 +763,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun dispatchQuickTouchSurfacesReconnectingNoticeInsteadOfRlvaBlockedWhenDisconnected() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
@@ -938,7 +918,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun voicePreSessionFailuresPopulateFailureStateInsteadOfFailingSilently() = runBlocking {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,

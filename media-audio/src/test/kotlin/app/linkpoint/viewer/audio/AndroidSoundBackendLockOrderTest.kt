@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.net.Http
@@ -32,15 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
  * and MediaPlayer teardown off the UI thread and outside `synchronized(lock)`.
  */
 class AndroidSoundBackendLockOrderTest {
-    private fun resolveFile(
-        appRel: String,
-        rootRel: String,
-    ): File = listOf(File(appRel), File(rootRel)).first { it.exists() }
-
-    private fun readBackendSource(): String = resolveFile(
-        "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-        "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-    ).readText()
+    private fun readBackendSource(): String = KotlinPackageSourceLookup.readSymbolSource("media-audio", "app.linkpoint.viewer.audio", "AndroidSoundBackend")
 
     @Test
     fun `AndroidSoundBackend never invokes onFinished while holding its internal lock`() {
@@ -149,11 +142,7 @@ class AndroidSoundBackendLockOrderTest {
 
     @Test
     fun `SoundScene never invokes SoundBackend while holding SoundScene lock`() {
-        val sceneSrc =
-            resolveFile(
-                "../core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-                "core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt",
-            ).readText()
+        val sceneSrc = KotlinPackageSourceLookup.readSymbolSource("core", "app.linkpoint.core.audio", "SoundScene")
 
         assertTrue(
             "SoundScene should dispatch backend operations outside synchronized(lock)",
@@ -261,7 +250,9 @@ class AndroidSoundBackendLockOrderTest {
 
     @Test
     fun `evicts least recently used samples beyond 48 and re-verifies before deleting ogg files`() {
-        val harness = TestHarness()
+        val harness = TestHarness(
+            maxPcmCacheBytes = AndroidSoundBackend.MAX_SAMPLES * AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES,
+        )
         try {
             val shortOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 22_050L)
             val ids = (0 until 49).map { UUID.randomUUID() }
@@ -1180,6 +1171,7 @@ class AndroidSoundBackendLockOrderTest {
     // ---- Test doubles and helpers ----
 
     private class TestHarness(
+        maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         maxStagedBytes: Long = AndroidSoundBackend.DEFAULT_MAX_STAGED_BYTES,
         val ioExecutor: ExecutorService =
             Executors.newSingleThreadExecutor { runnable ->
@@ -1230,6 +1222,7 @@ class AndroidSoundBackendLockOrderTest {
                 callbackScheduler = scheduler,
                 ioExecutor = ioExecutor,
                 shutdownIoExecutorOnRelease = true,
+                maxPcmCacheBytes = maxPcmCacheBytes,
                 maxStagedBytes = maxStagedBytes,
             ).also { b ->
                 b.onFinished = { ch -> finishedChannels += ch }

@@ -1,31 +1,25 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests for the dedicated Parcel Objects tab, auto-return timer, selective owner return,
  * Landing Point & Teleport Routing card, and scoped `ParcelUpdateFlags` saves in [ParcelAdminScreen].
  */
 class ParcelObjectsAndLandingUiTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun parcelAdminScreenWiresObjectsTabAutoReturnAndSelectiveOwnerReturn() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt")
-        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Must define ParcelAdminTab.OBJECTS", src.contains("OBJECTS(\"Objects\", labelRes = R.string.enum_parcel_admin_tab_objects)"))
         assertTrue("Must wire objects sub-view to ParcelAdminTab.OBJECTS", src.contains("\"objects\" -> ParcelAdminTab.OBJECTS"))
         assertTrue(
@@ -47,7 +41,7 @@ class ParcelObjectsAndLandingUiTest {
 
     @Test
     fun parcelAdminScreenWiresLandingPointCardAndScopedParcelUpdateFlags() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("Must render Landing Point card in Options tab", src.contains("parcel_landing_card"))
         assertTrue(
             "Must provide Blocked, Landing Point, and Anywhere routing chips",

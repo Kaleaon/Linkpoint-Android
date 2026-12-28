@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,6 +16,7 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -310,7 +309,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                         .semantics { contentDescription = ctx.getString(R.string.shell_error_recovery_send_report_cd) }
                         .testTag("error_recovery_send_endpoint_button"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         stringResource(

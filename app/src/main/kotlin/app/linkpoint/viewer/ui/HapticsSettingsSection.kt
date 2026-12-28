@@ -6,8 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.HapticsFacade
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun WorldAndBeatHapticsSettingsControls(
-    host: ViewerHost,
+    haptics: HapticsFacade,
     hapticsEnabled: Boolean,
     worldHapticsEnabled: Boolean,
     gamepadRumbleEnabled: Boolean,
@@ -36,14 +36,14 @@ internal fun WorldAndBeatHapticsSettingsControls(
             },
         ),
         checked = gamepadRumbleEnabled,
-        onCheckedChange = { enabled -> host.setGamepadRumbleEnabled(enabled) },
+        onCheckedChange = { enabled -> haptics.setGamepadRumbleEnabled(enabled) },
         enabled = hapticsEnabled && worldHapticsEnabled,
         modifier = Modifier.testTag("settings_gamepad_rumble_toggle"),
     )
     ThemedLabeledSlider(
         label = stringResource(R.string.settings_world_haptics_intensity_label),
         value = worldHapticsIntensity,
-        onValueChange = { host.setWorldHapticsIntensity(it) },
+        onValueChange = { haptics.setWorldHapticsIntensity(it) },
         sliderModifier = Modifier.testTag("settings_world_haptics_intensity_slider"),
         valueRange = 0f..1f,
         steps = 9,
@@ -63,12 +63,12 @@ internal fun WorldAndBeatHapticsSettingsControls(
             },
         ),
         checked = worldHapticsQuietMode,
-        onCheckedChange = { enabled -> host.setWorldHapticsQuietMode(enabled) },
+        onCheckedChange = { enabled -> haptics.setWorldHapticsQuietMode(enabled) },
         enabled = hapticsEnabled && worldHapticsEnabled,
         modifier = Modifier.testTag("settings_world_haptics_quiet_mode_toggle"),
     )
     MusicBeatHapticsSettingsControls(
-        host = host,
+        haptics = haptics,
         hapticsEnabled = hapticsEnabled,
         worldHapticsQuietMode = worldHapticsQuietMode,
     )
@@ -80,14 +80,14 @@ internal fun WorldAndBeatHapticsSettingsControls(
  */
 @Composable
 internal fun MusicBeatHapticsSettingsControls(
-    host: ViewerHost,
+    haptics: HapticsFacade,
     hapticsEnabled: Boolean,
     worldHapticsQuietMode: Boolean,
     toggleTestTag: String = "settings_beat_haptics_toggle",
     sliderTestTag: String = "settings_beat_haptics_intensity_slider",
 ) {
-    val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
-    val beatHapticsIntensity by host.musicBeatHapticsIntensity.collectAsStateWithLifecycle()
+    val beatHapticsEnabled by haptics.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
+    val beatHapticsIntensity by haptics.musicBeatHapticsIntensity.collectAsStateWithLifecycle()
     ThemedSwitchRow(
         title = stringResource(R.string.settings_music_beat_haptics_title),
         summary = stringResource(
@@ -98,14 +98,14 @@ internal fun MusicBeatHapticsSettingsControls(
             },
         ),
         checked = beatHapticsEnabled,
-        onCheckedChange = { enabled -> host.setMusicBeatHapticsEnabled(enabled) },
+        onCheckedChange = { enabled -> haptics.setMusicBeatHapticsEnabled(enabled) },
         enabled = hapticsEnabled,
         modifier = Modifier.testTag(toggleTestTag),
     )
     ThemedLabeledSlider(
         label = stringResource(R.string.settings_music_beat_haptics_intensity_label),
         value = beatHapticsIntensity,
-        onValueChange = { host.setMusicBeatHapticsIntensity(it) },
+        onValueChange = { haptics.setMusicBeatHapticsIntensity(it) },
         sliderModifier = Modifier.testTag(sliderTestTag),
         valueRange = 0f..1f,
         steps = 9,
@@ -120,11 +120,11 @@ internal fun MusicBeatHapticsSettingsControls(
  * Beat-reactive parcel music haptics controls wired for [SoundScreen].
  */
 @Composable
-internal fun SoundScreenBeatHapticsControls(host: ViewerHost) {
-    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
-    val quietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
+internal fun SoundScreenBeatHapticsControls(haptics: HapticsFacade) {
+    val hapticsEnabled by haptics.hapticFeedbackEnabled.collectAsStateWithLifecycle()
+    val quietMode by haptics.worldHapticsQuietMode.collectAsStateWithLifecycle()
     MusicBeatHapticsSettingsControls(
-        host = host,
+        haptics = haptics,
         hapticsEnabled = hapticsEnabled,
         worldHapticsQuietMode = quietMode,
         toggleTestTag = "sound_beat_haptics_switch",
