@@ -24,6 +24,7 @@ import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -2432,8 +2433,9 @@ class StudioPlanRezzerTest {
                 uploadedMaterialJson.any { it.contains(expectedServerTex) },
             )
         }
-        // Coalesced manifest saves: 1 after Phase 1 + 1 after Phase 2 + 1 for the single prim = 3 (not 13).
-        assertEquals(3, recordingStore.savedManifests.size)
+        // Coalesced manifest saves: 1 after Phase 1 + 1 after Phase 2 + 1 immediate in Phase 3 +
+        // 1 after Phase 3.25 PBR Apply chunk + 1 after Phase 3.25 sync-hash promotion = 5 (not 15).
+        assertEquals(5, recordingStore.savedManifests.size)
         // Monotonic progress steps across concurrent uploads.
         assertTrue(progressEvents.isNotEmpty())
         for (i in 1 until progressEvents.size) {
@@ -2630,8 +2632,9 @@ class StudioPlanRezzerTest {
                 )
             }
             assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
-            // 1 save after Phase 1 + 1 save after Phase 2 + 1 save for the single prim = 3 saves.
-            assertEquals(3, recordingStore.saveThreads.size)
+            // 1 save after Phase 1 + 1 save after Phase 2 + 1 immediate in Phase 3 +
+            // 1 after Phase 3.25 PBR Apply chunk + 1 after Phase 3.25 sync-hash promotion = 5 saves.
+            assertEquals(5, recordingStore.saveThreads.size)
             assertTrue(
                 "FileStudioBuildSyncManifestStore.save ran on simulated Main thread: ${recordingStore.saveThreads}",
                 recordingStore.saveThreads.none { it == "test-main-ui-thread" },
@@ -6602,6 +6605,284 @@ class StudioPlanRezzerTest {
                 manifestAfterRetry.prims[id]!!.lastSyncedPropertyHash.isNotEmpty(),
             )
         }
+    }
+
+    @Test
+    fun processDeathMidPhase3ForMaterialBuildResumesWithoutDuplicatePrims() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val firstRunStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_process_death_phase3"
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = false)
+        val firstCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = firstRunStore,
+            accountScope = accountScope,
+        )
+
+        var survivingManifest: StudioBuildSyncManifest? = null
+        val firstOutcome = firstCoordinator.rezOrReconcileTrustedProject(
+            project = project,
+            onProgress = { progress ->
+                if (progress.phase == StudioPlanRezPhase.REZZING_PRIMS &&
+                    progress.rezzedPrimsCount == 25 &&
+                    survivingManifest == null
+                ) {
+                    // Inspect disk state directly mid-Phase 3 before `finally` can execute.
+                    val onDisk = requireNotNull(
+                        firstRunStore.load(accountScope, project.manifest.projectId, regionId),
+                    )
+                    assertEquals(
+                        "All 25 already-rezzed material prims must be persisted before prim 26 rezzes",
+                        25,
+                        onDisk.prims.size,
+                    )
+                    for (id in 1L..25L) {
+                        val record = requireNotNull(onDisk.prims[id])
+                        assertTrue("Expected confirmed gridFullId for prim $id", record.gridFullId.isNotEmpty())
+                        assertEquals(
+                            "Pending material prim $id must persist empty lastSyncedPropertyHash",
+                            "",
+                            record.lastSyncedPropertyHash,
+                        )
+                    }
+                    survivingManifest = onDisk
+                    // Halt the first coordinator before prim 26 rezzes; any `finally` write goes to
+                    // `firstRunStore`, never to `survivingStore`.
+                    throw CancellationException("Simulated process death mid-Phase 3")
+                }
+            },
+        )
+        assertTrue("Expected first run to stop mid-Phase 3, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Cancelled)
+        assertEquals(25, session.callLog.count { it.startsWith("rezPrim:") })
+
+        // Simulate fresh app process booting with only the manifest captured before process death.
+        val survivingStore = InMemoryStudioBuildSyncManifestStore()
+        survivingStore.save(requireNotNull(survivingManifest))
+        val resumedCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = survivingStore,
+            accountScope = accountScope,
+        )
+
+        val resumePlan = requireNotNull(resumedCoordinator.planTrustedReconciliation(project))
+        assertFalse("Resuming after Phase 3 process death must not report remote drift", resumePlan.hasConflicts)
+        assertEquals(25, resumePlan.updateCount)
+        assertEquals(25, resumePlan.newCount)
+
+        val resumeOutcome = resumedCoordinator.rezOrReconcileTrustedProject(
+            project = project,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        )
+        assertTrue("Expected Completed on resume, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
+        val completed = resumeOutcome as StudioPlanRezOutcome.Completed
+        assertEquals("Prims 1..25 must be updated in place", 25, completed.updatedCount)
+        assertEquals("Only prims 26..50 must be newly rezzed", 25, completed.rezzedCount)
+        assertEquals("Total rezPrim calls across both runs must be exactly 50 (zero duplicates)", 50, session.callLog.count { it.startsWith("rezPrim:") })
+
+        val finalManifest = requireNotNull(resumedCoordinator.loadTrustedManifest(project))
+        assertEquals(50, finalManifest.prims.size)
+        for (id in 1L..50L) {
+            assertTrue(
+                "Expected promoted lastSyncedPropertyHash for prim $id after resume",
+                finalManifest.prims[id]!!.lastSyncedPropertyHash.isNotEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun processDeathMidPhase325BetweenMaterialBatchesResumesWithoutFalseRemoteDrift() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val firstRunStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_process_death_phase325"
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = false)
+        val firstCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = firstRunStore,
+            accountScope = accountScope,
+        )
+
+        var survivingManifest: StudioBuildSyncManifest? = null
+        // Let batch 0 (first 255 base PBR Apply entries covering prims 1..43) succeed and flush to
+        // disk via the per-chunk callback, then simulate abrupt process death right before batch 1.
+        session.onFlushMaterialUpdates = { batchIndex, _, _ ->
+            if (batchIndex == 1 && survivingManifest == null) {
+                val onDisk = requireNotNull(
+                    firstRunStore.load(accountScope, project.manifest.projectId, regionId),
+                )
+                assertEquals(50, onDisk.prims.size)
+                for (id in 1L..50L) {
+                    assertEquals(
+                        "Prim $id must still have empty lastSyncedPropertyHash mid-Phase 3.25",
+                        "",
+                        onDisk.prims[id]!!.lastSyncedPropertyHash,
+                    )
+                }
+                survivingManifest = onDisk
+                session.state.value = ConnectionState.DISCONNECTED
+                false
+            } else {
+                true
+            }
+        }
+
+        val firstOutcome = firstCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected first run to stop mid-Phase 3.25, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
+        assertEquals(50, session.callLog.count { it.startsWith("rezPrim:") })
+
+        // Boot a fresh coordinator using only the manifest snapshot written after batch 0 (no `finally`).
+        val survivingStore = InMemoryStudioBuildSyncManifestStore()
+        survivingStore.save(requireNotNull(survivingManifest))
+        session.state.value = ConnectionState.CONNECTED
+        session.onFlushMaterialUpdates = null
+        val resumedCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = survivingStore,
+            accountScope = accountScope,
+        )
+
+        val resumePlan = requireNotNull(resumedCoordinator.planTrustedReconciliation(project))
+        assertFalse(
+            "Batch 0 live hash refresh must prevent false CONFLICT_REMOTE_DRIFT on resume",
+            resumePlan.hasConflicts,
+        )
+        assertEquals(50, resumePlan.updateCount)
+        assertEquals(0, resumePlan.newCount)
+
+        val resumeOutcome = resumedCoordinator.rezOrReconcileTrustedProject(
+            project = project,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        )
+        assertTrue("Expected Completed on resume without drift conflict, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
+        val completed = resumeOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.rezzedCount)
+        assertEquals(50, completed.updatedCount)
+        assertEquals(50, session.callLog.count { it.startsWith("rezPrim:") })
+        assertTrue("Expected legacy material batches to complete on resume", session.committedLegacyMaterialBatches.isNotEmpty())
+
+        val finalManifest = requireNotNull(resumedCoordinator.loadTrustedManifest(project))
+        for (id in 1L..50L) {
+            assertTrue(
+                "Expected promoted lastSyncedPropertyHash for prim $id after resume",
+                finalManifest.prims[id]!!.lastSyncedPropertyHash.isNotEmpty(),
+            )
+            val liveLocalId = requireNotNull(finalManifest.prims[id]!!.lastGridLocalId)
+            assertEquals(6, session.scene.overridesFor(liveLocalId).orEmpty().size)
+            assertEquals(6, session.scene.localLegacyMaterialsFor(liveLocalId).orEmpty().size)
+        }
+    }
+
+    @Test
+    fun provisionalManifestPersistedBeforeObjectMediaSuspensionAndInPlaceMaterialUpdates() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val firstRunStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_provisional_media_persist"
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val baseMatId = UUID.fromString("aaaaaaaa-3333-4333-8333-000000000001")
+        val prim1 = LocalScenePrim(
+            localId = 1L,
+            parentId = 0L,
+            name = "MediaPrim1",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(baseMatId),
+            mediaEntries = listOf(MediaEntry(homeUrl = "https://prim-1.example.org", widthPx = 512, heightPx = 512)),
+        )
+        val prim2 = prim1.copy(
+            localId = 2L,
+            parentId = 1L,
+            name = "MediaPrim2",
+            x = 130f,
+            mediaEntries = listOf(MediaEntry(homeUrl = "https://prim-2.example.org", widthPx = 512, heightPx = 512)),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-provisional-media", projectName = "ProvisionalMedia"),
+            prims = listOf(prim1, prim2),
+        )
+        val firstCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = firstRunStore,
+            accountScope = accountScope,
+        )
+
+        var survivingManifestMidMedia: StudioBuildSyncManifest? = null
+        session.onUpdateObjectMediaMap = { _, _ ->
+            if (survivingManifestMidMedia == null) {
+                // Before ObjectMedia completes, the provisional record for prim 1 must already be on disk.
+                val onDisk = requireNotNull(
+                    firstRunStore.load(accountScope, project.manifest.projectId, regionId),
+                )
+                val record = requireNotNull(onDisk.prims[1L])
+                assertTrue("Expected provisional gridFullId on disk before ObjectMedia finishes", record.gridFullId.isNotEmpty())
+                assertEquals("", record.lastSyncedPropertyHash)
+                assertNull("Provisional record must leave lastLivePropertyHash null until apply finishes", record.lastLivePropertyHash)
+                survivingManifestMidMedia = onDisk
+                session.state.value = ConnectionState.DISCONNECTED
+                false
+            } else {
+                true
+            }
+        }
+
+        val firstOutcome = firstCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected first run to stop after prim 1 ObjectMedia failure/disconnect, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
+        assertEquals(1, session.callLog.count { it.startsWith("rezPrim:") })
+
+        // Resume from the provisional manifest snapshot captured during ObjectMedia suspension.
+        val survivingStore = InMemoryStudioBuildSyncManifestStore()
+        survivingStore.save(requireNotNull(survivingManifestMidMedia))
+        session.state.value = ConnectionState.CONNECTED
+        session.onUpdateObjectMediaMap = null
+        val resumedCoordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = survivingStore,
+            accountScope = accountScope,
+        )
+        val resumeOutcome = resumedCoordinator.rezOrReconcileTrustedProject(
+            project = project,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        )
+        assertTrue("Expected Completed on resume from provisional record, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
+        val completed = resumeOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.updatedCount)
+        assertEquals(1, completed.rezzedCount)
+        assertEquals(2, session.callLog.count { it.startsWith("rezPrim:") })
+
+        // Now modify both prims locally and verify the in-place update branch persists prim 1
+        // immediately with empty lastSyncedPropertyHash before prim 2 begins updating.
+        val updatedProject = project.copy(
+            prims = listOf(
+                prim1.copy(sx = 2f),
+                prim2.copy(sx = 2f),
+            ),
+        )
+        var sawInPlacePrim1Persisted = false
+        val updateOutcome = resumedCoordinator.rezOrReconcileTrustedProject(
+            project = updatedProject,
+            onProgress = { progress ->
+                if (progress.phase == StudioPlanRezPhase.UPDATING_PRIMS &&
+                    progress.updatedPrimsCount == 1 &&
+                    !sawInPlacePrim1Persisted
+                ) {
+                    val onDisk = requireNotNull(
+                        survivingStore.load(accountScope, updatedProject.manifest.projectId, regionId),
+                    )
+                    assertEquals(
+                        "In-place updated material prim 1 must persist empty lastSyncedPropertyHash before prim 2 updates",
+                        "",
+                        onDisk.prims[1L]!!.lastSyncedPropertyHash,
+                    )
+                    sawInPlacePrim1Persisted = true
+                }
+            },
+        )
+        assertTrue("Expected Completed on in-place update, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue("Expected to observe immediate in-place persistence for prim 1 before prim 2", sawInPlacePrim1Persisted)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

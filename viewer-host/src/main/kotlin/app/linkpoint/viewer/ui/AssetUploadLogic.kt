@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -719,6 +720,56 @@ object AssetUploadLogic {
     }
 
     /**
+     * Creates a safe companion-image resolver anchored to [baseDir] that rejects path traversal,
+     * symlinks escaping [baseDir], absolute paths, network URIs, and files exceeding [maxImageBytes].
+     */
+    fun createSafeCompanionImageResolver(
+        baseDir: File,
+        maxImageBytes: Int = ColladaToGltfConverter.MAX_EMBEDDED_IMAGE_BYTES,
+    ): (String) -> ByteArray? {
+        val canonicalBase = try {
+            baseDir.canonicalFile
+        } catch (_: IOException) {
+            return { null }
+        }
+        val basePrefix = canonicalBase.path.let { path ->
+            if (path.endsWith(File.separator)) path else path + File.separator
+        }
+        return resolver@{ rawPath ->
+            val trimmed = rawPath.trim()
+            if (trimmed.isEmpty() ||
+                trimmed.indexOf('\u0000') >= 0 ||
+                trimmed.contains("://") ||
+                trimmed.startsWith("//") ||
+                trimmed.contains(':') ||
+                trimmed.startsWith("/") ||
+                trimmed.startsWith("\\")
+            ) {
+                return@resolver null
+            }
+            val segments = trimmed.replace('\\', '/').split('/')
+            if (segments.any { it == ".." }) return@resolver null
+            val candidate = try {
+                File(canonicalBase, trimmed.replace('\\', File.separatorChar)).canonicalFile
+            } catch (_: IOException) {
+                return@resolver null
+            }
+            if (!candidate.path.startsWith(basePrefix)) return@resolver null
+            if (!candidate.isFile || !candidate.canRead()) return@resolver null
+            try {
+                candidate.inputStream().use { stream ->
+                    when (val read = readStreamBounded(stream, maxBytes = maxImageBytes.toLong())) {
+                        is BoundedReadResult.Success -> read.bytes
+                        else -> null
+                    }
+                }
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    /**
      * Execute the full Collada (`.dae`) -> glTF 2.0 (`.glb`) -> multi-LOD `LLMesh` preparation pipeline.
      * Generates `high_lod`, `medium_lod`, `low_lod`, `lowest_lod`, physics, and optional `skin` blocks.
      */
@@ -728,12 +779,20 @@ object AssetUploadLogic {
         options: ColladaToGltfOptions = ColladaToGltfOptions(),
         gltfCache: app.linkpoint.core.cache.DiskByteCache? = null,
         meshUploadOptions: MeshUploadOptions = MeshUploadOptions(),
+        companionDirectory: File? = null,
+        imageResolver: ((String) -> ByteArray?)? = null,
     ): AssetInspection.Mesh {
-        val converted = ColladaToGltfConverter.convert(daeBytes, fileName, options)
-        val cacheKey = if (gltfCache != null) {
+        val effectiveResolver = imageResolver ?: companionDirectory?.let { createSafeCompanionImageResolver(it) }
+        val converted = ColladaToGltfConverter.convert(
+            daeBytes = daeBytes,
+            fileName = fileName,
+            options = options,
+            imageResolver = effectiveResolver,
+        )
+        val cacheKey = if (gltfCache != null && effectiveResolver == null) {
             "gltf_conv_" + app.linkpoint.core.cache.BackgroundAssetCacheEngine.contentHashKey(
                 daeBytes,
-                salt = options.toString(),
+                salt = "v2:$options",
             )
         } else {
             null
