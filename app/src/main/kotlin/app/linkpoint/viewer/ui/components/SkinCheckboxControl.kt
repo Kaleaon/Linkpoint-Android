@@ -180,6 +180,7 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.WINAMP_LED -> {
             val retroBevel = resolveWinampNativeBevel(resolved)
+            val checkTint = ColorContrast.ensureMinContrast(cs.primary, cs.background, resolved.chromeFloor)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -194,10 +195,13 @@ private fun SkinCheckboxIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Box(
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = checkTint,
                         modifier = Modifier
-                            .size(9.dp)
-                            .background(cs.primary),
+                            .size(13.dp)
+                            .testTag("skin_checkbox_winamp_check"),
                     )
                 }
             }

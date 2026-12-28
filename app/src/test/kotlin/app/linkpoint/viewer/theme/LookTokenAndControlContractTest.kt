@@ -3888,7 +3888,7 @@ class LookTokenAndControlContractTest {
 
         // Explicit canonical expectations for the sharp packs fixed in LookResolver.radioShapeFor
         assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.METRO))
-        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
+        assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
         assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(LayoutPacks.PIP_BOY))
         assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WIN95))
 
@@ -3907,9 +3907,9 @@ class LookTokenAndControlContractTest {
 
         for (pack in sharpPacks) {
             val radioShape = LookResolver.radioShapeFor(pack)
-            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                 assertEquals(
-                    "WIN95_CLASSIC preserves intentional retro circular radio well",
+                    "${pack.navChrome} preserves intentional retro circular radio well",
                     CircleShape,
                     radioShape,
                 )

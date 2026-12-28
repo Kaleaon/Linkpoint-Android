@@ -646,7 +646,6 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
-    NavChrome.WINAMP_CLASSIC,
     NavChrome.LEFT_RAIL,
     -> RectangleShape
 
@@ -664,6 +663,7 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
     NavChrome.SKEUOMORPH,
     NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,
     NavChrome.LIQUID_GLASS,
