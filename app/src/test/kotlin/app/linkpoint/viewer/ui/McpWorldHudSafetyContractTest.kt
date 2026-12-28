@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests guarding the always-on MCP safety layer in the 3D World HUD:
@@ -16,36 +16,11 @@ import java.io.File
  */
 class McpWorldHudSafetyContractTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldViewportSurface.kt"),
-                File(file.parentFile, "WorldTopCenterBannerSlot.kt"),
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun zenModeKeepsMcpKillSwitchChipInTopRightControlRowAndExitsZenToOpenCenter() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val topRightRow = world
             .substringAfter("// 1-tap Zen 3D toggle")
@@ -78,8 +53,8 @@ class McpWorldHudSafetyContractTest {
 
     @Test
     fun floatingApprovalCardIsAlwaysOnOutsideZenGateAndSingleOwnerWithMcpCenter() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val minimapBlock = world
             .substringAfter("// Floating 3D Mini-Map HUD")
@@ -119,7 +94,7 @@ class McpWorldHudSafetyContractTest {
 
     @Test
     fun mcpControlCenterLocksUrlInputsAndShowsAutoClearingInlinePresetFeedback() {
-        val center = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
+        val center = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val publicUrlBlock = center
             .substringAfter("if (accessScope == McpAccessScope.REMOTE_PUBLIC)")
@@ -170,7 +145,7 @@ class McpWorldHudSafetyContractTest {
 
     @Test
     fun mcpHudOverlaysAttachAssertiveAlertAndPreserve48DpTouchTargets() {
-        val overlays = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt")
+        val overlays = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val approvalFn = overlays.substringAfter("fun McpApprovalOverlayCard(")
         assertTrue(
@@ -199,9 +174,9 @@ class McpWorldHudSafetyContractTest {
 
     @Test
     fun onExtendIsWiredAtAllThreeApprovalCardCallSitesAndTimeoutPresetsAreExposed() {
-        val center = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val center = loadPackage("app", "app.linkpoint.viewer.ui")
+        val world = loadPackage("app", "app.linkpoint.viewer.ui")
+        val root = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "McpControlCenterScreen must wire onExtend to host.extendMcpApproval",

@@ -57,18 +57,20 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -293,7 +295,7 @@ internal fun OfflineInventoryTab(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (filter in OfflineInventoryAssetFilter.entries) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(filterLabelRes(filter)),
                     selected = selectedFilter == filter,
                     role = Role.Tab,
@@ -341,9 +343,9 @@ internal fun OfflineInventoryTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopStart,
                 ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
                 }
             }
 
@@ -394,7 +396,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         itemsIndexed(
@@ -431,7 +433,7 @@ internal fun OfflineInventoryTab(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = crumb.label,
                             selected = idx == activeFolder.breadcrumbs.lastIndex,
                             onClick = { currentFolderId = crumb.folderId },
@@ -463,7 +465,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
@@ -675,6 +677,7 @@ private fun OfflineNotecardReaderSheet(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val subtitle = if (notecard.entry.folderPath.isNotBlank()) {
         stringResource(R.string.offline_hub_notecard_sheet_subtitle_with_path, notecard.entry.folderPath)
@@ -695,6 +698,48 @@ private fun OfflineNotecardReaderSheet(
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
+        footer = {
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
+                            if (primarySlurlText != null) {
+                                R.string.offline_hub_notecard_copy_slurl
+                            } else {
+                                R.string.offline_hub_notecard_copy_text
+                            },
+                        ),
+                        onClick = {
+                            if (primarySlurlText != null) {
+                                onCopyText(
+                                    primarySlurlText,
+                                    "SLURL",
+                                    context.getString(R.string.offline_hub_notecard_slurl_copied),
+                                )
+                            } else {
+                                onCopyText(
+                                    notecard.bodyText,
+                                    notecard.entry.item.name,
+                                    context.getString(R.string.offline_hub_notecard_text_copied),
+                                )
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "offline_notecard_reader_copy_primary",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_notecard_save_as_draft),
+                        onClick = onSaveAsOutboxDraft,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "offline_notecard_reader_save_draft",
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
@@ -796,64 +841,6 @@ private fun OfflineNotecardReaderSheet(
                         }
                     }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider()
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    if (primarySlurlText != null) {
-                        onCopyText(
-                            primarySlurlText,
-                            "SLURL",
-                            context.getString(R.string.offline_hub_notecard_slurl_copied),
-                        )
-                    } else {
-                        onCopyText(
-                            notecard.bodyText,
-                            notecard.entry.item.name,
-                            context.getString(R.string.offline_hub_notecard_text_copied),
-                        )
-                    }
-                },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_notecard_reader_copy_primary"),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (primarySlurlText != null) {
-                            R.string.offline_hub_notecard_copy_slurl
-                        } else {
-                            R.string.offline_hub_notecard_copy_text
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = onSaveAsOutboxDraft,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_notecard_reader_save_draft"),
-            ) {
-                Text(
-                    text = stringResource(R.string.offline_hub_notecard_save_as_draft),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

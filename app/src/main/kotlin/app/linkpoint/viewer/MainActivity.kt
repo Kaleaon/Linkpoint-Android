@@ -41,11 +41,16 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.data.batterySaverEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -134,6 +139,8 @@ class MainActivity :
         val _ = runCatching { host.worldInput.refreshConnectedGamepads() }
         if (savedInstanceState == null) {
             handleIncomingIntent(host, intent)
+        } else if (intent != null && isFlickrOAuthCallbackIntent(intent)) {
+            val _ = handleFlickrOAuthCallbackIntent(host, intent)
         }
         host.setPictureInPictureMode(isInPictureInPictureMode)
         updateWindowColorMode(host.batterySaverEnabled.value)
@@ -530,15 +537,20 @@ class MainActivity :
                     suppressForUi = suppressHardwarePttForUi,
                     hapticView = window?.decorView,
                     hapticsEnabled = host.hapticFeedbackEnabled.value,
+                    performUiAudio = host::playUiInteractionSound,
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
-                host.worldInput.pointerCaptured.value
+            if (
+                tryConsumeEscapePointerCaptureRelease(
+                    action = event.action,
+                    keyCode = event.keyCode,
+                    pointerCaptured = host.worldInput.pointerCaptured.value,
+                    releasePointerCapture = ::releaseWindowPointerCapture,
+                )
             ) {
-                releaseWindowPointerCapture()
+                return@wrapKeyInterceptingWindowCallback true
             }
             if (
                 app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible(
@@ -546,10 +558,12 @@ class MainActivity :
                     softKeyHost = host.softKeyHost,
                     worldInput = host.worldInput,
                     currentFocus = currentFocus,
+                    isImeVisible = isImeVisible(),
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
+            // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 host.worldInput.tryConsumeGlobalAction(
@@ -806,6 +820,9 @@ class MainActivity :
             return
         }
         if (intent.action == Intent.ACTION_VIEW) {
+            if (handleFlickrOAuthCallbackIntent(host, intent)) {
+                return
+            }
             intent.dataString?.let { slurl ->
                 val reminderGridScope = intent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE)
                     ?.trim()
@@ -838,6 +855,50 @@ class MainActivity :
                 reminderId = fallbackReminderId,
             )
         }
+    }
+
+    private fun isFlickrOAuthCallbackIntent(intent: Intent): Boolean = intent.action == Intent.ACTION_VIEW && FlickrOAuthCallbackParser.parse(intent.dataString) != null
+
+    private fun handleFlickrOAuthCallbackIntent(host: ViewerHost, intent: Intent): Boolean {
+        val callback = FlickrOAuthCallbackParser.parse(intent.dataString) ?: return false
+        intent.data = null
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.action = null
+        }
+        if (FlickrOAuthCallbackBus.hasActiveObserver()) {
+            FlickrOAuthCallbackBus.deliver(callback)
+            return true
+        }
+        lifecycleScope.launch {
+            val result = FlickrOAuthColdStartCompleter.complete(
+                prefs = host.prefs,
+                callback = callback,
+            )
+            val toastMessage = when (result) {
+                is FlickrOAuthColdStartResult.Connected -> {
+                    getString(R.string.snapshot_preview_flickr_connected_banner, result.account.displayHandle())
+                }
+
+                FlickrOAuthColdStartResult.MissingOrUnmatchedPendingToken -> {
+                    getString(R.string.snapshot_preview_flickr_token_expired)
+                }
+
+                FlickrOAuthColdStartResult.MissingConsumerCredentials -> {
+                    getString(R.string.snapshot_preview_flickr_credentials_missing)
+                }
+
+                is FlickrOAuthColdStartResult.Failed -> {
+                    val reason = result.error.toUserFacingError(
+                        context = this@MainActivity,
+                        fallbackResId = R.string.phototools_error_unknown,
+                        logTag = "MainActivityFlickrOAuth",
+                    )
+                    getString(R.string.snapshot_preview_flickr_auth_failed, reason)
+                }
+            }
+            Toast.makeText(this@MainActivity, toastMessage, Toast.LENGTH_LONG).show()
+        }
+        return true
     }
 
     private fun resolveReferrerAppLabel(): String? {
@@ -881,12 +942,16 @@ class MainActivity :
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
      */
-    internal fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
+    internal fun handleBenchmarkIntent(
+        host: ViewerHost,
+        i: android.content.Intent,
+        onTeleport: (String) -> Unit = { host.teleportToLocation(it) },
+    ) {
         val rawBackendExtra = i.getStringExtra("benchmark_backend")?.trim()?.takeIf { it.isNotEmpty() }
         val rawFilamentApiExtra = i.getStringExtra("benchmark_filament_api")?.trim()?.takeIf { it.isNotEmpty() }
         val explicitTab = i.getStringExtra("benchmark_tab")?.trim()?.takeIf { it.isNotEmpty() }
         val workloadExtra = i.getStringExtra("benchmark_workload")?.trim()?.takeIf { it.isNotEmpty() }
-        val teleportRegion = i.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
+        val teleportRegion = resolveBenchmarkTeleportRegion(i)
         val loginUrl = i.getStringExtra("benchmark_login_url")?.trim()?.takeIf { it.isNotEmpty() }
         val isBenchmarkLaunch = i.getBooleanExtra("benchmark_mode", false) ||
             rawBackendExtra != null ||
@@ -931,7 +996,7 @@ class MainActivity :
             host.debugTab.value = resolvedTab
         }
         teleportRegion?.let { regionName ->
-            host.teleportToLocation(regionName)
+            onTeleport(regionName)
             return
         }
         if (loginUrl == null) {
@@ -966,6 +1031,14 @@ class MainActivity :
             tosAccepted = true,
         )
     }
+}
+
+internal fun resolveBenchmarkTeleportRegion(intent: android.content.Intent): String? {
+    val raw = intent.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
+    if (raw != null) return raw
+    val encoded = intent.getStringExtra("benchmark_teleport_region_encoded")?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return null
+    return android.net.Uri.decode(encoded)?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean? {
@@ -1044,6 +1117,22 @@ internal fun handleWindowFocusChanged(
         worldHaptics?.cancelAll()
         haltMovement()
     }
+}
+
+internal fun tryConsumeEscapePointerCaptureRelease(
+    action: Int,
+    keyCode: Int,
+    pointerCaptured: Boolean,
+    releasePointerCapture: () -> Unit,
+): Boolean {
+    if (action == KeyEvent.ACTION_DOWN &&
+        keyCode == KeyEvent.KEYCODE_ESCAPE &&
+        pointerCaptured
+    ) {
+        releasePointerCapture()
+        return true
+    }
+    return false
 }
 
 internal fun wrapKeyInterceptingWindowCallback(

@@ -61,6 +61,7 @@ class Circuit @JvmOverloads constructor(
      */
     private val maintenanceDispatcher: CoroutineDispatcher = Dispatchers.IO,
     internal val socketFactory: () -> DatagramSocket = ::DatagramSocket,
+    private val socks5ProxyProvider: () -> Socks5ProxyEndpoint? = { null },
 ) {
     private val defaultPingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
     private val effectivePingTimeoutMs: Long = pingTimeoutMs.coerceAtLeast(1L)
@@ -92,7 +93,40 @@ class Circuit @JvmOverloads constructor(
         }
     }
 
-    @Volatile private var socket = newDatagramSocket()
+    private class UdpTransport(
+        val socket: DatagramSocket,
+        val socks5Session: Socks5UdpRelaySession? = null,
+    ) {
+        fun buildOutboundPacket(bytes: ByteArray, remote: InetSocketAddress): DatagramPacket {
+            val session = socks5Session ?: return DatagramPacket(bytes, bytes.size, remote)
+            val wrapped = Socks5Protocol.encapsulateUdp(remote.address, remote.port, bytes)
+            return DatagramPacket(wrapped, wrapped.size, session.relayAddress)
+        }
+
+        fun close() {
+            if (socks5Session != null) {
+                socks5Session.close()
+            } else {
+                val _ = runCatching { socket.close() }
+            }
+        }
+    }
+
+    private fun newTransport(): UdpTransport {
+        val socks5 = socks5ProxyProvider()
+        return if (socks5 != null) {
+            val session = Socks5Protocol.openUdpAssociate(
+                endpoint = socks5,
+                udpSocketFactory = ::newDatagramSocket,
+            )
+            UdpTransport(socket = session.udpSocket, socks5Session = session)
+        } else {
+            UdpTransport(socket = newDatagramSocket())
+        }
+    }
+
+    @Volatile private var transport = newTransport()
+    private val socket: DatagramSocket get() = transport.socket
     private val sequence = AtomicInteger(0)
     private val pingId = AtomicInteger(0)
     private val packetsSentCount = AtomicLong(0L)
@@ -365,14 +399,7 @@ class Circuit @JvmOverloads constructor(
         if (closed) return
         val now = monotonicClock()
         synchronized(pingLock) {
-            pingSilenceAnchorAt = now
-            livenessPingSentAt = 0L
-            activeRttPingId = -1
-            activeRttPingSentAt = 0L
-            awaitingRttPong = false
-            rttProbeAnchorAt = now
-            unansweredPings = 0
-            isTimedOut = false
+            resetPingPathLocked(now)
         }
         jobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -410,11 +437,12 @@ class Circuit @JvmOverloads constructor(
      */
     fun rebind(): Boolean {
         if (closed) return false
-        val old: DatagramSocket
+        val old: UdpTransport
+        val now: Long
         synchronized(socketLock) {
             if (closed) return false
             val fresh = try {
-                newDatagramSocket()
+                newTransport()
             } catch (_: SocketException) {
                 return false
             } catch (_: IOException) {
@@ -422,22 +450,15 @@ class Circuit @JvmOverloads constructor(
             } catch (_: SecurityException) {
                 return false
             }
-            old = socket
-            socket = fresh
-            lastReceivedOnCurrentSocketAt = 0L
+            synchronized(pingLock) {
+                old = transport
+                transport = fresh
+                lastReceivedOnCurrentSocketAt = 0L
+                now = monotonicClock()
+                resetPingPathLocked(now)
+            }
         }
-        val _ = runCatching { old.close() }
-        val now = monotonicClock()
-        synchronized(pingLock) {
-            pingSilenceAnchorAt = now
-            livenessPingSentAt = 0L
-            activeRttPingId = -1
-            activeRttPingSentAt = 0L
-            awaitingRttPong = false
-            rttProbeAnchorAt = now
-            unansweredPings = 0
-            isTimedOut = false
-        }
+        old.close()
         for ((_, p) in pending) {
             p.sentAt = now
             transmit(p.bytes)
@@ -556,15 +577,18 @@ class Circuit @JvmOverloads constructor(
 
                     is SendItem.Packet -> {
                         val bytes = item.bytes
-                        val s = socket
+                        val t = transport
                         try {
-                            s.send(DatagramPacket(bytes, bytes.size, remote))
+                            t.socket.send(t.buildOutboundPacket(bytes, remote))
                             val size = bytes.size.toLong()
                             val _ = bytesSentCount.addAndGet(size)
                             recordWindowSample(monotonicClock(), bytesOut = size)
                         } catch (_: java.io.IOException) {
-                            if (!closed && socket !== s) {
-                                val sentFallback = runCatching { socket.send(DatagramPacket(bytes, bytes.size, remote)) }.isSuccess
+                            val current = transport
+                            if (!closed && current !== t) {
+                                val sentFallback = runCatching {
+                                    current.socket.send(current.buildOutboundPacket(bytes, remote))
+                                }.isSuccess
                                 if (sentFallback) {
                                     val size = bytes.size.toLong()
                                     val _ = bytesSentCount.addAndGet(size)
@@ -585,21 +609,42 @@ class Circuit @JvmOverloads constructor(
         val buf = ByteArray(2048)
         while (scope.isActive && !closed) {
             val dp = DatagramPacket(buf, buf.size)
-            val s = socket
+            val t = transport
+            val s = t.socket
             try {
                 s.receive(dp)
             } catch (_: java.io.IOException) {
                 if (closed || !scope.isActive) return else continue
             }
-            // Only accept datagrams from the simulator this circuit talks to.
-            if (dp.address != remote.address || dp.port != remote.port) continue
+            val payloadBytes: ByteArray
+            val payloadLen: Int
+            val socks5Session = t.socks5Session
+            if (socks5Session != null) {
+                if (dp.address != socks5Session.relayAddress.address || dp.port != socks5Session.relayAddress.port) {
+                    continue
+                }
+                val unwrapped = Socks5Protocol.unwrapUdp(buf, dp.length) ?: continue
+                if (unwrapped.sourceAddress != remote.address || unwrapped.sourcePort != remote.port) {
+                    continue
+                }
+                payloadBytes = unwrapped.payload.copyOfRange(
+                    unwrapped.payloadOffset,
+                    unwrapped.payloadOffset + unwrapped.payloadLength,
+                )
+                payloadLen = unwrapped.payloadLength
+            } else {
+                // Only accept datagrams from the simulator this circuit talks to.
+                if (dp.address != remote.address || dp.port != remote.port) continue
+                payloadBytes = buf
+                payloadLen = dp.length
+            }
             val packet = try {
-                PacketCodec.decode(buf, dp.length)
+                PacketCodec.decode(payloadBytes, payloadLen)
             } catch (_: IllegalArgumentException) {
                 continue
             }
             val now = monotonicClock()
-            val rxBytes = dp.length.toLong()
+            val rxBytes = payloadLen.toLong()
             val _ = bytesReceivedCount.addAndGet(rxBytes)
             val _ = packetsReceivedCount.incrementAndGet()
             recordWindowSample(now, bytesIn = rxBytes)
@@ -609,7 +654,7 @@ class Circuit @JvmOverloads constructor(
             synchronized(socketLock) {
                 if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
             }
-            val pingRequestedWake = recordInboundPingActivity(packet, now)
+            val pingRequestedWake = recordInboundPingActivity(packet, now, s)
             val handleRequestedWake = handle(packet, now)
             if (handleRequestedWake || pingRequestedWake) {
                 wakeMaintenance()
@@ -654,7 +699,32 @@ class Circuit @JvmOverloads constructor(
         return shouldWake
     }
 
-    private fun recordInboundPingActivity(packet: Packet, now: Long): Boolean = synchronized(pingLock) {
+    private fun resetPingPathLocked(now: Long) {
+        pingSilenceAnchorAt = now
+        livenessPingSentAt = 0L
+        clearRttProbeLocked()
+        lastPingRttMs = -1L
+        lastPongAt = 0L
+        rttProbeAnchorAt = now
+        unansweredPings = 0
+        isTimedOut = false
+    }
+
+    private fun clearRttProbeLocked() {
+        awaitingRttPong = false
+        activeRttPingId = -1
+        activeRttPingSentAt = 0L
+    }
+
+    private fun expireRttProbeLocked() {
+        clearRttProbeLocked()
+        // A previous response is not a current RTT once an active probe goes unanswered.
+        lastPingRttMs = -1L
+    }
+
+    private fun recordInboundPingActivity(packet: Packet, now: Long, sourceSocket: DatagramSocket): Boolean = synchronized(pingLock) {
+        // A datagram received just before socket replacement cannot prove liveness/RTT on the new path.
+        if (socket !== sourceSocket) return@synchronized false
         val shouldWake = isTimedOut ||
             (
                 pingIntervalMs > 0L &&
@@ -666,14 +736,10 @@ class Circuit @JvmOverloads constructor(
             lastPongAt = now
             if (awaitingRttPong) {
                 if (now - activeRttPingSentAt >= effectivePingTimeoutMs) {
-                    awaitingRttPong = false
-                    activeRttPingId = -1
-                    activeRttPingSentAt = 0L
+                    expireRttProbeLocked()
                 } else if (incomingPingId == activeRttPingId) {
                     lastPingRttMs = (now - activeRttPingSentAt).coerceAtLeast(0L)
-                    awaitingRttPong = false
-                    activeRttPingId = -1
-                    activeRttPingSentAt = 0L
+                    clearRttProbeLocked()
                 }
             }
         }
@@ -827,9 +893,7 @@ class Circuit @JvmOverloads constructor(
         synchronized(pingLock) {
             if (isTimedOut) return
             if (awaitingRttPong && now - activeRttPingSentAt >= effectivePingTimeoutMs) {
-                awaitingRttPong = false
-                activeRttPingId = -1
-                activeRttPingSentAt = 0L
+                expireRttProbeLocked()
             }
             if (unansweredPings == 0) {
                 if (now - pingSilenceAnchorAt >= effectivePingSilenceMs) {
@@ -854,9 +918,7 @@ class Circuit @JvmOverloads constructor(
             } else if (now - livenessPingSentAt >= pingTimeoutMs) {
                 if (unansweredPings >= effectiveMaxMissedPings) {
                     isTimedOut = true
-                    awaitingRttPong = false
-                    activeRttPingId = -1
-                    activeRttPingSentAt = 0L
+                    expireRttProbeLocked()
                     timedOutCount = unansweredPings
                 } else {
                     unansweredPings++
@@ -897,7 +959,8 @@ class Circuit @JvmOverloads constructor(
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
     }
 
-    private fun sendDirectLocked(targetSocket: DatagramSocket, msg: Outgoing): Boolean {
+    private fun sendDirectLocked(targetTransport: UdpTransport, msg: Outgoing): Boolean {
+        val targetSocket = targetTransport.socket
         if (targetSocket.isClosed) return false
         val seq = sequence.incrementAndGet()
         val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
@@ -910,7 +973,7 @@ class Circuit @JvmOverloads constructor(
         val _ = packetsSentCount.incrementAndGet()
         recordWindowSample(now, sent = 1L)
         return try {
-            targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
+            targetSocket.send(targetTransport.buildOutboundPacket(bytes, remote))
             val size = bytes.size.toLong()
             val _ = bytesSentCount.addAndGet(size)
             recordWindowSample(now, bytesOut = size)
@@ -920,12 +983,12 @@ class Circuit @JvmOverloads constructor(
         }
     }
 
-    private fun flushAcksDirectlyLocked(targetSocket: DatagramSocket) {
-        if (targetSocket.isClosed) return
+    private fun flushAcksDirectlyLocked(targetTransport: UdpTransport) {
+        if (targetTransport.socket.isClosed) return
         val batch = drainPendingAcks()
         if (batch.isEmpty()) return
         for (chunk in batch.chunked(255)) {
-            if (!sendDirectLocked(targetSocket, Messages.packetAck(chunk))) {
+            if (!sendDirectLocked(targetTransport, Messages.packetAck(chunk))) {
                 return
             }
         }
@@ -940,7 +1003,7 @@ class Circuit @JvmOverloads constructor(
         if (closed) return
         withContext(Dispatchers.IO) {
             synchronized(socketLock) {
-                if (!closed) flushAcksDirectlyLocked(socket)
+                if (!closed) flushAcksDirectlyLocked(transport)
             }
         }
     }
@@ -981,11 +1044,11 @@ class Circuit @JvmOverloads constructor(
         drainPendingSendBarriers()
         val _ = maintenanceWake.close()
         synchronized(socketLock) {
-            flushAcksDirectlyLocked(socket)
+            flushAcksDirectlyLocked(transport)
             if (sendCloseCircuit && closeCircuitSent.compareAndSet(false, true)) {
-                val _ = sendDirectLocked(socket, Messages.closeCircuit())
+                val _ = sendDirectLocked(transport, Messages.closeCircuit())
             }
-            val _ = runCatching { socket.close() }
+            transport.close()
         }
         jobs.forEach { it.cancel() }
     }
