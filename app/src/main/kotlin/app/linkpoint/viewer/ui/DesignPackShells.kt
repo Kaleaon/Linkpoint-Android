@@ -37,6 +37,9 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -91,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -221,7 +225,6 @@ internal fun PipBoyConsoleShell(
     // available on demand below the compact header rather than permanently shrinking the body.
     val useCompactNonWorldTelemetry = state.isWide && !compactPolicy.useStartRail &&
         collapseHeaderToSingleLine && !isCompactWorldMode
-    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +263,9 @@ internal fun PipBoyConsoleShell(
                     itemCount = state.navLayout.wideItems.size,
                 )
             )
+        val useFloatingTelemetry = isCompactWorldMode ||
+            (!dockTelemetryInRail && compactPolicy.useStartRail &&
+                state.selectedDestination == NavDestination.WORLD)
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
                 val railBudget = resolvePipBoyRailChromeBudget(
@@ -385,8 +391,8 @@ internal fun PipBoyConsoleShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = collapseHeaderToSingleLine,
                             rule = {
-                                // Relocate read-only telemetry beneath the header when not docked in the rail.
-                                if (!dockTelemetryInRail && !collapseHeaderToSingleLine) {
+                                // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
+                                if (!dockTelemetryInRail && !useFloatingTelemetry && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
                                         session = state.host.session,
                                         balance = state.balance,
@@ -412,7 +418,7 @@ internal fun PipBoyConsoleShell(
                                 titleColor = cs.primary,
                                 titleFontWeight = FontWeight.Bold,
                                 trailingActions = {
-                                    if (isCompactWorldMode) {
+                                    if (useFloatingTelemetry) {
                                         PipBoyWorldTelemetryToggleButton(
                                             expanded = worldTelemetryExpanded,
                                             borderWidth = chromeRuleWidth,
@@ -427,7 +433,7 @@ internal fun PipBoyConsoleShell(
                                     }
                                     val headerScale = currentEffectiveFontScale()
                                     val headerActionState = if (
-                                        (isCompactWorldMode || useCompactNonWorldTelemetry) &&
+                                        (useFloatingTelemetry || useCompactNonWorldTelemetry) &&
                                         headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
                                         !state.isUltraCompactWidth
                                     ) {
@@ -449,10 +455,7 @@ internal fun PipBoyConsoleShell(
                             // Unlike the World HUD overlay, the non-World strip occupies measured
                             // top-bar space only while expanded, so it cannot cover body controls.
                             PipBoyTelemetryStrip(
-                                agentPosition = agentPosition,
-                                presenceStatus = presence.status,
-                                presenceStatusLabel = linkStatusLabel,
-                                simTelemetry = simTelemetry,
+                                session = state.host.session,
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
@@ -485,6 +488,28 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
+                            .linkpointFocusable()
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) {
+                                    false
+                                } else {
+                                    val step = when (event.key) {
+                                        Key.DirectionRight -> if (isRtl) -1 else 1
+                                        Key.DirectionLeft -> if (isRtl) 1 else -1
+                                        else -> 0
+                                    }
+                                    if (step != 0) {
+                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
+                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
+                                        if (target != compact) {
+                                            currentOnSelect(target)
+                                        }
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            }
                             .testTag("shell_pipboy_bottom_dock")
                             .then(
                                 if (isCompactDockScrollable) {
@@ -606,7 +631,7 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 content = {
-                    if (isCompactWorldMode) {
+                    if (useFloatingTelemetry) {
                         val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
