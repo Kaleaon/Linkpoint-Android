@@ -16,8 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +72,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -403,7 +399,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.social_profile_extras_offer_tp),
-                                icon = Icons.Filled.TravelExplore,
+                                icon = LinkpointIcons.World.TravelExplore,
                                 onClick = {
                                     pendingTeleportPrompt = PendingTeleportPrompt(targetId, displayName, TeleportMessageMode.OFFER, session.friends.value.any { it.id == targetId })
                                 },
@@ -825,7 +821,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_action_buy_linden_price, buyProps.salePrice),
-                                icon = Icons.Filled.ShoppingCart,
+                                icon = LinkpointIcons.Inventory.ShoppingCart,
                                 accent = cs.secondary,
                                 checked = showBuyConfirm,
                                 onClick = {

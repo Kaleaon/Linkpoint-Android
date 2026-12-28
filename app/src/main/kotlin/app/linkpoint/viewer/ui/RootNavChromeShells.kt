@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -267,45 +271,13 @@ internal fun PolishedGlassShell(
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            titleText = subscreenHeader?.title ?: state.title,
-                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
+                            titleText = state.title,
+                            subtitleText = state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = chromeFg,
                             titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                             subtitleStyle = MaterialTheme.typography.labelSmall,
                             subtitleColor = chromeSecondaryFg,
-                            leadingContent = if (subscreenHeader != null) {
-                                {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            trailingActions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .widthIn(max = 176.dp)
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
                             minHeight = packGeometry.toolbarHeightDp.dp,
                             collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
                             modifier = Modifier.padding(
@@ -496,7 +468,47 @@ internal fun PolishedGlassShell(
     }
 }
 
-/** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
+@Immutable
+internal data class TerminalShellChromeTokens(
+    val ruleWidth: Dp,
+    val railDividerColor: Color,
+    val barDividerColor: Color,
+)
+
+private fun blendSrgbOpaque(
+    background: Color,
+    foreground: Color,
+    alpha: Float,
+): Color = Color(
+    red = background.red + (foreground.red - background.red) * alpha,
+    green = background.green + (foreground.green - background.green) * alpha,
+    blue = background.blue + (foreground.blue - background.blue) * alpha,
+    alpha = 1f,
+)
+
+internal fun resolveTerminalShellChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): TerminalShellChromeTokens {
+    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
+    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
+        backgrounds = surfaceBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val barDividerColor = ColorContrast.ensureMinContrast(
+        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
+        bg = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
+    return TerminalShellChromeTokens(
+        ruleWidth = look.controlBorderWidth,
+        railDividerColor = railDividerColor,
+        barDividerColor = barDividerColor,
+    )
+}
+
+/** 2. Terminal: crisp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 internal fun TerminalWireframeShell(
     state: ShellChromeState,
@@ -509,7 +521,8 @@ internal fun TerminalWireframeShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val terminalChrome = resolveTerminalShellChromeTokens(state.look, cs)
+    val chromeRuleWidth = terminalChrome.ruleWidth
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
@@ -541,7 +554,7 @@ internal fun TerminalWireframeShell(
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
                 }
                 Text(
                     stringResource(R.string.shell_root_nav),
@@ -593,7 +606,7 @@ internal fun TerminalWireframeShell(
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
         }
 
         ShellScaffoldFrame(
@@ -612,7 +625,7 @@ internal fun TerminalWireframeShell(
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f)) },
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.barDividerColor) },
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -648,7 +661,7 @@ internal fun TerminalWireframeShell(
                     ThemedHorizontalDivider(
                         modifier = Modifier.testTag("shell_terminal_bar_top_divider"),
                         thickness = chromeRuleWidth,
-                        color = cs.primary.copy(alpha = 0.65f),
+                        color = terminalChrome.barDividerColor,
                     )
                     val terminalBarHorizontalPadding = (spacingUnit * 0.2f).coerceIn(2.dp, 4.dp)
                     val terminalInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)

@@ -1658,6 +1658,9 @@ class ViewerHost(
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
 
+    /** Explicit opt-in toggle controlling whether the Favorites bar also appears on Chat. */
+    val showFavoritesBarOnChat = MutableStateFlow(prefs.showFavoritesBarOnChat)
+
     /** Persistent toggle controlling whether `CHAT_TYPE_DEBUG_MSG` messages also mirror into local chat. */
     val scriptDebugMirrorToLocalChat = MutableStateFlow(prefs.scriptDebugMirrorToLocalChat)
 
@@ -1687,6 +1690,14 @@ class ViewerHost(
         prefs.showFavoritesBar = enabled
         showFavoritesBar.value = enabled
         if (enabled) {
+            session.loadPlacesFolders()
+        }
+    }
+
+    fun setShowFavoritesBarOnChat(enabled: Boolean) {
+        prefs.showFavoritesBarOnChat = enabled
+        showFavoritesBarOnChat.value = enabled
+        if (enabled && showFavoritesBar.value) {
             session.loadPlacesFolders()
         }
     }
@@ -2389,6 +2400,10 @@ class ViewerHost(
 
     @Volatile internal var activeSessionResidentName: String = prefs.rememberedName
 
+    /** Bumps even when two consecutive logins reach the same named region/grid. */
+    val spatialPinAccountEpoch = MutableStateFlow(0L)
+    @Volatile internal var spatialPinLoginResidentId: UUID? = null
+
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
 
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
@@ -2621,7 +2636,24 @@ class ViewerHost(
     val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
-    private val groupNoticeDigestMemoryLock = Any()
+    internal val groupNoticeDigestMemoryLock = Any()
+    private var digestScopeGeneration = 0L
+
+    @Volatile
+    internal var loadedDigestConnection: DigestConnectionScope? = null
+        private set
+
+    internal data class DigestConnectionScope(val account: String, val agent: UUID, val connectionToken: Long, val generation: Long)
+
+    internal fun currentDigestConnectionScope(): DigestConnectionScope? = synchronized(groupNoticeDigestMemoryLock) {
+        if (session.state.value != ConnectionState.CONNECTED || session.isTearingDown) return@synchronized null
+        val token = session.groupNoticeDigestConnectionToken() ?: return@synchronized null
+        val agent = session.selfId ?: return@synchronized null
+        val grid = activeSessionGridKey.trim()
+        val name = activeSessionResidentName.trim()
+        if (grid.isEmpty() || name.isEmpty() || session.groupNoticeDigestConnectionToken() != token) return@synchronized null
+        DigestConnectionScope(prefs.canonicalAccountScope(grid, name), agent, token, digestScopeGeneration)
+    }
     private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?> = _cachedGroupNoticeDigest.asStateFlow()
     private val _digestReadNoticeIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -2952,8 +2984,9 @@ class ViewerHost(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->
+            val owner = roleplayController.accountScope.value
             val res = session.wearOutfitFolderResult(folderId, replace)
-            if (res.isSuccess) {
+            if (res.isSuccess && roleplayController.isCurrentScope(owner)) {
                 recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
             }
             res
@@ -3014,6 +3047,7 @@ class ViewerHost(
         resolveGridScope = { activeGridCacheKey.value },
         syncChatOutboundOptions = ::syncChatOutboundOptionsToSession,
     )
+    val roleplayPersonaAccountScope: StateFlow<RoleplayPersonaSessionScope?> = roleplayController.accountScope
     val roleplayPersonas: StateFlow<List<RoleplayPersona>> = roleplayController.roleplayPersonas
     val activeRoleplayPersonaId: StateFlow<String?> = roleplayController.activeRoleplayPersonaId
     val roleplayOocMode: StateFlow<Boolean> = roleplayController.roleplayOocMode
@@ -3136,6 +3170,7 @@ class ViewerHost(
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
             override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
             override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
+            override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID) = session.captureTaskInventoryTransferFence(localId, objectId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun sceneContext(): BoxUnpackSceneContext? {
@@ -4237,6 +4272,7 @@ class ViewerHost(
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
         activePrimaryAccountScope = ::activePrimaryCompanionScope,
+        activePrimaryCanonicalAccountScope = ::activePrimaryCanonicalCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -4272,12 +4308,16 @@ class ViewerHost(
                 criticalRead = true,
             )
             val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
-            result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            val currentGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            if (sameCompanionGridEndpoint(grid, currentGrid)) {
+                result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            }
             result
         },
         listener = object : CompanionEventListener {
             override fun onCompanionSessionDetached(accountScope: String) {
                 companionAlertFilterPolicy.evictAccount(accountScope)
+                spokenReadout.stopCompanionUtterances(accountScope)
                 backgroundNotifications.clearCompanionNotifications(accountScope)
                 if (selectedCompanionAccountScope.value == accountScope) {
                     selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
@@ -4383,12 +4423,20 @@ class ViewerHost(
         autoReconnectEnabledProvider = { autoReconnect.value },
         credentialsProvider = { profile ->
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
-            CompanionReconnectCredentials(
-                grid = targetGrid,
-                password = prefs.savedPassword(profile.gridKey, profile.residentName),
-                mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
-                tosAccepted = prefs.tosAccepted(targetGrid.key),
-            )
+            // Grid.byKey intentionally defaults to Agni for UI selection. Never use
+            // that fallback to transmit a removed custom grid's saved credentials.
+            if (profile.gridKey != targetGrid.key &&
+                !(profile.gridKey == Grid.LEGACY_MOCK_KEY && targetGrid.key == Grid.LOCAL.key)
+            ) {
+                null
+            } else {
+                CompanionReconnectCredentials(
+                    grid = targetGrid,
+                    password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                    mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                    tosAccepted = prefs.tosAccepted(targetGrid.key),
+                )
+            }
         },
         withWakeLock = { reason, block ->
             powerAndWifiLocks.withWakeLock(reason) {
@@ -6244,7 +6292,9 @@ class ViewerHost(
 
     internal fun clearInMemoryGroupNoticeDigest() {
         synchronized(groupNoticeDigestMemoryLock) {
+            digestScopeGeneration++
             loadedDigestAccountScope = null
+            loadedDigestConnection = null
             _cachedGroupNoticeDigest.value = null
             _digestReadNoticeIds.value = emptySet()
             _digestAttachmentStates.value = emptyMap()
@@ -6277,6 +6327,7 @@ class ViewerHost(
     ) {
         synchronized(groupNoticeDigestMemoryLock) {
             loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
+            loadedDigestConnection = currentDigestConnectionScope()?.takeIf { it.account == loadedDigestAccountScope }
             _cachedGroupNoticeDigest.value = snapshot
             _digestReadNoticeIds.value = readNoticeIds
             _digestAttachmentStates.value = attachmentStates
@@ -6285,19 +6336,11 @@ class ViewerHost(
 
     suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
         val normalizedScope = accountScope.trim()
-        if (normalizedScope.isEmpty()) {
-            clearInMemoryGroupNoticeDigest()
-            return
-        }
-        synchronized(groupNoticeDigestMemoryLock) {
-            if (session.state.value != ConnectionState.CONNECTED ||
-                resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-            ) {
-                return
-            }
-            if (loadedDigestAccountScope != normalizedScope) {
-                clearInMemoryGroupNoticeDigest()
-            }
+        val connection = synchronized(groupNoticeDigestMemoryLock) {
+            val current = currentDigestConnectionScope()
+            if (current?.account != normalizedScope) return
+            if (loadedDigestConnection != current) clearInMemoryGroupNoticeDigest()
+            currentDigestConnectionScope() ?: return
         }
         val loadEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val snapshot = withContext(Dispatchers.IO) {
@@ -6305,17 +6348,15 @@ class ViewerHost(
         }
         val _ = groupNoticeDigestCacheStore.publishIfEpochCurrent(normalizedScope, loadEpoch) {
             synchronized(groupNoticeDigestMemoryLock) {
-                if (session.state.value != ConnectionState.CONNECTED ||
-                    resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                ) {
-                    return@synchronized
-                }
+                if (currentDigestConnectionScope() != connection) return@synchronized
                 loadedDigestAccountScope = normalizedScope
-                _cachedGroupNoticeDigest.value = snapshot
-                if (snapshot != null) {
-                    _digestReadNoticeIds.update { cur -> cur + snapshot.readNoticeUuidSet() }
+                loadedDigestConnection = connection
+                val visible = filterDigestSnapshotForMembership(snapshot)
+                _cachedGroupNoticeDigest.value = visible
+                if (visible != null) {
+                    _digestReadNoticeIds.update { cur -> cur + visible.readNoticeUuidSet() }
                     _digestAttachmentStates.update { cur ->
-                        val merged = LinkedHashMap(snapshot.attachmentStateMap())
+                        val merged = LinkedHashMap(visible.attachmentStateMap())
                         merged.putAll(cur)
                         merged
                     }
@@ -6324,22 +6365,55 @@ class ViewerHost(
         }
     }
 
-    fun markDigestNoticeRead(noticeId: UUID) {
-        val added = _digestReadNoticeIds.value.none { it == noticeId }
-        if (added) {
-            _digestReadNoticeIds.update { it + noticeId }
+    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? = snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
+
+    fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean = synchronized(groupNoticeDigestMemoryLock) {
+        val connection = currentDigestConnectionScope() ?: return@synchronized false
+        loadedDigestConnection == connection && _cachedGroupNoticeDigest.value === snapshot
+    }
+
+    fun isDigestNoticeActionAllowed(groupId: UUID, noticeId: UUID): Boolean = synchronized(groupNoticeDigestMemoryLock) {
+        val connection = currentDigestConnectionScope() ?: return@synchronized false
+        if (loadedDigestConnection != connection || session.groups.value.none { it.id == groupId && it.acceptNotices }) {
+            return@synchronized false
         }
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
-        val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+        session.groupNotices.value.any { it.id == noticeId && it.groupId == groupId } ||
+            session.groupNoticeSummaries.value[groupId].orEmpty().any { it.noticeId == noticeId } ||
+            _cachedGroupNoticeDigest.value?.notices.orEmpty().any {
+                it.noticeId == noticeId.toString() && it.groupId == groupId.toString()
+            }
+    }
+
+    fun currentDigestAttachmentNotice(notice: GroupNotice): GroupNotice? = synchronized(groupNoticeDigestMemoryLock) {
+        if (!isDigestNoticeActionAllowed(notice.groupId, notice.id)) return@synchronized null
+        // The digest may copy a live row to decorate its group name. Always use the
+        // current raw live offer, not that presentation copy, for the protocol action.
+        session.groupNotices.value.firstOrNull {
+            it.attachmentState == NoticeAttachmentState.AVAILABLE &&
+                it.copy(groupName = notice.groupName) == notice
+        }
+    }
+
+    fun markDigestNoticeRead(noticeId: UUID) {
+        synchronized(groupNoticeDigestMemoryLock) {
+            val accountScope = currentDigestConnectionScope()?.account ?: return
+            if (loadedDigestConnection != currentDigestConnectionScope()) return
+            val added = _digestReadNoticeIds.value.none { it == noticeId }
+            if (added) {
+                _digestReadNoticeIds.update { it + noticeId }
+            }
+            val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+        }
     }
 
     fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState) {
-        if (state == NoticeAttachmentState.AVAILABLE) return
-        _digestAttachmentStates.update { it + (noticeId to state) }
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
-        val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+        synchronized(groupNoticeDigestMemoryLock) {
+            if (state == NoticeAttachmentState.AVAILABLE) return
+            val accountScope = currentDigestConnectionScope()?.account ?: return
+            if (loadedDigestConnection != currentDigestConnectionScope()) return
+            _digestAttachmentStates.update { it + (noticeId to state) }
+            val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+        }
     }
 
     fun persistGroupNoticeDigestAsync(
@@ -6349,9 +6423,19 @@ class ViewerHost(
         delayMs: Long = 0L,
     ): Job? {
         val normalizedScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val connection = synchronized(groupNoticeDigestMemoryLock) {
+            val current = currentDigestConnectionScope()
+            if (current != null) {
+                if (normalizedScope != current.account || loadedDigestConnection != current) return null
+            } else if (loadedDigestAccountScope != normalizedScope) {
+                return null
+            }
+            current
+        }
         val capturedEpoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
-        val live = session.groupNotices.value
-        val summaries = session.groupNoticeSummaries.value
+        val eligibleIds = session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id }
+        val live = session.groupNotices.value.filter { it.groupId in eligibleIds }
+        val summaries = session.groupNoticeSummaries.value.filterKeys { it in eligibleIds }
         val groupNames = buildMap {
             session.knownGroupNames.value.forEach { (id, name) ->
                 if (name.isNotBlank() && name != "—") put(id, name)
@@ -6368,6 +6452,7 @@ class ViewerHost(
             }
             if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
             if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+            if (connection != null && currentDigestConnectionScope() != connection) return@trackGroupNoticeDigestWriteJob
             if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
             if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
                 return@trackGroupNoticeDigestWriteJob
@@ -6390,9 +6475,10 @@ class ViewerHost(
                         if (context.isActive &&
                             session.state.value == ConnectionState.CONNECTED &&
                             resolveActiveAccountScopeOrNull()?.trim() == normalizedScope &&
-                            loadedDigestAccountScope == normalizedScope
+                            loadedDigestAccountScope == normalizedScope &&
+                            (connection == null || loadedDigestConnection == connection)
                         ) {
-                            _cachedGroupNoticeDigest.value = snapshot
+                            _cachedGroupNoticeDigest.value = filterDigestSnapshotForMembership(snapshot)
                         }
                     }
                 }
@@ -7291,6 +7377,7 @@ class ViewerHost(
             customTheme.value = null
         }
         layoutPackController.updatePalette(resolved)
+        val _ = WearPresencePublisher.publishPaletteUpdate(app)
     }
 
     /** Updates the in-memory custom theme immediately for live preview across the app. */
@@ -8888,16 +8975,16 @@ class ViewerHost(
         roleplayController.loadPersonasForAvatar(avatarId)
     }
 
-    fun saveRoleplayPersona(persona: RoleplayPersona) {
-        roleplayController.savePersona(persona)
+    fun saveRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        roleplayController.savePersona(persona, expected)
     }
 
-    fun deleteRoleplayPersona(personaId: String) {
-        roleplayController.deletePersona(personaId)
+    fun deleteRoleplayPersona(personaId: String, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        roleplayController.deletePersona(personaId, expected)
     }
 
-    fun activateRoleplayPersona(persona: RoleplayPersona) {
-        val _ = roleplayController.activatePersona(persona)
+    fun activateRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        val _ = roleplayController.activatePersona(persona, expected)
     }
 
     fun syncChatOutboundOptionsToSession() {
@@ -9297,6 +9384,18 @@ class ViewerHost(
 
     fun activeSpatialPinAccountScope(): String = resolveActiveSpatialPinAccountScope()
 
+    /** Only a currently connected account and matching grid namespace may publish world pins. */
+    fun currentSpatialPinRenderScope(): SpatialPinRenderScope? = resolveSpatialPinRenderScope(
+        connected = session.state.value == ConnectionState.CONNECTED,
+        expectedResidentId = spatialPinLoginResidentId,
+        residentId = session.selfId,
+        accountScope = resolveActiveAccountScopeOrNull(),
+        sessionGrid = prefs.canonicalGridCacheKey(activeSessionGridKey, prefs.loadCustomGrids()),
+        activeGrid = activeGridCacheKey.value,
+        region = session.region.value,
+        accountEpoch = spatialPinAccountEpoch.value,
+    )
+
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
             MiniMapSpatialPin(
@@ -9315,21 +9414,23 @@ class ViewerHost(
     }
 
     fun confirmSpatialPinImport(
-        accountScope: String = activeSpatialPinAccountScope(),
-        gridKey: String = activeSpatialPinGridKey(),
+        expected: PendingSpatialPinImport,
     ): Int {
-        val pending = pendingSpatialPinImport.value ?: return 0
-        pendingSpatialPinImport.value = null
+        // A queued callback must consume exactly the request the user saw, never its replacement.
+        if (!pendingSpatialPinImport.compareAndSet(expected, null)) return 0
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return 0
+        val gridKey = activeSpatialPinGridKey()
+        if (!expected.canImportInto(accountScope, gridKey, activeGrid.value)) return 0
         val imported = spatialPinStore.importPins(
             accountScope = accountScope,
-            entries = pending.pins,
+            entries = expected.pins,
             gridScope = gridKey,
         )
         return imported.size
     }
 
-    fun dismissSpatialPinImport() {
-        pendingSpatialPinImport.value = null
+    fun dismissSpatialPinImport(expected: PendingSpatialPinImport) {
+        val _ = pendingSpatialPinImport.compareAndSet(expected, null)
     }
 
     fun requestCameraPreset(presetKey: String) {
@@ -10581,6 +10682,8 @@ class ViewerHost(
 
     internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
 
+    internal fun activePrimaryCanonicalCompanionScope(): String = activePrimaryCanonicalCompanionScopeImpl()
+
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()
 
@@ -10812,6 +10915,8 @@ class ViewerHost(
 
     fun defaultChatLogDisplayWindow(): Int = defaultChatLogDisplayWindowImpl()
 
+    fun captureChatLogAccountScope(): ChatLogAccountScope = captureChatLogAccountScopeImpl()
+
     suspend fun loadChatLogWindow(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
@@ -10819,7 +10924,8 @@ class ViewerHost(
         icOnly: Boolean = false,
         startTimestampMs: Long? = null,
         endTimestampMs: Long? = null,
-    ): ChatLogWindow = loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs)
+        accountScope: ChatLogAccountScope = captureChatLogAccountScope(),
+    ): ChatLogWindow = loadChatLogWindowImpl(query, channelKey, limit, icOnly, startTimestampMs, endTimestampMs, accountScope)
 
     suspend fun exportChatLogsToStream(
         output: java.io.OutputStream,
@@ -10831,7 +10937,11 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun clearChatLogs() = clearChatLogsImpl()
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
+        exportChatLogsToStreamImpl(output, request)
+
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
+        clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 
@@ -11192,10 +11302,10 @@ class ViewerHost(
     fun dismissUnpackProgress() = dismissUnpackProgressImpl()
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    fun takeUnpackedBox(localId: Long) = takeUnpackedBoxImpl(localId)
+    fun takeUnpackedBox(expected: UnpackProgressState.Unconfirmed) = takeUnpackedBoxImpl(expected)
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    fun deleteUnpackedBox(localId: Long) = deleteUnpackedBoxImpl(localId)
+    fun deleteUnpackedBox(expected: UnpackProgressState.Unconfirmed) = deleteUnpackedBoxImpl(expected)
 
     /**
      * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].

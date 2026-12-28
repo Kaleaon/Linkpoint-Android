@@ -31,10 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -201,7 +198,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
                     label = stringResource(
                         if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
-                    icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                    icon = if (showTileGrid) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                     accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                     enabled = !favoritesReorderMode,
                     onClick = onToggleTileView,
@@ -481,7 +478,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     label = stringResource(
                         if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                     ),
-                    icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                    icon = if (tileView) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                     accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                     onClick = onToggleTileView,
                     modifier = Modifier
@@ -1119,7 +1116,7 @@ internal fun ColumnScope.PlacesDestinationsTabContent(
                             icon = if (destinationsExpanded) {
                                 Icons.Filled.CloseFullscreen
                             } else {
-                                Icons.Filled.OpenInFull
+                                LinkpointIcons.Layout.OpenInFull
                             },
                             testTag = "places_destinations_open_fullscreen",
                         ),
