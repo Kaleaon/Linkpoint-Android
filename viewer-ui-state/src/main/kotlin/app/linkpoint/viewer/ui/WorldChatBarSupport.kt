@@ -155,7 +155,7 @@ fun resolveWorldChatBarSurfaceConfig(
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
-        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
+        navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused && !highContrast && !look.highContrast -> null
 
         navChrome == NavChrome.SKEUOMORPH -> look.borderStroke(
             color = if (inputFocused) look.inputFocusedBorder else look.controlBorder,
@@ -330,7 +330,11 @@ fun resolveNearbyChatToastBorder(
     borderAlpha: Float,
     surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
 ): BorderStroke? = when (LookResolver.worldChatChromeFor(pack.navChrome).toastBorderPolicy) {
-    NearbyChatToastBorderPolicy.NONE -> null
+    NearbyChatToastBorderPolicy.NONE -> if (pack.navChrome == NavChrome.M3_EXPRESSIVE && look.highContrast) {
+        look.panelBorder ?: look.borderStroke(color = look.inputUnfocusedBorder)
+    } else {
+        null
+    }
 
     NearbyChatToastBorderPolicy.BRUTALIST_HUD ->
         look.borderStroke(

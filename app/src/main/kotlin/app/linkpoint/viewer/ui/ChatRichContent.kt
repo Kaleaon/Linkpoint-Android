@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -105,6 +106,8 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1361,6 +1364,7 @@ internal fun ImComposeResidentSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = density.cardPadding)
+                    .linkpointPoliteStatus()
                     .testTag("im_compose_empty_state"),
             )
         } else {
@@ -1809,7 +1813,13 @@ internal fun ConferenceParticipantPickerSheet(
                 ) {
                     items(selectedEntries, key = { it.key }) { (selectedId, selectedName) ->
                         ThemedChip(
-                            selected = true,
+                            selected = null,
+                            active = true,
+                            role = Role.Button,
+                            contentDescription = stringResource(
+                                R.string.chat_conference_picker_remove_chip_cd,
+                                LocaleFormatters.isolateBidi(selectedName),
+                            ),
                             enabled = !isSubmitting,
                             onClick = { toggleResident(selectedId, selectedName) },
                             label = {
@@ -1824,10 +1834,7 @@ internal fun ConferenceParticipantPickerSheet(
                                     )
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = stringResource(
-                                            R.string.chat_conference_picker_remove_chip_cd,
-                                            LocaleFormatters.isolateBidi(selectedName),
-                                        ),
+                                        contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -1852,6 +1859,7 @@ internal fun ConferenceParticipantPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                        .linkpointPoliteStatus()
                         .testTag("conference_picker_empty"),
                 )
             } else {
@@ -1863,12 +1871,19 @@ internal fun ConferenceParticipantPickerSheet(
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
                         val isSelected = suggestion.agentId in eligibleSelection
-                        ThemedClickableSurface(
-                            onClick = { toggleResident(suggestion.agentId, suggestion.name) },
-                            color = Color.Transparent,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = Color.Transparent,
+                            enabled = !isSubmitting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
+                                .audioToggleable(
+                                    value = isSelected,
+                                    enabled = !isSubmitting,
+                                    role = Role.Checkbox,
+                                    onValueChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                                )
                                 .testTagForPersonId("conference_picker_row", suggestion.agentId),
                         ) {
                             SafeListItem(
@@ -1905,7 +1920,7 @@ internal fun ConferenceParticipantPickerSheet(
                                     ThemedCheckbox(
                                         checked = isSelected,
                                         enabled = !isSubmitting,
-                                        onCheckedChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                                        onCheckedChange = null,
                                         modifier = Modifier.testTagForPersonId("conference_picker_checkbox", suggestion.agentId),
                                     )
                                 },

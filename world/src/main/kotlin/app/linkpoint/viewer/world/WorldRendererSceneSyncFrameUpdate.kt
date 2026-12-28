@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import androidx.tracing.Trace
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
@@ -582,8 +581,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
-        Trace.beginSection("Linkpoint.ProjectedLabels")
-        try {
+        CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
                 pose = pose,
@@ -628,8 +626,6 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 stereoPreviewEnabled = stereoPreviewEnabled,
                 lastStereoEyes = lastStereoEyes,
             )
-        } finally {
-            Trace.endSection()
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
