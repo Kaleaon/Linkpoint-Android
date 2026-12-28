@@ -94,6 +94,7 @@ internal suspend fun ViewerSession.enterSimulator(
             pathfindingHandler.reset()
             clearLandStatState()
             _parcelAllowsFly.value = true
+            resetCombatStateInternal(clearLog = false)
             _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
             if (isRegionCrossing) {
                 retainFollowCamObjects(survivingFollowCamIds)

@@ -352,7 +352,7 @@
         <item quantity="other">المحتويات (%1$d عنصر)</item>
     </plurals>
     <string name="commerce_object_buy_contents_loading">المحتويات (التحميل…)</string>
-    <string name="commerce_object_buy_contents_unavailable">المحتويات )غير متاحة(</string>
+    <string name="commerce_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
     <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
@@ -385,7 +385,7 @@
     <string name="commerce_texture_rgb_opaque">RGB معتم</string>
     <string name="commerce_texture_rgba_alpha">RGBA (شفافية)</string>
     <string name="commerce_texture_uuid_clip_label">UUID الملمس</string>
-    <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>
+    <string name="commerce_upload_animation_priority_range">أولوية الحركة (0–6)</string>
     <string name="commerce_upload_audio_bit_depth_value">%1$d بت</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>

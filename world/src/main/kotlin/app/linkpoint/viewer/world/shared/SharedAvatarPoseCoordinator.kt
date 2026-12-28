@@ -76,6 +76,7 @@ class SharedAvatarPoseCoordinator(
         var cachedPhysicsSettingsVersion: Long = Long.MIN_VALUE,
         var wasPhysicsActive: Boolean = false,
         var lastPhysicsStepNanos: Long = Long.MIN_VALUE,
+        var cachedAnimationEpoch: Long = Long.MIN_VALUE,
     ) {
         /** Active vertex morph weights applied to [cachedBodyCompactedMesh] after tier and visibility gating. */
         val effectiveVertexMorphs: ClassicVertexMorphWeights
@@ -128,6 +129,7 @@ class SharedAvatarPoseCoordinator(
         var wasOwnerJellyDolled: Boolean = false,
         var isWorldAnimesh: Boolean = false,
         var wasCrowdFrozen: Boolean = false,
+        var cachedAnimationEpoch: Long = Long.MIN_VALUE,
     )
 
     private data class CrowdRankEntry(
@@ -1114,6 +1116,7 @@ class SharedAvatarPoseCoordinator(
         val objAnim = scene.objectAnimation(o.fullId)
         val activeAnimSequences = objAnim?.animationSequences.orEmpty()
         val animRevision = objAnim?.revision ?: -1L
+        val animEpoch = scene.animationEpoch
         val st = animeshStates[o.localId]
         val overrides = animeshJointOverrides[o.localId].orEmpty()
         val pelvisOffsetZ = animeshPelvisOffsets[o.localId] ?: 0f
@@ -1125,7 +1128,7 @@ class SharedAvatarPoseCoordinator(
                 animFetcher != null && activeAnimSequences.isNotEmpty()
             if (useWorkspaceAnim) {
                 AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
-                stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
+                stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch)
             }
             val pose = AvatarRig.computeAnimeshPoseInto(
                 workspace = workspace,
@@ -1149,6 +1152,7 @@ class SharedAvatarPoseCoordinator(
                 wasOwnerJellyDolled = ownerJellyDolled,
                 isWorldAnimesh = isWorldAnimesh,
                 wasCrowdFrozen = effectiveCrowdFrozen,
+                cachedAnimationEpoch = animEpoch,
             )
         } else {
             st.isWorldAnimesh = isWorldAnimesh
@@ -1173,7 +1177,7 @@ class SharedAvatarPoseCoordinator(
             }
             val reenteredSkinRange = st.wasBeyondSkinDistance
             st.wasBeyondSkinDistance = false
-            val animChanged = animRevision != st.cachedAnimRevision
+            val animChanged = animRevision != st.cachedAnimRevision || animEpoch != st.cachedAnimationEpoch
             val hasAnims = st.animPlayer.hasTracks() || activeAnimSequences.isNotEmpty()
             val baseCadence = if (hasAnims) ACTIVE_SKIN_INTERVAL_NS else IDLE_SKIN_INTERVAL_NS
             val cadence = resolveSkinCadenceNs(
@@ -1193,6 +1197,7 @@ class SharedAvatarPoseCoordinator(
             if (shouldRecompute) {
                 st.overridesDirty = false
                 st.cachedAnimRevision = animRevision
+                st.cachedAnimationEpoch = animEpoch
                 val useWorkspaceAnim = !ownerJellyDolled && animFetcher != null && hasAnims
                 if (useWorkspaceAnim) {
                     AvatarRig.resetWorkspaceLocalRotationsToIdentity(st.poseWorkspace)
@@ -1201,6 +1206,7 @@ class SharedAvatarPoseCoordinator(
                         activeAnimSequences,
                         st.phaseSeconds,
                         st.poseWorkspace,
+                        animEpoch,
                     )
                 }
                 st.pose = AvatarRig.computeAnimeshPoseInto(
@@ -1369,12 +1375,13 @@ class SharedAvatarPoseCoordinator(
             val (poser, poserPos) = resolveEffectiveBoneOverrides(o.fullId, isSelf, voiceOverrideForAvatar)
             val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
             val scaleZ = o.scale.z
+            val animEpoch = scene.animationEpoch
             val workspace = AvatarPoseWorkspace()
             val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
                 (activeAnimIds.isNotEmpty() || activeAnimSequences.isNotEmpty())
             if (useWorkspaceAnim) {
                 AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, 0f)
-                stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
+                stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch)
             }
             val pose = AvatarRig.computePoseInto(
                 workspace = workspace,
@@ -1501,6 +1508,7 @@ class SharedAvatarPoseCoordinator(
                 cachedPhysicsSettingsVersion = physicsSettingsCounter.get(),
                 wasPhysicsActive = initialPhysicsActive,
                 lastPhysicsStepNanos = if (initialPhysicsActive) nowNanos else Long.MIN_VALUE,
+                cachedAnimationEpoch = animEpoch,
             )
         } else {
             val wasJellyDolled = existing.jellyDolled
@@ -1796,6 +1804,8 @@ class SharedAvatarPoseCoordinator(
             }
             val physicsNeedsRecompute = physicsTransitionedOff || (physicsActive && physicsSettingsDirty)
 
+            val animEpoch = scene.animationEpoch
+            val animEpochChanged = animEpoch != existing.cachedAnimationEpoch
             val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
             val avatarPoserDirty = avatarPoserVer != existing.cachedAvatarPoserOverridesVersion &&
                 (hasAvatarPoserForAvatar || existing.hadAvatarPoserOverride)
@@ -1806,12 +1816,13 @@ class SharedAvatarPoseCoordinator(
                 motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
                 rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
                 avatarPoserDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
-                physicsNeedsRecompute ||
+                physicsNeedsRecompute || animEpochChanged ||
                 nowNanos - existing.lastSkinNanos >= cadence
 
             if (shouldRecompute) {
                 existing.overridesDirty = false
                 existing.cachedPhysicsSettingsVersion = physicsVer
+                existing.cachedAnimationEpoch = animEpoch
                 if (physicsActive) {
                     if (reenteredFrustum || reenteredSkinRange || unJellyDolled || !existing.wasPhysicsActive) {
                         existing.physicsSolver.reset()
@@ -1851,6 +1862,7 @@ class SharedAvatarPoseCoordinator(
                         activeAnimSequences,
                         existing.phaseSeconds,
                         existing.poseWorkspace,
+                        animEpoch,
                     )
                 }
                 val (poser, poserPos) = resolveEffectiveBoneOverrides(o.fullId, isSelf, voiceOverrideForAvatar)
@@ -1881,9 +1893,10 @@ class SharedAvatarPoseCoordinator(
         animSequences: List<Pair<UUID, Int>>,
         nowSec: Float,
         workspace: AvatarPoseWorkspace,
+        sequenceEpoch: Long,
     ) {
         if (animFetcher == null) return
-        player.syncActiveSequenced(animSequences, nowSec)
+        player.syncActiveSequenced(animSequences, nowSec, sequenceEpoch = sequenceEpoch)
         if (!player.hasTracks()) return
         val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
     }

@@ -218,7 +218,13 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         locale_dir_name="values-ar",
         category="glossary_jargon_mistranslation",
         base_pattern=re.compile(r"\bbug\s+reports?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"تقارير حشرية"),
+        banned_pattern=re.compile(r"حشر"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bjoysticks?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"حشر"),
     ),
     GlossaryRule(
         locale_dir_name="values-ar",
@@ -673,6 +679,19 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         banned_pattern=re.compile(r"引用"),
     ),
 )
+
+
+def has_balanced_parentheses(text: str) -> bool:
+    """Return True iff every '(' has a matching ')' and depth never drops below zero."""
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
 
 
 def check_glossary_and_prefix_violations(
@@ -1153,6 +1172,15 @@ def check_xml_localization(
                                 )
                             )
 
+                    if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="unbalanced_parentheses",
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                detail=f'unbalanced or inverted parentheses in "{text}" (base="{base_entry.text}")',
+                            )
+                        )
+
                     violations.extend(
                         check_glossary_and_prefix_violations(
                             locale_dir_name=locale_dir_name,
@@ -1260,6 +1288,18 @@ def check_xml_localization(
                                         detail=f'missing target script for {locale_dir_name} ("{item_text}")',
                                     )
                                 )
+
+                        if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="unbalanced_parentheses",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=(
+                                        f'unbalanced or inverted parentheses in "{item_text}" '
+                                        f'(base="{base_plural.other_text}")'
+                                    ),
+                                )
+                            )
 
                         violations.extend(
                             check_glossary_and_prefix_violations(

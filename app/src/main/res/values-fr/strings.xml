@@ -2092,6 +2092,16 @@
     <string name="outfits_diagnostics_section_title">Diagnostics d\'apparence</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d tenue</item>
+        <item quantity="many">%1$d tenues</item>
+        <item quantity="other">%1$d tenues</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Toutes</string>
+    <string name="outfits_folder_tree_back_cd">Retour à %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Aucune tenue dans ce dossier pour le moment.</string>
+    <string name="outfits_folder_tree_folders_section">Dossiers (%1$d)</string>
+    <string name="outfits_folder_tree_root">Mes tenues</string>
     <string name="outfits_hygiene_broken_links_row">Liens rompus (%1$d)</string>
     <string name="outfits_hygiene_button">Entretien</string>
     <string name="outfits_hygiene_button_cd">Ouvrir le bilan de la garde-robe</string>

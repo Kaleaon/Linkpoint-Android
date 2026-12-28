@@ -464,7 +464,7 @@
     <string name="more_destinations_label">الوجهات</string>
     <string name="more_destinations_subtitle">دليل الوجهات المختارة للشبكة</string>
     <string name="more_developer_settings_label">البيئات المطورة</string>
-    <string name="more_diagnostics_label">تقارير التشخيص عن الحشرات</string>
+    <string name="more_diagnostics_label">التشخيص وتقارير الأخطاء</string>
     <string name="more_diagnostics_subtitle">حالة الاتصال والسجلات والتقارير</string>
     <string name="more_experiences_label">التجارب</string>
     <string name="more_experiences_subtitle">إدارة التجارب المسموح بها والمحظورة</string>
@@ -1267,7 +1267,7 @@
     <string name="shell_bug_report_compiled_ok_state">تم التجميع بنجاح</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">خالي من الخوخ</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_message">يحذف جميع ملفات ذاكرة التخزين المؤقت للمظللات المجمّعة (.filamat). ستُعاد ترجمتها عند تحميل العرض ثلاثي الأبعاد التالي.</string>
-    <string name="shell_bug_report_confirm_clear_shader_cache_title">(شادر كاشا)؟</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_title">مسح ذاكرة التخزين المؤقت للمظللات؟</string>
     <string name="shell_bug_report_copied_fingerprint">تم نسخ التقرير %1$s إلى الحافظة.</string>
     <string name="shell_bug_report_copy_markdown">نسخة</string>
     <string name="shell_bug_report_copy_report">تقرير</string>
@@ -1326,7 +1326,7 @@
         <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
         <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
     </plurals>
-    <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
+    <string name="shell_bug_report_long_stack_trace_will_be">سيتم اختصار تتبع المكدس الطويل ليتناسب مع حدود رابط GitHub؛ كما سيُنسخ التقرير المنقّح بالكامل إلى الحافظة تلقائيًا.</string>
     <string name="shell_bug_report_manual_general">عام</string>
     <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
     <plurals name="shell_bug_report_manual_scene_title">
@@ -1415,7 +1415,7 @@
     <string name="shell_bug_report_previous_crash_pane_title">تم اكتشاف تعطل سابق</string>
     <string name="shell_bug_report_previous_crash_title">تم اكتشاف تعطل سابق</string>
     <string name="shell_bug_report_prims_rig_on">الأشكال + الهيكل: تشغيل</string>
-    <string name="shell_bug_report_recent_breadcrumbs">-أصابع (بريكرامب) الأخيرة</string>
+    <string name="shell_bug_report_recent_breadcrumbs">مسار الأحداث الأخيرة:</string>
     <string name="shell_bug_report_region_handle">المنطقة: %1$s (handle %2$s)</string>
     <string name="shell_bug_report_replace_snapshot">استبدال اللقطة</string>
     <string name="shell_bug_report_reporting">الإبلاغ: %1$s</string>
@@ -1469,7 +1469,7 @@
         <item quantity="many">لقطة المشهد (%1$d عنصرًا)</item>
         <item quantity="other">لقطة المشهد (%1$d من العناصر)</item>
     </plurals>
-    <string name="shell_bug_report_send_bug_report">تقرير حشرات</string>
+    <string name="shell_bug_report_send_bug_report">إرسال تقرير خطأ</string>
     <string name="shell_bug_report_send_bug_report_2">إرسال تقرير بوغ</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">إرسال تقرير العطل إلى نقطة نهاية التقارير</string>
     <string name="shell_bug_report_send_endpoint_cd">إرسال تقرير الخطأ إلى نقطة نهاية التقارير</string>
@@ -1832,7 +1832,7 @@
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
-    <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_in_browser">فتح في المتصفح</string>
     <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
@@ -1845,9 +1845,9 @@
     <string name="shell_grid_splash_status_opensim_reachable">معلومات شبكة OpenSim قابلة للوصول</string>
     <string name="shell_grid_splash_status_received">تم استلام الحالة</string>
     <string name="shell_grid_splash_subtitle">شاشة الشبكة المباشرة والوجهات</string>
-    <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
+    <string name="shell_grid_splash_tap_any_destination_or_slurl">انقر على أي وجهة أو رابط SLurl أدناه لتعيين منطقة تسجيل الدخول.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">اضغط على \"زيارة هذا الموقع\" أو أي رابط secondlife:// أو hop:// للبدء هناك عند تسجيل الدخول.</string>
-    <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_this_grid_does_not_publish">لا تنشر هذه الشبكة صفحة بداية على الويب. تحقّق من علامة تبويب معلومات الشبكة لعرض نقاط النهاية المباشرة.</string>
     <string name="shell_grid_splash_unavailable">غير متاح</string>
     <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
     <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
@@ -1874,7 +1874,7 @@
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
     <string name="shell_login_add_custom_grid_2">إضافة شبكة مخصصة</string>
     <string name="shell_login_add_custom_tile">+ مخصّص</string>
-    <string name="shell_login_add_grid">(أضف (غريد</string>
+    <string name="shell_login_add_grid">إضافة شبكة</string>
     <string name="shell_login_add_grid_failed_error">تعذّرت إضافة الشبكة المخصصة</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass · الوصول إلى الشبكة</string>
     <string name="shell_login_agree_tos_checkbox">أوافق على شروط الخدمة الخاصة بالشبكة التي أسجّل الدخول إليها</string>
@@ -1928,7 +1928,7 @@
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
     <string name="shell_login_custom_profile">— ملف شخصي مخصّص —</string>
-    <string name="shell_login_custom_region_or_slurl">المنطقة العرفية أو (سلورل)…</string>
+    <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // مصادقة الشبكة</string>
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
@@ -1950,7 +1950,7 @@
     <string name="shell_login_last_location">آخر موقع</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — تسجيل الدخول إلى الشبكة</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — تسجيل الدخول</string>
-    <string name="shell_login_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="shell_login_linkpoint_is_an_open_source">Linkpoint هو عارض مفتوح المصدر من طرف ثالث. وهو غير مُطوَّر من قِبل Linden Lab أو تابع لها أو معتمد منها. Second Life علامة تجارية مسجّلة لشركة Linden Lab.</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // تسجيل الدخول ]</string>
     <string name="shell_login_liquid_glass_grid_access">زجاج سائل · الوصول للشبكة</string>
     <string name="shell_login_local_sim_failed">فشل المحاكي المحلي: %1$s</string>
@@ -2073,7 +2073,7 @@
     <string name="shell_more_a_compact_single_region_opensim">بيئة اختبار مدمجة بمنطقة واحدة متوافقة مع OpenSim تتضمن تضاريس وكائنات ودردشة محلية ومخزوناً ابتدائياً. تُحفظ أسماء المقيمين وهويات المخزون على هذا الجهاز. بعد تشغيلها، اختر المنطقة المحلية على الجهاز من شاشة تسجيل الدخول. لا تتوفر الاستضافة عبر الإنترنت العام ولا السكربتات ولا الفيزياء في هذا الإصدار الأولي.</string>
     <string name="shell_more_access">الوصول</string>
     <string name="shell_more_add_link">الرابط</string>
-    <string name="shell_more_add_this_login_url_as">أضف هذا الشعار (URL) كشبكة عرفية على محطة (Linkpoint) الزائرة، ثم استخدم رمز الدعوة ككلمة سر، أي شخص يحمل الرمز المشترك يمكنه اختيار اسم مقيم، واستخدم (واي فاي) الموثوق به فقط، ولا يتم تشفير حركة المرور.</string>
+    <string name="shell_more_add_this_login_url_as">أضف رابط تسجيل الدخول هذا كشبكة مخصصة على جهاز Linkpoint الزائر، ثم استخدم رمز الدعوة ككلمة مرور. يمكن لأي شخص لديه الرمز المشترك اختيار اسم مقيم. استخدم شبكة Wi-Fi موثوقة فقط؛ حركة البيانات غير مشفّرة.</string>
     <string name="shell_more_add_to_block_list">مضافا إليها قائمة المباني</string>
     <string name="shell_more_block">حظر</string>
     <string name="shell_more_block_copy_uuid_cd">نسخ المعرّف %1$s</string>
@@ -2167,7 +2167,7 @@
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_teleport_now">الانتقال الآن</string>
-    <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_center_this_link_will_open_in">سيُفتح هذا الرابط في متصفح جهازك خارج Linkpoint. تحقّق من المضيف قبل المتابعة.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
     <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
     <string name="shell_notification_hub_empty_system">لا توجد تنبيهات نظام</string>
@@ -2206,7 +2206,6 @@
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>
     <string name="shell_root_auto_reply">رد تلقائي</string>
@@ -2234,7 +2233,6 @@
     <string name="shell_root_group_invite_only">بدعوة فقط</string>
     <string name="shell_root_group_open_enrollment">انضمام مفتوح</string>
     <string name="shell_root_ignore">تجاهل</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT ; %1$s</string>
     <string name="shell_root_location_hidden">مكان الاحتجاز</string>
     <string name="shell_root_log_out">تسجيل الخروج</string>
@@ -2439,8 +2437,8 @@
     <string name="shell_update_notification_body">تم تنزيل Linkpoint %1$s. انقر للتثبيت.</string>
     <string name="shell_update_now">آخر المستجدات</string>
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
-    <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
-    <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
+    <string name="shell_update_permission_body">تم تنزيل التحديث، لكن يحتاج Android إلى موافقتك قبل أن يتمكن Linkpoint من تثبيته. افتح الإعدادات، وفعّل \"السماح من هذا المصدر\" لتطبيق Linkpoint، ثم عُد إلى هنا وانقر على تثبيت.</string>
+    <string name="shell_update_permission_title">السماح لتطبيق Linkpoint بتثبيت التحديثات</string>
     <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
     <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>

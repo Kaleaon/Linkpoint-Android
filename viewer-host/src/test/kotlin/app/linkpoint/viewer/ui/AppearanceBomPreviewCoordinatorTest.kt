@@ -1259,6 +1259,263 @@ class AppearanceBomPreviewCoordinatorTest {
     }
 
     @Test
+    fun previewWearableChannelsClearsOwnedPreviewWhenDirtySlotsAreEmpty() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val shirtItemId = UUID.fromString("12121212-1111-4111-8111-111111111101")
+        val shirtTexId = UUID.fromString("12121212-2222-4222-8222-222222222201")
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+            .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+        val tintedShirt = baseShirt.withTint(1.0f, 0.25f, 1.0f)
+        var editorState = BodyShapeEditorState(
+            savedWearables = mapOf((WearableType.SHIRT to shirtItemId) to baseShirt),
+            draftWearables = mapOf((WearableType.SHIRT to shirtItemId) to tintedShirt),
+            dirtySlots = setOf(WearableType.SHIRT to shirtItemId),
+        )
+        var decodeCalls = 0
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { _, _ ->
+                decodeCalls += 1
+                solidBottomUpTexture(16, r = 200, g = 200, b = 200)
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        advanceUntilIdle()
+        assertNotNull(localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+        assertEquals(1, decodeCalls)
+
+        // Reset tint back to clean saved baseline (dirtySlots empty) and invoke previewWearableChannels.
+        editorState = editorState.copy(
+            draftWearables = mapOf((WearableType.SHIRT to shirtItemId) to baseShirt),
+            dirtySlots = emptySet(),
+        )
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        advanceUntilIdle()
+
+        assertNull(
+            "Clean slot with empty dirtySlots must clear UPPER_BAKED override",
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertFalse(coordinator.hasOwnedPreviews())
+        assertEquals("Clean slot must not schedule a new composite decode", 1, decodeCalls)
+        assertEquals("Synthetic preview texture should be evicted", 0, localTextures.size)
+    }
+
+    @Test
+    fun cleanTintResetWhileShapeStaysDirtyPrunesOwnedPreviewCancelsJobAndPreservesStudioOverride() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val (studioHeadEntry, _) = localTextures.register(
+            displayName = "user_studio_head",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidBottomUpTexture(16, r = 12, g = 34, b = 56).levels.first(),
+            hasAlpha = false,
+        )
+        assertTrue(localTextures.bindBomChannel(AvatarTextureSlots.HEAD_BAKED, studioHeadEntry.id))
+
+        val selfId = UUID.fromString("34343434-0001-4001-8001-000000000001")
+        val shapeItemId = UUID.fromString("34343434-1111-4111-8111-111111111101")
+        val shirtItemId = UUID.fromString("34343434-1111-4111-8111-111111111102")
+        val shirtTexId = UUID.fromString("34343434-2222-4222-8222-222222222201")
+
+        val draftController = AppearanceDraftController()
+        draftController.bindSelfId(selfId, appearance = null)
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Shape")
+        val editedShape = baseShape.withParameter(33, 0.75f)
+        draftController.onWearableLoaded(WearableType.SHAPE, baseShape, shapeItemId)
+        draftController.onWearableEdited(
+            WearableType.SHAPE,
+            editedShape,
+            draftController.state.value.params,
+            shapeItemId,
+        )
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+            .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+        draftController.onWearableLoaded(WearableType.SHIRT, baseShirt, shirtItemId, listOf(shirtItemId))
+        val _ = draftController.onWearableTintChanged(WearableType.SHIRT, 1.0f, 0.25f, 1.0f, shirtItemId)
+
+        val wornMap = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        var pendingGate: CompletableDeferred<TextureData>? = null
+        var decodeCalls = 0
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { draftController.state.value },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { _, _ ->
+                decodeCalls += 1
+                pendingGate?.await() ?: solidBottomUpTexture(16, r = 200, g = 200, b = 200)
+            },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+        coordinator.attachDraftLifecycleObserver(draftController.state)
+
+        // Bind owned UPPER_BAKED preview while both SHAPE and SHIRT are dirty.
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        advanceUntilIdle()
+        assertNotNull(localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+        assertEquals(1, decodeCalls)
+
+        // Reset SHIRT tint to clean baseline while SHAPE stays dirty: observer must prune UPPER_BAKED.
+        val afterReset = draftController.onResetWearableTint(WearableType.SHIRT, shirtItemId)
+        assertFalse(afterReset.isSlotDirty(WearableType.SHIRT, shirtItemId))
+        assertTrue(afterReset.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        advanceUntilIdle()
+
+        assertNull(
+            "Observer must prune UPPER_BAKED even while unrelated SHAPE slot stays dirty",
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertFalse(coordinator.hasOwnedPreviews())
+        assertEquals(
+            "User-managed Studio BoM override on HEAD_BAKED must remain intact",
+            studioHeadEntry.id,
+            localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED),
+        )
+        assertEquals(1, localTextures.size)
+
+        // Calling previewWearableChannels on clean SHIRT while SHAPE is dirty must not schedule a composite.
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        advanceUntilIdle()
+        assertNull(localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+        assertEquals(1, decodeCalls)
+
+        // An in-flight composite job for SHIRT must also be cancelled when SHIRT becomes clean while SHAPE stays dirty.
+        val _ = draftController.onWearableTintChanged(WearableType.SHIRT, 0.5f, 0.5f, 1.0f, shirtItemId)
+        val slowGate = CompletableDeferred<TextureData>()
+        pendingGate = slowGate
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        runCurrent()
+        assertTrue(AvatarTextureSlots.UPPER_SHIRT in coordinator.loadingTextureSlots.value)
+
+        val _ = draftController.onResetWearableTint(WearableType.SHIRT, shirtItemId)
+        advanceUntilIdle()
+        val _ = slowGate.complete(solidBottomUpTexture(16, r = 200, g = 200, b = 200))
+        advanceUntilIdle()
+
+        assertNull(
+            "Cancelled in-flight preview must not bind UPPER_BAKED after SHIRT becomes clean",
+            localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED),
+        )
+        assertTrue(coordinator.loadingTextureSlots.value.isEmpty())
+        assertFalse(coordinator.hasOwnedPreviews())
+        assertEquals(studioHeadEntry.id, localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+    }
+
+    @Test
+    fun cleanTintResetOnSharedBakedChannelRecompositesWhenAnotherWearableStaysDirty() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val localTextures = LocalTextureRegistry(maxEntries = 16)
+        val skinItemId = UUID.fromString("56565656-1111-4111-8111-111111111101")
+        val shirtItemId = UUID.fromString("56565656-1111-4111-8111-111111111102")
+        val skinTexId = UUID.fromString("56565656-2222-4222-8222-222222222201")
+        val shirtTexId = UUID.fromString("56565656-2222-4222-8222-222222222202")
+
+        val dirtySkin = LLWearable.createDefault(WearableType.SKIN, "Dirty Skin")
+            .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTexId)
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Shirt")
+            .withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+        val tintedShirt = baseShirt.withTint(1.0f, 0.25f, 0.25f)
+
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, UUID.randomUUID(), "Dirty Skin")),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtItemId, UUID.randomUUID(), "Shirt")),
+        )
+        var editorState = BodyShapeEditorState(
+            savedWearables = mapOf((WearableType.SHIRT to shirtItemId) to baseShirt),
+            draftWearables = mapOf(
+                (WearableType.SKIN to skinItemId) to dirtySkin,
+                (WearableType.SHIRT to shirtItemId) to tintedShirt,
+            ),
+            dirtySlots = setOf(
+                WearableType.SKIN to skinItemId,
+                WearableType.SHIRT to shirtItemId,
+            ),
+        )
+        val texturesById = mapOf(
+            skinTexId to solidBottomUpTexture(16, r = 0, g = 0, b = 200, a = 255),
+            shirtTexId to solidBottomUpTexture(16, r = 200, g = 200, b = 200, a = 255),
+        )
+
+        val coordinatorScope = CoroutineScope(coroutineContext + SupervisorJob()).also { val _ = managedScopes.add(it) }
+        val coordinator = AppearanceBomPreviewCoordinator(
+            scope = coordinatorScope,
+            localTextures = localTextures,
+            applyLocalBomOverride = { slot, id -> localTextures.bindBomChannel(slot, id) },
+            clearLocalBomOverride = { slot -> localTextures.unbindBomChannel(slot) },
+            hotReloadLocalTexture = { id, w, h, rgba, hasAlpha ->
+                localTextures.updatePixels(id, w, h, rgba, hasAlpha)?.first
+            },
+            removeLocalTexture = { id -> val _ = localTextures.removeTexture(id) },
+            evictLocalTextureIds = {},
+            wornWearablesProvider = { wornMap },
+            editorStateProvider = { editorState },
+            fetchWornWearable = { _, _ -> null },
+            awaitTexture = { id, _ -> texturesById[id] },
+            computeDispatcher = dispatcher,
+            previewSize = 16,
+        )
+
+        coordinator.previewWearableChannels(WearableType.SHIRT)
+        advanceUntilIdle()
+        val initialOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull(initialOverrideId)
+        val initialPixels = localTextures.get(initialOverrideId!!)!!.textureData.levels.first()
+        assertTrue("Initial tinted shirt green channel should be ~50", (initialPixels[1].toInt() and 0xFF) in 48..52)
+
+        // SHIRT becomes clean white while SKIN remains dirty on the shared UPPER_BAKED channel.
+        editorState = editorState.copy(
+            draftWearables = mapOf(
+                (WearableType.SKIN to skinItemId) to dirtySkin,
+                (WearableType.SHIRT to shirtItemId) to baseShirt,
+            ),
+            dirtySlots = setOf(WearableType.SKIN to skinItemId),
+        )
+        coordinator.clearForWearableType(WearableType.SHIRT, recompositeRemainingDirty = true)
+        advanceUntilIdle()
+
+        val updatedOverrideId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
+        assertNotNull("Shared UPPER_BAKED channel must remain bound while SKIN is dirty", updatedOverrideId)
+        val updatedPixels = localTextures.get(updatedOverrideId!!)!!.textureData.levels.first()
+        assertEquals("Recomposited clean white shirt red channel should be 200", 200, updatedPixels[0].toInt() and 0xFF)
+        assertEquals("Recomposited clean white shirt green channel should be 200", 200, updatedPixels[1].toInt() and 0xFF)
+        assertEquals("Recomposited clean white shirt blue channel should be 200", 200, updatedPixels[2].toInt() and 0xFF)
+    }
+
+    @Test
     fun recompositeOwnedPreviewsForWearableTypesRecompositesOwnedChannelInNewOrderAndSkipsCleanChannels() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val localTextures = LocalTextureRegistry(maxEntries = 16)

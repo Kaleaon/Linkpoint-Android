@@ -1246,7 +1246,7 @@
     <string name="social_info_active_group_title_tag">وسم لقب المجموعة النشط</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
-    <string name="social_info_add_stack">مضاف )عدد(</string>
+    <string name="social_info_add_stack">إضافة (تكديس)</string>
     <string name="social_info_add_stack_desc">ملحق دون الاستعاضة عن البنود الموجودة في نفس النقطة</string>
     <string name="social_info_add_to_client_side_ao">أضف إلى العملاء الجانبي</string>
     <string name="social_info_add_to_outfit">مضافا إليها</string>
@@ -1264,9 +1264,9 @@
     <string name="social_info_clear_active_group_tag">مسح وسم المجموعة النشطة</string>
     <string name="social_info_close">إغلاق</string>
     <string name="social_info_copy_named">نسخة \"%1$s\"</string>
-    <string name="social_info_copy_to_folder">(عُلم إلى (فولدر</string>
+    <string name="social_info_copy_to_folder">نسخ إلى مجلد…</string>
     <string name="social_info_create">الإبداع</string>
-    <string name="social_info_create_link">(كريت لينك)…</string>
+    <string name="social_info_create_link">إنشاء رابط…</string>
     <string name="social_info_create_link_for">إنشاء رابط لـ \"%1$s\"</string>
     <string name="social_info_current_folder_path_cd">مسار المجلد الحالي: %1$s</string>
     <string name="social_info_currently_worn_on_layer">في الوقت الراهن مُرتدية في طبقة %1$s</string>
@@ -1291,9 +1291,9 @@
     <string name="social_info_empty_lost_and_found">إفراغ المفقودات والموجودات؟</string>
     <string name="social_info_empty_lost_and_found_2">إفراغ المفقودات والموجودات</string>
     <string name="social_info_empty_lost_and_found_3">إفراغ المفقودات والموجودات…</string>
-    <string name="social_info_empty_trash">(أفرغت تراش)؟</string>
+    <string name="social_info_empty_trash">إفراغ سلة المهملات؟</string>
     <string name="social_info_empty_trash_2">إفراغ سلة المهملات</string>
-    <string name="social_info_empty_trash_3">(إيفرغي تراش)…</string>
+    <string name="social_info_empty_trash_3">إفراغ سلة المهملات…</string>
     <string name="social_info_export_ics">الصادرات</string>
     <string name="social_info_filter_all">كل شيء</string>
     <string name="social_info_filter_destination_folders">ملفات المقصد المصور</string>
@@ -1417,7 +1417,7 @@
     <string name="social_info_take_box">أخذ الصندوق</string>
     <string name="social_info_take_off">ارحلوا</string>
     <string name="social_info_teleport">انتقال فوري</string>
-    <string name="social_info_teleport_to_landmark_2">(تيليببورت) إلى (لاندمارك)…</string>
+    <string name="social_info_teleport_to_landmark_2">الانتقال الفوري إلى المعلم…</string>
     <string name="social_info_unpack_box_rez_copy_contents">صندوق علب (محتويات ريز)</string>
     <string name="social_info_updates_wearable_layer_outfit">يحدّث طبقة الارتداء %1$s والزي الحالي</string>
     <string name="social_info_wear">ارتداء</string>
@@ -2138,7 +2138,7 @@
     <string name="social_social_and_rlva_grant">غرانت</string>
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
-    <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa نشط. لا توجد أي كائنات تفرض قيودًا على العارض حاليًا.</string>
     <string name="social_teleport_default_offer_message">انضم إليّ</string>
     <string name="social_teleport_default_request_message">هل يمكنك إرسال انتقال فوري إليّ؟</string>
     <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
@@ -2251,7 +2251,7 @@
     <string name="social_voice_moderation_unmute_all">غير لطيف</string>
     <string name="social_voice_moderation_unmute_speaker_cd">إلغاء كتم المشرف لـ %1$s</string>
     <string name="social_voice_moderator_muted_self">قام أحد المشرفين بكتم الميكروفون الخاص بك. اضغط على ميزة «اضغط للتحدث» للتحدث مجددًا بعد إلغاء الكتم.</string>
-    <string name="social_voice_moderator_unmuted_self">مُدير رفع مُطفأتك، إضغط على (بوش-تالك) عندما تكون مستعداً للحديث.</string>
+    <string name="social_voice_moderator_unmuted_self">رفع المشرف كتم الصوت عنك. اضغط على ميزة «اضغط للتحدث» عندما تكون مستعدًا للتحدث.</string>
     <string name="social_voice_no_speakers_connected">لا يوجد متحدثين قريبين بعد</string>
     <string name="social_voice_no_speakers_idle">انضموا إلى صوتكم ليشاهدوا متحدثين حيين وزلاجات فردية في الحجم</string>
     <string name="social_voice_noise_suppression">قمع الضوضاء</string>

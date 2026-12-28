@@ -2166,6 +2166,17 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d наряд</item>
+        <item quantity="few">%1$d наряда</item>
+        <item quantity="many">%1$d нарядов</item>
+        <item quantity="other">%1$d наряда</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Все</string>
+    <string name="outfits_folder_tree_back_cd">Назад к %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">В этой папке пока нет нарядов.</string>
+    <string name="outfits_folder_tree_folders_section">Папки (%1$d)</string>
+    <string name="outfits_folder_tree_root">Мои наряды</string>
     <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
     <string name="outfits_hygiene_button">Проверка</string>
     <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
