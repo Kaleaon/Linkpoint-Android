@@ -1492,6 +1492,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
+    <string name="social_profile_groups_empty_title">公開グループがありません</string>
     <string name="social_profile_groups_header">パブリックグループ(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">タップしてグループを調べる</string>
     <string name="social_profile_hidden_from_search">検索に非表示</string>

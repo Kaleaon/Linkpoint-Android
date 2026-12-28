@@ -832,15 +832,13 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val navModelSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
-        assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
+        val uiPackageSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        assertTrue("NavDestination enum must expose @StringRes labelRes", uiPackageSrc.contains("val labelRes: Int"))
+        assertTrue("Root must resolve strings via stringResource", uiPackageSrc.contains("stringResource("))
 
-        val graphicsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", graphicsSrc.contains("stringResource(engine.displayNameRes)"))
-        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", graphicsSrc.contains("stringResource(engine.subtitleRes)"))
-        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", graphicsSrc.contains("fallbackReason.formatLocalized()"))
+        assertTrue("GraphicsSettingsSection must resolve engine.displayNameRes", uiPackageSrc.contains("stringResource(engine.displayNameRes)"))
+        assertTrue("GraphicsSettingsSection must resolve engine.subtitleRes", uiPackageSrc.contains("stringResource(engine.subtitleRes)"))
+        assertTrue("GraphicsSettingsSection must format RenderFallbackReason via formatLocalized", uiPackageSrc.contains("fallbackReason.formatLocalized()"))
 
         val worldSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -882,7 +880,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
@@ -5950,7 +5948,7 @@ class UiLocalizationCoverageTest {
             "R.string.settings_estate_tools_parcel_fallback" in buyLandSrc,
         )
 
-        val parcelAdminSrc = readUtf8(File(uiDir, "ParcelAdminScreen.kt"))
+        val parcelAdminSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ParcelAdminScreenState")
         assertFalse(
             "ParcelAdminScreen.kt must not hardcode English \"Parcel #id\" fallback",
             "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,

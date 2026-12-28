@@ -7,6 +7,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
@@ -65,8 +66,6 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -103,7 +102,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()

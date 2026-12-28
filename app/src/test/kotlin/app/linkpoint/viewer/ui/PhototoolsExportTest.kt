@@ -139,6 +139,6 @@ class PhototoolsExportTest {
         assertTrue(drawerSrc.contains("phototools_res_"))
         assertTrue(drawerSrc.contains("phototools_upload_sl"))
         assertTrue(drawerSrc.contains("phototools_open_eep_studio"))
-        assertFalse(drawerSrc.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(drawerSrc))
     }
 }

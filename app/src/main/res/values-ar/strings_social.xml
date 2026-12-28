@@ -1812,6 +1812,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">ملف المجموعة غير متاح لـ %1$s.</string>
     <string name="social_profile_groups_empty">لا توجد مجموعات عامة مدرجة.</string>
+    <string name="social_profile_groups_empty_title">لا توجد مجموعات عامة</string>
     <string name="social_profile_groups_header">المجموعات العامة (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">اضغط لفحص المجموعة</string>
     <string name="social_profile_hidden_from_search">مخفي عن البحث</string>
