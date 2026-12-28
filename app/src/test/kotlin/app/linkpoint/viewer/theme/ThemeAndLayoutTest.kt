@@ -2382,11 +2382,47 @@ class ThemeAndLayoutTest {
                     )
                     assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.ROUNDED, pack.desktopAdaptation.windowChrome.cornerStyle)
-                    assertEquals(18.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(16.dp, pack.desktopAdaptation.windowChrome.panelRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(16.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(10.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertEquals(Color(0x38000000), pack.desktopAdaptation.windowChrome.shadow.color)
+                    assertEquals(Color(0x40000000), pack.desktopAdaptation.menuBar.dropdownShadow.color)
+                    assertEquals(Color(0x33000000), pack.desktopAdaptation.cameraHud.shadow.color)
+                    for (shadow in listOf(
+                        pack.desktopAdaptation.windowChrome.shadow,
+                        pack.desktopAdaptation.menuBar.dropdownShadow,
+                        pack.desktopAdaptation.cameraHud.shadow,
+                    )) {
+                        assertEquals("FRUTIGER_AERO desktop shadow red channel must be neutral black", 0f, shadow.color.red, 0f)
+                        assertEquals("FRUTIGER_AERO desktop shadow green channel must be neutral black", 0f, shadow.color.green, 0f)
+                        assertEquals("FRUTIGER_AERO desktop shadow blue channel must be neutral black", 0f, shadow.color.blue, 0f)
+                    }
                     assertFalse("FRUTIGER_AERO layout must disable LCARS sweep elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
+
+                    val aeroAuroraDa = requireNotNull(Palettes.byKey("aero_aurora").desktopAdaptation)
+                    assertEquals(DesktopHeaderStyle.GLASS, aeroAuroraDa.windowChrome.headerStyle)
+                    assertEquals(26.dp, aeroAuroraDa.windowChrome.titleBarHeight)
+                    assertEquals(16.dp, aeroAuroraDa.windowChrome.panelRadius)
+                    assertEquals(12.dp, aeroAuroraDa.windowChrome.controlRadius)
+                    assertEquals(DesktopTextTransform.NONE, aeroAuroraDa.menuBar.textTransform)
+                    assertEquals(12.dp, aeroAuroraDa.menuBar.dropdownRadius)
+                    assertEquals(12.dp, aeroAuroraDa.taskbar.buttonRadius)
+                    assertEquals(12.dp, aeroAuroraDa.taskbar.quickChatBorderRadius)
+                    assertEquals(16.dp, aeroAuroraDa.cameraHud.panelRadius)
+                    assertEquals(10.dp, aeroAuroraDa.cameraHud.buttonRadius)
+                    for (shadow in listOf(
+                        aeroAuroraDa.windowChrome.shadow,
+                        aeroAuroraDa.menuBar.dropdownShadow,
+                        aeroAuroraDa.cameraHud.shadow,
+                    )) {
+                        assertEquals("aero_aurora desktop shadow red channel must be neutral black", 0f, shadow.color.red, 0f)
+                        assertEquals("aero_aurora desktop shadow green channel must be neutral black", 0f, shadow.color.green, 0f)
+                        assertEquals("aero_aurora desktop shadow blue channel must be neutral black", 0f, shadow.color.blue, 0f)
+                    }
+                    assertNotNull("aero palette must retain desktopAdaptation", Palettes.byKey("aero").desktopAdaptation)
                 }
 
                 LayoutPacks.RULE_RAIL.key -> {

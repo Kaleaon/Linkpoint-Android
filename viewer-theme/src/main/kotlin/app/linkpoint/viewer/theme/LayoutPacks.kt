@@ -953,7 +953,7 @@ object LayoutPacks {
             titleBarHeight = 26.dp,
             headerStyle = DesktopHeaderStyle.GLASS,
             cornerStyle = DesktopCornerStyle.ROUNDED,
-            panelRadius = 18.dp,
+            panelRadius = 16.dp,
             controlRadius = 12.dp,
             borderWidth = 1.dp,
             shadow = DesktopShadowSpec(
@@ -961,7 +961,7 @@ object LayoutPacks {
                 offsetX = 0.dp,
                 offsetY = 12.dp,
                 blurRadius = 32.dp,
-                color = Color(0x3800508C),
+                color = Color(0x38000000),
             ),
         ),
         menuBar = DesktopMenuBarTokens(
@@ -975,7 +975,7 @@ object LayoutPacks {
                 offsetX = 0.dp,
                 offsetY = 10.dp,
                 blurRadius = 28.dp,
-                color = Color(0x40003C78),
+                color = Color(0x40000000),
             ),
         ),
         taskbar = DesktopTaskbarTokens(
@@ -986,13 +986,13 @@ object LayoutPacks {
         ),
         cameraHud = DesktopAdaptationCameraHudTokens(
             panelRadius = 16.dp,
-            buttonRadius = 12.dp,
+            buttonRadius = 10.dp,
             shadow = DesktopShadowSpec(
                 enabled = true,
                 offsetX = 0.dp,
                 offsetY = 8.dp,
                 blurRadius = 20.dp,
-                color = Color(0x33003C78),
+                color = Color(0x33000000),
             ),
         ),
         sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),

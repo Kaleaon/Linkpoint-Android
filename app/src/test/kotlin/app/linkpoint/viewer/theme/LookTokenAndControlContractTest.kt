@@ -5262,10 +5262,11 @@ class LookTokenAndControlContractTest {
             DesktopHeaderStyle.GLASS,
             aeroPack.desktopAdaptation.windowChrome.headerStyle,
         )
-        assertEquals(aeroPack.cornerLarge, aeroPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(16.dp, aeroPack.desktopAdaptation.windowChrome.panelRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.windowChrome.controlRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.buttonRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(10.dp, aeroPack.desktopAdaptation.cameraHud.buttonRadius)
         assertTrue("LayoutPacks.ALL must expose overridden FRUTIGER_AERO", LayoutPacks.ALL.contains(aeroPack))
 
         for (palette in Palettes.ALL) {
@@ -5278,6 +5279,14 @@ class LookTokenAndControlContractTest {
 
             assertTrue("${palette.key} active must resolve glass chrome", activeExpanded.isGlassChrome)
             assertTrue("${palette.key} inactive must resolve glass chrome", inactiveExpanded.isGlassChrome)
+            assertEquals("${palette.key} active shadow must be neutral black", Color(0x38000000), activeExpanded.shadow.color)
+            assertEquals("${palette.key} inactive shadow red must stay neutral black", 0f, inactiveExpanded.shadow.color.red, 0f)
+            assertEquals("${palette.key} inactive shadow green must stay neutral black", 0f, inactiveExpanded.shadow.color.green, 0f)
+            assertEquals("${palette.key} inactive shadow blue must stay neutral black", 0f, inactiveExpanded.shadow.color.blue, 0f)
+            assertTrue(
+                "${palette.key} inactive shadow alpha must scale down cleanly",
+                inactiveExpanded.shadow.color.alpha > 0f && inactiveExpanded.shadow.color.alpha < activeExpanded.shadow.color.alpha,
+            )
             assertTrue(
                 "${palette.key} active titleBarBackground must be translucent (got alpha=${activeExpanded.titleBarBackground.alpha})",
                 activeExpanded.titleBarBackground.alpha < 1f,

@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
-  "sourceCommit": "325b2e363d778aad14dff34cf98421174078455b",
-  "contentHash": "sha256:26addf65e392ff2736e967d3a51223d5af70fe4f8b793da65beb64f2874b57a4",
+  "sourceCommit": "17524d5b45bead6ddd29a68d4b7e4dce664bd506",
+  "contentHash": "sha256:7513735067f49f35326b03057fd18a60e94dc0547d75dec1e3adcf841d29f078",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -7991,11 +7991,11 @@
       },
       "desktopAdaptation": {
         "windowChrome": {
-          "titleBarHeightDp": 28,
-          "headerStyle": "STANDARD",
+          "titleBarHeightDp": 26,
+          "headerStyle": "GLASS",
           "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "panelRadiusDp": 16,
+          "controlRadiusDp": 12,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -8009,8 +8009,8 @@
           "heightDp": 28,
           "fontSizeSp": 11,
           "letterSpacingEm": 0.06,
-          "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 10,
+          "textTransform": "NONE",
+          "dropdownRadiusDp": 12,
           "dropdownShadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -8021,13 +8021,13 @@
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 8,
+          "buttonRadiusDp": 12,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 8
+          "quickChatBorderRadiusDp": 12
         },
         "cameraHud": {
-          "panelRadiusDp": 10,
-          "buttonRadiusDp": 8,
+          "panelRadiusDp": 16,
+          "buttonRadiusDp": 10,
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
