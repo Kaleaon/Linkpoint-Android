@@ -159,6 +159,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">入れ替え</string>
     <string name="contact_sheet_swap_pick_prompt">%1$sと入れ替える別のタイルをタップ</string>
+    <string name="contact_sheet_swap_source_state">入れ替え対象に選択中</string>
     <string name="contact_sheet_switch_angle_labels">アングルラベル</string>
     <string name="contact_sheet_switch_postcard_footer">ポストカードフッター</string>
     <string name="contact_sheet_switch_transparent_cutout">透過切り抜き</string>
