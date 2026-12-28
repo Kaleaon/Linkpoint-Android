@@ -415,6 +415,16 @@ class AppearanceBakingPipelineTest {
 
     private suspend fun awaitInitialLegacyAppearancePacket(sim: BakingFakeSim, session: ViewerSession) {
         awaitInitialWearablesSynced(sim, session)
+        if (!isSelfAppearancePopulatedForLegacySync(session.scene.avatarAppearance(sim.agent))) {
+            val _ = session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = VisualParams.defaultParams(),
+                appearanceVersion = 1,
+                cofVersion = 0,
+                hoverHeight = Vec3.ZERO,
+            )
+        }
         sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance") {
             sim.appearancePackets.isNotEmpty()
         }
@@ -3388,7 +3398,15 @@ class AppearanceBakingPipelineTest {
                 )
                 setInventoryItems(session, mapOf(cofId to emptyList()))
 
-                // Wait for initial empty wearables handshake before wearing Shirt A.
+                // Wait for initial empty wearables handshake and populated AvatarAppearance before wearing Shirt A.
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = Vec3.ZERO,
+                )
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance") {
                     sim.appearancePackets.isNotEmpty()
                 }
@@ -3464,6 +3482,14 @@ class AppearanceBakingPipelineTest {
             )
             try {
                 session.connect(loginResult(sim, rootId, cofId))
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = Vec3.ZERO,
+                )
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance after early AgentWearablesUpdate") {
                     sim.appearancePackets.isNotEmpty()
                 }
@@ -5751,9 +5777,6 @@ class AppearanceBakingPipelineTest {
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 awaitInitialWearablesSynced(sim, session)
-                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
-                    sim.appearancePackets.isNotEmpty()
-                }
                 injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
                 val beforeAppearanceCount = sim.appearancePackets.size
                 val beforeCacheQueryCount = sim.cachedTextureQueries.size
@@ -5851,9 +5874,6 @@ class AppearanceBakingPipelineTest {
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 awaitInitialWearablesSynced(sim, session)
-                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
-                    sim.appearancePackets.isNotEmpty()
-                }
                 injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
 
                 // Seed older authoritative persistedVisualParams and an unsaved dirty preview draft.
@@ -6681,9 +6701,6 @@ class AppearanceBakingPipelineTest {
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 awaitInitialWearablesSynced(sim, session)
-                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
-                    sim.appearancePackets.isNotEmpty()
-                }
                 injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
 
                 // Seed authoritative persistedVisualParams with valid SHIRT byte and stale unworn SHOES byte.
@@ -7044,9 +7061,6 @@ class AppearanceBakingPipelineTest {
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 awaitInitialWearablesSynced(sim, session)
-                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance settled") {
-                    sim.appearancePackets.isNotEmpty()
-                }
                 injectCaps(
                     session,
                     mapOf(

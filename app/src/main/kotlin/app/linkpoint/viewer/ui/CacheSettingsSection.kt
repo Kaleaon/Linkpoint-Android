@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -968,39 +969,43 @@ private fun CacheBudgetAndLocationControls(
     }
     val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                cacheLimitField(Modifier.fillMaxWidth())
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    gbUnitChip()
-                    mbUnitChip()
-                    applyLimitButton()
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                cacheLimitField(Modifier.weight(1f))
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+        val isCompactCacheControls = isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)
+        MovableReflowRowOrColumn(
+            useRow = !isCompactCacheControls,
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            rowVerticalAlignment = Alignment.Top,
+            primaryRowModifier = { Modifier.weight(1f) },
+            secondaryRowModifier = { Modifier },
+            primaryColumnModifier = { Modifier.fillMaxWidth() },
+            secondaryColumnModifier = { Modifier.fillMaxWidth() },
+            primaryContent = cacheLimitField,
+            secondaryContent = { actionsModifier ->
+                if (isCompactCacheControls) {
+                    ThemedFlowActionRow(
+                        modifier = actionsModifier,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         gbUnitChip()
                         mbUnitChip()
+                        applyLimitButton()
                     }
-                    applyLimitButton()
+                } else {
+                    Column(
+                        modifier = actionsModifier,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                            gbUnitChip()
+                            mbUnitChip()
+                        }
+                        applyLimitButton()
+                    }
                 }
-            }
-        }
+            },
+        )
     }
     FlowRow(
         modifier =

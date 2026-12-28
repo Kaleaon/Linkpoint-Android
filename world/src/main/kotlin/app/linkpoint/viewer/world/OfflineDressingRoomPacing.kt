@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.viewer.world.shared.PresentationPacingPolicy
 
 /**
  * User-configurable power and frame-pacing settings forwarded from [app.linkpoint.viewer.ViewerHost]
@@ -74,6 +75,7 @@ fun resolveDressingRoomRenderProfile(
 class DressingRoomFrameScheduler(
     private val postFrameCallback: () -> Unit,
     private val removeFrameCallback: () -> Unit,
+    private val onResetPresentationPacing: () -> Unit = {},
 ) {
     @Volatile
     var cameraDirty: Boolean = true
@@ -168,6 +170,7 @@ class DressingRoomFrameScheduler(
 
     fun onSurfaceDestroyed() {
         hasValidSurface = false
+        onResetPresentationPacing()
         if (isFrameCallbackScheduled) {
             isFrameCallbackScheduled = false
             removeFrameCallback()
@@ -178,6 +181,7 @@ class DressingRoomFrameScheduler(
         destroyed = true
         started = false
         hasValidSurface = false
+        onResetPresentationPacing()
         if (isFrameCallbackScheduled) {
             isFrameCallbackScheduled = false
             removeFrameCallback()
@@ -207,7 +211,10 @@ class DressingRoomFrameScheduler(
         ) -> Boolean,
     ): Boolean {
         isFrameCallbackScheduled = false
-        if (destroyed || !started || !hasValidSurface || !isAnyDirty) return false
+        if (destroyed || !started || !hasValidSurface || !isAnyDirty) {
+            onResetPresentationPacing()
+            return false
+        }
 
         if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNanos,
@@ -217,6 +224,14 @@ class DressingRoomFrameScheduler(
         ) {
             requestRender()
             return false
+        }
+        if (PresentationPacingPolicy.isIdleGap(
+                frameTimeNanos = frameTimeNanos,
+                lastRenderedFrameNanos = lastRenderedFrameNanos,
+                decision = vsyncDecision,
+            )
+        ) {
+            onResetPresentationPacing()
         }
 
         val needLighting = lightingDirty
