@@ -7,12 +7,15 @@ import org.junit.Test
 
 class LinkpointIconsTest {
     @Test
-    fun registryExposesAll203CanonicalIconsAcrossAll10Roles() {
+    fun registryExposesAll227CanonicalIconsAcrossAll10Roles() {
         val allIcons: List<ImageVector> =
             listOf(
                 LinkpointIcons.Action.Add,
+                LinkpointIcons.Action.AddBox,
+                LinkpointIcons.Action.AddCircleOutline,
                 LinkpointIcons.Action.Backspace,
                 LinkpointIcons.Action.BlockBan,
+                LinkpointIcons.Action.Brush,
                 LinkpointIcons.Action.BuildTools,
                 LinkpointIcons.Action.ClearCache,
                 LinkpointIcons.Action.ClearInput,
@@ -32,9 +35,11 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.MoreVertical,
                 LinkpointIcons.Action.MoveObject,
                 LinkpointIcons.Action.OpenExternal,
+                LinkpointIcons.Action.Paste,
                 LinkpointIcons.Action.Pin,
                 LinkpointIcons.Action.QrCode,
                 LinkpointIcons.Action.QrScan,
+                LinkpointIcons.Action.Redo,
                 LinkpointIcons.Action.Refresh,
                 LinkpointIcons.Action.RemoveCircle,
                 LinkpointIcons.Action.RenameAnnotate,
@@ -43,12 +48,15 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.Save,
                 LinkpointIcons.Action.ScrollFreeze,
                 LinkpointIcons.Action.Search,
+                LinkpointIcons.Action.SelectAll,
                 LinkpointIcons.Action.SelectChecked,
                 LinkpointIcons.Action.Share,
+                LinkpointIcons.Action.Sort,
                 LinkpointIcons.Action.TouchInteract,
                 LinkpointIcons.Action.Trash,
                 LinkpointIcons.Action.Undo,
                 LinkpointIcons.Action.Unlink,
+                LinkpointIcons.Action.Upload,
                 LinkpointIcons.Action.UploadFile,
                 LinkpointIcons.Action.UploadToTop,
                 LinkpointIcons.Action.VisibilityOff,
@@ -58,12 +66,15 @@ class LinkpointIconsTest {
                 LinkpointIcons.Avatar.AddFriend,
                 LinkpointIcons.Avatar.Animation,
                 LinkpointIcons.Avatar.Award,
+                LinkpointIcons.Avatar.Badge,
+                LinkpointIcons.Avatar.Face,
                 LinkpointIcons.Avatar.Fly,
                 LinkpointIcons.Avatar.FriendOnline,
                 LinkpointIcons.Avatar.GestureHand,
                 LinkpointIcons.Avatar.GroupOwner,
                 LinkpointIcons.Avatar.NearbyGroup,
                 LinkpointIcons.Avatar.Outfit,
+                LinkpointIcons.Avatar.People,
                 LinkpointIcons.Avatar.Profile,
                 LinkpointIcons.Avatar.RemoveBlock,
                 LinkpointIcons.Avatar.ResidentOffline,
@@ -94,23 +105,29 @@ class LinkpointIconsTest {
                 LinkpointIcons.Inventory.FolderImport,
                 LinkpointIcons.Inventory.FolderOpen,
                 LinkpointIcons.Inventory.LslScript,
+                LinkpointIcons.Inventory.NoteAdd,
                 LinkpointIcons.Inventory.Notecard,
                 LinkpointIcons.Inventory.Object,
                 LinkpointIcons.Inventory.Package,
                 LinkpointIcons.Inventory.ReceivedOk,
                 LinkpointIcons.Inventory.Rejected,
                 LinkpointIcons.Inventory.ShoppingBag,
+                LinkpointIcons.Inventory.ShoppingCart,
                 LinkpointIcons.Inventory.Tag,
                 LinkpointIcons.Inventory.Texture,
                 LinkpointIcons.Layout.Dashboard,
                 LinkpointIcons.Layout.DragHandle,
                 LinkpointIcons.Layout.Layers,
                 LinkpointIcons.Layout.ListRows,
+                LinkpointIcons.Layout.OpenInFull,
+                LinkpointIcons.Layout.ViewList,
                 LinkpointIcons.Layout.Workspace,
                 LinkpointIcons.Media.AudioEqualizer,
                 LinkpointIcons.Media.AudioStream,
                 LinkpointIcons.Media.Camera,
                 LinkpointIcons.Media.CameraSnapshot,
+                LinkpointIcons.Media.CameraSwitch,
+                LinkpointIcons.Media.MusicNote,
                 LinkpointIcons.Media.ParcelStream,
                 LinkpointIcons.Media.Pause,
                 LinkpointIcons.Media.PhotoLibrary,
@@ -145,8 +162,10 @@ class LinkpointIconsTest {
                 LinkpointIcons.Status.BadgeAlert,
                 LinkpointIcons.Status.CheckCircle,
                 LinkpointIcons.Status.CloudOffline,
+                LinkpointIcons.Status.CloudSynced,
                 LinkpointIcons.Status.Confirm,
                 LinkpointIcons.Status.ErrorOutline,
+                LinkpointIcons.Status.HealthSafety,
                 LinkpointIcons.Status.Info,
                 LinkpointIcons.Status.Loading,
                 LinkpointIcons.Status.NoResults,
@@ -157,8 +176,10 @@ class LinkpointIconsTest {
                 LinkpointIcons.Status.ScriptsDisabled,
                 LinkpointIcons.Status.SecurityAlert,
                 LinkpointIcons.Status.Warning,
+                LinkpointIcons.Status.WarningAmber,
                 LinkpointIcons.System.Accessibility,
                 LinkpointIcons.System.AuthKey,
+                LinkpointIcons.System.AutomationBot,
                 LinkpointIcons.System.BatteryCharging,
                 LinkpointIcons.System.BridgePlugin,
                 LinkpointIcons.System.BugReport,
@@ -189,6 +210,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.System.UptimeSession,
                 LinkpointIcons.System.Wallet,
                 LinkpointIcons.System.WeatherRain,
+                LinkpointIcons.World.AddLocation,
                 LinkpointIcons.World.Bookmark,
                 LinkpointIcons.World.BookmarkAdd,
                 LinkpointIcons.World.BuildTools,
@@ -206,17 +228,19 @@ class LinkpointIconsTest {
                 LinkpointIcons.World.Object3d,
                 LinkpointIcons.World.ParcelAccess,
                 LinkpointIcons.World.ParcelHome,
+                LinkpointIcons.World.ParcelLandscape,
                 LinkpointIcons.World.PayLinden,
                 LinkpointIcons.World.PublicGlobe,
                 LinkpointIcons.World.TargetCrosshair,
                 LinkpointIcons.World.TeleportZap,
                 LinkpointIcons.World.TransactionReceipt,
+                LinkpointIcons.World.TravelExplore,
                 LinkpointIcons.World.TxIncoming,
                 LinkpointIcons.World.TxOutgoing,
             )
 
         assertEquals(LinkpointIcons.ICON_COUNT, allIcons.size)
-        assertEquals(203, LinkpointIcons.ICON_COUNT)
+        assertEquals(227, LinkpointIcons.ICON_COUNT)
         allIcons.forEach { vector ->
             assertTrue("Expected non-empty ImageVector name", vector.name.isNotBlank())
         }
@@ -228,12 +252,16 @@ class LinkpointIconsTest {
             listOf(
                 "action.backspace" to LinkpointIcons.Action.Backspace,
                 "action.open_external" to LinkpointIcons.Action.OpenExternal,
+                "action.redo" to LinkpointIcons.Action.Redo,
+                "action.sort" to LinkpointIcons.Action.Sort,
                 "action.undo" to LinkpointIcons.Action.Undo,
                 "avatar.walk" to LinkpointIcons.Avatar.Walk,
                 "comms.chat_thread" to LinkpointIcons.Comms.ChatThread,
                 "comms.send" to LinkpointIcons.Comms.Send,
                 "comms.whisper_draft" to LinkpointIcons.Comms.WhisperDraft,
                 "inventory.folder_import" to LinkpointIcons.Inventory.FolderImport,
+                "inventory.note_add" to LinkpointIcons.Inventory.NoteAdd,
+                "layout.view_list" to LinkpointIcons.Layout.ViewList,
                 "layout.workspace" to LinkpointIcons.Layout.Workspace,
                 "media.volume_muted" to LinkpointIcons.Media.VolumeMuted,
                 "media.volume_on" to LinkpointIcons.Media.VolumeOn,
@@ -247,7 +275,7 @@ class LinkpointIconsTest {
                 "world.transaction_receipt" to LinkpointIcons.World.TransactionReceipt,
             )
 
-        assertEquals(19, rtlMirroredIcons.size)
+        assertEquals(23, rtlMirroredIcons.size)
         for ((key, vector) in rtlMirroredIcons) {
             assertTrue(
                 "Expected $key (${vector.name}) to set autoMirror = true for RTL layouts",

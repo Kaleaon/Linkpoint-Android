@@ -267,16 +267,16 @@ data class NavigationLayoutSettings(
 
         /**
          * Canonical 13-destination order aligned with `NavDestination.ALL_ITEMS` and
-         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, map, world, inventory, more]`) in
+         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, radar, map, world, more]`) in
          * `viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
          */
         val CANONICAL_DESTINATION_ORDER: List<String> = listOf(
             KEY_CHAT,
             KEY_FRIENDS,
+            KEY_RADAR,
             KEY_MAP,
             KEY_WORLD,
             KEY_INVENTORY,
-            KEY_RADAR,
             KEY_GROUPS,
             KEY_OUTFITS,
             KEY_OBJECTS,
@@ -290,8 +290,8 @@ data class NavigationLayoutSettings(
         val COMPACT_SWAPPABLE_SLOT_KEYS: Set<String> = setOf(
             KEY_CHAT,
             KEY_FRIENDS,
+            KEY_RADAR,
             KEY_MAP,
-            KEY_INVENTORY,
         )
 
         /**
