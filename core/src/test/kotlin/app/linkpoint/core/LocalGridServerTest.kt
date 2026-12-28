@@ -9050,13 +9050,7 @@ class LocalGridServerTest {
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
             suspend fun awaitCondition(what: String, predicate: () -> Boolean) {
-                if (predicate()) return
-                val deadline = System.currentTimeMillis() + 4_000L
-                while (System.currentTimeMillis() < deadline) {
-                    if (predicate()) return
-                    delay(20)
-                }
-                throw AssertionError("Timed out waiting for $what")
+                val _ = session.scene.revision.awaitState(timeoutMs = 4_000L, what = what) { predicate() }
             }
 
             // Wait for initial grounded spawn update.
