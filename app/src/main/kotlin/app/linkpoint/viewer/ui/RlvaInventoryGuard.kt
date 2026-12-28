@@ -51,6 +51,19 @@ internal fun rememberRlvaTextureViewLocked(host: ViewerHost): Boolean {
 }
 
 /**
+ * Returns `true` when the resident can change their active group tag or role title, or `false`
+ * when RLVa is enabled and `@setgroup=n` is currently active.
+ */
+@Composable
+internal fun rememberRlvaCanSetGroup(host: ViewerHost): Boolean {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    return remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canSetGroup()
+    }
+}
+
+/**
  * Renders [RlvaLockedModalPlaceholder] inside a dismissible [ThemedDialog] for modal editors and
  * loaders blocked by `@showinv=n`, keeping emergency release controls reachable.
  */

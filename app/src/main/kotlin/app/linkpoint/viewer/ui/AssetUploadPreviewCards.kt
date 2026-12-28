@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.UUID
@@ -1090,7 +1091,7 @@ internal fun ServerFeeQuoteTray(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1099,6 +1100,7 @@ internal fun ServerFeeQuoteTray(
                         fontWeight = FontWeight.Bold,
                     ),
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
                 val (badgeLabel, badgeTint) = when (quoteState) {
                     UploadQuoteState.Idle -> stringResource(R.string.upload_quote_badge_unquoted) to cs.onSurfaceVariant
@@ -1119,19 +1121,15 @@ internal fun ServerFeeQuoteTray(
 
                     is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to cs.error
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedTintedBadge(
+                    text = badgeLabel,
+                    tintColor = badgeTint,
+                    tintAlpha = 0.14f,
                     shape = MaterialTheme.shapes.extraSmall,
-                    containerColor = badgeTint.copy(alpha = 0.14f),
-                    borderColor = badgeTint.copy(alpha = 0.45f),
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = badgeTint,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
-                    )
-                }
+                    showBorder = true,
+                    fontWeight = FontWeight.SemiBold,
+                    softWrap = false,
+                )
             }
 
             if (quoting) {

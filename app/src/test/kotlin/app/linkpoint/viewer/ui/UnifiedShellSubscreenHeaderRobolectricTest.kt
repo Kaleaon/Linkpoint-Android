@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -11,6 +12,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,8 +23,13 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -163,6 +173,7 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
             NavChrome.STARGATE_COMMAND,
             NavChrome.LIQUID_GLASS,
             NavChrome.M3_EXPRESSIVE,
+            NavChrome.TOP_PIVOT,
         )
         val host = testHost()
         var activeChrome by mutableStateOf(chromesToVerify.first())
@@ -276,5 +287,77 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
 
         assertTrue("Shell-hosted BOM back button must invoke onBackToOutfits", backedOut)
         composeRule.onAllNodesWithTag("bom_back_to_outfits_button").assertCountEquals(0)
+    }
+
+    @Test
+    fun metroShellHostsSubscreenHeaderWithPivotTypographyAndLowercaseTitle() {
+        val pack = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+        val host = testHost()
+        var expectedHeadlineSmallSize = TextUnit.Unspecified
+        var expectedOnBackground = Color.Unspecified
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: (ShellSubscreenHeader?) -> Unit = remember(controller) {
+                { header -> controller.set("more_subscreen", header) }
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                expectedHeadlineSmallSize = MaterialTheme.typography.headlineSmall.fontSize
+                expectedOnBackground = MaterialTheme.colorScheme.onBackground
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 840.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                pack = pack,
+                                selected = NavDestination.MORE,
+                                subscreenHeader = controller.activeHeader,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = NavDestination.WORLD,
+                                    onReturnToDestination = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("more_subscreen_title").assertCountEquals(0)
+
+        val headingNode = composeRule.onNodeWithText("settings", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "Hosted Metro subscreen title should expose heading semantics",
+            headingNode.config.getOrNull(SemanticsProperties.Heading) != null,
+        )
+        val layouts = mutableListOf<TextLayoutResult>()
+        val layoutAction = headingNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue(
+            "Expected TextLayoutResult on Metro hosted subscreen heading",
+            layoutAction?.invoke(layouts) == true && layouts.isNotEmpty(),
+        )
+        val style = layouts.first().layoutInput.style
+        assertEquals(expectedHeadlineSmallSize, style.fontSize)
+        assertEquals(FontWeight.Light, style.fontWeight)
+        assertEquals(pack.headerLetterSpacing.sp, style.letterSpacing)
+        if (style.color != Color.Unspecified) {
+            assertEquals(expectedOnBackground, style.color)
+        }
     }
 }
