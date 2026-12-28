@@ -111,6 +111,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "parcel_moderation_dialogs",
         "spend_guardrails_config_dialog",
         "script_caution_modal",
+        "combat_status_sheet",
     )
 
     val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =

@@ -370,8 +370,8 @@ class CatalogVisualSnapshotCompletenessTest {
             missingConcreteOverlays.isEmpty(),
         )
         assertEquals(
-            "Expected 728 overlay golden PNGs (43 primary x 12 buckets + 106 core concrete x 2 buckets)",
-            728,
+            "Expected 738 overlay golden PNGs (44 primary x 12 buckets + 105 core concrete x 2 buckets)",
+            738,
             CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.size,
         )
 

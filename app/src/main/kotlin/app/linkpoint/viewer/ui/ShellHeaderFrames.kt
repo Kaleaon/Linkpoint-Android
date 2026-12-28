@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,13 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedBorder
 
 internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
+/**
+ * Maximum width in [Dp] enforced by [ShellTopBarFrame] when clamped to the leading pane in `BOOK`
+ * foldable posture, or `null` when unclamped. Header action bars read this so action buttons fold
+ * into overflow according to the clamped bar width rather than the full dual-pane window width.
+ */
+internal val LocalShellTopBarMaxWidthDp = compositionLocalOf<Dp?> { null }
 
 /**
  * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
@@ -451,11 +459,13 @@ internal fun ShellTopBarFrame(
         }
     }
     if (bookLeadingPaneWidthDp != null) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            topBarContent()
+        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookLeadingPaneWidthDp) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                topBarContent()
+            }
         }
     } else {
         topBarContent()

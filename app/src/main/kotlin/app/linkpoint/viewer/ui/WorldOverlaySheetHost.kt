@@ -928,13 +928,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 joystickHorizontalMode = joystickHorizontalMode,
                 isNarrowActionStack = isNarrowActionStack,
                 isTabletViewport = isTabletViewport,
-                compactDpadToolbar = shouldUseCompactDpadToolbar(
-                    if (foldableSafePanes.isTabletopConstrained) {
-                        foldableSafePanes.bottomPaneHeightDp
-                    } else {
-                        maxHeight
-                    },
-                ),
+                compactDpadToolbar = shouldUseCompactDpadToolbar(if (foldableSafePanes.isTabletopConstrained) foldableSafePanes.bottomPaneHeightDp else maxHeight),
                 joystickDiameter = joystickDiameter,
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
