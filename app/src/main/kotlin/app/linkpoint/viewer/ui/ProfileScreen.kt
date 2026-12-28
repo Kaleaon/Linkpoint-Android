@@ -295,6 +295,7 @@ internal fun ProfileScreen(
 
     var overflowExpanded by remember(activeTargetId) { mutableStateOf(false) }
     var feedbackMessage by remember(activeTargetId) { mutableStateOf<String?>(null) }
+    var feedbackIsError by remember(activeTargetId) { mutableStateOf(false) }
     var activeExtrasSheet by remember(activeTargetId) { mutableStateOf<ProfileExtrasSheetRequest?>(null) }
     var pendingTeleportPrompt by remember(activeTargetId) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showGroupInviteDialog by remember(activeTargetId) { mutableStateOf(false) }
@@ -302,8 +303,9 @@ internal fun ProfileScreen(
     var residentPassSheetMode by remember(activeTargetId) { mutableStateOf<ResidentPassSheetMode?>(null) }
     var lastShareFeedbackSeq by remember(activeTargetId) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
 
-    fun emitFeedback(message: String) {
+    fun emitFeedback(message: String, isError: Boolean = false) {
         feedbackMessage = message
+        feedbackIsError = isError
         val _ = scope.launch {
             val _ = snackbarHostState?.showSnackbar(message)
         }
@@ -314,7 +316,7 @@ internal fun ProfileScreen(
             val _ = host.handleScannedPairingPayload(payload)
         },
         onScanError = { message ->
-            emitFeedback(message)
+            emitFeedback(message, isError = true)
         },
     )
 
@@ -476,7 +478,7 @@ internal fun ProfileScreen(
                             val id = activeTargetId ?: return@ProfileActionBar
                             // Reconnect handovers still allow a locally queued IM through the chat composer.
                             if (host.session.state.value != ConnectionState.CONNECTED && !host.canQueueOutboundChat()) {
-                                emitFeedback(context.getString(R.string.profile_im_disconnected_feedback))
+                                emitFeedback(context.getString(R.string.profile_im_disconnected_feedback), isError = true)
                                 return@ProfileActionBar
                             }
                             val resolvedName = displayName.ifBlank { "—" }
@@ -493,7 +495,7 @@ internal fun ProfileScreen(
                         onOfferTeleport = {
                             val id = activeTargetId ?: return@ProfileActionBar
                             if (!isConnected) {
-                                emitFeedback(context.getString(R.string.profile_offer_tp_disconnected_feedback))
+                                emitFeedback(context.getString(R.string.profile_offer_tp_disconnected_feedback), isError = true)
                                 return@ProfileActionBar
                             }
                             if (!isOnline) {
@@ -502,6 +504,7 @@ internal fun ProfileScreen(
                                         R.string.profile_offer_tp_offline_feedback,
                                         displayName.ifBlank { "—" },
                                     ),
+                                    isError = true,
                                 )
                                 return@ProfileActionBar
                             }
@@ -526,6 +529,7 @@ internal fun ProfileScreen(
                                 emitFeedback(
                                     err?.toUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request)
                                         ?: context.getString(R.string.social_profile_error_send_friend_request),
+                                    isError = true,
                                 )
                             }
                         },
@@ -589,6 +593,7 @@ internal fun ProfileScreen(
                                 emitFeedback(
                                     err?.toUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status)
                                         ?: context.getString(R.string.social_profile_error_update_block_status),
+                                    isError = true,
                                 )
                             }
                         },
@@ -625,7 +630,7 @@ internal fun ProfileScreen(
                         onCopyName = {
                             overflowExpanded = false
                             val copied = onCopyToClipboard(context, copyNameLabel, displayName)
-                            emitFeedback(if (copied) copiedNameMsg else copyFailedMsg)
+                            emitFeedback(if (copied) copiedNameMsg else copyFailedMsg, isError = !copied)
                         },
                         onReportResident = {
                             overflowExpanded = false
@@ -649,9 +654,9 @@ internal fun ProfileScreen(
                             .fillMaxWidth()
                             .padding(bottom = headerExtraBottomSpace)
                             .testTag("profile_feedback_banner"),
-                        tone = StatusBadgeTone.NEUTRAL,
+                        tone = if (feedbackIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
                         textStyle = MaterialTheme.typography.labelMedium,
-                        liveRegionMode = LiveRegionMode.Polite,
+                        liveRegionMode = if (feedbackIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                     )
                 }
             }
@@ -777,7 +782,7 @@ internal fun ProfileScreen(
                 onCopyPayload = { payload, isPaymentRequest ->
                     val copyValue = if (isPaymentRequest) payload else buildAgentProfileUri(activeTargetId)
                     val copied = onCopyToClipboard(context, shareProfileLabel, copyValue)
-                    emitFeedback(if (copied) copiedUriMsg else copyFailedMsg)
+                    emitFeedback(if (copied) copiedUriMsg else copyFailedMsg, isError = !copied)
                 },
                 onDismiss = { residentPassSheetMode = null },
                 onScanQrClick = {
@@ -1300,7 +1305,7 @@ private fun ProfileScreenOverlays(
     onDismissTeleportPrompt: () -> Unit,
     onDismissGroupInvite: () -> Unit,
     onDismissFriendControls: () -> Unit,
-    onFeedback: (String) -> Unit,
+    onFeedback: (String, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -1334,7 +1339,7 @@ private fun ProfileScreenOverlays(
                         TeleportMessageMode.OFFER -> R.string.social_profile_status_sent_tp_offer
                         TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_sent
                     }
-                    onFeedback(context.getString(successRes, displayName))
+                    onFeedback(context.getString(successRes, displayName), false)
                 } else {
                     val err = res.exceptionOrNull()
                     if (err is CancellationException) throw err
@@ -1342,7 +1347,7 @@ private fun ProfileScreenOverlays(
                         TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
                         TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
                     }
-                    onFeedback(err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes))
+                    onFeedback(err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes), true)
                 }
             },
             onDismiss = onDismissTeleportPrompt,
@@ -1356,11 +1361,11 @@ private fun ProfileScreenOverlays(
             inviteeName = displayName,
             onInvited = { message ->
                 onDismissGroupInvite()
-                onFeedback(message)
+                onFeedback(message, false)
             },
             onError = { message ->
                 onDismissGroupInvite()
-                onFeedback(message)
+                onFeedback(message, true)
             },
             onDismiss = onDismissGroupInvite,
         )
@@ -1372,10 +1377,10 @@ private fun ProfileScreenOverlays(
             friend = friendRecord,
             residentName = displayName,
             isConnected = isConnected,
-            onStatus = { message, _ -> onFeedback(message) },
+            onStatus = { message, isError -> onFeedback(message, isError) },
             onFriendRemoved = { message ->
                 onDismissFriendControls()
-                onFeedback(message)
+                onFeedback(message, false)
             },
             onDismiss = onDismissFriendControls,
         )
