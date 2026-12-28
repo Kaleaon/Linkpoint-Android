@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1045,7 +1044,7 @@ fun NotificationCenterDrawer(
                     val fullScreenAction = onOpenFullScreen?.let { openFullScreen ->
                         AdaptiveActionItem(
                             label = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
-                            icon = Icons.Filled.OpenInFull,
+                            icon = LinkpointIcons.Layout.OpenInFull,
                             onClick = openFullScreen,
                             testTag = "notification_drawer_open_full_screen",
                         )
@@ -1634,12 +1633,13 @@ private fun NotificationCard(
     }
 
     val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val canShowNewNoticeIdentity = remember(host.session, privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || host.session.rlva.canShowNames())
     }
@@ -1647,7 +1647,6 @@ private fun NotificationCard(
         canShowNewNoticeIdentity &&
             (!rlvaEnabled || (host.session.rlva.canShowLocation() && host.session.rlva.canOpenInventory()))
     }
-    val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
     var experienceSubmitting by remember(item.id) { mutableStateOf(false) }
@@ -1678,8 +1677,6 @@ private fun NotificationCard(
         historyDialogEntry = historyDialogEntry,
         liveGroupNotice = liveGroupNotice,
         isConnected = isConnected,
-        canShowNewNoticeIdentity = canShowNewNoticeIdentity,
-        canShowInventoryOfferPreview = canShowInventoryOfferPreview,
         disconnectedMsg = disconnectedMsg,
         cardScope = cardScope,
         onDisconnected = onDisconnected,
@@ -1691,6 +1688,8 @@ private fun NotificationCard(
         setExperienceSubmitting = { experienceSubmitting = it },
         getExperienceActionError = { experienceActionError },
         setExperienceActionError = { experienceActionError = it },
+        canShowNewNoticeIdentity = canShowNewNoticeIdentity,
+        canShowInventoryOfferPreview = canShowInventoryOfferPreview,
     )
     ThemedCard(
         containerColor = cardSurfaceStyle.containerColor,

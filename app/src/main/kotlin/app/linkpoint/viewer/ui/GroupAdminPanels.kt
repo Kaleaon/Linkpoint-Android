@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -280,7 +279,7 @@ internal fun LazyListScope.groupRolesTabContent(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_new_role_button"),
                 ) {
-                    Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(R.string.group_action_new_role))
                 }

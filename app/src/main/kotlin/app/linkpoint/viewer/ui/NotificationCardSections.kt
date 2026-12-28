@@ -62,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -82,8 +81,6 @@ internal class NotificationCardContext(
     val historyDialogEntry: app.linkpoint.core.model.ScriptDialogHistoryEntry?,
     val liveGroupNotice: GroupNotice?,
     val isConnected: Boolean,
-    val canShowNewNoticeIdentity: Boolean,
-    val canShowInventoryOfferPreview: Boolean,
     val disconnectedMsg: String,
     val cardScope: CoroutineScope,
     val onDisconnected: (String) -> Unit,
@@ -95,6 +92,8 @@ internal class NotificationCardContext(
     val setExperienceSubmitting: (Boolean) -> Unit,
     val getExperienceActionError: () -> String?,
     val setExperienceActionError: (String?) -> Unit,
+    val canShowNewNoticeIdentity: Boolean,
+    val canShowInventoryOfferPreview: Boolean,
 ) {
     var reconnectingNotice: String? get() = getReconnectingNotice()
         set(v) = setReconnectingNotice(v)

@@ -421,6 +421,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa-Einschränkung aktiv: Teleport im Sitzen nicht möglich</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa-Einschränkung aktiv: Objekt ist außerhalb der Reichweite von %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Das Berühren dieses Objekts ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Das Anzeigen oder Bearbeiten von Notizkarten ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Das Anzeigen oder Bearbeiten von Skripten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_save_new_shape_failed">Neue Gestalt konnte nicht gespeichert werden.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Outfit %1$s konnte nicht gespeichert werden: der %2$d Link fehlgeschlagen.</item>
@@ -2723,6 +2725,7 @@
     <string name="spatial_pin_delete_cd">Pin löschen</string>
     <string name="spatial_pin_delete_confirm_body">„%1$s“ aus deinen lokalen Feldnotizen entfernen?</string>
     <string name="spatial_pin_delete_confirm_title">Räumlichen Pin löschen?</string>
+    <string name="spatial_pin_drop_cd">Hier Ortsmarke setzen</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Pin bearbeiten</string>
     <string name="spatial_pin_edit_title">Räumlichen Pin bearbeiten</string>
