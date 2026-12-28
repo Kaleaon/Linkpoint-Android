@@ -2134,6 +2134,13 @@ step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_ke
   end
 end
 
+workflow_dispatch_write_guard_exceptions = [
+  "sync-branches.yml",
+  "dependency-submission.yml",
+  "codeql.yml"
+]
+privileged_write_scopes = %w[contents pull-requests actions]
+
 workflow_paths.each do |wf_path|
   wf_name = File.basename(wf_path)
   wf = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
@@ -2153,8 +2160,36 @@ workflow_paths.each do |wf_path|
     errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use workflow_dispatch)"
   end
 
+  has_workflow_dispatch = trigger_names.include?("workflow_dispatch")
+  wf_permissions = wf["permissions"]
+
   (wf["jobs"] || {}).each do |job_id, job|
     next unless job.is_a?(Hash)
+
+    if has_workflow_dispatch && !workflow_dispatch_write_guard_exceptions.include?(wf_name)
+      effective_perms = job.key?("permissions") ? job["permissions"] : wf_permissions
+      write_scopes = []
+      if effective_perms.is_a?(String) && effective_perms.strip.downcase == "write-all"
+        write_scopes << "write-all"
+      elsif effective_perms.is_a?(Hash)
+        privileged_write_scopes.each do |scope|
+          write_scopes << "#{scope}: write" if effective_perms[scope].to_s.strip.downcase == "write"
+        end
+      end
+
+      unless write_scopes.empty?
+        job_env = job["environment"]
+        has_environment = (job_env.is_a?(String) && !job_env.strip.empty?) ||
+                          (job_env.is_a?(Hash) && !job_env["name"].to_s.strip.empty?)
+        job_if = job["if"].to_s.gsub(/\s+/, " ").strip
+        has_default_branch_guard =
+          job_if.match?(/github\.ref\s*==\s*['"]refs\/heads\/main['"]/) ||
+          job_if.match?(/github\.ref\s*==\s*format\(\s*['"]refs\/heads\/\{0\}['"]\s*,\s*github\.event\.repository\.default_branch\s*\)/)
+        unless has_default_branch_guard || has_environment
+          errors << "#{wf_name} (job #{job_id}): workflow_dispatch job with write permissions (#{write_scopes.join(', ')}) must guard execution to refs/heads/main (or github.event.repository.default_branch) or declare a protected environment (got if=#{job["if"].inspect})"
+        end
+      end
+    end
 
     steps = job["steps"]
     next unless steps.is_a?(Array)
@@ -3659,6 +3694,7 @@ else
 
   has_download = false
   has_summarizer = false
+  has_summarizer_checkout = false
   has_head_sha_check = false
   has_head_ref_check = false
   commit_job["steps"].each_with_index do |step, idx|
@@ -3667,6 +3703,17 @@ else
     step_label = step["name"] || "step ##{idx + 1}"
     uses = step["uses"].to_s.strip
     has_download = true if uses.start_with?("actions/download-artifact@")
+
+    if uses.start_with?("actions/checkout@")
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      if with_cfg["sparse-checkout"].to_s.include?("tools/ci/summarize_verification_diff.py")
+        has_summarizer_checkout = true
+        checkout_ref = with_cfg["ref"].to_s.strip
+        unless checkout_ref == "main"
+          errors << "refresh-verification-metadata.yml (job commit-and-comment, #{step_label.inspect}): diff summarizer checkout must pin ref: main (got ref=#{with_cfg["ref"].inspect})"
+        end
+      end
+    end
 
     run_script = step["run"].to_s
     step_env = step["env"].is_a?(Hash) ? step["env"] : {}
@@ -3692,6 +3739,9 @@ else
   end
   unless has_summarizer
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must run summarize_verification_diff.py"
+  end
+  unless has_summarizer_checkout
+    errors << "refresh-verification-metadata.yml (job commit-and-comment): missing actions/checkout step for tools/ci/summarize_verification_diff.py pinned to ref: main"
   end
   unless has_head_sha_check
     errors << "refresh-verification-metadata.yml (job commit-and-comment): must verify PR head SHA against needs.compute-refresh.outputs.head_sha"
