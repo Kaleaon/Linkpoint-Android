@@ -1,0 +1,313 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
+import app.linkpoint.core.ViewerSession.Companion.MAX_TERRAIN_RAW_DOWNLOAD_BYTES
+import app.linkpoint.core.ViewerSession.Companion.TERRAIN_RAW_SIZE_BYTES
+import app.linkpoint.core.ViewerSession.Companion.sortRegionSearchResults
+import app.linkpoint.core.chat.ChatOutboundPipeline
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.model.*
+import app.linkpoint.core.net.*
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialUpdate
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.applyMaterialIdUpdates
+import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.LandmarkParser
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.ResolvedFavoriteLandmark
+import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
+import app.linkpoint.core.tools.ResolvedLandmark
+import kotlinx.coroutines.*
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.put
+import java.util.UUID
+
+private fun ViewerSession.currentGlobalPosition(): Triple<Double, Double, Double> {
+    val reg = _region.value
+    val handle = reg?.handle ?: 0L
+    val regOriginX = ((handle ushr 32) and 0xFFFFFFFFL).toDouble()
+    val regOriginY = (handle and 0xFFFFFFFFL).toDouble()
+    val pos = _agentPosition.value
+    val lx = (pos?.x ?: 128f).toDouble()
+    val ly = (pos?.y ?: 128f).toDouble()
+    val lz = (pos?.z ?: 25f).toDouble()
+    return Triple(regOriginX + lx, regOriginY + ly, lz)
+}
+
+internal fun ViewerSession.updateOwnProfileImpl(
+    about: String,
+    profileUrl: String,
+    imageId: UUID?,
+    flAbout: String = "",
+    flImageId: UUID? = null,
+    allowPublish: Boolean = true,
+    maturePublish: Boolean = false,
+) {
+    requireConnected()
+    circuit!!.send(
+        Messages.avatarPropertiesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = imageId ?: Messages.NULL_UUID,
+            flImageId = flImageId ?: Messages.NULL_UUID,
+            aboutText = about,
+            flAboutText = flAbout,
+            allowPublish = allowPublish,
+            maturePublish = maturePublish,
+            profileUrl = profileUrl,
+        ),
+    )
+    system("Updated resident profile")
+}
+
+internal suspend fun ViewerSession.requestAvatarPicksImpl(avatarId: UUID): List<AvatarPickSummary> {
+    requireConnected()
+    val wait = CompletableDeferred<List<AvatarPickSummary>>()
+    picksWaits.put(avatarId, wait)?.cancel()
+    circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarpicksrequest", listOf(avatarId.toString())))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() } ?: emptyList()
+    } finally {
+        picksWaits.remove(avatarId, wait)
+    }
+}
+
+internal suspend fun ViewerSession.requestPickDetailImpl(avatarId: UUID, pickId: UUID): AvatarPickDetail? {
+    requireConnected()
+    val wait = CompletableDeferred<AvatarPickDetail>()
+    pickDetailWaits.put(pickId, wait)?.cancel()
+    circuit!!.send(Messages.genericMessage(agentId, sessionId, "pickinforequest", listOf(avatarId.toString(), pickId.toString())))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() }
+    } finally {
+        pickDetailWaits.remove(pickId, wait)
+    }
+}
+
+internal fun ViewerSession.savePickImpl(
+    name: String,
+    description: String,
+    pickId: UUID = UUID.randomUUID(),
+    posGlobal: Triple<Double, Double, Double>? = null,
+    parcelId: UUID? = null,
+    snapshotId: UUID? = null,
+): UUID {
+    requireConnected()
+    val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
+    val effectiveParcelId = parcelId ?: Messages.NULL_UUID
+    circuit!!.send(
+        Messages.pickInfoUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            pickId = pickId,
+            creatorId = agentId,
+            parcelId = effectiveParcelId,
+            name = name.trim().ifBlank { "My Pick" },
+            desc = description.trim(),
+            snapshotId = snapshotId ?: Messages.NULL_UUID,
+            posGlobalX = gx,
+            posGlobalY = gy,
+            posGlobalZ = gz,
+        ),
+    )
+    system("Saved pick \"${name.trim().ifBlank { "My Pick" }}\"")
+    return pickId
+}
+
+internal fun ViewerSession.deletePickImpl(pickId: UUID) {
+    requireConnected()
+    circuit!!.send(Messages.pickDelete(agentId, sessionId, pickId))
+    system("Deleted pick")
+}
+
+internal suspend fun ViewerSession.requestAvatarClassifiedsImpl(avatarId: UUID): List<AvatarClassifiedSummary> {
+    requireConnected()
+    val wait = CompletableDeferred<List<AvatarClassifiedSummary>>()
+    classifiedsWaits.put(avatarId, wait)?.cancel()
+    circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarclassifiedsrequest", listOf(avatarId.toString())))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() } ?: emptyList()
+    } finally {
+        classifiedsWaits.remove(avatarId, wait)
+    }
+}
+
+internal suspend fun ViewerSession.requestClassifiedDetailImpl(classifiedId: UUID): AvatarClassifiedDetail? {
+    requireConnected()
+    val wait = CompletableDeferred<AvatarClassifiedDetail>()
+    classifiedDetailWaits.put(classifiedId, wait)?.cancel()
+    circuit!!.send(Messages.classifiedInfoRequest(agentId, sessionId, classifiedId))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() }
+    } finally {
+        classifiedDetailWaits.remove(classifiedId, wait)
+    }
+}
+
+/** Resolve a directory parcel UUID to its simulator name and global coordinates (`ParcelInfoRequest` -> `ParcelInfoReply`). */
+internal suspend fun ViewerSession.requestParcelInfoImpl(parcelId: UUID): ParcelDirectoryInfo? {
+    requireConnected()
+    val wait = CompletableDeferred<ParcelDirectoryInfo>()
+    parcelInfoWaits.put(parcelId, wait)?.cancel()
+    circuit!!.send(Messages.parcelInfoRequest(agentId, sessionId, parcelId))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() }
+    } finally {
+        parcelInfoWaits.remove(parcelId, wait)
+    }
+}
+
+/**
+ * Resolve a directory parcel UUID via `ParcelInfoRequest` and teleport to its global
+ * coordinates (or simulator name fallback). Respects RLVa location teleport restrictions.
+ */
+internal suspend fun ViewerSession.teleportToParcelImpl(parcelId: UUID): Boolean {
+    requireConnected()
+    if (!checkManualTeleportAllowedWhileSeated()) return false
+    if (!rlva.canTeleportLocation()) {
+        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return false
+    }
+    val info = requestParcelInfo(parcelId) ?: run {
+        _notices.tryEmit(ViewerNotice.Error("Parcel details unavailable for teleport", typedReason = SessionNoticeReason.ParcelDetailsUnavailableForTeleport))
+        return false
+    }
+    val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
+    return when {
+        info.regionHandle != 0L -> teleportByRegionHandle(
+            regionHandle = info.regionHandle,
+            x = info.localX,
+            y = info.localY,
+            z = info.localZ,
+            destinationLabel = label,
+        )
+
+        info.simName.isNotBlank() -> {
+            teleport(info.simName, info.localX, info.localY, info.localZ)
+            true
+        }
+
+        else -> {
+            _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${info.name}", typedReason = SessionNoticeReason.DestinationCoordinatesUnavailable(info.name)))
+            false
+        }
+    }
+}
+
+/**
+ * Teleport directly to a group-owned parcel returned by `PlacesReply` (Low 30).
+ * Uses [parcel.parcelId] when populated, otherwise teleports via the parcel's global
+ * coordinates (`regionHandle` + local offset) or simulator name fallback.
+ * Respects RLVa location teleport restrictions.
+ */
+internal suspend fun ViewerSession.teleportToParcelImpl(parcel: GroupParcelInfo): Boolean {
+    if (parcel.parcelId != Messages.NULL_UUID) {
+        return teleportToParcel(parcel.parcelId)
+    }
+    requireConnected()
+    if (!checkManualTeleportAllowedWhileSeated()) return false
+    if (!rlva.canTeleportLocation()) {
+        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return false
+    }
+    val label = "${parcel.name.ifBlank { parcel.simName }} (${parcel.localX.toInt()}, ${parcel.localY.toInt()}, ${parcel.localZ.toInt()})"
+    return when {
+        parcel.regionHandle != 0L -> teleportByRegionHandle(
+            regionHandle = parcel.regionHandle,
+            x = parcel.localX,
+            y = parcel.localY,
+            z = parcel.localZ,
+            destinationLabel = label,
+        )
+
+        parcel.simName.isNotBlank() -> {
+            teleport(parcel.simName, parcel.localX, parcel.localY, parcel.localZ)
+            true
+        }
+
+        else -> {
+            _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${parcel.name}", typedReason = SessionNoticeReason.DestinationCoordinatesUnavailable(parcel.name)))
+            false
+        }
+    }
+}
+
+/** Resolve a directory event ID to its simulator name, description, and global coordinates (`EventInfoRequest` -> `EventInfoReply`). */
+internal suspend fun ViewerSession.requestEventInfoImpl(eventId: Long): EventDirectoryInfo? {
+    requireConnected()
+    val wait = CompletableDeferred<EventDirectoryInfo>()
+    eventInfoWaits.put(eventId, wait)?.cancel()
+    circuit!!.send(Messages.eventInfoRequest(agentId, sessionId, eventId))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() }
+    } finally {
+        eventInfoWaits.remove(eventId, wait)
+    }
+}
+
+internal fun ViewerSession.saveClassifiedImpl(
+    name: String,
+    description: String,
+    classifiedId: UUID = UUID.randomUUID(),
+    priceForListing: Int = 50,
+    category: Long = 1L,
+    classifiedFlags: Int = 0,
+    posGlobal: Triple<Double, Double, Double>? = null,
+    parcelId: UUID? = null,
+    snapshotId: UUID? = null,
+): UUID {
+    requireConnected()
+    val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
+    val effectiveParcelId = parcelId ?: Messages.NULL_UUID
+    val safePrice = priceForListing.coerceAtLeast(0)
+    circuit!!.send(
+        Messages.classifiedInfoUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            classifiedId = classifiedId,
+            category = category.coerceAtLeast(0L),
+            name = name.trim().ifBlank { "Classified Ad" },
+            desc = description.trim(),
+            parcelId = effectiveParcelId,
+            snapshotId = snapshotId ?: Messages.NULL_UUID,
+            posGlobalX = gx,
+            posGlobalY = gy,
+            posGlobalZ = gz,
+            classifiedFlags = classifiedFlags,
+            priceForListing = safePrice,
+        ),
+    )
+    system("Published classified \"${name.trim().ifBlank { "Classified Ad" }}\"")
+    return classifiedId
+}
+
+internal fun ViewerSession.deleteClassifiedImpl(classifiedId: UUID) {
+    requireConnected()
+    circuit!!.send(Messages.classifiedDelete(agentId, sessionId, classifiedId))
+    system("Deleted classified")
+}
+
+internal suspend fun ViewerSession.requestAvatarNotesImpl(avatarId: UUID): String? {
+    requireConnected()
+    val wait = CompletableDeferred<String>()
+    notesWaits.put(avatarId, wait)?.cancel()
+    circuit!!.send(Messages.genericMessage(agentId, sessionId, "avatarnotesrequest", listOf(avatarId.toString())))
+    return try {
+        withTimeoutOrNull(8_000) { wait.await() }
+    } finally {
+        notesWaits.remove(avatarId, wait)
+    }
+}
+
+internal fun ViewerSession.updateAvatarNotesImpl(avatarId: UUID, notes: String) {
+    requireConnected()
+    circuit!!.send(Messages.avatarNotesUpdate(agentId, sessionId, avatarId, notes))
+    system("Saved private resident notes")
+}
