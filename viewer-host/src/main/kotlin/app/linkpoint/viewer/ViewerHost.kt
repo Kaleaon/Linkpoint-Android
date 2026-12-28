@@ -7378,6 +7378,10 @@ class ViewerHost(
         )
     }
 
+    fun resetLayoutPanelFloatRect(panelId: String) {
+        layoutPackController.resetPanelFloatRect(panelId)
+    }
+
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
     fun commitLayoutState() {
         layoutPackController.commitLayoutState()
