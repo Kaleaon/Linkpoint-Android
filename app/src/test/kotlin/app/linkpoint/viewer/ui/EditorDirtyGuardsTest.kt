@@ -286,7 +286,7 @@ class EditorDirtyGuardsTest {
         val baselineHeightByte = controller.state.value.params[VisualParams.IDX_HEIGHT]
         val editedParams = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.9f)
         val editedWearable = shapeWearable.withSliderNormalized(heightSpec, 0.9f)
-        controller.onWearableEdited(WearableType.SHAPE, editedWearable, editedParams)
+        val _ = controller.onWearableEdited(WearableType.SHAPE, editedWearable, editedParams)
         assertTrue(controller.state.value.hasAnyDirty)
         assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE))
         assertTrue(dirtyFlags.last())

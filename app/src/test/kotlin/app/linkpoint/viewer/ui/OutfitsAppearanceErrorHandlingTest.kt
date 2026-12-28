@@ -1068,11 +1068,11 @@ class OutfitsAppearanceWearableSaveRobolectricTest {
 
         val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.80f)
         val paramsAfterA = VisualParams.writeSlider(host.appearanceDraft.state.value.params, sleeveSpec, 0.80f)
-        host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+        val _ = host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
 
         val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.15f)
         val paramsAfterB = VisualParams.writeSlider(host.appearanceDraft.state.value.params, bottomSpec, 0.15f)
-        host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+        val _ = host.appearanceDraft.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
 
         // Omit newItemId just like launchAppearanceTabWearableInPlaceSave does.
         recordAppearanceWearableSaved(
@@ -1116,13 +1116,13 @@ class OutfitsAppearanceWearableSaveRobolectricTest {
 
         host.appearanceDraft.onWearableLoaded(WearableType.TATTOO, baseTattooA, tattooLayerA)
         host.appearanceDraft.onWearableLoaded(WearableType.TATTOO, baseTattooB, tattooLayerB)
-        host.appearanceDraft.onWearableEdited(
+        val _ = host.appearanceDraft.onWearableEdited(
             WearableType.TATTOO,
             editedA,
             host.appearanceDraft.state.value.params,
             tattooLayerA,
         )
-        host.appearanceDraft.onWearableEdited(
+        val _ = host.appearanceDraft.onWearableEdited(
             WearableType.TATTOO,
             editedB,
             host.appearanceDraft.state.value.params,

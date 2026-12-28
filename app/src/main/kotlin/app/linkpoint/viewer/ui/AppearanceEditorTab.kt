@@ -358,13 +358,13 @@ internal fun AppearanceEditorTab(
         nextParams: ByteArray,
         editedSpec: ShapeSliderSpec? = null,
     ) {
-        host.appearanceDraft.onWearableEdited(selectedSlot, nextWearable, nextParams, wornItemId)
+        val updatedState = host.appearanceDraft.onWearableEdited(selectedSlot, nextWearable, nextParams, wornItemId)
         statusMessage = null
         errorMessage = null
         applyShapePreviewToScene(
             host = host,
             selfId = selfId,
-            nextParams = nextParams,
+            nextParams = updatedState.previewParams,
             editedSpec = editedSpec,
             authoritative = false,
         )
