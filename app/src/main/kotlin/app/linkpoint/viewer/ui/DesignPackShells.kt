@@ -269,10 +269,9 @@ internal fun PipBoyConsoleShell(
                         .background(cs.surface)
                         .shadow(chromeElevation, RectangleShape)
                         .testTag("shell_pipboy_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         vertical = railVerticalPadding,
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     baseGap = railBaseGap,
                     itemCount = state.navLayout.wideItems.size,
@@ -513,8 +512,7 @@ internal fun PipBoyConsoleShell(
                                     strokeWidth = stroke,
                                 )
                             },
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                            contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             verticalAlignment = Alignment.Top,
@@ -1277,10 +1275,9 @@ internal fun StargateCommandShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_stargate_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
-                    horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                    vertical = LocalLinkpointDensity.current.listSpacing,
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -1516,10 +1513,9 @@ internal fun StargateCommandShell(
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
@@ -1933,10 +1929,9 @@ internal fun LiquidGlassShell(
                         ScrollableShellRail(
                             modifier = Modifier.fillMaxWidth(),
                             applySystemBarPadding = false,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                vertical = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                vertical = LocalLinkpointDensity.current.listSpacing,
+                                horizontal = LocalLinkpointDensity.current.microSpacing,
                             ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             baseGap = railBaseGap,
@@ -2212,10 +2207,9 @@ internal fun LiquidGlassShell(
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = liquidBarHorizontalPadding,
-                                vertical = if (state.isUltraCompactWidth) 0.dp else 4.dp,
+                                vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(liquidInterTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -2489,10 +2483,9 @@ internal fun M3ExpressiveShell(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             forceScroll = true,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                                vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 8.dp),
+                                horizontal = LocalLinkpointDensity.current.listSpacing,
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
                             ),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             minScrollItemWidth = 64.dp,
