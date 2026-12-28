@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaEffect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -3413,6 +3414,634 @@ class AttachmentStateReconcilerTest {
         }
     }
 
+    @Test
+    fun `detachSceneObjectInternal before COF loads records no optimistic token and deletes COF link on early load and reconcile`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudCofLinkId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val hudLocalId = 201L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    val _ = deletedCofItemIds.add(itemId)
+                    deleteSignal.signal()
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLoginWithoutCof(sim, rootId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                assertNull("COF must be absent before inventory loads", session.currentOutfitFolderId())
+
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = hudLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(AttachmentPoint.HUD_CENTER),
+                            nameValue = "AttachItemID STRING RW DS $hudItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "HUD attached") { it.get(hudLocalId) }
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = listOf(hudItemId to AttachmentPoint.HUD_CENTER)))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                val detachResult = session.detachSceneObjectInternal(hudLocalId, "")
+                assertTrue("detachSceneObjectInternal should succeed", detachResult.isSuccess)
+                assertTrue(
+                    "detachSceneObjectInternal without COF must enqueue deferred COF removal",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+                assertFalse(
+                    "detachSceneObjectInternal without COF must not record a false optimistic COF removal token",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(hudItemId),
+                )
+
+                // COF loads within the 10-second dedup window while the scene object is still present.
+                val cofLink = InventoryItem(hudCofLinkId, cofId, "HUD", ViewerSession.AT_LINK, 6, "", hudItemId)
+                val _ = session.applyFetchedInventoryFolderBatches(
+                    listOf(
+                        ParsedFolderBatch(
+                            folderUpdates = listOf(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)),
+                            newItems = mapOf(cofId to listOf(cofLink)),
+                            fetchedFolderVersions = mapOf(cofId to 1),
+                        ),
+                    ),
+                )
+
+                // Simulator KillObject arrives and reconcileAttachmentLifecycle removes the COF link.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(hudLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "HUD killed") { if (it.get(hudLocalId) == null) Unit else null }
+                val _ = deleteSignal.awaitValue(what = "HUD COF link deleted after reconcile") {
+                    hudCofLinkId.takeIf { it in deletedCofItemIds }
+                }
+                assertTrue("Expected HUD COF link deletion", hudCofLinkId in deletedCofItemIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `detachInventoryItemInternal before COF loads enqueues deferred removal and flushes when COF loads late`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachItemId = UUID.randomUUID()
+        val attachCofLinkId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val attachLocalId = 202L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    val _ = deletedCofItemIds.add(itemId)
+                    deleteSignal.signal()
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLoginWithoutCof(sim, rootId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                assertNull("COF must be absent before inventory loads", session.currentOutfitFolderId())
+
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = attachLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW DS $attachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "attachment present") { it.get(attachLocalId) }
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = listOf(attachItemId to 5)))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                val detachResult = session.detachInventoryItemInternal(attachItemId, "", syncCof = true)
+                assertTrue("detachInventoryItemInternal should succeed", detachResult.isSuccess)
+                assertTrue(
+                    "detachInventoryItemInternal without COF must enqueue deferred COF removal",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+                assertFalse(
+                    "detachInventoryItemInternal without COF must not record a false optimistic COF removal token",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(attachItemId),
+                )
+
+                // Simulator KillObject arrives while COF is still absent.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "attachment killed") { if (it.get(attachLocalId) == null) Unit else null }
+                assertTrue("No COF DELETE can occur before COF loads", deletedCofItemIds.isEmpty())
+                assertTrue(
+                    "Deferred COF removal must stay queued while COF is absent",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+
+                // COF loads later via applyFetchedInventoryFolderBatches and flushes the deferred removal.
+                val cofLink = InventoryItem(attachCofLinkId, cofId, "Bracelet", ViewerSession.AT_LINK, 6, "", attachItemId)
+                val _ = session.applyFetchedInventoryFolderBatches(
+                    listOf(
+                        ParsedFolderBatch(
+                            folderUpdates = listOf(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)),
+                            newItems = mapOf(cofId to listOf(cofLink)),
+                            fetchedFolderVersions = mapOf(cofId to 1),
+                        ),
+                    ),
+                )
+                val _ = deleteSignal.awaitValue(what = "deferred COF link deleted when COF loaded") {
+                    attachCofLinkId.takeIf { it in deletedCofItemIds }
+                }
+                assertTrue("Expected deferred COF link deletion on late COF load", attachCofLinkId in deletedCofItemIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `simulator Detached event while COF is absent enqueues deferred removal and flushes on COF load`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachItemId = UUID.randomUUID()
+        val attachCofLinkId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val attachLocalId = 203L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    val _ = deletedCofItemIds.add(itemId)
+                    deleteSignal.signal()
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLoginWithoutCof(sim, rootId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = attachLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW DS $attachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "attachment present") { it.get(attachLocalId) }
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = listOf(attachItemId to 5)))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                // Simulator-initiated detach (no local detach call) while COF is still null.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "attachment killed") { if (it.get(attachLocalId) == null) Unit else null }
+                val _ = session.wornAttachmentIds.awaitState(what = "attachment cleared from worn set") { attachItemId !in it }
+                assertTrue(
+                    "reconcileAttachmentLifecycle must enqueue deferred COF removal when cofId is null",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+
+                val cofLink = InventoryItem(attachCofLinkId, cofId, "Script-Detached Item", ViewerSession.AT_LINK, 6, "", attachItemId)
+                val _ = session.applyFetchedInventoryFolderBatches(
+                    listOf(
+                        ParsedFolderBatch(
+                            folderUpdates = listOf(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)),
+                            newItems = mapOf(cofId to listOf(cofLink)),
+                            fetchedFolderVersions = mapOf(cofId to 1),
+                        ),
+                    ),
+                )
+                val _ = deleteSignal.awaitValue(what = "COF link deleted after COF load") {
+                    attachCofLinkId.takeIf { it in deletedCofItemIds }
+                }
+                assertTrue("Expected COF link deletion after simulator detach + late COF load", attachCofLinkId in deletedCofItemIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `detach before COF loads then reattach before COF loads preserves COF link when COF loads`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachItemId = UUID.randomUUID()
+        val attachCofLinkId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val _ = deletedCofItemIds.add(UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?')))
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLoginWithoutCof(sim, rootId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                val detachResult = session.detachInventoryItemInternal(attachItemId, "", syncCof = true)
+                assertTrue(detachResult.isSuccess)
+                assertTrue(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+
+                // Re-attach the same item before COF finishes loading.
+                session.attachmentStateReconciler.recordAttach(listOf(attachItemId), attachmentPt = 5)
+                assertFalse(
+                    "recordAttach must clear pending deferred removal for re-attached item",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+
+                // Even if an alias remained queued, COF load flush must skip the currently worn item.
+                session.attachmentStateReconciler.enqueueDeferredCofRemovals(listOf(attachItemId))
+                val cofLink = InventoryItem(attachCofLinkId, cofId, "Reattached Hat", ViewerSession.AT_LINK, 6, "", attachItemId)
+                val _ = session.applyFetchedInventoryFolderBatches(
+                    listOf(
+                        ParsedFolderBatch(
+                            folderUpdates = listOf(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)),
+                            newItems = mapOf(cofId to listOf(cofLink)),
+                            fetchedFolderVersions = mapOf(cofId to 1),
+                        ),
+                    ),
+                )
+                assertFalse(session.attachmentStateReconciler.hasPendingDeferredCofRemovals())
+                assertTrue("COF link must remain intact for re-attached item", deletedCofItemIds.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `temporary attachment detach before COF loads never records optimistic or deferred COF removal`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val normalItemId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val tempLocalId = 204L
+        val normalLocalId = 205L
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLoginWithoutCof(sim, rootId))
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = tempLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW DS $tempItemId",
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "temp attachment present") { it.get(tempLocalId) }
+
+                val tempDetach = session.detachSceneObjectInternal(tempLocalId, "")
+                assertTrue(tempDetach.isSuccess)
+                assertFalse(
+                    "Temporary attachment detach must never enqueue deferred COF removal",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+                assertFalse(
+                    "Temporary attachment detach must never record optimistic COF removal",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(tempItemId),
+                )
+
+                // Batch detach with both a normal attachment and a temporary attachment must only enqueue the normal one.
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = tempLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW DS $tempItemId",
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = normalLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(6),
+                            nameValue = "AttachItemID STRING RW DS $normalItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "normal attachment present") { it.get(normalLocalId) }
+                val batchResult = session.detachAttachmentsBatchResult(includeBody = true, includeHuds = true)
+                assertTrue(batchResult.isSuccess)
+                assertFalse(session.attachmentStateReconciler.consumeOptimisticCofRemoval(normalItemId))
+                assertFalse(session.attachmentStateReconciler.consumeOptimisticCofRemoval(tempItemId))
+                val queued = session.attachmentStateReconciler.drainDeferredCofRemovals()
+                assertTrue("Batch detach without COF must queue non-temporary item", normalItemId in queued)
+                assertFalse("Batch detach without COF must not queue temporary item", tempItemId in queued)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `rlva shared-folder detach before COF loads guards optimistic token and flushes deferred removal on COF load`() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val outfitFolderId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachItemId = UUID.randomUUID()
+        val attachCofLinkId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val deletedCofItemIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val itemId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    val _ = deletedCofItemIds.add(itemId)
+                    deleteSignal.signal()
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLoginWithoutCof(
+                        sim = sim,
+                        rootId = rootId,
+                        extraFolders = listOf(
+                            InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                            InventoryFolder(outfitFolderId, rlvRootId, "Collar", -1, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                assertNull("COF must be absent before inventory loads", session.currentOutfitFolderId())
+
+                val rlvAttachment = InventoryItem(attachItemId, outfitFolderId, "Collar Attachment", 6, 6, "", UUID.randomUUID())
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to emptyList(),
+                        rlvRootId to emptyList(),
+                        outfitFolderId to listOf(rlvAttachment),
+                    ),
+                    loaded = setOf(rootId, rlvRootId, outfitFolderId),
+                )
+                sim.inject(Outgoing(Msg.ObjectUpdate, encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId), true))
+                val _ = session.scene.awaitSceneValue(what = "self avatar present") { it.get(selfLocalId) }
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial transition finalized") { !it }
+
+                session.dispatchRlvaSharedDetachLocked(RlvaEffect.DetachSharedFolder(subPath = "Collar", recursive = false))
+                assertTrue(
+                    "RLVa shared-folder detach without COF must enqueue deferred COF removal",
+                    session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                )
+                assertFalse(
+                    "RLVa shared-folder detach without COF must not record a false optimistic COF removal token",
+                    session.attachmentStateReconciler.consumeOptimisticCofRemoval(attachItemId),
+                )
+
+                val cofLink = InventoryItem(attachCofLinkId, cofId, "Collar Attachment", ViewerSession.AT_LINK, 6, "", attachItemId)
+                val _ = session.applyFetchedInventoryFolderBatches(
+                    listOf(
+                        ParsedFolderBatch(
+                            folderUpdates = listOf(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1)),
+                            newItems = mapOf(cofId to listOf(cofLink)),
+                            fetchedFolderVersions = mapOf(cofId to 1),
+                        ),
+                    ),
+                )
+                val _ = deleteSignal.awaitValue(what = "RLVa deferred COF link deleted on COF load") {
+                    attachCofLinkId.takeIf { it in deletedCofItemIds }
+                }
+                assertTrue("Expected RLVa shared-folder deferred COF link deletion", attachCofLinkId in deletedCofItemIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private class TestSim(val agent: UUID) : AutoCloseable {
@@ -3587,6 +4216,32 @@ class AttachmentStateReconcilerTest {
         inventorySkeleton = listOf(
             InventoryFolder(rootId, null, "My Inventory", 8, 1),
             InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+        ) + extraFolders,
+    )
+
+    private fun buildLoginWithoutCof(
+        sim: TestSim,
+        rootId: UUID,
+        extraFolders: List<InventoryFolder> = emptyList(),
+    ): LoginResult = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 42,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "https://sim.test/seed",
+        firstName = "Ava",
+        lastName = "Tester",
+        regionX = 256000,
+        regionY = 256000,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = rootId.toString(),
+        mfaHash = null,
+        raw = emptyMap(),
+        inventorySkeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
         ) + extraFolders,
     )
 

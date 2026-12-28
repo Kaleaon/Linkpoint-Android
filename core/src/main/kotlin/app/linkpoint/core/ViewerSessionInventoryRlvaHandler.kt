@@ -1193,6 +1193,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     }
     var wearablesChanged = false
     var rlvaReleased = false
+    val cofId = currentOutfitFolderId()
     val detachedTargetIds = LinkedHashSet<UUID>()
     val modifiedStackableSlots = LinkedHashSet<WearableType>()
 
@@ -1231,7 +1232,10 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
             val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
             attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
-            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = cofId != null)
+            if (cofId == null) {
+                attachmentStateReconciler.enqueueDeferredCofRemovals(idsToClear)
+            }
             rlvaReleased = true
             detachedTargetIds += idsToClear
         } else if (wearablesReady) {
@@ -1258,8 +1262,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     } else {
         emptyMap()
     }
-    val cofId = if (detachedTargetIds.isNotEmpty()) currentOutfitFolderId() else null
-    val staleLinks = findStaleCofLinkIds(cofId, detachedTargetIds)
+    val staleLinks = if (detachedTargetIds.isNotEmpty()) findStaleCofLinkIds(cofId, detachedTargetIds) else emptyList()
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,
         guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
@@ -2242,8 +2245,7 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean =
-    returnObjectCheckedImpl(localId)
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
 
 internal fun ViewerSession.returnObjectCheckedImpl(
     localId: Long,

@@ -1963,6 +1963,7 @@ internal fun ViewerSession.applyFetchedInventoryFolderBatches(
         }
         if (cofId != null && (cofId in allFetchedFolderVersions || cofId in allRefreshedParents)) {
             reconcileWornWearablesWithCof()
+            flushDeferredCofRemovals()
         }
         recordKnownInventoryIds(
             buildList(allRefreshedParents.size + allFetchedFolderVersions.size + allFolderUpdateIds.size + allNewItemIds.size) {

@@ -885,21 +885,17 @@ internal fun ViewerSession.detachInventoryItemInternal(
         return OutfitActionResult.BlockedByRlva(detachDecision.reason)
     }
     circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
-    val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
-    attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = recordOptimisticCofRemoval)
+    val _ = recordDetachAndSyncCof(
+        itemIds = setOf(itemId, targetId),
+        syncCof = syncCof,
+        cofId = cofId,
+        recordOptimisticCofRemovalWithoutSync = recordOptimisticCofRemoval,
+        syncAppearanceWhenCofMissing = true,
+    )
     attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
     if (rlva.enabled) {
         _rlvaRestrictions.value = rlva.activeRestrictions()
         _rlvaVisionSphere.value = rlva.visionSphereState()
-    }
-    if (syncCof) {
-        if (cofId != null) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, setOf(itemId, targetId))
-            }
-        } else {
-            syncAppearanceToGrid()
-        }
     }
     return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
 }
@@ -1194,10 +1190,19 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
     }
 
     if (detachedTargetIds.isNotEmpty()) {
-        attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
+        val _ = recordDetachAndSyncCof(
+            itemIds = detachedTargetIds,
+            syncCof = true,
+            cofId = cofId,
+            syncAppearanceWhenCofMissing = true,
+        )
     }
     if (tempSceneItemIds.isNotEmpty()) {
-        attachmentStateReconciler.recordDetach(tempSceneItemIds, recordOptimisticCofRemoval = false)
+        val _ = recordDetachAndSyncCof(
+            itemIds = tempSceneItemIds,
+            syncCof = false,
+            cofId = cofId,
+        )
     }
     for (id in rlvaReleaseIds) {
         rlva.releaseObject(id)
@@ -1205,16 +1210,6 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
     if (rlva.enabled) {
         _rlvaRestrictions.value = rlva.activeRestrictions()
         _rlvaVisionSphere.value = rlva.visionSphereState()
-    }
-
-    if (detachedTargetIds.isNotEmpty()) {
-        if (cofId != null) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
-            }
-        } else {
-            syncAppearanceToGrid()
-        }
     }
 
     val itemWord = if (hudOnly) {
@@ -1493,18 +1488,12 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     val attachItemId = root?.attachItemId ?: obj?.attachItemId
     attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
     if (attachItemId != null) {
-        val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
-        attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = !isTemporary)
+        val idsToClear = recordDetachAndSyncCof(
+            itemIds = setOf(attachItemId),
+            syncCof = !isTemporary,
+        )
         for (id in idsToClear) {
             rlva.releaseObject(id)
-        }
-        if (!isTemporary) {
-            val cofId = currentOutfitFolderId()
-            if (cofId != null) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
-                }
-            }
         }
     }
     if (rlva.enabled) {
@@ -1513,6 +1502,31 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     }
     system("Detaching scene object #$targetLocalId…")
     return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
+}
+
+internal fun ViewerSession.recordDetachAndSyncCof(
+    itemIds: Set<UUID>,
+    syncCof: Boolean,
+    cofId: UUID? = currentOutfitFolderId(),
+    recordOptimisticCofRemovalWithoutSync: Boolean = false,
+    syncAppearanceWhenCofMissing: Boolean = false,
+): Set<UUID> {
+    val idsToClear = expandAttachmentItemIds(itemIds)
+    if (idsToClear.isEmpty()) return emptySet()
+    val targetCofId = if (syncCof) cofId else null
+    val recordOptimistic = targetCofId != null || (!syncCof && recordOptimisticCofRemovalWithoutSync && cofId != null)
+    attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = recordOptimistic)
+    if (targetCofId != null) {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.removeLinksMatching(targetCofId, idsToClear)
+        }
+    } else if (syncCof) {
+        attachmentStateReconciler.enqueueDeferredCofRemovals(idsToClear)
+        if (syncAppearanceWhenCofMissing) {
+            syncAppearanceToGrid()
+        }
+    }
+    return idsToClear
 }
 
 internal fun ViewerSession.expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
@@ -1896,13 +1910,17 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                 rlvaChanged = true
 
                 val alreadyRemovedOptimistically = idsToClear.any { attachmentStateReconciler.consumeOptimisticCofRemoval(it) }
-                if (!alreadyRemovedOptimistically && cofId != null) {
-                    val inv = _inventory.value
-                    val cofLoaded = cofId in inv.loaded
-                    if (!cofLoaded || isItemLinkedInCof(cofId, attachItemId)) {
-                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                            val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+                if (!alreadyRemovedOptimistically) {
+                    if (cofId != null) {
+                        val inv = _inventory.value
+                        val cofLoaded = cofId in inv.loaded
+                        if (!cofLoaded || isItemLinkedInCof(cofId, attachItemId)) {
+                            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                                val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+                            }
                         }
+                    } else {
+                        attachmentStateReconciler.enqueueDeferredCofRemovals(idsToClear)
                     }
                 }
             }
