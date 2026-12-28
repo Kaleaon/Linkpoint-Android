@@ -588,7 +588,7 @@ private fun AutoReplaceListCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         border = if (isSelected) {
-            LocalLinkpointLook.current.borderStroke(color = cs.primary, width = maxOf(look.controlBorderWidth, 1.5.dp))
+            look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
         } else {
             null
         },

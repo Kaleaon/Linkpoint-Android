@@ -584,7 +584,7 @@ private fun OfflineSpatialPinCard(
                         .size(32.dp)
                         .clip(look.badgeShape)
                         .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
-                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
+                        .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

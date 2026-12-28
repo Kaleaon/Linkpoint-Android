@@ -844,6 +844,7 @@ internal fun TokenColorPickerDialog(
                 )
 
                 val normalizedCurrentHex = CustomThemeCodec.colorToHex(currentColor)
+                val look = LocalLinkpointLook.current
                 val swatchShape = MaterialTheme.shapes.extraSmall
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -888,7 +889,11 @@ internal fun TokenColorPickerDialog(
                                             .height(32.dp)
                                             .clip(swatchShape)
                                             .background(presetColor)
-                                            .themedBorder(color = if (isSelected) cs.primary else cs.outlineVariant, width = if (isSelected) 2.dp else 1.dp, shape = swatchShape),
+                                            .themedBorder(
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+                                                shape = swatchShape,
+                                            ),
                                     )
                                 }
                             }

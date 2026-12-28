@@ -193,6 +193,7 @@ internal fun ContactSetFilterBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val friendKeys = remember(friends) {
         friends.mapNotNull { ContactSets.normalizeUuid(it.id) }.toHashSet()
     }
@@ -221,7 +222,7 @@ internal fun ContactSetFilterBar(
             ThemedSurface(
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
+                border = look.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)

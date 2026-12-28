@@ -9125,4 +9125,141 @@ class LookTokenAndControlContractTest {
             }
         }
     }
+
+    @Test
+    fun uiFilesRouteEmphasisBorderWidthsThroughEmphasisBorderWidth() {
+        val syntheticViolations = findLiteralEmphasisBorderWidthViolations(
+            relPath = "Synthetic.kt",
+            source = """
+                // themedBorder(width = 2.dp, color = cs.primary)
+                /* look.borderStroke(cs.primary, 4.dp) */
+                Modifier.themedBorder(width = 1.5.dp, color = accent)
+                Modifier.themedBorder(width = if (isSelected) 2.dp else 1.dp, color = cs.primary)
+                look.borderStroke(scrimColors.shutterRingColor, 4.dp)
+                look.borderStroke(color = cs.primary, width = maxOf(look.controlBorderWidth, 1.5.dp))
+                Modifier.themedBorder(width = look.emphasisBorderWidth(2.dp), color = cs.primary)
+                look.borderStroke(scrimColors.shutterRingColor, look.emphasisBorderWidth(4.dp))
+                Modifier.themedBorder(width = 1.dp, color = cs.outlineVariant)
+                Modifier.themedBorder(width = 0.5.dp, color = cs.outlineVariant)
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Expected synthetic sample to report exactly 4 literal emphasis border width violations",
+            4,
+            syntheticViolations.size,
+        )
+
+        val allowedLiteralEmphasisBorderCounts = mapOf(
+            "AppearanceLivePreviewCard.kt" to 1,
+            "AppearancePackSections.kt" to 2,
+            "AssetUploadPreviewCards.kt" to 1,
+            "CanonicalPackShells.kt" to 2,
+            "ContactSetsUi.kt" to 1,
+            "HopItineraryPanel.kt" to 1,
+            "InventoryGridAndRecents.kt" to 2,
+            "LocalTextureSketchpadDialog.kt" to 1,
+            "LoginHeaderAndBanners.kt" to 1,
+            "PeopleRadarListSections.kt" to 1,
+            "RootOrbitalShell.kt" to 1,
+            "SpatialPinSheets.kt" to 1,
+            "StargateCommandShell.kt" to 1,
+            "VoiceParticipantMixerRow.kt" to 1,
+            "WorldViewportLabelsAndReticle.kt" to 2,
+            "components/ChromeSurfaceDecorationPolicy.kt" to 1,
+        )
+
+        val observedCounts = mutableMapOf<String, Int>()
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path.replace(File.separatorChar, '/')
+                    val fileViolations = findLiteralEmphasisBorderWidthViolations(rel, file.readText())
+                    if (fileViolations.isNotEmpty()) {
+                        observedCounts[rel] = (observedCounts[rel] ?: 0) + fileViolations.size
+                    }
+                    val allowedCount = allowedLiteralEmphasisBorderCounts[rel] ?: 0
+                    if (fileViolations.size > allowedCount) {
+                        violations += "$rel: found ${fileViolations.size} literal >1.dp border width call(s) " +
+                            "(allowlist ceiling: $allowedCount); route emphasis borders through look.emphasisBorderWidth(...):\n" +
+                            fileViolations.joinToString("\n") { "  - $it" }
+                    }
+                }
+        }
+
+        for ((allowedRel, allowedCount) in allowedLiteralEmphasisBorderCounts) {
+            val observed = observedCounts[allowedRel] ?: 0
+            if (observed < allowedCount) {
+                violations += "$allowedRel: stale literal emphasis border allowlist entry " +
+                    "(observed $observed < allowlisted $allowedCount; lower or remove entry)"
+            }
+        }
+
+        assertTrue(
+            "UI files must route >1.dp emphasis border widths through ResolvedLook.emphasisBorderWidth(...):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun findLiteralEmphasisBorderWidthViolations(
+        relPath: String,
+        source: String,
+    ): List<String> {
+        val code = stripCommentsAndStringBodies(source)
+        val callPattern = Regex("""(?<![A-Za-z0-9_])(themedBorder|borderStroke)\s*\(""")
+        val emphasisPattern = Regex("""\bemphasisBorderWidth\s*\(""")
+        val dpLiteralPattern = Regex("""(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\.dp\b""")
+
+        fun findMatchingCloseParen(text: String, openParenIndex: Int): Int {
+            var depth = 0
+            var idx = openParenIndex
+            while (idx < text.length) {
+                val ch = text[idx]
+                if (ch == '(') {
+                    depth++
+                } else if (ch == ')') {
+                    depth--
+                    if (depth == 0) return idx
+                }
+                idx++
+            }
+            return text.lastIndex
+        }
+
+        fun stripEmphasisBorderWidthCalls(args: String): String {
+            var current = args
+            while (true) {
+                val match = emphasisPattern.find(current) ?: break
+                val closeIdx = findMatchingCloseParen(current, match.range.last)
+                current = current.removeRange(match.range.first, (closeIdx + 1).coerceAtMost(current.length))
+            }
+            return current
+        }
+
+        val violations = mutableListOf<String>()
+        for (match in callPattern.findAll(code)) {
+            val lineStart = code.lastIndexOf('\n', startIndex = (match.range.first - 1).coerceAtLeast(0)) + 1
+            val linePrefix = code.substring(lineStart, match.range.first)
+            if (Regex("""\bfun\b""").containsMatchIn(linePrefix)) {
+                continue
+            }
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingCloseParen(code, openParenIdx)
+            val rawArgs = code.substring(openParenIdx + 1, closeParenIdx)
+            val strippedArgs = stripEmphasisBorderWidthCalls(rawArgs)
+            val literalWidths = dpLiteralPattern.findAll(strippedArgs)
+                .mapNotNull { dpMatch ->
+                    val parsed = dpMatch.groupValues[1].toDoubleOrNull()
+                    if (parsed != null && parsed > 1.0) "${dpMatch.groupValues[1]}.dp" else null
+                }
+                .toList()
+            if (literalWidths.isNotEmpty()) {
+                val lineNumber = code.substring(0, match.range.first).count { it == '\n' } + 1
+                violations += "$relPath:$lineNumber: ${match.groupValues[1]}(...) uses literal width(s) ${literalWidths.joinToString(", ")}"
+            }
+        }
+        return violations
+    }
 }

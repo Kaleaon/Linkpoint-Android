@@ -78,6 +78,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -151,6 +152,7 @@ import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
@@ -3458,5 +3460,140 @@ class BrutalistLayoutContractRobolectricTest {
         val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
         val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
         assertEquals(RectangleShape, observedSliceFocusShape)
+    }
+
+    @Test
+    fun wireframeLayoutsLockEmphasisAndMapTileBordersToOneDpWhileNonWireframePacksPreservePreferredWidths() {
+        val palette = Palettes.ALL.first()
+
+        // BRUTALIST and TERMINAL wireframe packs lock all migrated emphasis border widths and map tile borders to 1.dp
+        // while keeping WCAG AA chrome border contrast (>= 3.0:1, >= 4.5:1 in high contrast) active.
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+
+                assertTrue("${pack.key} must use wireframe HUD chrome", look.usesWireframeHudChrome)
+                assertEquals("${pack.key} 1.5dp emphasisBorderWidth", 1.dp, look.emphasisBorderWidth(1.5.dp))
+                assertEquals("${pack.key} 2dp emphasisBorderWidth", 1.dp, look.emphasisBorderWidth(2.dp))
+                assertEquals("${pack.key} 4dp emphasisBorderWidth", 1.dp, look.emphasisBorderWidth(4.dp))
+                assertEquals(
+                    "${pack.key} current world map tile border width",
+                    1.dp,
+                    resolveWorldMapTileBorderWidth(look, isCurrent = true),
+                )
+                assertEquals(
+                    "${pack.key} inactive world map tile border width",
+                    1.dp,
+                    resolveWorldMapTileBorderWidth(look, isCurrent = false),
+                )
+
+                for (preferred in listOf(1.5.dp, 2.dp, 4.dp)) {
+                    val stroke = look.borderStroke(
+                        color = cs.primary.copy(alpha = 0.25f),
+                        width = look.emphasisBorderWidth(preferred),
+                    )
+                    assertEquals("${pack.key} borderStroke($preferred) width", 1.dp, stroke.width)
+                    val resolvedStrokeColor = (stroke.brush as SolidColor).value
+                    assertTrue(
+                        "${pack.key} hc=$highContrast borderStroke($preferred) contrast must be >= $expectedFloor:1",
+                        ColorContrast.compositedContrastRatio(resolvedStrokeColor, look.cardContrastSurface) >= expectedFloor - 0.01,
+                    )
+
+                    val spec = resolveThemedBorderSpec(
+                        look = look,
+                        color = cs.primary.copy(alpha = 0.25f),
+                        width = look.emphasisBorderWidth(preferred),
+                    )
+                    assertEquals("${pack.key} themedBorder($preferred) width", 1.dp, spec.width)
+                    assertTrue(
+                        "${pack.key} hc=$highContrast themedBorder($preferred) contrast must be >= $expectedFloor:1",
+                        ColorContrast.compositedContrastRatio(spec.color, look.cardContrastSurface) >= expectedFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Non-wireframe packs preserve their preferred emphasis widths (1.5.dp, 2.dp, 4.dp) and 0.5.dp inactive map tiles.
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO, LayoutPacks.POLISHED)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertFalse("${pack.key} must not use wireframe HUD chrome", look.usesWireframeHudChrome)
+            assertEquals("${pack.key} 1.5dp emphasisBorderWidth", 1.5.dp, look.emphasisBorderWidth(1.5.dp))
+            assertEquals("${pack.key} 2dp emphasisBorderWidth", 2.dp, look.emphasisBorderWidth(2.dp))
+            assertEquals("${pack.key} 4dp emphasisBorderWidth", 4.dp, look.emphasisBorderWidth(4.dp))
+            assertEquals(
+                "${pack.key} borderStroke(4dp) width",
+                4.dp,
+                look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(4.dp)).width,
+            )
+            assertEquals(
+                "${pack.key} current world map tile border width",
+                2.dp,
+                resolveWorldMapTileBorderWidth(look, isCurrent = true),
+            )
+            assertEquals(
+                "${pack.key} inactive world map tile border width",
+                0.5.dp,
+                resolveWorldMapTileBorderWidth(look, isCurrent = false),
+            )
+        }
+
+        // Robolectric composition check switching between BRUTALIST, TERMINAL, and LIQUID_GLASS.
+        val sampleSet = ContactSet(
+            id = "vip",
+            name = "VIP",
+            colorArgb = 0xFF3399FFL,
+            memberIds = emptyList(),
+        )
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var observedEmphasis15: Dp? = null
+        var observedEmphasis2: Dp? = null
+        var observedEmphasis4: Dp? = null
+        var observedInactiveMapTile: Dp? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                val currentLook = LocalLinkpointLook.current
+                observedEmphasis15 = currentLook.emphasisBorderWidth(1.5.dp)
+                observedEmphasis2 = currentLook.emphasisBorderWidth(2.dp)
+                observedEmphasis4 = currentLook.emphasisBorderWidth(4.dp)
+                observedInactiveMapTile = resolveWorldMapTileBorderWidth(currentLook, isCurrent = false)
+                ContactSetFilterBar(
+                    sets = listOf(sampleSet),
+                    selectedSetId = sampleSet.id,
+                    friends = emptyList(),
+                    onSelectSet = {},
+                    onOpenManager = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_vip").assertIsDisplayed()
+        assertEquals(1.dp, observedEmphasis15)
+        assertEquals(1.dp, observedEmphasis2)
+        assertEquals(1.dp, observedEmphasis4)
+        assertEquals(1.dp, observedInactiveMapTile)
+
+        activePack = LayoutPacks.TERMINAL
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_vip").assertIsDisplayed()
+        assertEquals(1.dp, observedEmphasis15)
+        assertEquals(1.dp, observedEmphasis2)
+        assertEquals(1.dp, observedEmphasis4)
+        assertEquals(1.dp, observedInactiveMapTile)
+
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_vip").assertIsDisplayed()
+        assertEquals(1.5.dp, observedEmphasis15)
+        assertEquals(2.dp, observedEmphasis2)
+        assertEquals(4.dp, observedEmphasis4)
+        assertEquals(0.5.dp, observedInactiveMapTile)
     }
 }
