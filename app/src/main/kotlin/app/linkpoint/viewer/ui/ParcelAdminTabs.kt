@@ -316,6 +316,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
         parcel = p,
         knownNames = knownNames,
         groups = groups,
+        selfId = host.session.selfId,
     )
 
     ParcelFlagsSummaryCard(
@@ -1418,12 +1419,22 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
     }
 
+    val hideAccessNames = LocalDisplayPrivacyPolicy.current.hideNames
+    val anonymousAccessResident = stringResource(R.string.system_dialog_anonymous_resident)
+
     Text(
         stringResource(R.string.settings_parcel_admin_allowed, allowedList.size),
         style = MaterialTheme.typography.labelLarge,
     )
     for (entry in allowedList) {
-        val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val rawEntryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val entryLabel = NearbyChatNamePolicy.displayResidentName(
+            rawName = rawEntryLabel,
+            residentId = entry.agentId,
+            selfId = host.session.selfId,
+            canShowNames = !hideAccessNames,
+            localizedFallback = anonymousAccessResident,
+        )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             ThemedEntityIconButton(
@@ -1449,7 +1460,14 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         style = MaterialTheme.typography.labelLarge,
     )
     for (entry in bannedList) {
-        val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val rawEntryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val entryLabel = NearbyChatNamePolicy.displayResidentName(
+            rawName = rawEntryLabel,
+            residentId = entry.agentId,
+            selfId = host.session.selfId,
+            canShowNames = !hideAccessNames,
+            localizedFallback = anonymousAccessResident,
+        )
         val expiryLabel = formatParcelBanRemainingDuration(ctx, entry.time)
         Row(
             Modifier.fillMaxWidth(),

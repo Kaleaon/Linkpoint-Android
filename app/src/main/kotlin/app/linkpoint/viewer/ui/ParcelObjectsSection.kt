@@ -229,12 +229,25 @@ internal fun ParcelObjectsSection(
                 .testTag("parcel_owners_empty"),
         )
     } else {
+        val hideOwnerNames = LocalDisplayPrivacyPolicy.current.hideNames
+        val anonymousOwnerLabel = stringResource(R.string.system_dialog_anonymous_resident)
         for (owner in objectOwners) {
-            val ownerLabel =
+            val rawOwnerLabel =
                 resolveResidentDisplayName(
                     owner.name,
                     if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
                 )
+            val ownerLabel = if (owner.isGroupOwned) {
+                rawOwnerLabel
+            } else {
+                NearbyChatNamePolicy.displayResidentName(
+                    rawName = rawOwnerLabel,
+                    residentId = owner.ownerId,
+                    selfId = host.session.selfId,
+                    canShowNames = !hideOwnerNames,
+                    localizedFallback = anonymousOwnerLabel,
+                )
+            }
             val summary =
                 if (owner.isGroupOwned) {
                     stringResource(R.string.settings_parcel_admin_owner_group_prim_summary, owner.count)

@@ -2,6 +2,8 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.core.app.NotificationCompat
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -155,6 +157,19 @@ object PrivacyShieldPolicy {
     const val DEFAULT_REDACTED_CHAT_BODY = "Message hidden while Privacy Shield is active"
     const val DEFAULT_REDACTED_RESIDENT_NAME = "Resident"
     const val DEFAULT_REDACTED_CONFERENCE_TITLE = "Conference"
+    const val DEFAULT_REDACTED_LOCATION = "Location hidden"
+    const val DEFAULT_REDACTED_LURE_BODY = "Offered a teleport"
+    const val DEFAULT_REDACTED_TELEPORT_REQUEST_BODY = "Requested a teleport"
+    const val DEFAULT_WORLD_ALERT_FALLBACK = "World notification"
+
+    private val GROUP_NOTICE_SUBTITLE_SENDER_PATTERN =
+        Regex("""^(.*?)\bFrom\s+(.+)$""")
+
+    private val MISSED_GROUP_VOICE_SUBTITLE_CALLER_PATTERN =
+        Regex("""^(Missed group voice call\s*·\s*)(.+)$""")
+
+    private val MISSED_VOICE_BODY_CALLER_PATTERN =
+        Regex("""^(Voice call from\s+)(.+?)(\s+was not answered\.?)$""")
 
     private val RESIDENT_OFFER_PREFIX_PATTERNS = listOf(
         Regex("""^(.+?)(\s+(?:offered you an item|invited you to join group|offered you a teleport|requested a teleport|accepted your friendship offer|declined your friendship offer|sent a friendship offer)\b.*)$"""),
@@ -221,6 +236,249 @@ object PrivacyShieldPolicy {
         val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
         if (hideLocation) return cleanFallback
         return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Redacts a region or parcel label for display when [hideLocation] is `true`, returning
+     * [hiddenFallback] while hidden and [emptyFallback] when unrestricted and [rawLocation] is
+     * blank.
+     */
+    fun redactLocationLabel(
+        rawLocation: String?,
+        hideLocation: Boolean,
+        hiddenFallback: String = DEFAULT_REDACTED_LOCATION,
+        emptyFallback: String = "—",
+    ): String {
+        if (hideLocation) {
+            return hiddenFallback.trim().ifEmpty { DEFAULT_REDACTED_LOCATION }
+        }
+        return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: emptyFallback
+    }
+
+    /**
+     * Redacts a teleport lure or teleport request destination body when [hideLocation] is `true`,
+     * returning [hiddenFallback] instead of leaking raw region or parcel names.
+     */
+    fun redactLureBody(
+        rawBody: String?,
+        hideLocation: Boolean,
+        hiddenFallback: String = DEFAULT_REDACTED_LURE_BODY,
+    ): String {
+        val cleanFallback = hiddenFallback.trim().ifEmpty { DEFAULT_REDACTED_LURE_BODY }
+        if (hideLocation) return cleanFallback
+        return rawBody?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Redacts resident-derived notification titles when [hideNames] is `true`, preserving
+     * scripted-object, group-call, and generic system titles.
+     */
+    fun redactNotificationTitle(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+    ): String {
+        val rawTitle = item.title.trim()
+        if (!hideNames || rawTitle.isEmpty() || item.senderIsObject) return item.title
+        val cleanAnonymous = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        return when (item.kind) {
+            NotificationKind.FRIEND_PRESENCE -> cleanAnonymous
+
+            NotificationKind.MISSED_VOICE_CALL -> if (item.voiceIsGroupCall) item.title else cleanAnonymous
+
+            NotificationKind.SCRIPT_DIALOG,
+            NotificationKind.SCRIPT_PERMISSION,
+            NotificationKind.EXPERIENCE_PERMISSION,
+            -> item.title
+
+            else -> {
+                val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                if (sender != null && rawTitle.equals(sender, ignoreCase = true)) {
+                    cleanAnonymous
+                } else {
+                    redactSystemChatText(
+                        rawText = item.title,
+                        hideNames = true,
+                        residentFallback = cleanAnonymous,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Redacts resident sender names from [NotificationRecord.subtitle] across offers, group
+     * notices, missed voice calls, friend presence, and social alerts while keeping scripted
+     * objects, group names, and conference titles intact.
+     */
+    fun redactNotificationSubtitle(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+    ): String {
+        if (item.subtitle.isBlank()) return ""
+        if (!hideNames || item.senderIsObject) return item.subtitle
+        val cleanAnonymous = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        return when (item.kind) {
+            NotificationKind.OFFER -> when (item.offerSubtype) {
+                NotificationOfferSubtype.INVENTORY,
+                NotificationOfferSubtype.LURE,
+                NotificationOfferSubtype.TELEPORT_REQUEST,
+                NotificationOfferSubtype.FRIEND,
+                -> cleanAnonymous
+
+                NotificationOfferSubtype.GROUP_INVITATION,
+                NotificationOfferSubtype.CONFERENCE_INVITATION,
+                null,
+                -> item.subtitle
+            }
+
+            NotificationKind.GROUP_NOTICE -> {
+                val trimmed = item.subtitle.trim()
+                GROUP_NOTICE_SUBTITLE_SENDER_PATTERN.matchEntire(trimmed)?.let { match ->
+                    "${match.groupValues[1]}From $cleanAnonymous"
+                } ?: run {
+                    val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                    if (sender != null && trimmed.equals(sender, ignoreCase = true)) {
+                        cleanAnonymous
+                    } else {
+                        item.subtitle
+                    }
+                }
+            }
+
+            NotificationKind.MISSED_VOICE_CALL -> {
+                val trimmed = item.subtitle.trim()
+                MISSED_GROUP_VOICE_SUBTITLE_CALLER_PATTERN.matchEntire(trimmed)?.let { match ->
+                    "${match.groupValues[1]}$cleanAnonymous"
+                } ?: run {
+                    val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                    if (sender != null && item.subtitle.contains(sender, ignoreCase = true)) {
+                        item.subtitle.replace(sender, cleanAnonymous, ignoreCase = true)
+                    } else {
+                        item.subtitle
+                    }
+                }
+            }
+
+            NotificationKind.FRIEND_PRESENCE -> {
+                val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                if (sender != null && item.subtitle.trim().equals(sender, ignoreCase = true)) {
+                    cleanAnonymous
+                } else {
+                    item.subtitle
+                }
+            }
+
+            NotificationKind.SCRIPT_DIALOG,
+            NotificationKind.SCRIPT_PERMISSION,
+            NotificationKind.EXPERIENCE_PERMISSION,
+            -> item.subtitle
+
+            NotificationKind.WEB_LINK,
+            NotificationKind.SIMULATOR_ALERT,
+            -> {
+                val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+                if (sender != null && item.subtitle.trim().equals(sender, ignoreCase = true)) {
+                    cleanAnonymous
+                } else {
+                    item.subtitle
+                }
+            }
+        }
+    }
+
+    /**
+     * Redacts [NotificationRecord.body] for both [hideNames] and [hideLocation], masking teleport
+     * lure / teleport request destinations under [hideLocation] and resident-derived names under
+     * [hideNames] without mutating stored records.
+     */
+    fun redactNotificationBody(
+        item: NotificationRecord,
+        hideNames: Boolean,
+        hideLocation: Boolean,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+    ): String {
+        if (item.body.isBlank()) return ""
+        val cleanAnonymous = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        if (hideLocation && item.kind == NotificationKind.OFFER) {
+            when (item.offerSubtype) {
+                NotificationOfferSubtype.LURE -> return redactLureBody(
+                    rawBody = item.body,
+                    hideLocation = true,
+                    hiddenFallback = lureFallback,
+                )
+
+                NotificationOfferSubtype.TELEPORT_REQUEST -> return redactLureBody(
+                    rawBody = item.body,
+                    hideLocation = true,
+                    hiddenFallback = teleportRequestFallback,
+                )
+
+                else -> Unit
+            }
+        }
+        if (!hideNames || item.senderIsObject) return item.body
+        val trimmed = item.body.trim()
+        if (item.kind == NotificationKind.MISSED_VOICE_CALL) {
+            MISSED_VOICE_BODY_CALLER_PATTERN.matchEntire(trimmed)?.let { match ->
+                return "${match.groupValues[1]}$cleanAnonymous${match.groupValues[3]}"
+            }
+            val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+            if (sender != null && item.body.contains(sender, ignoreCase = true)) {
+                return item.body.replace(sender, cleanAnonymous, ignoreCase = true)
+            }
+        }
+        val systemRedacted = redactSystemChatText(
+            rawText = item.body,
+            hideNames = true,
+            residentFallback = cleanAnonymous,
+        )
+        if (systemRedacted != item.body) return systemRedacted
+        if (item.kind == NotificationKind.FRIEND_PRESENCE) {
+            val sender = item.senderName?.trim()?.takeIf { it.isNotEmpty() }
+            if (sender != null && item.body.contains(sender, ignoreCase = true)) {
+                return item.body.replace(sender, cleanAnonymous, ignoreCase = true)
+            }
+        }
+        return item.body
+    }
+
+    /**
+     * Formats a single-line summary of [record] for background OS notifications, applying both
+     * [hideNames] and [hideLocation] redaction rules consistently with in-app Notification Center
+     * cards.
+     */
+    fun formatNotificationRecordLine(
+        record: NotificationRecord,
+        hideNames: Boolean = false,
+        hideLocation: Boolean = false,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+        worldAlertFallback: String = DEFAULT_WORLD_ALERT_FALLBACK,
+    ): String {
+        val title = redactNotificationTitle(
+            item = record,
+            hideNames = hideNames,
+            anonymousResidentLabel = anonymousResidentLabel,
+        ).trim()
+        val body = redactNotificationBody(
+            item = record,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
+            anonymousResidentLabel = anonymousResidentLabel,
+            lureFallback = lureFallback,
+            teleportRequestFallback = teleportRequestFallback,
+        ).trim().replace('\n', ' ')
+        return when {
+            title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
+            title.isNotEmpty() -> title
+            body.isNotEmpty() -> body
+            else -> worldAlertFallback
+        }
     }
 
     /**

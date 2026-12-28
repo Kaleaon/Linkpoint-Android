@@ -909,12 +909,14 @@ internal fun NotificationCardBodyContent(
     item: NotificationRecord,
     isCautionCard: Boolean,
     hideNames: Boolean,
+    hideLocation: Boolean = LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
     val cs = MaterialTheme.colorScheme
+    val anonymousResident = stringResource(R.string.system_dialog_anonymous_resident)
     val displaySubtitle = resolveNotificationCardSubtitle(
         item = item,
         hideNames = hideNames,
-        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+        anonymousResidentLabel = anonymousResident,
     )
     if (displaySubtitle.isNotBlank()) {
         Text(
@@ -924,22 +926,34 @@ internal fun NotificationCardBodyContent(
         )
     }
     if (item.body.isNotBlank()) {
+        val displayBody = resolveNotificationCardBody(
+            item = item,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
+            anonymousResidentLabel = anonymousResident,
+            lureFallback = stringResource(R.string.notif_offer_lure_fallback),
+            teleportRequestFallback = stringResource(R.string.notif_offer_teleport_request_fallback),
+        )
         if (item.kind == NotificationKind.GROUP_NOTICE) {
             val groupNoticeFallback = stringResource(R.string.social_info_group_notice_fallback)
             LinkifiedMessageText(
                 messageId = item.id,
-                rawText = item.body,
+                rawText = displayBody,
                 onLinkClick = { uri ->
                     host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { groupNoticeFallback })
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
-                resolveAgentName = { host.session.knownName(it) },
+                resolveAgentName = NearbyChatNamePolicy.agentNameResolver(
+                    canShowNames = !hideNames,
+                    selfId = host.session.selfId,
+                    resolver = host.session::knownName,
+                ),
                 resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             )
         } else {
             Text(
-                text = item.body,
+                text = displayBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = when {
                     isCautionCard && item.isActive -> cs.onErrorContainer

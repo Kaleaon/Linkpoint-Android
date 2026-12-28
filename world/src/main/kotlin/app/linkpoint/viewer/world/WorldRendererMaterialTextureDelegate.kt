@@ -17,9 +17,9 @@ import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
+import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
-import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import java.util.UUID
@@ -282,7 +282,9 @@ internal class WorldRendererMaterialTextureDelegate(
                         TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
 
                     transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
+
                     thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
+
                     else -> TransmissionThicknessChannelMask.NONE
                 }
                 val extPlan = sceneSyncDelegate.resolveExtendedPbrPlan(
@@ -778,7 +780,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         targetDim = secondaryTargetDim,
                     )
                 }
-                val splitRefractKey = if (refractNeedsPacked && pbr != null) {
+                val splitRefractKey = if (refractNeedsPacked) {
                     SplitTransmissionThicknessKey(
                         transmissionTextureId = transmissionId,
                         transmissionTransform = pbr.transmissionTextureTransform,

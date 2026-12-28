@@ -107,6 +107,7 @@ internal fun buildGroupRosterParticipants(
     groupMembers: List<GroupMember> = emptyList(),
     voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
     residentFallback: String = "Resident",
+    hideNames: Boolean = false,
 ): List<GroupRosterParticipant> {
     val friendById = friends.associateBy { it.id }
     val nearbyById = nearby.associateBy { it.id }
@@ -134,29 +135,39 @@ internal fun buildGroupRosterParticipants(
         val _ = allIds.add(id)
     }
 
+    val fallbackLabel = context?.getString(app.linkpoint.viewer.R.string.social_people_resident_fallback)
+        ?: residentFallback
+
     return allIds.map { id ->
         val live = liveParticipants[id]
         val isLive = live != null
         val friend = friendById[id]
         val nearbyAvatar = nearbyById[id]
         val member = memberById[id]
-        val isNearby = nearbyAvatar != null
-        val resolvedName = live?.name?.takeIf { it.isNotBlank() && it != "—" }
+        val isSelf = id == selfId
+        val isNearby = !hideNames && nearbyAvatar != null
+        val rawName = live?.name?.takeIf { it.isNotBlank() && it != "—" }
             ?: names[id]
             ?: knownNames[id]?.takeIf { it.isNotBlank() && it != "—" }
             ?: friend?.name?.takeIf { it.isNotBlank() }
             ?: nearbyAvatar?.name?.takeIf { it.isNotBlank() }
-            ?: context?.getString(app.linkpoint.viewer.R.string.social_people_resident_fallback)
-            ?: residentFallback
+            ?: fallbackLabel
+        val resolvedName = NearbyChatNamePolicy.displayResidentName(
+            rawName = rawName,
+            residentId = id,
+            selfId = selfId,
+            canShowNames = !hideNames,
+            localizedFallback = fallbackLabel,
+        )
         GroupRosterParticipant(
             id = id,
             name = resolvedName,
-            isOnline = isLive || friend?.online == true || isNearby || id == selfId,
+            isOnline = isLive || friend?.online == true || isNearby || isSelf,
             isNearby = isNearby,
             isFriend = friend != null,
             isSavedContact = id.toString() in contactIds,
             isBlocked = id in mutedIds,
-            isSelf = id == selfId,
+            isSelf = isSelf,
             messageCount = counts[id] ?: 0,
             isModerator = live?.isModerator == true,
             isTextMuted = live?.isTextMuted == true,

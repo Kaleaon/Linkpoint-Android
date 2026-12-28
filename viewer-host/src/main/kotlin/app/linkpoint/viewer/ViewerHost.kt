@@ -2623,6 +2623,7 @@ class ViewerHost(
     ).also { groupNoticeDigestCacheStoreRef = it }
     internal val groupNoticeDigestMemoryLock = Any()
     private var digestScopeGeneration = 0L
+
     @Volatile
     internal var loadedDigestConnection: DigestConnectionScope? = null
         private set
@@ -2964,7 +2965,7 @@ class ViewerHost(
         },
         navigateToWorld = { requestAppNavigation(tab = "WORLD") },
     )
-    val roleplayController = RoleplaySessionController(
+    val roleplayController: RoleplaySessionController = RoleplaySessionController(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->
@@ -4788,6 +4789,7 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
+    val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy> = createDisplayPrivacyPolicyFlow()
     fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.resolve(
         privacyShieldActive = privacyShieldState.value.isActive,
         canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
@@ -6335,8 +6337,7 @@ class ViewerHost(
         }
     }
 
-    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? =
-        snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
+    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? = snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
 
     fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean = synchronized(groupNoticeDigestMemoryLock) {
         val connection = currentDigestConnectionScope() ?: return@synchronized false

@@ -1381,8 +1381,11 @@ internal fun Main(
         val _ = snack.showSnackbar(message)
     }
 
+    val displayPrivacyPolicy by host.displayPrivacyPolicy.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalDisplayPrivacyPolicy provides displayPrivacyPolicy,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,

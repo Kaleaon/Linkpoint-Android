@@ -536,7 +536,12 @@ internal fun BackgroundNotificationManager.onCompanionInventoryOfferImpl(
     val line = if (privacyShieldActive) {
         strings.redactedNotificationBody
     } else {
-        formatOfferLine(offer, strings = strings, canShowNames = canShowNames())
+        formatOfferLine(
+            offer,
+            strings = strings,
+            canShowNames = canShowNames(),
+            canShowLocation = canShowLocation(),
+        )
     }
     val snapshot = store.appendMessage(
         conversationKey = companionInventoryOfferKey(accountScope),

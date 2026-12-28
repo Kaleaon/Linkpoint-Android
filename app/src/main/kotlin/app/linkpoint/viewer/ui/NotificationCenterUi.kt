@@ -1528,15 +1528,21 @@ private fun NotificationCardTitleRow(
     item: NotificationRecord,
     isUnread: Boolean,
     isCautionCard: Boolean,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
 ) {
     val cs = MaterialTheme.colorScheme
+    val displayTitle = resolveNotificationCardTitle(
+        item = item,
+        hideNames = hideNames,
+        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = item.title,
+            text = displayTitle,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
@@ -1653,11 +1659,9 @@ private fun NotificationCard(
     }
 
     val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
+    val privacyPolicy = currentDisplayPrivacyPolicy(host)
+    val hideNames = privacyPolicy.hideNames
+    val hideLocation = privacyPolicy.hideLocation
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
@@ -1737,12 +1741,14 @@ private fun NotificationCard(
                     item = item,
                     isUnread = isUnread,
                     isCautionCard = isCautionCard,
+                    hideNames = hideNames,
                 )
                 NotificationCardBodyContent(
                     host = host,
                     item = item,
                     isCautionCard = isCautionCard,
                     hideNames = hideNames,
+                    hideLocation = hideLocation,
                 )
                 NotificationCardAttachmentsSection(cardCtx)
                 NotificationCardActiveActions(cardCtx)

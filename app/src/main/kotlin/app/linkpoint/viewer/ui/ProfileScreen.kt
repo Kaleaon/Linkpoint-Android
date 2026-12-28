@@ -62,6 +62,7 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -236,8 +237,10 @@ internal fun ProfileScreen(
         activeTargetId != null && activeTargetId in mutedIds
     }
     val avatarNameEntry = activeTargetId?.let { avatarNames[it] }
+    val privacyPolicy = currentDisplayPrivacyPolicy(host)
     val residentFallback = stringResource(R.string.social_profile_resident_profile)
-    val displayName = if (isOwnProfile || activeTargetId == null) {
+    val anonymousResident = stringResource(R.string.system_dialog_anonymous_resident)
+    val rawDisplayName = if (isOwnProfile || activeTargetId == null) {
         targetName?.takeIf { it.isNotBlank() } ?: host.activeAccountLabel()
     } else {
         avatarNameEntry?.displayName?.takeIf { it.isNotBlank() }
@@ -246,7 +249,18 @@ internal fun ProfileScreen(
             ?: host.session.knownName(activeTargetId)?.takeIf { it.isNotBlank() }
             ?: residentFallback
     }
-    val handleSource = if (!isOwnProfile && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
+    val displayName = if (isOwnProfile || activeTargetId == null) {
+        rawDisplayName
+    } else {
+        NearbyChatNamePolicy.displayResidentName(
+            rawName = rawDisplayName,
+            residentId = activeTargetId,
+            selfId = resolvedSelfId,
+            canShowNames = !privacyPolicy.hideNames,
+            localizedFallback = anonymousResident,
+        )
+    }
+    val handleSource = if (!isOwnProfile && !privacyPolicy.hideNames && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
         avatarNameEntry.canonicalUsername
     } else {
         displayName
@@ -389,13 +403,17 @@ internal fun ProfileScreen(
     val onlineLabel = stringResource(
         if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
     )
-    val resolvedRegionName = if (isOwnProfile) {
+    val rawRegionName = if (isOwnProfile) {
         activeRegion?.name
-    } else if (activeTargetId != null && nearby.any { it.id == activeTargetId }) {
+    } else if (activeTargetId != null && !privacyPolicy.hideNames && nearby.any { it.id == activeTargetId }) {
         activeRegion?.name
     } else {
         null
     }
+    val resolvedRegionName = PrivacyShieldPolicy.redactLocation(
+        rawLocation = rawRegionName,
+        hideLocation = privacyPolicy.hideLocation,
+    )
     val statusLine = buildProfileStatusLine(
         handle = formatResidentHandle(handleSource),
         onlineLabel = onlineLabel,
@@ -718,7 +736,14 @@ internal fun ProfileScreen(
                         item(key = "profile_card_rezzed") {
                             val validPartnerId = p.partnerId?.takeUnless { it == Messages.NULL_UUID }
                             val partnerName = validPartnerId?.let { pid ->
-                                knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                val rawPartner = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                NearbyChatNamePolicy.displayResidentName(
+                                    rawName = rawPartner,
+                                    residentId = pid,
+                                    selfId = resolvedSelfId,
+                                    canShowNames = !privacyPolicy.hideNames,
+                                    localizedFallback = anonymousResident,
+                                )
                             }
                             ProfileRezzedCard(
                                 profile = p,

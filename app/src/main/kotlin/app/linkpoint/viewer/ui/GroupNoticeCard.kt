@@ -23,6 +23,7 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
@@ -120,7 +121,13 @@ internal fun GroupNoticeCard(
                 )
             }
 
-            val senderDisplay = notice.senderName.ifBlank { "—" }
+            val hideNames = currentDisplayPrivacyPolicy(host).hideNames
+            val anonymousResident = stringResource(R.string.system_dialog_anonymous_resident)
+            val senderDisplay = PrivacyShieldPolicy.redactName(
+                rawName = notice.senderName,
+                hideNames = hideNames,
+                fallback = if (hideNames) anonymousResident else "—",
+            ) ?: "—"
             val metaLine = if (showGroupName) {
                 stringResource(
                     R.string.social_group_notice_meta_group_and_from,
@@ -140,13 +147,18 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { fallbackNoticeTitle }
+                val safeSenderForSource = if (hideNames) "" else notice.senderName
+                val sourceLabel = notice.groupName.ifBlank { safeSenderForSource }.ifBlank { fallbackNoticeTitle }
                 LinkifiedMessageText(
                     messageId = notice.id,
                     rawText = notice.body,
                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = MaterialTheme.typography.bodyMedium,
-                    resolveAgentName = { host.session.knownName(it) },
+                    resolveAgentName = NearbyChatNamePolicy.agentNameResolver(
+                        canShowNames = !hideNames,
+                        selfId = host.session.selfId,
+                        resolver = host.session::knownName,
+                    ),
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                 )
             }

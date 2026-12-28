@@ -191,8 +191,9 @@ internal fun formatBackgroundOfferLine(
     offer: PendingOffer,
     strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
     canShowNames: Boolean = true,
+    canShowLocation: Boolean = true,
 ): String {
-    fun senderLabel(raw: String): String = if (canShowNames) {
+    fun senderLabel(raw: String, isObject: Boolean = false): String = if (canShowNames || isObject) {
         raw.ifBlank { strings.fallbackResident }
     } else {
         strings.fallbackResident
@@ -201,13 +202,21 @@ internal fun formatBackgroundOfferLine(
         is PendingOffer.Lure ->
             strings.offerLure(
                 senderLabel(offer.fromName),
-                offer.text.ifBlank { strings.offerLureFallback },
+                PrivacyShieldPolicy.redactLureBody(
+                    rawBody = offer.text,
+                    hideLocation = !canShowLocation,
+                    hiddenFallback = strings.offerLureFallback,
+                ),
             )
 
         is PendingOffer.TeleportRequest ->
             strings.offerTeleportRequest(
                 senderLabel(offer.fromName),
-                offer.text.ifBlank { strings.offerTeleportRequestFallback },
+                PrivacyShieldPolicy.redactLureBody(
+                    rawBody = offer.text,
+                    hideLocation = !canShowLocation,
+                    hiddenFallback = strings.offerTeleportRequestFallback,
+                ),
             )
 
         is PendingOffer.Friend ->
@@ -216,7 +225,7 @@ internal fun formatBackgroundOfferLine(
         is PendingOffer.InventoryOffer ->
             strings.offerInventory(
                 strings.offerInventoryAssetType(offer.assetType),
-                senderLabel(offer.fromName),
+                senderLabel(offer.fromName, isObject = offer.isTaskOffer),
                 offer.text.ifBlank { strings.offerInventoryItemFallback },
             )
 

@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatColorSource
@@ -77,12 +79,15 @@ internal fun WorldChatMiniFeed(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val highContrast = LocalHighContrastEnabled.current
     val chatAnnounceLabels = chatAnnouncementLabels()
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
     val listState = rememberLazyListState()
     val scrollItems = remember(lines) {
         lines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
@@ -215,14 +220,26 @@ internal fun WorldChatMiniFeed(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
-                            val sender = AccessibleControlsDefaults.formatChatSenderHeader(
+                            val sender = formatRedactedChatSenderHeader(
+                                entry = entry,
+                                hideNames = hideNames,
+                                selfId = selfId,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                                labels = chatAnnounceLabels,
+                            )
+                            val rawBody = AccessibleControlsDefaults.formatChatBodyText(
                                 entry,
                                 chatAnnounceLabels,
                             )
-                            val body = AccessibleControlsDefaults.formatChatBodyText(
-                                entry,
-                                chatAnnounceLabels,
-                            )
+                            val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+                                PrivacyShieldPolicy.redactSystemChatText(
+                                    rawText = rawBody,
+                                    hideNames = true,
+                                    residentFallback = anonymousResidentLabel,
+                                )
+                            } else {
+                                rawBody
+                            }
                             val translationState = translationStates[entry.id]
                             val translatedActive = translationState is MessageTranslationState.Translated &&
                                 !translationState.showingOriginal

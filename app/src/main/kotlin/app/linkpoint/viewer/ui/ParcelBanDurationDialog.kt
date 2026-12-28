@@ -672,8 +672,11 @@ internal fun ParcelOwnershipAccessCard(
     knownNames: Map<UUID, String>,
     groups: List<GroupInfo>,
     modifier: Modifier = Modifier,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
+    val anonymousResident = stringResource(R.string.system_dialog_anonymous_resident)
     val validGroupId = parcel.groupId?.takeIf { it != Messages.NULL_UUID }
     val groupName = validGroupId?.let { gid ->
         groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
@@ -687,7 +690,14 @@ internal fun ParcelOwnershipAccessCard(
                 ?: stringResource(R.string.parcel_ownership_group_owned)
         } else {
             parcel.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
-                resolveResidentDisplayName(knownNames[oid], "Loading resident...")
+                val rawOwner = resolveResidentDisplayName(knownNames[oid], "Loading resident...")
+                NearbyChatNamePolicy.displayResidentName(
+                    rawName = rawOwner,
+                    residentId = oid,
+                    selfId = selfId,
+                    canShowNames = !hideNames,
+                    localizedFallback = anonymousResident,
+                )
             } ?: "—"
         }
     val groupDeedValue =

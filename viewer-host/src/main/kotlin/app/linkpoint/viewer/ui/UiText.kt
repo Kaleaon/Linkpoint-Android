@@ -122,6 +122,40 @@ object NearbyChatNamePolicy {
         candidates: List<T>,
         canShowNames: Boolean,
     ): List<T> = if (canShowNames) candidates else emptyList()
+
+    /**
+     * Pure display-time resident name helper for secondary surfaces (voice mixer, group rosters,
+     * profiles, parcel access lists) that preserves self identity while collapsing other resident
+     * names to [localizedFallback] when [canShowNames] is `false`.
+     */
+    fun displayResidentName(
+        rawName: String?,
+        residentId: UUID?,
+        selfId: UUID?,
+        canShowNames: Boolean,
+        localizedFallback: String,
+    ): String = displaySender(
+        name = rawName,
+        senderId = residentId,
+        selfId = selfId,
+        isObject = false,
+        canShowNames = canShowNames,
+        localizedFallback = localizedFallback,
+    )
+
+    /**
+     * Wraps an agent-UUID-to-name [resolver] for `LinkifiedMessageText` so agent URIs never resolve
+     * other residents' display names while [canShowNames] is `false`, preserving [selfId].
+     */
+    fun agentNameResolver(
+        canShowNames: Boolean,
+        selfId: UUID?,
+        resolver: (UUID) -> String?,
+    ): (UUID) -> String? = if (canShowNames) {
+        resolver
+    } else {
+        { id -> if (selfId != null && id == selfId) resolver(id) else null }
+    }
 }
 
 enum class GroupNoticeSortMode {

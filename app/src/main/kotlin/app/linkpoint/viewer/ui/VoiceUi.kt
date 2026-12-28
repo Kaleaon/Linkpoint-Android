@@ -556,13 +556,12 @@ fun IncomingVoiceCallBanner(
     isRinging: Boolean = false,
     onSilence: (() -> Unit)? = null,
     busy: Boolean = false,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
 ) {
     val cs = MaterialTheme.colorScheme
-    val title = if (call.isGroupCall) {
-        stringResource(R.string.social_voice_incoming_group_call_title)
-    } else {
-        stringResource(R.string.social_voice_incoming_call_title)
-    }
+    val anonymousResident = stringResource(R.string.system_dialog_anonymous_resident)
+    val callDisplay = resolveIncomingVoiceCallDisplay(call, hideNames, anonymousResident)
+    val title = stringResource(if (call.isGroupCall) R.string.social_voice_incoming_group_call_title else R.string.social_voice_incoming_call_title)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
@@ -604,15 +603,15 @@ fun IncomingVoiceCallBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = call.label,
+                        text = callDisplay.primaryLabel,
                         style = MaterialTheme.typography.titleSmall,
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (call.fromName.isNotBlank() && call.fromName != call.label) {
+                    if (callDisplay.secondaryFromName != null) {
                         Text(
-                            text = stringResource(R.string.social_voice_incoming_call_from, call.fromName),
+                            text = stringResource(R.string.social_voice_incoming_call_from, callDisplay.secondaryFromName),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -1639,15 +1638,15 @@ fun VoiceControlsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                val hideVoiceNames = currentDisplayPrivacyPolicy(host).hideNames
+                val anonymousVoiceSpeaker = stringResource(R.string.system_dialog_anonymous_resident)
                 participants.values.sortedByDescending { it.speaking }.forEach { p ->
                     key(p.agentId) {
-                        val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
-                            voice.peerVolumeFor(p)
-                        }
+                        val savedVolume = remember(p.agentId, p.gain, peerVolumes) { voice.peerVolumeFor(p) }
                         val showModeratorAction = canModerateSpatial && isSpatialChannel && p.agentId != host.session.selfId
                         ParticipantMixerRow(
                             participant = p,
-                            displayName = host.session.knownName(p.agentId) ?: p.agentId.toString().take(8),
+                            displayName = resolveVoiceSpeakerDisplayName(host.session.knownName(p.agentId), p.agentId, host.session.selfId, hideVoiceNames, anonymousVoiceSpeaker),
                             volume = savedVolume,
                             onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
                             onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },

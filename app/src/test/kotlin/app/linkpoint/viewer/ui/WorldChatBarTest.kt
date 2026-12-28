@@ -2251,7 +2251,12 @@ class WorldChatBarTest {
         )
 
         for (alpha in listOf(0.88f, 0.80f, 0.72f)) {
-            val gel = resolveNearbyChatToastAquaGelStyle(look.panelSurface.copy(alpha = alpha), scheme, extra)
+            val gel = resolveNearbyChatToastAquaGelStyle(
+                look.panelSurface.copy(alpha = alpha),
+                scheme,
+                extra,
+                app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy.from(highContrast = false, glassEnabled = true),
+            )
             val stops = macAquaGelColorStops(gel.base, gel.highlight, glassEnabled = true)
             for (viewport in listOf(Color.Black, Color.White)) {
                 for ((_, body) in stops.bodyStops) {
