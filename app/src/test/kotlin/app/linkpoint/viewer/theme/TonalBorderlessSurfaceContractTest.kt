@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.resolveCommandPaletteSearchBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
 import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
+import app.linkpoint.viewer.ui.resolveM3ExpressivePortraitNavTopDividerThickness
 import app.linkpoint.viewer.ui.resolveM3ExpressiveSelectedNavLabelColor
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveMinimapResidentCalloutChrome
@@ -1668,10 +1669,92 @@ class TonalBorderlessSurfaceContractTest {
             extraColors = extra,
         )
         assertNotNull("High-contrast minimap resident callout must restore border", minimapCallout.border)
+        val expectedUnfocusedChatBorder = resolveWorldChatBarBorder(pack, resolved, inputFocused = false)
         assertNotNull(
             "High-contrast unfocused WorldChatBar must restore border",
-            resolveWorldChatBarBorder(pack, resolved, inputFocused = false),
+            expectedUnfocusedChatBorder,
         )
+        val highContrastChatBarSurface = resolveWorldChatBarSurfaceConfig(
+            navChrome = pack.navChrome,
+            look = resolved,
+            inputFocused = false,
+            glassEnabled = true,
+            highContrast = true,
+        )
+        assertEquals(
+            "High-contrast unfocused WorldChatBar surface config must restore border matching resolveWorldChatBarBorder",
+            expectedUnfocusedChatBorder,
+            highContrastChatBarSurface.border,
+        )
+        val lookOnlyHighContrastChatBarSurface = resolveWorldChatBarSurfaceConfig(
+            navChrome = pack.navChrome,
+            look = resolved,
+            inputFocused = false,
+            glassEnabled = true,
+            highContrast = false,
+        )
+        assertEquals(
+            "High-contrast unfocused WorldChatBar surface config must also restore border when only look.highContrast is true",
+            expectedUnfocusedChatBorder,
+            lookOnlyHighContrastChatBarSurface.border,
+        )
+        val highContrastToastBorder = resolveNearbyChatToastBorder(pack, resolved, borderAlpha = 0.55f)
+        assertNotNull(
+            "High-contrast M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must restore border",
+            highContrastToastBorder,
+        )
+        val highContrastPortraitNavDivider = resolveM3ExpressivePortraitNavTopDividerThickness(resolved, pack.borderWidth)
+        assertNotNull(
+            "High-contrast M3_EXPRESSIVE portrait NavigationBar must render top divider",
+            highContrastPortraitNavDivider,
+        )
+        assertTrue(
+            "High-contrast M3_EXPRESSIVE portrait NavigationBar top divider must have positive thickness",
+            checkNotNull(highContrastPortraitNavDivider) > 0.dp,
+        )
+
+        val standardCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(palette, pack, highContrast = false)
+        val standardResolved = LookResolver.resolve(pack, standardCs, standardExtra, highContrast = false)
+        assertNull(
+            "Standard M3_EXPRESSIVE unfocused WorldChatBar surface config must stay borderless",
+            resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = standardResolved,
+                inputFocused = false,
+                glassEnabled = true,
+                highContrast = false,
+            ).border,
+        )
+        assertNotNull(
+            "Unfocused WorldChatBar surface config must restore border when highContrast flag is passed directly",
+            resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = standardResolved,
+                inputFocused = false,
+                glassEnabled = true,
+                highContrast = true,
+            ).border,
+        )
+        assertNull(
+            "Standard M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must stay borderless",
+            resolveNearbyChatToastBorder(pack, standardResolved, borderAlpha = 0.55f),
+        )
+        assertNull(
+            "Standard M3_EXPRESSIVE portrait NavigationBar must omit top divider",
+            resolveM3ExpressivePortraitNavTopDividerThickness(standardResolved, pack.borderWidth),
+        )
+        for (customFramedPack in LayoutPacks.ALL.filter {
+            it.navChrome == NavChrome.STARGATE_COMMAND || it.navChrome == NavChrome.LEFT_RAIL
+        }) {
+            val hcCustomCs = buildLinkpointColorScheme(palette, customFramedPack, highContrast = true)
+            val hcCustomExtra = buildLinkpointExtraColors(palette, customFramedPack, highContrast = true)
+            val hcCustomLook = LookResolver.resolve(customFramedPack, hcCustomCs, hcCustomExtra, highContrast = true)
+            assertNull(
+                "High-contrast ${customFramedPack.navChrome} toast pills must keep null border (drawn by custom frame modifier)",
+                resolveNearbyChatToastBorder(customFramedPack, hcCustomLook, borderAlpha = 0.55f),
+            )
+        }
         assertNotNull(
             "High-contrast radial pie button must restore border",
             resolveRadialPieButtonBorder(resolved, cs.outlineVariant),

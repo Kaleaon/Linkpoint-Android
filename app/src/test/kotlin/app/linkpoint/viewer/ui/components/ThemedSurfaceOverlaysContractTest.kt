@@ -104,6 +104,7 @@ import app.linkpoint.viewer.ui.ChatComposerAssistStrip
 import app.linkpoint.viewer.ui.DecoratedScrollableShellRail
 import app.linkpoint.viewer.ui.GriefGuardHudBanner
 import app.linkpoint.viewer.ui.M3ExpressiveShell
+import app.linkpoint.viewer.ui.M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.OutgoingTranslationPreviewState
@@ -2474,6 +2475,50 @@ class ThemedSurfaceOverlaysContractTest {
             "M3ExpressiveShell body sheet must resolve 0.dp shadowElevation, got $bodySheetShadows",
             bodySheetShadows.all { it == 0f },
         )
+        // 4. Standard (non-high-contrast) portrait M3ExpressiveShell omits the top divider on NavigationBar
+        val _ = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun m3ExpressivePortraitNavigationBarRendersTopDividerInHighContrast() {
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrastOverride = true,
+            ) {
+                val snackState = remember { SnackbarHostState() }
+                val shellState = ShellChromeState(
+                    title = "Chat",
+                    subtitle = "Material 3 Expressive",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snackState,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                Box(modifier = Modifier.size(360.dp, 640.dp)) {
+                    M3ExpressiveShell(state = shellState) {
+                        Text("Body Content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG).assertIsDisplayed()
     }
 
     @Test
