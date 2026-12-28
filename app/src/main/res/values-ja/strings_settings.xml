@@ -2373,6 +2373,7 @@
     <string name="settings_outfits_appearance_xml_import_close_cd">インポートプレビューを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s を折りたたむ</string>
     <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
+    <string name="settings_outfits_appearance_xml_import_diff_cd">%1$s: %2$s から %3$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML エラーを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">選択した XML ファイルは空です。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">選択した XML ファイルには認識可能なシェイプパラメータが含まれていません。</string>
@@ -2383,6 +2384,7 @@
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">装着中のシェイプは変更不可です。プレビューに適用してから「新しい形として保存」を使用してください。</string>
     <string name="settings_outfits_appearance_xml_import_preview_title">シェイプインポートプレビュー</string>
     <string name="settings_outfits_appearance_xml_import_read_error">シェイプ XML を読み込めませんでした: %1$s</string>
+    <string name="settings_outfits_appearance_xml_import_select_cat_cd">%1$s を含める</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">この XML はアバターの性別を男性から女性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">この XML はアバターの性別を女性から男性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">選択した XML ファイルは 512 KB の安全上限を超えています。</string>

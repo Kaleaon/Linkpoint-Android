@@ -5,6 +5,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -1306,18 +1307,19 @@ class RlvaWornOutfitPipelineTest {
                 assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
                 assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
 
-                // Under @sharedunwear=n, replacement is still blocked.
-                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,sharedunwear=n,attach:Replacement=force,getoutfit:shirt=6202")
+                // Under @sharedunwear=n (manual lock only), scripted @attach:Replacement=force replaces
+                // unlocked #RLV wearables even while manual removal remains blocked.
+                grid.sendOwnerSay(controllerId, "Collar", "@detach:Restraints=y,sharedunwear=n")
+                val _ = session.rlvaRestrictions.awaitState(timeoutMs = 3_000L, what = "sharedunwear lock active") {
+                    !session.rlva.canDetachSharedFolder("Restraints")
+                }
+                assertTrue(
+                    "Manual takeOffWearableResult must remain blocked by @sharedunwear=n",
+                    session.takeOffWearableResult(WearableType.SHIRT) is OutfitActionResult.BlockedByRlva,
+                )
+                grid.sendOwnerSay(controllerId, "Collar", "@attach:Replacement=force,getoutfit:shirt=6202")
                 val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6202") { g ->
                     g.chatMessagesWithChannel.lastOrNull { it.first == 6202 }?.second
-                }
-                assertEquals(listOf(lockedSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
-                assertEquals(listOf(lockedShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
-
-                // Clearing locks allows @attach:Replacement=force to replace both wearables.
-                grid.sendOwnerSay(controllerId, "Collar", "@sharedunwear=y,attach:Replacement=force,getoutfit:shirt=6203")
-                val _ = grid.awaitState(timeoutMs = 5_000L, what = "reply on 6203") { g ->
-                    g.chatMessagesWithChannel.lastOrNull { it.first == 6203 }?.second
                 }
                 assertEquals(listOf(replacementSkinId), session.wornWearables.value[WearableType.SKIN]?.map { it.itemId })
                 assertEquals(listOf(replacementShirtId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })

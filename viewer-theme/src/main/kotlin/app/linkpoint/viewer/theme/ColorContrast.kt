@@ -836,6 +836,24 @@ object ColorContrast {
     ): Color = ensureMinContrastAgainstAll(fg, listOf(bg1, bg2), minRatio)
 
     /**
+     * Adjusts [fg] in lightness (blending toward white or black to preserve hue) until its
+     * contrast ratio meets [minRatio] against [halo] composited over both [BLACK] and [WHITE]
+     * (worst-case dark and bright 3D backdrops).
+     *
+     * Returns [fg] untouched if it already meets [minRatio] against both composited backdrops.
+     */
+    fun ensureMinContrastOnTranslucentHalo(
+        fg: Color,
+        halo: Color,
+        minRatio: Double = WCAG_AA_CHROME,
+    ): Color = ensureMinContrastAgainstBoth(
+        fg = fg,
+        bg1 = compositeOver(halo, BLACK),
+        bg2 = compositeOver(halo, WHITE),
+        minRatio = minRatio,
+    )
+
+    /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)
      * until its contrast ratio against every surface in [backgrounds] is at least [minRatio].
      */

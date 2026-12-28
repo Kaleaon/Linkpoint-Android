@@ -529,4 +529,208 @@ class CompactChromeLazyScrollGuardrailTest {
             CompactChromeLazyScrollGuardrailScanner.scanUiSource("ProfileLikeDialog.kt", nonScrollingDialog).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedVerticalScrollInAdaptiveBottomSheetToolPanelAndDialog() {
+        val badBottomSheet =
+            """
+            @Composable
+            fun BadScrollSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Alpha Mask",
+                    scrollableBody = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badToolPanel =
+            """
+            @Composable
+            fun BadScrollToolPanel() {
+                ThemedToolPanel(title = "Wishlist") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badAdaptiveDialog =
+            """
+            @Composable
+            fun BadScrollDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Group Role",
+                    scrollableBody = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Form")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badHelperSheet =
+            """
+            @Composable
+            fun HostSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Host",
+                    scrollableBody = false,
+                ) {
+                    InnerScrollBody()
+                }
+            }
+
+            @Composable
+            private fun InnerScrollBody() {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected unguarded verticalScroll inside adaptive ThemedBottomSheet to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadScrollSheet.kt", badBottomSheet).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded verticalScroll inside adaptive ThemedToolPanel to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadScrollToolPanel.kt", badToolPanel).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded verticalScroll inside adaptive ThemedDialog(scrollableBody = false) to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadScrollDialog.kt", badAdaptiveDialog).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded verticalScroll inside helper called by adaptive ThemedBottomSheet to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("HostSheet.kt", badHelperSheet).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerAcceptsCompactChromeAdaptiveVerticalScrollAndOptOutShells() {
+        val adaptiveModifierShells =
+            """
+            @Composable
+            fun GoodAdaptiveShells(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Sheet",
+                    scrollableBody = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .compactChromeAdaptiveVerticalScroll(columnScope = this),
+                    ) {
+                        Text("Sheet body")
+                    }
+                }
+                ThemedToolPanel(title = "Panel") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .compactChromeAdaptiveVerticalScroll(columnScope = this),
+                    ) {
+                        Text("Panel body")
+                    }
+                }
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Dialog",
+                    scrollableBody = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .compactChromeAdaptiveVerticalScroll(),
+                    ) {
+                        Text("Dialog body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val optOutAdaptive =
+            """
+            @Composable
+            fun OptOutScrollDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "OptOut",
+                    scrollableBody = false,
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Opt-out body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val boundedScroll =
+            """
+            @Composable
+            fun BoundedScrollDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Bounded",
+                    scrollableBody = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Bounded body")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertTrue(
+            "Expected compactChromeAdaptiveVerticalScroll to pass across all adaptive shells",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodAdaptiveShells.kt", adaptiveModifierShells).isEmpty(),
+        )
+        assertTrue(
+            "Expected compactHeightScrollAdaptive = false to allow raw verticalScroll",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("OptOutScrollDialog.kt", optOutAdaptive).isEmpty(),
+        )
+        assertTrue(
+            "Expected heightIn-bounded verticalScroll inside non-scrolling adaptive dialog to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BoundedScrollDialog.kt", boundedScroll).isEmpty(),
+        )
+    }
 }

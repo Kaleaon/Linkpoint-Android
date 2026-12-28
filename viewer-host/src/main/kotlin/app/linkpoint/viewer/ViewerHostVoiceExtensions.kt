@@ -106,8 +106,11 @@ internal fun ViewerHost.toggleVoiceMuteImpl() {
     session.voice.setMicrophoneMuted(!current)
 }
 
-internal fun ViewerHost.selectVoiceAudioRouteImpl(deviceType: Int): Boolean {
-    val applied = voiceEngine.selectAudioRoute(deviceType)
+internal fun ViewerHost.selectVoiceAudioRouteImpl(
+    deviceType: Int,
+    endpointId: String? = null,
+): Boolean {
+    val applied = voiceEngine.selectAudioRoute(deviceType, endpointId)
     if (applied && (deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || deviceType == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)) {
         val preferSpeaker = deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         prefs.voiceHandheldSpeakerDefault = preferSpeaker
