@@ -2722,6 +2722,52 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                         f"publish.yml {job_name}/{step_key} must pass -Plinkpoint.enableSpotless=false",
                     )
 
+    def test_publish_and_ci_concurrency_serialize_releases_and_queue_main_ci(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'out = ARGV.map { |p| [File.basename(p), YAML.safe_load(File.read(p, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)] }.to_h; '
+            'puts JSON.generate(out)'
+        )
+        ci_yml = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML), str(ci_yml)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflows = json.loads(proc.stdout)
+        publish_wf = workflows["publish.yml"]
+        ci_wf = workflows["ci.yml"]
+
+        pub_conc = publish_wf.get("concurrency") or {}
+        self.assertEqual(pub_conc.get("group"), "publish-android-release-${{ github.ref }}")
+        self.assertIs(pub_conc.get("cancel-in-progress"), False)
+
+        jobs = publish_wf.get("jobs") or {}
+        seen_groups: dict[str, str] = {"workflow": str(pub_conc.get("group"))}
+        for job_id in ("verify-full", "verify", "build", "build-wear"):
+            with self.subTest(job=job_id):
+                job_conc = (jobs.get(job_id) or {}).get("concurrency") or {}
+                group = str(job_conc.get("group") or "").strip()
+                self.assertTrue(group, f"publish.yml ({job_id}): concurrency.group must be non-empty")
+                self.assertIs(
+                    job_conc.get("cancel-in-progress"),
+                    False,
+                    f"publish.yml ({job_id}): cancel-in-progress must be false",
+                )
+                self.assertNotIn(
+                    group,
+                    seen_groups.values(),
+                    f"publish.yml ({job_id}): concurrency.group {group!r} must be distinct from {seen_groups}",
+                )
+                seen_groups[job_id] = group
+
+        ci_conc = ci_wf.get("concurrency") or {}
+        self.assertEqual(
+            ci_conc.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

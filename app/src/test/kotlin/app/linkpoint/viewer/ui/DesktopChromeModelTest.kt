@@ -475,6 +475,8 @@ class DesktopChromeModelTest {
         val inventoryAndChatOpen = onlyInventoryOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
         val onlyMapOpen = allClosed.map { if (it.id == "map") it.copy(isOpen = true) else it }
         val mapAndChatOpen = onlyMapOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+        val onlyVoiceOpen = allClosed.map { if (it.id == "voice") it.copy(isOpen = true) else it }
+        val voiceAndChatOpen = onlyVoiceOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
 
         for (worldCommand in listOf(
             DesktopMenuAction.Undo,
@@ -515,6 +517,14 @@ class DesktopChromeModelTest {
                 isDesktopFloatersMode = true,
             ),
         )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.OpenVoice,
+                allClosed,
+                isDesktopFloatersMode = true,
+            ),
+        )
 
         // Closing the last visible floater returns focus to viewport
         assertEquals(
@@ -530,6 +540,14 @@ class DesktopChromeModelTest {
             resolveMenuFocusHandoff(
                 DesktopMenuAction.ToggleWorldMap,
                 onlyMapOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.OpenVoice,
+                onlyVoiceOpen,
                 isDesktopFloatersMode = true,
             ),
         )
@@ -552,6 +570,14 @@ class DesktopChromeModelTest {
             ),
         )
         assertEquals(
+            DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.OpenVoice,
+                voiceAndChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertEquals(
             DesktopMenuFocusHandoff.NONE,
             resolveMenuFocusHandoff(
                 DesktopMenuAction.ToggleFloater("inventory"),
@@ -564,6 +590,14 @@ class DesktopChromeModelTest {
             resolveMenuFocusHandoff(
                 DesktopMenuAction.ToggleWorldMap,
                 mapAndChatOpen,
+                isDesktopFloatersMode = false,
+            ),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.NONE,
+            resolveMenuFocusHandoff(
+                DesktopMenuAction.OpenVoice,
+                voiceAndChatOpen,
                 isDesktopFloatersMode = false,
             ),
         )
@@ -600,7 +634,6 @@ class DesktopChromeModelTest {
             DesktopMenuAction.OpenAo,
             DesktopMenuAction.OpenGestures,
             DesktopMenuAction.OpenEnvironment,
-            DesktopMenuAction.OpenVoice,
             DesktopMenuAction.OpenScriptDebug,
             DesktopMenuAction.ShowKeyboardShortcuts,
             DesktopMenuAction.OpenAvatarHealth,
@@ -1174,7 +1207,6 @@ class DesktopChromeModelTest {
             DesktopMenuAction.TakeSnapshot,
             DesktopMenuAction.OpenAo,
             DesktopMenuAction.OpenEnvironment,
-            DesktopMenuAction.OpenVoice,
             DesktopMenuAction.ToggleBuildTools,
             DesktopMenuAction.BuildModeFocus,
             DesktopMenuAction.BuildModeMove,
@@ -1203,6 +1235,7 @@ class DesktopChromeModelTest {
             DesktopMenuAction.OpenPreferences,
             DesktopMenuAction.OpenMyProfile,
             DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.OpenVoice,
             DesktopMenuAction.OpenAreaSearch,
             DesktopMenuAction.OpenDiagnostics,
             DesktopMenuAction.OpenCache,
@@ -1880,6 +1913,53 @@ class DesktopChromeModelTest {
             ),
             nonDesktopActive,
         )
+
+        // Desktop floater mode: VOICE reflects open non-minimized "voice" floater
+        val openVoiceFloaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "voice") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val minimizedVoiceFloaters = openVoiceFloaters.map { floater ->
+            if (floater.id == "voice") floater.copy(isMinimized = true, isFocused = false) else floater
+        }
+        val desktopVoiceActive = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = openVoiceFloaters,
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.VOICE in desktopVoiceActive)
+
+        val desktopVoiceMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = minimizedVoiceFloaters,
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.VOICE in desktopVoiceMinimized)
+
+        val nonDesktopVoiceActive = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = openVoiceFloaters,
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.VOICE in nonDesktopVoiceActive)
     }
 
     @Test
