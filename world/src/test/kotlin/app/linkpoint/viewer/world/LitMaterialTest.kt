@@ -2010,4 +2010,58 @@ class LitMaterialTest {
         assertTrue(comfort[0] < off[0])
         assertTrue(strict[0] < comfort[0])
     }
+
+    @Test
+    fun coreAndExtendedLocalProbeShadersShareSphericalAndBoxParallaxInclude() {
+        val includeDir = File(materialsDir(), "include")
+        val corePost = File(includeDir, "pbr_lit_normal_and_post.glsl").readText()
+        val extPost = File(includeDir, "pbr_lit_ext_post.glsl").readText()
+        assertTrue(
+            "pbr_lit_normal_and_post.glsl must include shared pbr_local_probe_post.glsl",
+            corePost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+        assertTrue(
+            "pbr_lit_ext_post.glsl must include shared pbr_local_probe_post.glsl",
+            extPost.contains("//!include pbr_local_probe_post.glsl"),
+        )
+
+        val probeMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
+        for (fileName in probeMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue("$fileName must stay within 9 Filament FL1 samplers (got $samplerCount)", samplerCount <= 9)
+            assertTrue(
+                "$fileName must branch on materialParams.uLocalProbeParams.z > 0.5",
+                expanded.contains("materialParams.uLocalProbeParams.z > 0.5"),
+            )
+            assertTrue(
+                "$fileName must support radial ellipsoid smoothstep falloff and preserve box Chebyshev-norm falloff",
+                expanded.contains("length(probeSignedNormPos)") &&
+                    expanded.contains("max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)))") &&
+                    expanded.contains("1.0 - smoothstep(0.85, 1.0, probeDistNorm)"),
+            )
+            assertTrue(
+                "$fileName must implement quadratic ray-ellipsoid intersection and preserve box AABB slab intersection",
+                expanded.contains("float probeDisc = probeB * probeB - probeA * probeC;") &&
+                    expanded.contains("probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);") &&
+                    expanded.contains("vec3 probeTLargest = max(probeTMax, probeTMin);"),
+            )
+            assertTrue(
+                "$fileName must preserve analytic DFG BRDF, diffuse SH, and ambientOcclusion suppression",
+                expanded.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * probeSpecOcclusion * probeBlend;") &&
+                    expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    expanded.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
+            )
+        }
+    }
 }

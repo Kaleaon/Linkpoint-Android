@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.OxpArchive
 import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.OxpCodecException
@@ -121,8 +122,11 @@ fun RezStudioPlanWizardDialog(
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
     oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    materialFetcher: MaterialFetcher? = null,
 ) {
-    val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
+    val adapter = remember(session, materialFetcher) {
+        ViewerSessionStudioPlanAdapter(session = session, materialFetcher = materialFetcher)
+    }
     var routedOxpState by remember { mutableStateOf<Pair<OxpArchive?, String?>?>(null) }
     val activeOxp = routedOxpState
     if (activeOxp != null) {
@@ -205,6 +209,7 @@ internal fun RezStudioPlanWizardDialog(
             manifestStore = manifestStore,
             accountScope = accountScope,
             assetBatchConcurrency = assetBatchConcurrency,
+            pngCodec = AndroidLocalTexturePngCodec,
         )
     }
 

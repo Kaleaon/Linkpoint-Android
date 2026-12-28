@@ -20,11 +20,15 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(now: Long, dt: Float = 0f) {
+internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) {
     with(host) {
         try {
             batchScope.withLocalTransformTransaction {
-                syncObjectsBody(now, dt)
+                syncObjectsBody(now, dt, preUploadedTextures)
             }
         } finally {
             sceneAddBatch.flush { entities -> scene.addEntities(entities) }
@@ -32,12 +36,19 @@ internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(now: Long, dt: Float
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float = 0f) {
+private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) {
     with(host) {
         val budget = currentBudget
         // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
         sharedPool.pumpAsyncStreams(textureFetcherRef)
-        gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
+        val uploadedAtSyncEntry = gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
+        if (uploadedAtSyncEntry.isNotEmpty()) {
+            val _ = preparedStaticCandidateCache.markDirtyForTextures(uploadedAtSyncEntry)
+        }
         val geometryDrainResult = drainReadyGeometry(budget)
         var remainingGeometryUploadBudgetNs = (budget.uploadTimeBudgetNs - geometryDrainResult.elapsedNanos).coerceAtLeast(0L)
         var flexUploadsThisSync = 0
@@ -138,6 +149,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                 animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 deviceTier = deviceTier,
+                secondaryVisibility = secondaryPassVisibility,
             )
         }
         val keep = HashSet<Long>()
@@ -994,17 +1006,21 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
         }
         sceneRemoveBatch.flush { entities -> scene.removeEntities(entities) }
         sceneAddBatch.flush { entities -> scene.addEntities(entities) }
-        if (newlyUploaded.isNotEmpty()) {
-            for ((localId, d) in drawn) {
-                val o = session.scene.get(localId) ?: continue
-                if (drawnNeedsTextureRefresh(d, newlyUploaded)) {
-                    refreshTextures(d, o)
-                }
-            }
-            val invalidatedStatic = preparedStaticCandidateCache.markDirtyForTextures(newlyUploaded)
-            if (invalidatedStatic > 0 || staticInstancePool.hasAnyTexture(newlyUploaded)) {
-                forceSync = true
-            }
+        val uploadedForDrawnRefresh = TextureUploadPropagationPolicy.mergeUploadedTextureSets(
+            preUploadedTextures,
+            uploadedAtSyncEntry,
+            newlyUploaded,
+        )
+        if (uploadedForDrawnRefresh.isNotEmpty()) {
+            refreshDrawnTexturesForUploads(uploadedForDrawnRefresh)
+        }
+        if (TextureUploadPropagationPolicy.shouldForceSyncAfterPostSyncUpload(
+                newlyUploaded = newlyUploaded,
+                markStaticCandidatesDirty = preparedStaticCandidateCache::markDirtyForTextures,
+                hasStaticBatchTexture = staticInstancePool::hasAnyTexture,
+            )
+        ) {
+            forceSync = true
         }
         cpuSkinRequiredIds.retainAll(keep)
         syncAvatarJointOverrides()
@@ -1088,6 +1104,18 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             predictivePreloadedMips = textureFetcherRef.preloadedMipCount.toInt(),
             predictiveUpgradedMips = gpuTextures.upgradedOnGpuCount,
         )
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.refreshDrawnTexturesForUploads(uploaded: Set<UUID>) {
+    if (uploaded.isEmpty()) return
+    with(host) {
+        for ((localId, d) in drawn) {
+            val o = session.scene.get(localId) ?: continue
+            if (drawnNeedsTextureRefresh(d, uploaded)) {
+                refreshTextures(d, o)
+            }
+        }
     }
 }
 
