@@ -470,13 +470,9 @@ internal fun PersonaStudioSheet(
 
     val outfitFolders = remember(inventory) {
         val myOutfitsId = host.session.myOutfitsFolderId()
-        if (myOutfitsId == null) {
-            emptyList()
-        } else {
-            inventory.folders.values
-                .filter { it.parentId == myOutfitsId }
-                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
-        }
+        inventory.collectPersonalOutfitsTree(myOutfitsId)
+            .wearableOutfitFolders
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
 
     var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
@@ -1321,6 +1317,7 @@ private fun <T : Any> PersonaOptionPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.roleplay_persona_picker_search_hint),
                 placeholder = { Text(stringResource(R.string.roleplay_persona_picker_search_hint)) },
                 leadingIcon = {
                     Icon(

@@ -1,12 +1,17 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.LookAtTargetType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -14,6 +19,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 
 class RlvaRegionCrossingTest {
@@ -483,6 +490,67 @@ class RlvaRegionCrossingTest {
                         s.rlvaRestrictions.value.map { it.objectId }.toSet(),
                     )
                     assertFalse(s.rlvaVisionSphere.value.active)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun regionCrossingPreservesMouselookAndLookAtWhileFullTeleportClearsStaleFlags() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    val loginResult = login(west)
+                    val sessionId = UUID.fromString(loginResult.sessionId)
+                    s.connect(loginResult)
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+                    s.updateCameraPose(eye = Vec3(128f, 128f, 30f), center = Vec3(135f, 128f, 30f))
+
+                    s.setMouselook(true)
+                    assertTrue(s.isMouselookActive)
+                    val beforeCrossing = s.buildOutgoingLookAtPacket(west.agent, sessionId)!!
+                    val decodedBefore = Messages.parse(beforeCrossing.id, beforeCrossing.body) as Incoming.ViewerEffect
+                    assertEquals(LookAtTargetType.MOUSELOOK, decodedBefore.effects.single().lookAt!!.lookAtType)
+
+                    east.agentUpdates.clear()
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+
+                    assertTrue("Region crossing must preserve session mouselook state", s.isMouselookActive)
+                    val eastFlags = east.awaitState(what = "destination AgentUpdate with MOUSELOOK preserved") { sim ->
+                        sim.agentUpdates.map { body ->
+                            ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+                        }.firstOrNull { flags -> (flags and AgentControl.MOUSELOOK) != 0L }
+                    }
+                    assertTrue((eastFlags and AgentControl.MOUSELOOK) != 0L)
+                    val afterCrossing = s.buildOutgoingLookAtPacket(west.agent, sessionId)!!
+                    val decodedAfter = Messages.parse(afterCrossing.id, afterCrossing.body) as Incoming.ViewerEffect
+                    assertEquals(LookAtTargetType.MOUSELOOK, decodedAfter.effects.single().lookAt!!.lookAtType)
+
+                    // Full teleport (clearFlight = true) clears stale control flags unless re-asserted.
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = west.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = true,
+                        isRegionCrossing = false,
+                        startCapabilities = false,
+                    )
+                    assertFalse("Full teleport must clear stale mouselook flag", s.isMouselookActive)
+                    val afterTeleport = s.buildOutgoingLookAtPacket(west.agent, sessionId)!!
+                    val decodedAfterTeleport = Messages.parse(afterTeleport.id, afterTeleport.body) as Incoming.ViewerEffect
+                    assertEquals(LookAtTargetType.FREELOOK, decodedAfterTeleport.effects.single().lookAt!!.lookAtType)
                 } finally {
                     s.logout()
                     sc.cancel()

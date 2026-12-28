@@ -542,10 +542,19 @@ internal fun shouldStackDebugSettingValue(
 }
 
 /**
- * Returns `true` when local chat top chrome should fold into the scrolling transcript in very
- * short containers (`< 280.dp`).
+ * Returns `true` when local chat top chrome should fold into the scrolling transcript in short
+ * containers. The 280.dp threshold scales with [effectiveFontScale] (never below its 1.0x
+ * value): at large text the pinned chrome plus composer grow while the transcript does not, so
+ * a foldable-tabletop split pane at 1.5x crushed the transcript viewport to 71.dp, under the
+ * 72.dp primary-scroll minimum. Folding the chrome into the scroll restores the viewport.
  */
-internal fun shouldFoldChatTopChromeIntoTranscript(availableHeight: Dp): Boolean = availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT
+internal fun shouldFoldChatTopChromeIntoTranscript(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT * safeScale
+}
 
 /**
  * Returns `true` when group detail bottom actions should fold into the scrolling list in very

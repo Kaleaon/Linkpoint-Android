@@ -340,6 +340,9 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             haltWorldInputs()
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
+            renderer.boxSelectModeEnabled = false
+            renderer.onMarqueeRectChanged = null
+            renderer.onMarqueeSelectionResult = null
             renderer.onWorldPick = null
             renderer.onWorldTerrainTap = null
             renderer.onStylusContextMenu = null

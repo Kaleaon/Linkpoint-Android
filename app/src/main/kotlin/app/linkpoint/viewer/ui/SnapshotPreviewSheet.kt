@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,15 +82,14 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -274,14 +275,18 @@ fun SnapshotPreviewSheet(
     rawBitmap: Bitmap?,
     selectedFormat: SnapshotFormat,
     selectedResolution: SnapshotResolution,
-    hideHudBeforeCapture: Boolean,
+    hideHudBeforeCapture: Boolean = false,
     retaking: Boolean,
     onSelectFormat: (SnapshotFormat) -> Unit,
     onSelectResolution: (SnapshotResolution) -> Unit,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    onHideHudBeforeCaptureChange: (Boolean) -> Unit = {},
     onRetake: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
     customSnapshotSize: CustomSnapshotSize = CustomSnapshotSize(),
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit = {},
     is360Panorama: Boolean = false,
@@ -926,8 +931,10 @@ fun SnapshotPreviewSheet(
                     )
 
                     SnapshotPreviewOptionsSection(
-                        hideHudBeforeCapture = hideHudBeforeCapture,
-                        onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+                        showHudInSnapshot = showHudInSnapshot,
+                        onShowHudInSnapshotChange = onShowHudInSnapshotChange,
+                        showUiInSnapshot = showUiInSnapshot,
+                        onShowUiInSnapshotChange = onShowUiInSnapshotChange,
                         freezeFrameEnabled = freezeFrameEnabled,
                         onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
                         is360Panorama = is360Panorama,
@@ -1807,8 +1814,10 @@ private fun SnapshotPreviewHeader(
 
 @Composable
 private fun SnapshotPreviewOptionsSection(
-    hideHudBeforeCapture: Boolean,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    showHudInSnapshot: Boolean,
+    onShowHudInSnapshotChange: (Boolean) -> Unit,
+    showUiInSnapshot: Boolean,
+    onShowUiInSnapshotChange: (Boolean) -> Unit,
     freezeFrameEnabled: Boolean,
     onFreezeFrameEnabledChange: (Boolean) -> Unit,
     is360Panorama: Boolean,
@@ -1823,17 +1832,24 @@ private fun SnapshotPreviewOptionsSection(
     savingToDevice: Boolean,
     sharingSnapshot: Boolean,
 ) {
-    // Hide HUD before capture toggle
+    ThemedSectionTitle(title = stringResource(R.string.snapshot_preview_capture_layers_title))
     ThemedSwitchRow(
-        title = stringResource(R.string.snapshot_preview_hide_hud_label),
-        checked = hideHudBeforeCapture,
-        onCheckedChange = onHideHudBeforeCaptureChange,
-        modifier = Modifier.testTag("snapshot_preview_hide_hud_toggle"),
-        summary = stringResource(R.string.snapshot_preview_hide_hud_summary),
+        title = stringResource(R.string.snapshot_preview_show_hud_label),
+        checked = showHudInSnapshot,
+        onCheckedChange = onShowHudInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_hud_toggle"),
+        summary = stringResource(R.string.snapshot_preview_show_hud_summary),
         enabled = !retaking && !isUploadingOrQuoting,
     )
-
-    // Freeze Frame toggle (Firestorm / SL Viewer Freeze Frame parity)
+    val showUiSummaryRes = if (is360Panorama) R.string.snapshot_preview_show_ui_360_summary else R.string.snapshot_preview_show_ui_summary
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_show_ui_label),
+        checked = !is360Panorama && showUiInSnapshot,
+        onCheckedChange = onShowUiInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_ui_toggle"),
+        summary = stringResource(showUiSummaryRes),
+        enabled = !is360Panorama && !retaking && !isUploadingOrQuoting,
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.snapshot_preview_freeze_frame_label),
         checked = freezeFrameEnabled,
@@ -2130,28 +2146,20 @@ private fun SnapshotPreviewFeeAndStatusSection(
 
         else -> Unit
     }
-
     if (!inlineStatus.isNullOrBlank()) {
-        val bannerColors = cs.opaqueContainerColors(
-            if (inlineStatusIsError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
+        // Mirror c1190 (Apple s2130 parity): snapshot upload-success
+        // status -> ThemedInline NEUTRAL polite (explicitly not
+        // positive/primary); errors ERROR assertive. Incumbent
+        // bodySmall + snapshot_preview_status tag kept, no bottom action.
+        ThemedInlineStatusBanner(
+            message = inlineStatus,
+            tone = if (inlineStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = if (inlineStatusIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
             modifier = Modifier
                 .fillMaxWidth()
-                .linkpointPoliteStatus()
                 .testTag("snapshot_preview_status"),
-            containerColor = bannerColors.container,
-            contentColor = bannerColors.content,
-            useDefaultBorder = false,
-        ) {
-            Text(
-                text = inlineStatus,
-                style = MaterialTheme.typography.bodySmall,
-                color = bannerColors.content,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            )
-        }
+        )
     }
 }
 

@@ -9,7 +9,7 @@ name: Branch Hygiene
 
 on:
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '0 */12 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

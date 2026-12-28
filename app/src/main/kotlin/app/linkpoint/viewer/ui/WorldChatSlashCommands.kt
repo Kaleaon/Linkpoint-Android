@@ -885,10 +885,13 @@ internal fun dispatchChatOrSlashCommandResult(
                     val clampedZ = groundZ.coerceIn(0f, 4096f)
                     val ok = session.teleportLocal(x, y, clampedZ)
                     if (ok) {
-                        SlashCommandDispatchResult.Status(
+                        val status = if (session.rlva.canShowLocation()) {
                             context?.getString(R.string.world_chat_status_teleport_ground, clampedZ.toInt())
-                                ?: "Teleporting to ground (${clampedZ.toInt()} m)",
-                        )
+                                ?: "Teleporting to ground (${clampedZ.toInt()} m)"
+                        } else {
+                            "Teleporting to ground"
+                        }
+                        SlashCommandDispatchResult.Status(status)
                     } else {
                         val msg = if (!session.rlva.canTeleportLocation()) {
                             context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
@@ -913,10 +916,13 @@ internal fun dispatchChatOrSlashCommandResult(
                     val clampedZ = eye.z.coerceIn(0f, 4096f)
                     val ok = session.teleportLocal(clampedX, clampedY, clampedZ)
                     if (ok) {
-                        SlashCommandDispatchResult.Status(
+                        val status = if (session.rlva.canShowLocation()) {
                             context?.getString(R.string.world_chat_status_teleport_camera, clampedX.toInt(), clampedY.toInt(), clampedZ.toInt())
-                                ?: "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})",
-                        )
+                                ?: "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})"
+                        } else {
+                            "Teleporting to camera"
+                        }
+                        SlashCommandDispatchResult.Status(status)
                     } else {
                         val msg = if (!session.rlva.canTeleportLocation()) {
                             context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
@@ -929,6 +935,12 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.TeleportToResident -> {
+                if (!session.rlva.canShowNames()) {
+                    return@runCatching SlashCommandDispatchResult.Error(
+                        message = "Resident lookup is restricted by RLVa",
+                        clearInput = true,
+                    )
+                }
                 val match = session.nearby.value.firstOrNull {
                     it.id != session.selfId &&
                         it.name?.contains(action.query, ignoreCase = true) == true
@@ -1030,6 +1042,12 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.FollowResident -> {
+                if (!session.rlva.canShowNames()) {
+                    return@runCatching SlashCommandDispatchResult.Error(
+                        message = "Resident lookup is restricted by RLVa",
+                        clearInput = true,
+                    )
+                }
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
@@ -1057,6 +1075,12 @@ internal fun dispatchChatOrSlashCommandResult(
             }
 
             is SlashCommandAction.LookAtResident -> {
+                if (!session.rlva.canShowNames()) {
+                    return@runCatching SlashCommandDispatchResult.Error(
+                        message = "Resident lookup is restricted by RLVa",
+                        clearInput = true,
+                    )
+                }
                 val match = session.nearby.value.firstOrNull {
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }

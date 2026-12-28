@@ -2284,6 +2284,7 @@ else
   end
 
   heavy_android_jobs = %w[
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -2564,6 +2565,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -3398,7 +3400,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -4693,9 +4695,9 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' }}"
+expected_ci_cancel = "${{ github.event_name != 'workflow_dispatch' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so only superseded pull requests cancel active verification (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded main/PR/merge-group runs cancel active verification and only manual dispatch finishes (got #{ci_cancel.inspect})"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }

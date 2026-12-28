@@ -238,7 +238,7 @@ class ScriptDialogTest {
     // ---- session ---------------------------------------------------------------------------------
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
     private fun login(sim: FakeSim) = LoginResult(
         agentId = sim.agent.toString(), sessionId = UUID.randomUUID().toString(), secureSessionId = "", circuitCode = 99,
         simIp = "127.0.0.1", simPort = sim.socket.localPort, seedCapability = "", firstName = "Test", lastName = "Resident",

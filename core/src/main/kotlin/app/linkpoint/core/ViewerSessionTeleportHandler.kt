@@ -370,7 +370,6 @@ private fun ViewerSession.executeTeleportRetry(
         }
         return
     }
-    if (!fromAutoRetry && !checkManualTeleportAllowedWhileSeated()) return
     val preservedReq = lastTeleportRequest ?: preservedFailedTeleportRequest
     val attempt = startTeleportSessionInternal(destination, fromAutoRetry = fromAutoRetry).attemptId
     if (destination.equals("home", ignoreCase = true) && preservedReq == null) {

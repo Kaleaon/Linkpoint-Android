@@ -1017,4 +1017,77 @@ class OutfitLookbookStoreTest {
             val _ = executor.shutdownNow()
         }
     }
+
+    @Test
+    fun partialLoadSyncRetainsUnloadedNestedOutfitsAndStripsExcludedCategoryFolders() {
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Nested Sync Alice")
+        val topLevelOutfitId = UUID.randomUUID()
+        val nestedOutfitId = UUID.randomUUID()
+        val deletedOutfitId = UUID.randomUUID()
+        val staleCategoryId = UUID.randomUUID()
+
+        val nestedTags = listOf(OutfitTag(OutfitTagFacet.STYLE, "Formal"))
+        val nestedColors = listOf(0xFF1A2B3C.toInt(), 0xFFD4AF37.toInt())
+
+        // Seed existing cache with a top-level outfit, a nested outfit with tags/colors/wear history,
+        // a deleted outfit, and a stale organizing category folder from an earlier build.
+        store.saveOutfitMetadata(
+            scope,
+            listOf(
+                CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday", itemCount = 5),
+                CachedOutfitMetadata(
+                    folderId = nestedOutfitId,
+                    name = "Evening Gown",
+                    itemCount = 9,
+                    tags = nestedTags,
+                    dominantColors = nestedColors,
+                    wearCount = 4,
+                    lastWornAtMs = 1_760_000_000_000L,
+                ),
+                CachedOutfitMetadata(folderId = deletedOutfitId, name = "Old Outfit", itemCount = 3),
+                CachedOutfitMetadata(folderId = staleCategoryId, name = "Formal", itemCount = 0),
+            ),
+        )
+
+        // Partial load: Formal category is unloaded, so only Everyday is in incoming entries.
+        val partialMerged = store.syncOutfitMetadataPreservingTagsOrNull(
+            accountScope = scope,
+            entries = listOf(CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday Updated", itemCount = null)),
+            pruneMissing = false,
+            excludedFolderIds = setOf(staleCategoryId),
+        )
+        assertNotNull(partialMerged)
+        val partialById = partialMerged!!.associateBy { it.folderId }
+        assertEquals(setOf(topLevelOutfitId, nestedOutfitId, deletedOutfitId), partialById.keys)
+        assertEquals("Everyday Updated", partialById[topLevelOutfitId]?.name)
+        assertEquals(5, partialById[topLevelOutfitId]?.itemCount)
+        assertEquals("Evening Gown", partialById[nestedOutfitId]?.name)
+        assertEquals(9, partialById[nestedOutfitId]?.itemCount)
+        assertEquals(nestedTags, partialById[nestedOutfitId]?.tags)
+        assertEquals(nestedColors, partialById[nestedOutfitId]?.dominantColors)
+        assertEquals(4, partialById[nestedOutfitId]?.wearCount)
+        assertEquals(1_760_000_000_000L, partialById[nestedOutfitId]?.lastWornAtMs)
+        assertFalse("Stale category folder must be stripped even on partial load", staleCategoryId in partialById)
+
+        // Full load: all categories loaded; Evening Gown is present, Old Outfit is genuinely deleted.
+        val fullMerged = store.syncOutfitMetadataPreservingTagsOrNull(
+            accountScope = scope,
+            entries = listOf(
+                CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday Updated", itemCount = 6),
+                CachedOutfitMetadata(folderId = nestedOutfitId, name = "Evening Gown", itemCount = 10),
+            ),
+            pruneMissing = true,
+            excludedFolderIds = setOf(staleCategoryId),
+        )
+        assertNotNull(fullMerged)
+        val fullById = fullMerged!!.associateBy { it.folderId }
+        assertEquals(setOf(topLevelOutfitId, nestedOutfitId), fullById.keys)
+        assertEquals(6, fullById[topLevelOutfitId]?.itemCount)
+        assertEquals(10, fullById[nestedOutfitId]?.itemCount)
+        assertEquals(nestedTags, fullById[nestedOutfitId]?.tags)
+        assertEquals(nestedColors, fullById[nestedOutfitId]?.dominantColors)
+        assertEquals(4, fullById[nestedOutfitId]?.wearCount)
+        assertEquals(1_760_000_000_000L, fullById[nestedOutfitId]?.lastWornAtMs)
+        assertFalse("Deleted outfit must be pruned once full tree is loaded", deletedOutfitId in fullById)
+    }
 }

@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -20,7 +21,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -241,7 +241,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun viewerSessionSharesTransferableItemAndBlocksNonTransferableAndProtectedFolders() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val noCopyItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a1")
         val trashedItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a2")
@@ -481,7 +481,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun backgroundCrawlerBatchesFoldersRespectsConcurrencyLimitAndStopsOnCancel() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
         val batchSizes = CopyOnWriteArrayList<Int>()
@@ -613,7 +613,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun updateInventoryItemPropertiesRejectsLinksTrashCurrentOutfitAndNoCopyNoTransferMask() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val currentOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000046")
         val linkItemId = UUID.fromString("10000000-0000-4000-8000-000000000010")

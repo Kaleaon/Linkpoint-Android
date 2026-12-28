@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -155,10 +157,9 @@ internal fun WinampClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .bevel3DFrame(sunken = false, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                     .testTag("shell_winamp_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                    vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -384,6 +385,9 @@ internal fun WinampClassicShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
+                            overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
                         ) { dest, itemModifier, isScrollable ->
                             WinampTransportTabButton(
                                 destination = dest,
@@ -503,7 +507,7 @@ private fun WinampTransportTabButton(
             labelColor = if (active) cs.primary else cs.onSurfaceVariant,
             labelFontWeight = FontWeight.Bold,
             labelMaxLines = if (useRailLabel) 2 else 1,
-            labelSoftWrap = true,
+            labelSoftWrap = useRailLabel || !isScrollable,
             badgedIconStartOffset = 0.dp,
         )
     }
@@ -551,8 +555,7 @@ internal fun Win95ClassicShell(
                     .shadow(chromeElevation, RectangleShape)
                     .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
                     .testTag("shell_win95_compact_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(4.dp, 8.dp)),
+                contentPadding = LocalLinkpointDensity.current.compactContentPadding,
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 48.dp,
@@ -765,6 +768,25 @@ internal fun Win95ClassicShell(
                                 } else {
                                     state.navLayout.compactSelectionFor(state.selectedDestination)
                                 }
+                            val win95Density = LocalDensity.current
+                            val win95StartLabel = stringResource(R.string.shell_classic_start)
+                            val win95TabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                            val win95StartTextMeasurer = rememberTextMeasurer()
+                            val win95StartTextWidthPx = remember(win95StartLabel, win95TabLabelStyle, win95StartTextMeasurer) {
+                                win95StartTextMeasurer.measure(
+                                    text = win95StartLabel,
+                                    style = win95TabLabelStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                ).size.width
+                            }
+                            val win95StartReservedWidthDp = (
+                                with(win95Density) { win95StartTextWidthPx.toDp() } +
+                                    14.dp +
+                                    LocalLinkpointLook.current.densityTokens.microSpacing +
+                                    LocalLinkpointDensity.current.compactSpacing * 2 +
+                                    4.dp
+                                ).coerceAtLeast(48.dp)
                             AdaptiveCompactNavBar(
                                 items = taskbarItems,
                                 selectedItem = selectedTaskbarItem,
@@ -776,6 +798,8 @@ internal fun Win95ClassicShell(
                                 horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                                 scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                                 verticalAlignment = Alignment.CenterVertically,
+                                overflowLabelStyle = win95TabLabelStyle,
+                                leadingReservedWidthDp = win95StartReservedWidthDp,
                                 leadingContent = {
                                     // Classic Start button opening More hub
                                     val startSelected =
@@ -1472,9 +1496,8 @@ internal fun FrutigerAeroShell(
                         AdaptiveCompactNavBar(
                             items = compactTaskbarItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
                                 vertical = 1.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -1482,6 +1505,8 @@ internal fun FrutigerAeroShell(
                             verticalAlignment = Alignment.CenterVertically,
                             forceScroll = forceScrollBookDock,
                             availableWidthDp = bookDockWidthDp,
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            leadingReservedWidthDp = 48.dp,
                             leadingContent = {
                                 FrutigerAeroStartOrb(
                                     selected = state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE,
@@ -1639,10 +1664,9 @@ internal fun PspXmbShell(
                     applySurfaceTreatment = true,
                     glassAlpha = 0.82f,
                     modifier = Modifier.testTag("shell_psp_xmb_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp),
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = LocalLinkpointDensity.current.screenPadding,
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     baseGap = railBaseGap,
@@ -1741,10 +1765,9 @@ internal fun PspXmbShell(
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
                         glassAlpha = 0.82f,
-                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                         modifier = Modifier.padding(
                             horizontal = xmbHeaderHorizontalPadding,
-                            vertical = if (collapseHeader) 0.dp else (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                         ),
                     ) {
                         ShellHeaderWithBottomRule(
@@ -1782,6 +1805,11 @@ internal fun PspXmbShell(
                                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                                 scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.8f).coerceIn(6.dp, 12.dp)),
                                                 verticalAlignment = Alignment.CenterVertically,
+                                                overflowLabelStyle = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = layout.headerLetterSpacing.sp,
+                                                ),
+                                                overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
                                             ) { dest, itemModifier, isScrollable ->
                                                 val active = state.isDestinationActive(dest)
                                                 val badgeCount = state.badgeCount(dest)
@@ -1899,14 +1927,11 @@ internal fun PspXmbShell(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             overflowFadeColor = cs.surfaceContainerLow,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            ),
+                            contentPadding = LocalLinkpointDensity.current.compactContentPadding,
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
+                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             Column(
@@ -2038,10 +2063,9 @@ internal fun MacAquaShell(
                     applySystemBarPadding = false,
                     applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_mac_aqua_rail"),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = spacingUnit.coerceIn(8.dp, 12.dp),
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                        vertical = LocalLinkpointDensity.current.listSpacing,
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     baseGap = railBaseGap,
@@ -2177,15 +2201,6 @@ internal fun MacAquaShell(
                 val aquaBarHorizontalPadding = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)
                 val aquaInterTabSpacing = (listSpacing * 0.4f).coerceIn(2.dp, 6.dp)
                 val aquaTabHorizontalPadding = 2.dp
-                val aquaNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                    items = state.navLayout.compactItems,
-                    labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    casing = ShellTabLabelCasing.DEFAULT,
-                    barHorizontalPadding = aquaBarHorizontalPadding,
-                    interTabSpacing = aquaInterTabSpacing,
-                    tabHorizontalPadding = aquaTabHorizontalPadding,
-                    availableWidthDp = dockAvailableWidthDp,
-                )
                 val aquaItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
                 val aquaEqualSlotWidthDp = (
                     dockAvailableWidthDp - aquaBarHorizontalPadding * 2 -
@@ -2193,9 +2208,8 @@ internal fun MacAquaShell(
                     ) / aquaItemCount
                 // Inner capsule width (340dp at a 360dp viewport) trips the compact
                 // scroll threshold even when every label fits an equal slot; keep the
-                // six-tab bar fully visible then. Book posture keeps threshold scroll.
-                val aquaFitsEqualSlots = bookLeadingPaneWidthDp == null &&
-                    !aquaNeedsOverflowScroll &&
+                // six-tab bar fully visible when labels fit. Book posture keeps threshold scroll.
+                val aquaPreferNonScrollWhenLabelsFit = bookLeadingPaneWidthDp == null &&
                     aquaEqualSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
                 val aquaDockContent: @Composable () -> Unit = {
                     Box(
@@ -2235,15 +2249,15 @@ internal fun MacAquaShell(
                                 items = state.navLayout.compactItems,
                                 selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                                 overflowFadeColor = cs.surfaceContainerHigh,
-                                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                 contentPadding = PaddingValues(
                                     horizontal = aquaBarHorizontalPadding,
-                                    vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),
                                 scrollHorizontalArrangement = Arrangement.spacedBy(aquaInterTabSpacing),
-                                forceScroll = aquaNeedsOverflowScroll,
-                                forceNonScroll = aquaFitsEqualSlots,
+                                overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                overflowTabHorizontalPadding = aquaTabHorizontalPadding,
+                                preferNonScrollWhenLabelsFit = aquaPreferNonScrollWhenLabelsFit,
                             ) { dest, itemModifier, isScrollable ->
                                 val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                 Column(

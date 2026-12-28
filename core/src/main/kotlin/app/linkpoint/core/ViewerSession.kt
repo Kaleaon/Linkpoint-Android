@@ -734,6 +734,9 @@ class ViewerSession(
     /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
     val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
 
+    /** Animation UUIDs started locally by Linkpoint (AO, pose stand, typing, gestures, inventory). */
+    fun locallyStartedAnimations(): Set<UUID> = localAnimationTracker.snapshot()
+
     /**
      * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
      * may have been reset (same-region teleports, region transitions, or session animation resets).
@@ -1126,22 +1129,21 @@ class ViewerSession(
         fullId: UUID? = obj.fullId,
         assumeWornHudOwner: Boolean = false,
     ): Pair<Boolean, Boolean> = mediaActorRelationForImpl(obj, fullId, assumeWornHudOwner)
+    fun observeObjectMediaState(objectId: UUID, faceIndex: Int, fallbackObj: SimObject? = null, assumeWornHudOwner: Boolean = false): Flow<ObservedObjectMediaState> = observeObjectMediaStateImpl(objectId, faceIndex, fallbackObj, assumeWornHudOwner)
     fun clearObjectMediaFocus() = clearObjectMediaFocusImpl()
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) = navigateObjectMediaImpl(objectId, faceIndex, url, contentType)
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult = onMediaLocationChangedImpl(objectId, faceIndex, newUrl, isOwner, isGroupMember)
-
-    /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
-    sealed interface MediaNavigateResult {
-        data object Allowed : MediaNavigateResult
-        data class BounceBack(val url: String) : MediaNavigateResult
-        data object Failed : MediaNavigateResult
-    }
 
     suspend fun updateObjectMedia(
         localId: Long,
         faceIndices: List<Int>,
         entry: MediaEntry?,
     ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceIndices, entry)
+
+    suspend fun updateObjectMedia(
+        localId: Long,
+        faceEntries: Map<Int, MediaEntry?>,
+    ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceEntries)
 
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
@@ -1826,8 +1828,8 @@ class ViewerSession(
         usingCustomInput: Boolean = false,
     ): PaymentSubmissionResult = submitConfirmedPaymentImpl(targetId, targetName, amount, isResident, ownerName, description, usingCustomInput)
     fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "") = payObjectImpl(targetId, amount, isResident, description)
-    fun deleteObject(localId: Long) = deleteObjectImpl(localId)
-    fun takeObject(localId: Long) = takeObjectImpl(localId)
+    fun deleteObject(localId: Long): Boolean = deleteObjectImpl(localId)
+    fun takeObject(localId: Long): Boolean = takeObjectImpl(localId)
 
     /** Requests a non-destructive take only for the exact in-world box still bound to this session/region. */
     fun takeObjectIfCurrent(
@@ -1837,9 +1839,9 @@ class ViewerSession(
         expectedSessionId: UUID,
         expectedRegionHandle: Long,
     ): Boolean = takeObjectIfCurrentImpl(localId, expectedFullId, expectedAgentId, expectedSessionId, expectedRegionHandle)
-    fun takeCopyObject(localId: Long) = takeCopyObjectImpl(localId)
-    fun returnObject(localId: Long) = returnObjectImpl(localId)
-    fun trashObject(localId: Long) = trashObjectImpl(localId)
+    fun takeCopyObject(localId: Long): Boolean = takeCopyObjectImpl(localId)
+    fun returnObject(localId: Long): Boolean = returnObjectImpl(localId)
+    fun trashObject(localId: Long): Boolean = trashObjectImpl(localId)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) = editObjectTransformImpl(localId, position, rotationXyz, scale)
     fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) = editObjectTransformsBatchImpl(updates)
     fun inspectObject(localId: Long) = inspectObjectImpl(localId)
@@ -2725,11 +2727,11 @@ class ViewerSession(
     fun createTaskScript(localId: Long, name: String = "New Script", enabled: Boolean = true) = createTaskScriptImpl(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = copyInventoryToTaskImpl(localId, item)
     fun updateTaskInventoryItemPermissions(localId: Long, objectId: UUID, item: TaskInventoryItem, desiredNextOwnerMask: Long, desiredGroupMask: Long? = null, desiredEveryoneMask: Long? = null) = updateTaskInventoryItemPermissionsImpl(localId, objectId, item, desiredNextOwnerMask, desiredGroupMask, desiredEveryoneMask)
-    suspend fun bulkUpdateTaskInventoryPermissions(selectedLocalId: Long, includeLinkset: Boolean, assetTypes: Set<Int>, desiredNextOwnerMask: Long, shareWithGroup: Boolean, allowEveryoneCopy: Boolean, packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS, inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS, onProgress: (BulkContentPermissionsProgress) -> Unit = {}): BulkContentPermissionsResult = bulkUpdateTaskInventoryPermissionsImpl(selectedLocalId, includeLinkset, assetTypes, desiredNextOwnerMask, shareWithGroup, allowEveryoneCopy, packetDelayMs, inventoryFetchTimeoutMs, onProgress)
+    suspend fun bulkUpdateTaskInventoryPermissions(selectedLocalId: Long, includeLinkset: Boolean, assetTypes: Set<Int>, desiredNextOwnerMask: Long, shareWithGroup: Boolean, allowEveryoneCopy: Boolean, packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS, inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS, inventoryFetchConcurrency: Int = app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY, onProgress: (BulkContentPermissionsProgress) -> Unit = {}): BulkContentPermissionsResult = bulkUpdateTaskInventoryPermissionsImpl(selectedLocalId, includeLinkset, assetTypes, desiredNextOwnerMask, shareWithGroup, allowEveryoneCopy, packetDelayMs, inventoryFetchTimeoutMs, inventoryFetchConcurrency, onProgress)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = removeTaskInventoryItemImpl(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = queryScriptRunningImpl(objectId, itemId)
-    fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = setScriptRunningImpl(objectId, itemId, running)
-    fun resetScript(objectId: UUID, itemId: UUID) = resetScriptImpl(objectId, itemId)
+    fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean): Boolean = setScriptRunningImpl(objectId, itemId, running)
+    fun resetScript(objectId: UUID, itemId: UUID): Boolean = resetScriptImpl(objectId, itemId)
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String = fetchAssetTextImpl(assetId, assetType)
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? = fetchRawTextureBytesForExportImpl(textureId)
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? = fetchRawAssetBytesForExportImpl(assetId, assetType)
@@ -3338,6 +3340,8 @@ class ViewerSession(
 
     fun updateDrawDistance(meters: Float) = updateDrawDistanceImpl(meters)
     fun setFlying(enabled: Boolean) = setFlyingImpl(enabled)
+    val isMouselookActive: Boolean get() = (controlFlags and AgentControl.MOUSELOOK) != 0L
+    fun setMouselook(active: Boolean) = setMouselookImpl(active)
     fun haltMovement() = haltMovementImpl()
 
     fun setMovement(

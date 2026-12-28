@@ -2,8 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
 import app.linkpoint.core.KotlinPackageSourceLookup
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory

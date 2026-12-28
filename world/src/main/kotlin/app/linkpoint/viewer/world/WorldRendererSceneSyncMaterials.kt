@@ -119,7 +119,7 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
         if (d.isGpuSkinned && d.boneCount > 0) {
             val sb = d.skinningBuffer
             if (sb != null) {
-                b.skinning(sb, d.boneCount, 0)
+                b.skinning(sb, d.boneCount, d.skinningBufferOffset)
             } else {
                 b.skinning(d.boneCount)
             }

@@ -193,6 +193,7 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     postureKind = config.postureKind,
                     layoutDirection = config.layoutDirection,
                     checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
+                    imeBottomDp = config.imeBottomDp,
                 )
             } catch (t: Throwable) {
                 throw AssertionError(

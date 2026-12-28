@@ -186,6 +186,7 @@ internal fun SettingsSearchAndCategoryHeader(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
+                accessibilityLabel = stringResource(R.string.settings_search_label),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.settings_search_placeholder),

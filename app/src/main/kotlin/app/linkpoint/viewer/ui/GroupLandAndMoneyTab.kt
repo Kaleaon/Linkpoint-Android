@@ -40,6 +40,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -154,7 +155,7 @@ internal fun LazyListScope.groupLandAndMoneyTabContent(
 }
 
 @Composable
-private fun GroupLandTierContributionCard(
+internal fun GroupLandTierContributionCard(
     groupId: UUID,
     personalContribution: Int,
     totalLandInUse: Int?,
@@ -188,27 +189,29 @@ private fun GroupLandTierContributionCard(
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalAlignment = Alignment.Top,
+            ) { itemModifier ->
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_in_use),
                     value = formatAreaOrDash(totalLandInUse),
                     valueColor = cs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_in_use"),
+                    modifier = itemModifier.testTag("group_land_metric_in_use"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_contributed),
                     value = formatAreaOrDash(totalContributed),
                     valueColor = cs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_contributed"),
+                    modifier = itemModifier.testTag("group_land_metric_contributed"),
                 )
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_available),
                     value = formatAreaOrDash(availableLand),
                     valueColor = if (availableLand != null && availableLand < 0) cs.error else cs.primary,
-                    modifier = Modifier.weight(1f).testTag("group_land_metric_available"),
+                    modifier = itemModifier.testTag("group_land_metric_available"),
                 )
             }
         }
@@ -361,6 +364,7 @@ private fun GroupParcelsCard(
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_land_teleport_error"),
             )
+        }
 
         val parcelsError = parcelsState.error
         when {

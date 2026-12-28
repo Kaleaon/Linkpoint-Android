@@ -139,6 +139,20 @@ class WorldRenderer(
     internal val renderer: Renderer = engine.createRenderer()
     internal val scene: Scene = engine.createScene()
     internal val view: View = engine.createView()
+    internal val secondaryViews: SecondaryFilamentViewPool<View> = SecondaryFilamentViewPool(
+        createView = { engine.createView() },
+        configureView = { role, secondaryView ->
+            environmentDelegate.syncSecondaryViewFromPrimary(role, secondaryView)
+        },
+        destroyView = { secondaryView ->
+            secondaryView.colorGrading = null
+            secondaryView.scene = null
+            secondaryView.camera = null
+            secondaryView.renderTarget = null
+            engine.destroyView(secondaryView)
+        },
+        isTeardownAbandoned = { teardownAbandoned },
+    )
     internal val cameraEntity = EntityManager.get().create()
     internal val camera: Camera = engine.createCamera(cameraEntity)
     internal val mainHandler = Handler(Looper.getMainLooper())
@@ -168,6 +182,9 @@ class WorldRenderer(
 
     override fun stopVideoRecording(reason: VideoStopReason) {
         videoRecorder?.stop(reason)
+        if (videoRecorder?.state?.value?.state != VideoRecordingState.ARMED_REPLAY) {
+            secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
+        }
     }
 
     override fun armReplayBuffer(
@@ -178,6 +195,9 @@ class WorldRenderer(
 
     override fun disarmReplayBuffer(reason: VideoStopReason) {
         videoRecorder?.disarmReplayBuffer(reason)
+        if (videoRecorder?.state?.value?.state != VideoRecordingState.RECORDING) {
+            secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
+        }
     }
 
     override fun saveReplayClip(metadata: SnapshotMetadata?): Boolean = saveReplayClipImpl(metadata)
@@ -293,6 +313,8 @@ class WorldRenderer(
     internal val lightCandidatesScratch = ArrayList<LightCandidate>()
     internal val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
     internal val lightBudgetScratch = LocalLightBudgeter.Scratch()
+    internal var lastBudgetedLightIds = LongArray(LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS)
+    internal var lastBudgetedLightCount = 0
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
     internal val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     internal val nearbyLightsScratch = ArrayList<NearbyLight>()
@@ -359,6 +381,7 @@ class WorldRenderer(
     internal val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
+    internal var jellyDollSilhouetteFaces: List<GpuFace>? = null
     internal val riggedMeshCache = createRiggedMeshCache()
     internal val sculptCache = createSculptCache()
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
@@ -449,6 +472,7 @@ class WorldRenderer(
         textureDestroyer = textureDestroyer,
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
         sharedPrefilterPass = cubemapGgxPrefilterPass,
+        isVulkanBackend = activeFilamentApi == FilamentBackendApi.VULKAN,
     )
     internal val planarMirrorPass = PlanarMirrorPass(
         engine = engine,
@@ -469,6 +493,7 @@ class WorldRenderer(
     internal val probeCaptureCandidatesScratch = ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(LocalProbeCapturePass.MAX_CACHED_PROBES)
     internal val boundLocalBoxProbeIdsScratch = HashSet<Long>(LocalProbeCapturePass.MAX_CACHED_PROBES * 2)
     internal val localProbeTransformScratch = FloatArray(7)
+    internal val localProbeDiffuseShScratch = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
     internal val objectLocalProbePosScratch = FloatArray(3)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
@@ -1002,6 +1027,10 @@ class WorldRenderer(
     /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
     internal val effectiveShadowDetail: Int
         get() = WorldRenderOptimization.resolveEffectiveShadowDetail(shadowDetail, shadowsSupported)
+
+    override fun onStereoPreviewEnabledChanged(enabled: Boolean) {
+        qualityPostDirty = true
+    }
 
     /** Filament anti-aliasing mode (`Off`, `FXAA`, `TAA`, `MSAA 4x`). */
     @Volatile override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT

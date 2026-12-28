@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +53,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -67,6 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -170,9 +179,11 @@ internal fun FavoriteWearablesTab(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by rememberSaveable { mutableStateOf("") }
     var creatingFolder by remember { mutableStateOf(false) }
+    var createFolderError by remember { mutableStateOf<String?>(null) }
     var removingLinkIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
+    val effectiveFontScale = currentEffectiveFontScale()
 
     val sortMode = remember(sortModeName) {
         runCatching { FavoriteWearablesSortMode.valueOf(sortModeName) }
@@ -266,120 +277,177 @@ internal fun FavoriteWearablesTab(
     ) {
         Spacer(modifier = Modifier.height(densityTokens.microSpacing))
 
-        // Subfolder filter chips row + "+ Folder" action
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("outfits_favorites_subfolder_row"),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item(key = "all") {
-                ThemedChip(
-                    label = stringResource(R.string.outfits_favorites_chip_all),
-                    active = selectedSubfolderId == null,
-                    selected = selectedSubfolderId == null,
-                    onClick = { selectedSubfolderIdText = null },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("outfits_favorites_chip_all"),
-                )
+        // Subfolder filter chips group + separate "+ Folder" action
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
+            val filterChips: @Composable (Modifier) -> Unit = { stripModifier ->
+                LazyRow(
+                    modifier = stripModifier
+                        .selectableGroup()
+                        .testTag("outfits_favorites_subfolder_row"),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item(key = "all") {
+                        ThemedChip(
+                            label = stringResource(R.string.outfits_favorites_chip_all),
+                            active = selectedSubfolderId == null,
+                            selected = selectedSubfolderId == null,
+                            onClick = { selectedSubfolderIdText = null },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("outfits_favorites_chip_all"),
+                        )
+                    }
+                    items(snapshot.subfolders, key = { it.id }) { folder ->
+                        val isSelected = selectedSubfolderId == folder.id
+                        ThemedChip(
+                            label = folder.name,
+                            active = isSelected,
+                            selected = isSelected,
+                            onClick = { selectedSubfolderIdText = folder.id.toString() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("outfits_favorites_chip_folder_${folder.id}"),
+                        )
+                    }
+                }
             }
-            items(snapshot.subfolders, key = { it.id }) { folder ->
-                val isSelected = selectedSubfolderId == folder.id
-                ThemedChip(
-                    label = folder.name,
-                    active = isSelected,
-                    selected = isSelected,
-                    onClick = { selectedSubfolderIdText = folder.id.toString() },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("outfits_favorites_chip_folder_${folder.id}"),
-                )
-            }
-            item(key = "new_folder") {
+            val newFolderAction: @Composable () -> Unit = {
                 ThemedChip(
                     label = stringResource(R.string.outfits_favorites_action_new_folder),
                     icon = LinkpointIcons.Action.Add,
+                    selected = null,
                     enabled = isConnected && !creatingFolder,
                     onClick = {
                         newFolderName = ""
+                        createFolderError = null
                         showCreateFolderDialog = true
                     },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("outfits_favorites_new_folder_chip"),
                 )
             }
+            if (isCompactFilterStrip) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    filterChips(Modifier.fillMaxWidth())
+                    newFolderAction()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    filterChips(Modifier.weight(1f))
+                    newFolderAction()
+                }
+            }
         }
 
-        // Search input + Sort dropdown button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.testTag("outfits_favorites_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.outfits_search_clear_cd),
+        // Search input + Sort dropdown button (stacks on compact widths or large font scale)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactControls = isCompactActionBarSpace(maxWidth, effectiveFontScale)
+            val searchAccessibilityLabel = stringResource(R.string.outfits_favorites_filter_label)
+            val sortLabel = stringResource(sortMode.labelRes())
+            val sortButtonCd = stringResource(R.string.outfits_favorites_sort_cd, sortLabel)
+
+            val searchField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.outfits_favorites_filter_placeholder)) },
+                    accessibilityLabel = searchAccessibilityLabel,
+                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("outfits_favorites_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.outfits_search_clear_cd),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = fieldModifier.testTag("outfits_favorites_search_input"),
+                )
+            }
+
+            val sortButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                Box(modifier = buttonModifier) {
+                    ThemedButton(
+                        onClick = { sortMenuExpanded = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = densityTokens.buttonContentPadding,
+                        modifier = Modifier
+                            .then(if (isCompactControls) Modifier.fillMaxWidth() else Modifier)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = sortButtonCd }
+                            .linkpointExpandableSemantics(expanded = sortMenuExpanded)
+                            .testTag("outfits_favorites_sort_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.SlidersHorizontal,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(densityTokens.microSpacing))
+                        Text(
+                            text = sortLabel,
+                            maxLines = if (isCompactControls) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                    ThemedDropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false },
+                    ) {
+                        FavoriteWearablesSortMode.entries.forEach { mode ->
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(mode.labelRes())) },
+                                selected = mode == sortMode,
+                                onClick = {
+                                    sortModeName = mode.name
+                                    sortMenuExpanded = false
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("outfits_favorites_sort_${mode.name.lowercase(Locale.ROOT)}"),
                             )
                         }
                     }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("outfits_favorites_search_input"),
-            )
-
-            Box {
-                val sortLabel = stringResource(sortMode.labelRes())
-                ThemedButton(
-                    onClick = { sortMenuExpanded = true },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = densityTokens.buttonContentPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("outfits_favorites_sort_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.System.SlidersHorizontal,
-                        contentDescription = stringResource(R.string.outfits_favorites_sort_cd, sortLabel),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(densityTokens.microSpacing))
-                    Text(sortLabel, maxLines = 1)
                 }
-                ThemedDropdownMenu(
-                    expanded = sortMenuExpanded,
-                    onDismissRequest = { sortMenuExpanded = false },
+            }
+
+            if (isCompactControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                 ) {
-                    FavoriteWearablesSortMode.entries.forEach { mode ->
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(mode.labelRes())) },
-                            selected = mode == sortMode,
-                            onClick = {
-                                sortModeName = mode.name
-                                sortMenuExpanded = false
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfits_favorites_sort_${mode.name.lowercase(Locale.ROOT)}"),
-                        )
-                    }
+                    searchField(Modifier.fillMaxWidth())
+                    sortButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    searchField(Modifier.weight(1f))
+                    sortButton(Modifier)
                 }
             }
         }
@@ -402,15 +470,18 @@ internal fun FavoriteWearablesTab(
                 } else {
                     LinkpointIcons.Status.CheckCircle
                 },
+                textStyle = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("outfits_favorites_status_banner"),
                 trailingAction = {
                     ThemedIconButton(
                         onClick = { statusMessage = null },
-                        modifier = Modifier.testTag("outfits_favorites_status_dismiss"),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("outfits_favorites_status_dismiss"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.outfits_search_clear_cd),
+                            contentDescription = stringResource(R.string.outfits_favorites_status_dismiss_cd),
                         )
                     }
                 },
@@ -442,6 +513,7 @@ internal fun FavoriteWearablesTab(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .linkpointPoliteStatus()
                             .testTag("outfits_favorites_empty_state"),
                     )
                 }
@@ -542,10 +614,18 @@ internal fun FavoriteWearablesTab(
     if (showCreateFolderDialog) {
         ThemedDialog(
             title = stringResource(R.string.outfits_favorites_create_folder_title),
-            onDismissRequest = { if (!creatingFolder) showCreateFolderDialog = false },
+            onDismissRequest = {
+                if (!creatingFolder) {
+                    createFolderError = null
+                    showCreateFolderDialog = false
+                }
+            },
             dismissButton = {
                 ThemedButton(
-                    onClick = { showCreateFolderDialog = false },
+                    onClick = {
+                        createFolderError = null
+                        showCreateFolderDialog = false
+                    },
                     variant = ThemedButtonVariant.OUTLINED,
                     enabled = !creatingFolder,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -559,19 +639,20 @@ internal fun FavoriteWearablesTab(
                         val trimmed = newFolderName.trim()
                         if (trimmed.isEmpty()) return@ThemedButton
                         creatingFolder = true
+                        createFolderError = null
                         scope.launch {
                             try {
                                 val createdId = host.session.createFavoriteWearablesSubfolderAsync(trimmed)
                                 selectedSubfolderIdText = createdId.toString()
                                 statusMessage = ctx.getString(R.string.outfits_favorites_create_folder_success, trimmed)
                                 statusIsError = false
+                                createFolderError = null
                                 showCreateFolderDialog = false
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                statusMessage = e.message?.takeIf { it.isNotBlank() }
+                                createFolderError = e.message?.takeIf { it.isNotBlank() }
                                     ?: ctx.getString(R.string.outfits_favorites_create_folder_failed)
-                                statusIsError = true
                             } finally {
                                 creatingFolder = false
                             }
@@ -588,9 +669,13 @@ internal fun FavoriteWearablesTab(
         ) {
             ThemedTextField(
                 value = newFolderName,
-                onValueChange = { newFolderName = it },
+                onValueChange = {
+                    newFolderName = it
+                    createFolderError = null
+                },
                 label = { Text(stringResource(R.string.outfits_favorites_create_folder_label)) },
                 placeholder = { Text(stringResource(R.string.outfits_favorites_create_folder_placeholder)) },
+                errorMessage = createFolderError,
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -652,6 +737,9 @@ private fun FavoriteWearableCard(
         }
     }
 
+    val isUltraCompact = rememberIsUltraCompactWidth()
+    val textMaxLines = if (isUltraCompact) Int.MAX_VALUE else 2
+
     ThemedCard(
         borderColor = when {
             entry.isBroken -> MaterialTheme.colorScheme.error
@@ -662,189 +750,223 @@ private fun FavoriteWearableCard(
             .fillMaxWidth()
             .testTag("outfits_favorites_card_${entry.linkItem.id}"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+        AdaptiveCompactEntityHeader(
+            isUltraCompact = isUltraCompact,
+            horizontalSpacing = densityTokens.compactSpacing,
+            verticalSpacing = densityTokens.compactSpacing,
+            title = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {
-                    Text(
-                        text = entry.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (entry.isBroken) {
-                        FavoriteStatusBadge(
-                            label = stringResource(R.string.outfits_favorites_badge_broken),
-                            isError = true,
-                            testTag = "outfits_favorites_broken_badge_${entry.linkItem.id}",
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = textMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                    } else if (isWorn) {
-                        FavoriteStatusBadge(
-                            label = stringResource(R.string.outfits_favorites_badge_worn),
-                            isError = false,
-                            testTag = "outfits_favorites_worn_badge_${entry.linkItem.id}",
-                        )
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (entry.isBroken) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            ThemedFlowActionRow(
-                horizontalSpacing = densityTokens.compactSpacing,
-                verticalSpacing = densityTokens.microSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
-            ) {
-                when {
-                    entry.isBroken -> {
-                        ThemedButton(
-                            onClick = onRemoveFavorite,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            enabled = canRemoveFavorite,
-                            contentPadding = densityTokens.buttonContentPadding,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfits_favorites_remove_broken_${entry.linkItem.id}"),
-                        ) {
-                            Text(stringResource(R.string.outfits_favorites_action_remove))
-                        }
-                    }
-
-                    isWorn && isAttached -> {
-                        ThemedButton(
-                            onClick = onDetach,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            enabled = canMutateOutfit,
-                            contentPadding = densityTokens.buttonContentPadding,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfits_favorites_detach_${entry.linkItem.id}"),
-                        ) {
-                            Text(stringResource(R.string.outfits_favorites_action_detach))
-                        }
-                    }
-
-                    isWorn -> {
-                        val canTakeOff = wearableType == null || !wearableType.isBodyPart
-                        if (canTakeOff) {
-                            ThemedButton(
-                                onClick = onTakeOff,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                enabled = canMutateOutfit,
-                                contentPadding = densityTokens.buttonContentPadding,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_favorites_take_off_${entry.linkItem.id}"),
-                            ) {
-                                Text(stringResource(R.string.outfits_favorites_action_take_off))
-                            }
-                        }
-                    }
-
-                    isObject -> {
-                        ThemedButton(
-                            onClick = { onAttach(true) },
-                            variant = ThemedButtonVariant.PRIMARY,
-                            enabled = canMutateOutfit,
-                            contentPadding = densityTokens.buttonContentPadding,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfits_favorites_attach_${entry.linkItem.id}"),
-                        ) {
-                            Text(stringResource(R.string.outfits_favorites_action_attach))
-                        }
-                    }
-
-                    else -> {
-                        ThemedButton(
-                            onClick = { onWear(true) },
-                            variant = ThemedButtonVariant.PRIMARY,
-                            enabled = canMutateOutfit,
-                            contentPadding = densityTokens.buttonContentPadding,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfits_favorites_wear_${entry.linkItem.id}"),
-                        ) {
-                            Text(stringResource(R.string.outfits_favorites_action_wear))
-                        }
-                        if (wearableType == null || wearableType.isStackable) {
-                            ThemedButton(
-                                onClick = { onWear(false) },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                enabled = canMutateOutfit,
-                                contentPadding = densityTokens.buttonContentPadding,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_favorites_add_${entry.linkItem.id}"),
-                            ) {
-                                Text(stringResource(R.string.outfits_favorites_action_add))
-                            }
-                        }
-                    }
-                }
-
-                if (!entry.isBroken) {
-                    Box {
-                        ThemedIconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.testTag("outfits_favorites_more_${entry.linkItem.id}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.MoreVertical,
-                                contentDescription = stringResource(
-                                    R.string.outfits_favorites_action_more_cd,
-                                    entry.displayName,
-                                ),
+                        if (entry.isBroken) {
+                            FavoriteStatusBadge(
+                                label = stringResource(R.string.outfits_favorites_badge_broken),
+                                isError = true,
+                                testTag = "outfits_favorites_broken_badge_${entry.linkItem.id}",
+                            )
+                        } else if (isWorn) {
+                            FavoriteStatusBadge(
+                                label = stringResource(R.string.outfits_favorites_badge_worn),
+                                isError = false,
+                                testTag = "outfits_favorites_worn_badge_${entry.linkItem.id}",
                             )
                         }
-                        ThemedDropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            if (isObject && !isWorn) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.outfits_favorites_action_wear_replace)) },
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (entry.isBroken) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = textMaxLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            trailing = {
+                ThemedFlowActionRow(
+                    horizontalSpacing = densityTokens.compactSpacing,
+                    verticalSpacing = densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = isUltraCompact,
+                ) {
+                    when {
+                        entry.isBroken -> {
+                            val removeCd = stringResource(
+                                R.string.outfits_favorites_action_remove_cd,
+                                entry.displayName,
+                            )
+                            ThemedButton(
+                                onClick = onRemoveFavorite,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                enabled = canRemoveFavorite,
+                                contentPadding = densityTokens.buttonContentPadding,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = removeCd }
+                                    .testTag("outfits_favorites_remove_broken_${entry.linkItem.id}"),
+                            ) {
+                                Text(stringResource(R.string.outfits_favorites_action_remove))
+                            }
+                        }
+
+                        isWorn && isAttached -> {
+                            val detachCd = stringResource(
+                                R.string.outfits_favorites_action_detach_cd,
+                                entry.displayName,
+                            )
+                            ThemedButton(
+                                onClick = onDetach,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                enabled = canMutateOutfit,
+                                contentPadding = densityTokens.buttonContentPadding,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = detachCd }
+                                    .testTag("outfits_favorites_detach_${entry.linkItem.id}"),
+                            ) {
+                                Text(stringResource(R.string.outfits_favorites_action_detach))
+                            }
+                        }
+
+                        isWorn -> {
+                            val canTakeOff = wearableType == null || !wearableType.isBodyPart
+                            if (canTakeOff) {
+                                val takeOffCd = stringResource(
+                                    R.string.outfits_favorites_action_take_off_cd,
+                                    entry.displayName,
+                                )
+                                ThemedButton(
+                                    onClick = onTakeOff,
+                                    variant = ThemedButtonVariant.OUTLINED,
                                     enabled = canMutateOutfit,
-                                    onClick = {
-                                        menuExpanded = false
-                                        onAttach(false)
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    contentPadding = densityTokens.buttonContentPadding,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = takeOffCd }
+                                        .testTag("outfits_favorites_take_off_${entry.linkItem.id}"),
+                                ) {
+                                    Text(stringResource(R.string.outfits_favorites_action_take_off))
+                                }
+                            }
+                        }
+
+                        isObject -> {
+                            val attachCd = stringResource(
+                                R.string.outfits_favorites_action_attach_cd,
+                                entry.displayName,
+                            )
+                            ThemedButton(
+                                onClick = { onAttach(true) },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                enabled = canMutateOutfit,
+                                contentPadding = densityTokens.buttonContentPadding,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = attachCd }
+                                    .testTag("outfits_favorites_attach_${entry.linkItem.id}"),
+                            ) {
+                                Text(stringResource(R.string.outfits_favorites_action_attach))
+                            }
+                        }
+
+                        else -> {
+                            val wearCd = stringResource(
+                                R.string.outfits_favorites_action_wear_cd,
+                                entry.displayName,
+                            )
+                            ThemedButton(
+                                onClick = { onWear(true) },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                enabled = canMutateOutfit,
+                                contentPadding = densityTokens.buttonContentPadding,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = wearCd }
+                                    .testTag("outfits_favorites_wear_${entry.linkItem.id}"),
+                            ) {
+                                Text(stringResource(R.string.outfits_favorites_action_wear))
+                            }
+                            if (wearableType == null || wearableType.isStackable) {
+                                val addCd = stringResource(
+                                    R.string.outfits_favorites_action_add_cd,
+                                    entry.displayName,
+                                )
+                                ThemedButton(
+                                    onClick = { onWear(false) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    enabled = canMutateOutfit,
+                                    contentPadding = densityTokens.buttonContentPadding,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = addCd }
+                                        .testTag("outfits_favorites_add_${entry.linkItem.id}"),
+                                ) {
+                                    Text(stringResource(R.string.outfits_favorites_action_add))
+                                }
+                            }
+                        }
+                    }
+
+                    if (!entry.isBroken) {
+                        Box {
+                            ThemedIconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .linkpointExpandableSemantics(expanded = menuExpanded)
+                                    .testTag("outfits_favorites_more_${entry.linkItem.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.MoreVertical,
+                                    contentDescription = stringResource(
+                                        R.string.outfits_favorites_action_more_cd,
+                                        entry.displayName,
+                                    ),
                                 )
                             }
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.outfits_favorites_action_remove_from_favorites)) },
-                                enabled = canRemoveFavorite,
-                                onClick = {
-                                    menuExpanded = false
-                                    onRemoveFavorite()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_favorites_remove_menu_${entry.linkItem.id}"),
-                            )
+                            ThemedDropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                if (isObject && !isWorn) {
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.outfits_favorites_action_wear_replace)) },
+                                        enabled = canMutateOutfit,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onAttach(false)
+                                        },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    )
+                                }
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.outfits_favorites_action_remove_from_favorites)) },
+                                    enabled = canRemoveFavorite,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRemoveFavorite()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("outfits_favorites_remove_menu_${entry.linkItem.id}"),
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 

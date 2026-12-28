@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
@@ -211,6 +215,118 @@ class TabletopImeRelocationComposeRobolectricTest {
             .assertTextContains("Top draft")
         assertEquals(0, primaryDisposals)
         assertEquals(0, secondaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_relocatedBottomPaneReceivesTopOverlayInsetsAndRestoresOnClose() {
+        assertRelocatedBottomPaneOverlayInsets(swapPanesInTabletop = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_swappedRelocatedBottomPaneReceivesTopOverlayInsetsAndRestoresOnClose() {
+        assertRelocatedBottomPaneOverlayInsets(swapPanesInTabletop = true)
+    }
+
+    private fun assertRelocatedBottomPaneOverlayInsets(swapPanesInTabletop: Boolean) {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val shellInsets = PaddingValues(start = 12.dp, top = 56.dp, end = 16.dp, bottom = 64.dp)
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var primaryInsets by mutableStateOf(PaddingValues(0.dp))
+        var secondaryInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+                LocalShellOverlayInsets provides shellInsets,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            swapPanesInTabletop = swapPanesInTabletop,
+                            primaryContent = { paneModifier ->
+                                primaryInsets = LocalShellOverlayInsets.current
+                                var draft by remember { mutableStateOf("") }
+                                Column(paneModifier.testTag("overlay_primary_pane")) {
+                                    BasicTextField(
+                                        value = draft,
+                                        onValueChange = { draft = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("overlay_primary_input"),
+                                    )
+                                }
+                            },
+                            secondaryContent = { paneModifier ->
+                                secondaryInsets = LocalShellOverlayInsets.current
+                                var draft by remember { mutableStateOf("") }
+                                Column(paneModifier.testTag("overlay_secondary_pane")) {
+                                    BasicTextField(
+                                        value = draft,
+                                        onValueChange = { draft = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("overlay_secondary_input"),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bottomInputTag = if (swapPanesInTabletop) "overlay_primary_input" else "overlay_secondary_input"
+        fun observedTopInsets(): PaddingValues = if (swapPanesInTabletop) secondaryInsets else primaryInsets
+        fun observedBottomInsets(): PaddingValues = if (swapPanesInTabletop) primaryInsets else secondaryInsets
+
+        // Before keyboard opens: top slot gets top overlay padding, bottom slot gets bottom overlay padding.
+        assertEquals(56.dp, observedTopInsets().calculateTopPadding())
+        assertEquals(0.dp, observedTopInsets().calculateBottomPadding())
+        assertEquals(0.dp, observedBottomInsets().calculateTopPadding())
+        assertEquals(64.dp, observedBottomInsets().calculateBottomPadding())
+        assertEquals(12.dp, observedBottomInsets().calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(16.dp, observedBottomInsets().calculateEndPadding(LayoutDirection.Ltr))
+
+        // Focus bottom slot input and shrink container to relocate it above the hinge.
+        val _ = composeRule.onNodeWithTag(bottomInputTag).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(bottomInputTag).assertIsFocused()
+
+        composeRule.runOnIdle { containerHeightPx = 460f }
+        composeRule.waitForIdle()
+
+        assertEquals(56.dp, observedBottomInsets().calculateTopPadding())
+        assertEquals(0.dp, observedBottomInsets().calculateBottomPadding())
+        assertEquals(12.dp, observedBottomInsets().calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(16.dp, observedBottomInsets().calculateEndPadding(LayoutDirection.Ltr))
+
+        // Close keyboard: bottom slot restores bottomOverlayInsets cleanly.
+        composeRule.runOnIdle { containerHeightPx = 800f }
+        composeRule.waitForIdle()
+
+        assertEquals(0.dp, observedBottomInsets().calculateTopPadding())
+        assertEquals(64.dp, observedBottomInsets().calculateBottomPadding())
+        assertEquals(56.dp, observedTopInsets().calculateTopPadding())
+        assertEquals(0.dp, observedTopInsets().calculateBottomPadding())
     }
 
     @Test

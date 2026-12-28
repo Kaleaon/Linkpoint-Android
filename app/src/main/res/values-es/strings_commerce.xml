@@ -238,7 +238,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Contenido de la nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Título de la nota</string>
     <string name="commerce_inventory_shopping_too_retry">Reintentar</string>
-    <string name="commerce_inventory_shopping_too_saving">Salvando…</string>
+    <string name="commerce_inventory_shopping_too_saving">Guardando…</string>
     <string name="commerce_ledger_amount">Importe</string>
     <string name="commerce_ledger_projected_balance">Saldo proyectado</string>
     <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>

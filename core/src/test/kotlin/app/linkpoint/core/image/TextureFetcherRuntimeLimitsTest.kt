@@ -2,12 +2,10 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -37,7 +35,7 @@ class TextureFetcherRuntimeLimitsTest {
 
     @Test
     fun updateTierLimitsToConstrainedClampsCapsEvictsOversizedEntriesAndPreservesDiskCache() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val cacheDir = File(System.getProperty("java.io.tmpdir"), "tex-tier-limits-${UUID.randomUUID()}")
         try {
             val j2k512 = solidJ2k(512)
@@ -126,7 +124,7 @@ class TextureFetcherRuntimeLimitsTest {
 
     @Test
     fun updateCacheLimitsShrinksCapsAndImmediatelyTrimsExcessLruEntries() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val j2k128 = solidJ2k(128)
             val http = object : Http {
@@ -207,7 +205,7 @@ class TextureFetcherRuntimeLimitsTest {
 
     @Test
     fun updateTierLimitsResizesHttpAndPreloadGatesLiveWithoutCancellingInFlight() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val j2k32 = solidJ2k(32)
         val initialIds = List(8) { UUID.randomUUID() }.toSet()
         val postWorldIds = List(10) { UUID.randomUUID() }.toSet()
@@ -359,7 +357,7 @@ class TextureFetcherRuntimeLimitsTest {
 
     @Test
     fun updateTierLimitsResizesWorldAndAvatarDecodeGatesLiveWithoutCancellingInFlight() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val j2k32 = solidJ2k(32)
         val http = object : Http {
             override suspend fun get(
@@ -409,7 +407,7 @@ class TextureFetcherRuntimeLimitsTest {
                 }
             }
 
-            val laneScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val laneScope = liveIoTestScope()
             try {
                 val fetcher = TextureFetcher.forMemoryTier(
                     tier = TextureMemoryTier.STANDARD,
@@ -493,7 +491,7 @@ class TextureFetcherRuntimeLimitsTest {
 
     @Test
     fun cancellingPreloadHoldingNestedHttpPermitsReleasesBothGates() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val j2k32 = solidJ2k(32)
         val cancelledPreloadId = UUID.randomUUID()
         val preloadEntered = CompletableDeferred<Unit>()
