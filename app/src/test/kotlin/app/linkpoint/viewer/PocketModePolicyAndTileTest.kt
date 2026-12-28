@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.service.quicksettings.Tile
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.tiles.handlePocketModeTileClick
 import app.linkpoint.viewer.tiles.mapPocketModeTileState
 import app.linkpoint.viewer.ui.shouldMountWorldViewport

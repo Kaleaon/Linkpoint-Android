@@ -166,7 +166,33 @@ private class Prim(
     val materialIds: List<UUID> = emptyList(),
     /** When true, emits ExtraParams PARAMS_EXTENDED_MESH (0x70) with FLAG_ANIMESH. */
     val isAnimesh: Boolean = false,
-)
+) {
+    fun withParticles(
+        particles: ByteArray?,
+        children: List<Prim> = this.children,
+    ): Prim = Prim(
+        name = name,
+        x = x,
+        y = y,
+        z = z,
+        sx = sx,
+        sy = sy,
+        sz = sz,
+        profileCurve = profileCurve,
+        pathCurve = pathCurve,
+        hollow = hollow,
+        twist = twist,
+        taper = taper,
+        faces = faces,
+        sculpt = sculpt,
+        text = text,
+        particles = particles,
+        children = children,
+        sound = sound,
+        materialIds = materialIds,
+        isAnimesh = isAnimesh,
+    )
+}
 
 private fun b64(b: ByteArray) = Base64.Default.encode(b)
 
@@ -686,6 +712,45 @@ private fun buildDefaultWorkloadSpec(): WorkloadSpec {
     )
 }
 
+private fun applyCanonicalParticleEmitters(
+    prims: List<Prim>,
+    particleEmitterCount: Int,
+    texIds: List<UUID>,
+): List<Prim> {
+    if (particleEmitterCount <= 0 || texIds.isEmpty()) return prims
+    var remaining = particleEmitterCount
+    var texCursor = 0
+    fun nextParticleBlock(): ByteArray? = if (remaining > 0) {
+        remaining--
+        val texId = texIds[texCursor % texIds.size]
+        texCursor++
+        Wire.particleBlock(textureId = texId)
+    } else {
+        null
+    }
+    return prims.map { prim ->
+        val updatedParticles = prim.particles ?: nextParticleBlock()
+        val updatedChildren =
+            if (prim.children.isEmpty() || remaining <= 0) {
+                prim.children
+            } else {
+                prim.children.map { child ->
+                    val childParticles = child.particles ?: nextParticleBlock()
+                    if (childParticles != null && child.particles == null) {
+                        child.withParticles(particles = childParticles)
+                    } else {
+                        child
+                    }
+                }
+            }
+        if (updatedParticles !== prim.particles || updatedChildren !== prim.children) {
+            prim.withParticles(particles = updatedParticles, children = updatedChildren)
+        } else {
+            prim
+        }
+    }
+}
+
 private fun buildSparseBaselineSpec(
     seed: Long,
     regionIndex: Int,
@@ -696,7 +761,7 @@ private fun buildSparseBaselineSpec(
     val texIds =
         List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            val size = if (i == 0) 512 else 256
+            val size = if (i == 0) tier.highResTextureDimension else tier.baseTextureDimension
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size)
             u
         }
@@ -775,7 +840,7 @@ private fun buildSparseBaselineSpec(
             )
     }
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Sparse Baseline Parcel",
@@ -797,7 +862,7 @@ private fun buildDensePbrSpec(
         List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val comps = if (i % 6 == 5) 4 else 3
-            val size = if (i % 3 == 0) 512 else 256
+            val size = if (i % 3 == 0) tier.highResTextureDimension else tier.baseTextureDimension
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size, components = comps)
             u
         }
@@ -1022,7 +1087,7 @@ private fun buildDensePbrSpec(
     }
 
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Dense PBR & Mesh Benchmark Parcel",
@@ -1043,7 +1108,7 @@ private fun buildCrowdedAvatarsSpec(
     val texIds =
         List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-bom-tex-$i")
-            val size = if (i % 2 == 0) 512 else 256
+            val size = if (i % 2 == 0) tier.highResTextureDimension else tier.baseTextureDimension
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = size)
             u
         }
@@ -1253,7 +1318,7 @@ private fun buildCrowdedAvatarsSpec(
     }
 
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Crowded Avatars & Animesh Plaza",
@@ -1274,7 +1339,7 @@ private fun buildTeleportChurnSpec(
     val texIds =
         List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
-            val size = if (i % 4 == 0) 512 else 256
+            val size = if (i % 4 == 0) tier.highResTextureDimension else tier.baseTextureDimension
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = size)
             u
         }
@@ -1356,7 +1421,7 @@ private fun buildTeleportChurnSpec(
         )
 
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Teleport Churn Parcel R$regionIndex",

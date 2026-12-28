@@ -58,6 +58,10 @@ class VoiceController(
     /** The platform WebRTC engine; null until the app installs one. */
     @Volatile
     var engine: VoiceEngine? = null
+        set(value) {
+            field = value
+            attachEngineMicMeter(value)
+        }
 
     /** The grid's x-grid-info name ("agni", "aditi", …) for STUN defaults; set by the app from its login request. */
     @Volatile
@@ -131,9 +135,16 @@ class VoiceController(
     /** Human-readable label for the current voice channel/call (e.g. "Spatial Voice" or caller/group name). */
     val activeCallLabel: StateFlow<String?> = _activeCallLabel
 
+    private val _localMicMeter = MutableStateFlow(LocalMicMeterState.IDLE)
+
+    /** Live local microphone input level, clipping, and Mic Check tuning state mirrored from [engine]. */
+    val localMicMeter: StateFlow<LocalMicMeterState> = _localMicMeter
+
     @Volatile
     private var session: VoiceChannelSession? = null
     private var mirrorJobs = mutableListOf<Job>()
+    private var micMeterMirrorJob: Job? = null
+    private val micMeterLock = Any()
     private var iceRetryJob: Job? = null
     private var incomingCallTimeoutJob: Job? = null
     private val incomingCallLock = Any()
@@ -1519,9 +1530,56 @@ class VoiceController(
     /** Unmute everyone's voice. */
     suspend fun moderateUnmuteAll(): Boolean = moderateUnmuteAllResult().isSuccess
 
-    /** Hand new voice-processing settings to the engine mid-session (U-62); no-op with no session. */
+    /** Hand new voice-processing settings to the engine mid-session or while idle during Mic Check (U-62). */
     fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
-        session?.applyVoiceProcessing(settings)
+        val activeSession = session
+        if (activeSession != null) {
+            activeSession.applyVoiceProcessing(settings)
+        } else {
+            try {
+                engine?.applyVoiceProcessing(settings)
+            } catch (_: Exception) { /* best-effort */ }
+        }
+    }
+
+    /**
+     * Start non-disruptive Mic Check tuning mode on the installed [engine].
+     * Syncs the latest [voiceProcessingSettings] first so manual gain takes effect immediately.
+     */
+    fun startMicCheck(): Boolean {
+        val eng = engine ?: return false
+        try {
+            eng.applyVoiceProcessing(voiceProcessingSettings())
+        } catch (_: Exception) { /* best-effort */ }
+        return try {
+            eng.startMicCheck()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Stop Mic Check tuning mode and release any standalone capture resources. */
+    fun stopMicCheck() {
+        try {
+            engine?.stopMicCheck()
+        } catch (_: Exception) { /* best-effort */ }
+    }
+
+    private fun attachEngineMicMeter(eng: VoiceEngine?) {
+        synchronized(micMeterLock) {
+            micMeterMirrorJob?.cancel()
+            micMeterMirrorJob = null
+            if (eng == null) {
+                _localMicMeter.value = LocalMicMeterState.IDLE
+                return
+            }
+            _localMicMeter.value = eng.localMicMeter.value
+            micMeterMirrorJob = scope.launch {
+                eng.localMicMeter.collect { state ->
+                    _localMicMeter.value = state
+                }
+            }
+        }
     }
 
     /** [initialJoin] selects the viewer's x200 join scale vs the x220 slider scale. */

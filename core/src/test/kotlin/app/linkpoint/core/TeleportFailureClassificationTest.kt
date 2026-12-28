@@ -13,9 +13,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,7 +30,7 @@ import java.util.UUID
  */
 class TeleportFailureClassificationTest {
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),

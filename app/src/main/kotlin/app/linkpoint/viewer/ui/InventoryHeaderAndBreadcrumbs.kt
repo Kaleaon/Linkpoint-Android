@@ -7,12 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,10 +43,10 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
@@ -63,7 +58,6 @@ import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -115,7 +109,10 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             ) {
-                val isCompactHeader = maxWidth < 680.dp
+                // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
+                // button and the title/count column; wrap below 680dp or at large font scales so
+                // the title and buttons never collapse on tablet split panes.
+                val isCompactHeader = rememberShouldUseCompactHeaderLayout(maxWidth)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -359,9 +356,10 @@ private fun InventoryHeaderToolbarActions(
 ) {
     val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+        val toggleDualPane = inventoryHostContext.onToggleDualPane
+        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
             ThemedIconButton(
-                onClick = inventoryHostContext.onToggleDualPane,
+                onClick = toggleDualPane,
                 enabled = !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -459,7 +457,7 @@ private fun InventoryHeaderToolbarActions(
         ) {
             Icon(
                 imageVector = if (isGridMode) {
-                    Icons.AutoMirrored.Filled.ViewList
+                    LinkpointIcons.Layout.ViewList
                 } else {
                     LinkpointIcons.Nav.TilesGrid
                 },
@@ -481,7 +479,7 @@ private fun InventoryHeaderToolbarActions(
                     .testTag("inventory_empty_lost_and_found"),
             ) {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
                 )
             }
@@ -564,7 +562,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 notecardEditorMode = NotecardEditMode.Create(actionFolderId)
@@ -573,7 +571,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                            leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 uploadTargetFolderId = actionFolderId
@@ -683,7 +681,6 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryMultiSelectToolbar(
     uiState: InventoryUiState,
@@ -768,7 +765,7 @@ private fun InventoryMultiSelectToolbar(
             },
             primaryAction = AdaptiveActionItem(
                 label = selectAllLabel,
-                icon = Icons.Filled.SelectAll,
+                icon = LinkpointIcons.Action.SelectAll,
                 enabled = selectAllEnabled,
                 onClick = { selectionState = selectionState.selectAll(selectableVisibleIds) },
                 testTag = "inventory_multi_select_select_all",
@@ -781,7 +778,7 @@ private fun InventoryMultiSelectToolbar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_multi_select_select_all"),
                     ) {
-                        Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = selectAllLabel,
@@ -800,7 +797,7 @@ private fun InventoryMultiSelectToolbar(
                         .testTag("inventory_multi_select_select_all"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SelectAll,
+                        imageVector = LinkpointIcons.Action.SelectAll,
                         contentDescription = selectAllLabel,
                     )
                 }
@@ -839,7 +836,7 @@ internal fun InventoryInlineTabStrip(
     ) {
         for ((key, labelRes) in tabEntries) {
             val selected = activeSubView == key
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(labelRes),
                 active = selected,
                 selected = selected,
@@ -853,7 +850,6 @@ internal fun InventoryInlineTabStrip(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClassicInventoryStickyToolbar(
     host: ViewerHost,
@@ -919,9 +915,13 @@ internal fun ClassicInventoryStickyToolbar(
             val compactHostActionCount =
                 (if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) 1 else 0) +
                     (if (inventoryHostContext.onCollapseSidePane != null) 1 else 0)
-            val stackCompactToolbarActions = isCompactToolbar &&
-                compactHostActionCount > 0 &&
-                toolbarMaxWidth < (292.dp + 48.dp * compactHostActionCount)
+            val stackCompactToolbarActions = isCompactToolbar && (
+                toolbarMaxWidth < 320.dp ||
+                    (
+                        compactHostActionCount > 0 &&
+                            toolbarMaxWidth < (292.dp + 48.dp * compactHostActionCount)
+                        )
+                )
             val stackToolbarActions = !isCompactToolbar &&
                 toolbarMaxWidth < (if (inventoryHostContext.onCollapseSidePane != null) 728.dp else 680.dp)
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1179,9 +1179,10 @@ private fun CompactStickyToolbarActions(
 ) {
     val inventoryHostContext = LocalInventoryHostContext.current
     with(uiState) {
-        if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) {
+        val toggleDualPane = inventoryHostContext.onToggleDualPane
+        if (inventoryHostContext.canToggleDualPane && toggleDualPane != null) {
             ThemedIconButton(
-                onClick = inventoryHostContext.onToggleDualPane,
+                onClick = toggleDualPane,
                 enabled = !mutationBusy,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

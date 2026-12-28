@@ -2,14 +2,16 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.DensityProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import kotlin.math.PI
 
 /**
  * Unit and source-contract tests for the slot-managed World HUD architecture:
@@ -22,44 +24,7 @@ import java.io.File
  */
 class WorldHudSlotArchitectureTest {
 
-    private fun appSource(relativePath: String): String {
-        val candidates = listOf(
-            File("app/src/main/kotlin/$relativePath"),
-            File("src/main/kotlin/$relativePath"),
-            File("viewer-data/src/main/kotlin/$relativePath"),
-            File("../viewer-data/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldMovementPadOverlay.kt"),
-                File(file.parentFile, "WorldDockedOverlayBand.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun thumbstickPlacementRoundTripsAndDefaultsToLeft() {
@@ -415,7 +380,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun worldScreenAppliesSafeDrawingInsetsUnconditionallyAndRemovesDuplicateControls() {
-        val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen must apply WindowInsets.safeDrawing unconditionally to the HUD container",
             src.contains("WindowInsets.safeDrawing"),
@@ -454,7 +419,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun quickPrefsDrawerRemovesDuplicatedMovementFlightHoverAndCameraSectionsAndAddsThumbstickPlacement() {
-        val src = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "QuickPrefsDrawer must expose Thumbstick Placement controls",
             src.contains("quick_prefs_thumbstick_"),
@@ -479,9 +444,9 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun thumbstickPlacementIsPersistedInPrefsAndViewerHost() {
-        val prefsSrc = appSource("app/linkpoint/viewer/data/Prefs.kt")
-        val hostSrc = appSource("app/linkpoint/viewer/ViewerHost.kt")
-        val rootSrc = appSource("app/linkpoint/viewer/ui/Root.kt")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Prefs must persist thumbstick_placement",
@@ -499,7 +464,7 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun worldScreenExposesThumbZoneAlwaysRunAndJoystickHorizontalModeTogglesWithGuards() {
-        val src = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         val padSection = src
             .substringAfter("Accessible >= 48dp Movement Pad")
             .substringBefore("internal fun shouldTriggerTapStepPulse(")
@@ -552,9 +517,9 @@ class WorldHudSlotArchitectureTest {
 
     @Test
     fun progressiveDisclosureClustersExposeTwoTapAccessToSecondaryControls() {
-        val quickPrefsSrc = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
-        val voiceSrc = appSource("app/linkpoint/viewer/ui/VoiceUi.kt")
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val quickPrefsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val voiceSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "QuickPrefsDrawer must expose Joystick Horizontal Mode chips",
@@ -895,7 +860,7 @@ class WorldHudSlotArchitectureTest {
         )
         assertEquals(
             phoneChips.map { it.estimatedWidthDp() },
-            DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+            estimateDefaultTopStartChipWidthsDp(isTabletViewport = false),
         )
 
         val tabletChips = defaultTopEssentialsChips(isTabletViewport = true)
@@ -910,7 +875,7 @@ class WorldHudSlotArchitectureTest {
         )
         assertEquals(
             tabletChips.map { it.estimatedWidthDp() },
-            DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP,
+            estimateDefaultTopStartChipWidthsDp(isTabletViewport = true),
         )
 
         val compactWidths = estimateDefaultTopStartChipWidthsDp(
@@ -987,4 +952,240 @@ class WorldHudSlotArchitectureTest {
             openCenter360 >= 0.65f,
         )
     }
+
+    @Test
+    fun desktopCameraHudScaleMatrixDrivesBottomSlotsAndChromeCoverageIndependentlyOfActionClusterScale() {
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val chatWidths = mutableMapOf<Float, Float>()
+        val coverageByScale = mutableMapOf<Float, Float>()
+
+        for (desktopScale in scales) {
+            val mismatchedActionScale = if (desktopScale > 1.0f) 0.75f else 1.40f
+            val bottom = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(
+                    desktopCameraHudScale = desktopScale,
+                    actionClusterScale = mismatchedActionScale,
+                ),
+                hasDesktopTaskbar = false,
+            )
+            val chatBar = requireNotNull(bottom.chatBarBounds)
+            chatWidths[desktopScale] = chatBar.width
+
+            val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopScale)
+            val toggleLeft = 840f - HUD_BOTTOM_CLUSTER_EDGE_PADDING.value - fallback.taskbarToggleWidthDp.value
+            assertTrue(
+                "solveBottomSlots chat bar must clear ${desktopScale}x taskbar toggle on 840x480dp " +
+                    "(chatRight=${chatBar.right}, toggleLeft=$toggleLeft)",
+                toggleLeft - chatBar.right >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+            )
+
+            // Same layout with actionClusterScale = 1.0f must produce identical chat bar width.
+            val bottomMatchedAction = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(
+                    desktopCameraHudScale = desktopScale,
+                    actionClusterScale = 1.0f,
+                ),
+                hasDesktopTaskbar = false,
+            )
+            assertEquals(
+                "Chat bar width must depend on desktopCameraHudScale, not actionClusterScale ($desktopScale)",
+                requireNotNull(bottomMatchedAction.chatBarBounds).width,
+                chatBar.width,
+                0.01f,
+            )
+
+            coverageByScale[desktopScale] = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 600f,
+                desktopCameraHudVisible = true,
+                hasDesktopTaskbar = false,
+                desktopCameraHudScale = desktopScale,
+            )
+        }
+
+        assertEquals(chatWidths.getValue(1.0f), chatWidths.getValue(0.75f), 0.01f)
+        assertTrue(
+            "1.40x desktopCameraHudScale must narrow 840x480dp bottom slot chat bar vs 1.0x",
+            chatWidths.getValue(1.40f) < chatWidths.getValue(1.0f),
+        )
+
+        // Chrome coverage scales up at 1.40x and down at 0.75x on desktop viewports.
+        assertTrue(
+            "0.75x desktop chrome coverage (${coverageByScale.getValue(0.75f)}) must be < 1.0x (${coverageByScale.getValue(1.0f)})",
+            coverageByScale.getValue(0.75f) < coverageByScale.getValue(1.0f),
+        )
+        assertTrue(
+            "1.40x desktop chrome coverage (${coverageByScale.getValue(1.40f)}) must be > 1.0x (${coverageByScale.getValue(1.0f)})",
+            coverageByScale.getValue(1.40f) > coverageByScale.getValue(1.0f),
+        )
+
+        // Default parameter preserves exact 1.0x chrome coverage.
+        assertEquals(
+            coverageByScale.getValue(1.0f),
+            WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 600f,
+                desktopCameraHudVisible = true,
+                hasDesktopTaskbar = false,
+            ),
+            1e-6f,
+        )
+
+        // With hasDesktopTaskbar = true, chrome coverage omits taskbar toggle area even at 1.40x.
+        val coverageWithTaskbar140 = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 600f,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+            desktopCameraHudScale = 1.40f,
+        )
+        assertTrue(
+            "hasDesktopTaskbar=true must omit scaled taskbar toggle area at 1.40x",
+            coverageWithTaskbar140 < coverageByScale.getValue(1.40f),
+        )
+    }
+}
+
+internal fun HudRect.verticalGapTo(below: HudRect): Float = below.top - bottom
+
+internal fun HudRect.horizontalGapTo(rightward: HudRect): Float = rightward.left - right
+
+/**
+ * Computes actual default HUD chrome coverage ratio from real slot geometry produced by
+ * [WorldHudSlotLayout.solveTopSlots], [WorldHudSlotLayout.solveBottomSlots], and
+ * [computeMovementToolbarSizeDp], including desktop camera HUD and taskbar toggle chrome on
+ * qualifying desktop viewports (`>= 840.dp x 480.dp`).
+ */
+private fun WorldHudSlotLayout.defaultChromeCoverageFraction(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    joystickDiameterDp: Float? = null,
+    desktopCameraHudVisible: Boolean = true,
+    hasDesktopTaskbar: Boolean = false,
+    inlineCamGfxOverlayVisible: Boolean = false,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+    fontScale: Float = 1f,
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Float {
+    if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
+    val viewportArea = viewportWidthDp * viewportHeightDp
+    val top = solveTopSlots(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        densityProfile = densityProfile,
+        fontScale = fontScale,
+    )
+    val bottom = solveBottomSlots(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        layoutSettings = HudOverlayLayoutSettings(
+            desktopCameraHudScale = desktopCameraHudScale,
+        ),
+        hasDesktopTaskbar = hasDesktopTaskbar,
+    )
+    val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
+    val topEndArea = top.topEndBounds.width * top.topEndBounds.height
+    val resolvedJoystickDiameter = joystickDiameterDp ?: bottom.joystickDiameterDp
+    val joystickRadius = resolvedJoystickDiameter * 0.5f
+    val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
+    val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
+        isNarrowToolbar = bottom.compactActionRows,
+        useDpad = false,
+        autoHideWhenIdle = false,
+        isTabletViewport = classifyLinkpointWindowClass(
+            widthDp = viewportWidthDp,
+            heightDp = viewportHeightDp,
+        ).useTabletHud,
+    )
+    val toolbarArea = toolbarWidth * toolbarHeight
+    val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
+    val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
+    val desktopChromeArea = if (isDesktopHudViewport(viewportWidthDp.dp, viewportHeightDp.dp)) {
+        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+            desktopCameraHudScale = desktopCameraHudScale,
+        )
+        val toggleArea = if (hasDesktopTaskbar) {
+            0f
+        } else {
+            desktopCameraHudFallback.taskbarToggleWidthDp.value * desktopCameraHudFallback.taskbarToggleHeightDp.value
+        }
+        val panelArea = if (desktopCameraHudVisible) {
+            desktopCameraHudFallback.panelWidthDp.value * desktopCameraHudFallback.panelHeightDp.value
+        } else {
+            0f
+        }
+        toggleArea + panelArea
+    } else {
+        0f
+    }
+    val inlineCamGfxArea = if (inlineCamGfxOverlayVisible) {
+        val maxStripWidth = minOf(
+            WORLD_INLINE_STRIP_MAX_WIDTH.value,
+            (viewportWidthDp - 24f).coerceAtLeast(0f),
+        )
+        val pillArea = minOf(WORLD_INLINE_CAM_PILL_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_PILL_HEIGHT_DP
+        val rowArea = minOf(WORLD_INLINE_CAM_ROW_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_ROW_HEIGHT_DP
+        pillArea + rowArea
+    } else {
+        0f
+    }
+    val totalChromeArea = topStartArea +
+        topEndArea +
+        joystickArea +
+        toolbarArea +
+        actionClusterArea +
+        chatBarArea +
+        desktopChromeArea +
+        inlineCamGfxArea
+    return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
+}
+
+/**
+ * Computes the unobstructed full-width vertical center fraction between the bottom edge of the
+ * top HUD bar and the highest edge of the bottom HUD clusters (including the opt-in inline
+ * CAM/GFX overlay when [inlineCamGfxOverlayVisible] is `true`).
+ */
+private fun WorldHudSlotLayout.openVerticalCenterFraction(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    inlineCamGfxOverlayVisible: Boolean = false,
+): Float {
+    if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 0f
+    val top = solveTopSlots(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val bottom = solveBottomSlots(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val topBottomEdge = maxOf(top.topStartBounds?.bottom ?: 0f, top.topEndBounds.bottom)
+    var bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+    if (inlineCamGfxOverlayVisible) {
+        val stackedBottomClearance = bottom.chatBarBounds?.let {
+            (viewportHeightDp - it.top + HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(0f)
+        } ?: HUD_HIDDEN_BOTTOM_CLEARANCE.value
+        val inlineBottomPadding = computeBottomCenterBandBottomPadding(
+            hudBottomClearance = stackedBottomClearance.dp,
+            measuredMovementPadHeight = bottom.movementPadBounds.height.dp,
+            measuredActionClusterHeight = bottom.actionClusterBounds.height.dp,
+            isCompactPhone = classifyLinkpointWindowClass(
+                widthDp = viewportWidthDp,
+                heightDp = viewportHeightDp,
+            ).isCompactPhone,
+            bottomClustersVisible = true,
+            viewportWidthDp = viewportWidthDp.dp,
+            measuredMovementPadWidth = bottom.movementPadBounds.width.dp,
+            measuredActionClusterWidth = bottom.actionClusterBounds.width.dp,
+            centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+        ).value
+        val inlineTopEdge = (viewportHeightDp - inlineBottomPadding - WORLD_INLINE_CAM_HEIGHT.value)
+            .coerceAtLeast(0f)
+        bottomTopEdge = minOf(bottomTopEdge, inlineTopEdge)
+    }
+    return ((bottomTopEdge - topBottomEdge).coerceAtLeast(0f) / viewportHeightDp).coerceIn(0f, 1f)
 }
