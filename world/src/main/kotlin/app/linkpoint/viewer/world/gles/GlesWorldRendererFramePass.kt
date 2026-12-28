@@ -879,6 +879,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             ) {
                 val reflCamPos = reflectionCulling.reflCamPos
                 val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
+                val suppressReflUnderwaterFog =
+                    GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], reflCamPos[2], lighting.waterHeight)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                 GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -904,6 +906,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         lightPosRange = lightPosRangeBuf,
                         lightColorInt = lightColorIntBuf,
                         waterClipZ = reflectionClipZ,
+                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                     )
                 }
                 if (effectiveFilter.showSky && !studioOverride) {
@@ -937,6 +940,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         skyIbl = skyIblManager,
                         iblAmbiance = localProbeAmbiance.currentAmbiance,
                         waterClipZ = reflectionClipZ,
+                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                     )
                 }
                 GLES20.glDisable(GLES20.GL_BLEND)
@@ -976,6 +980,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                     viewProj = reflectionCulling.reflViewProjMat,
                     batches = reflOpaqueBatches,
                     counters = frameCounters,
+                    suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                 )
                 if (reflTransparent.isNotEmpty()) {
                     GLES20.glEnable(GLES20.GL_BLEND)
@@ -995,6 +1000,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             cameraPos = reflCamPos,
                             viewProj = reflectionCulling.reflViewProjMat,
                             counters = frameCounters,
+                            suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                         )
                     } finally {
                         GLES20.glDepthMask(true)
@@ -1026,6 +1032,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                     lightPosRange = lightPosRangeBuf,
                     lightColorInt = lightColorIntBuf,
                     waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                    suppressUnderwaterCamFog = false,
                 )
             }
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -1349,6 +1356,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                         GLES20.glDepthFunc(GLES20.GL_LESS)
                         GLES20.glDepthMask(true)
+                        val suppressMirrorUnderwaterFog =
+                            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], mirrorPass.mirrorCamPos[2], lighting.waterHeight)
                         if (es3Pipeline && uniformBuffers.isReady) {
                             uniformBuffers.uploadFrame(
                                 viewProj = mirrorPass.mirrorViewProjMat,
@@ -1370,6 +1379,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 lightPosRange = lightPosRangeBuf,
                                 lightColorInt = lightColorIntBuf,
                                 waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                                suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                             )
                         }
                         if (effectiveFilter.showSky && !studioOverride) {
@@ -1403,6 +1413,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 skyIbl = skyIblManager,
                                 iblAmbiance = localProbeAmbiance.currentAmbiance,
                                 waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                                suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                             )
                         }
                         GLES20.glDisable(GLES20.GL_BLEND)
@@ -1442,6 +1453,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             viewProj = mirrorPass.mirrorViewProjMat,
                             batches = mirrorOpaqueBatches,
                             counters = frameCounters,
+                            suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
                             env.drawWater(
@@ -1466,6 +1478,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 planarReflectionMaxLod = 0f,
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                                 counters = frameCounters,
+                                underwaterCameraZ = viewCamPos[2],
                             )
                         }
                         if (mirrorTransparent.isNotEmpty()) {
@@ -1486,6 +1499,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                     cameraPos = mirrorPass.mirrorCamPos,
                                     viewProj = mirrorPass.mirrorViewProjMat,
                                     counters = frameCounters,
+                                    suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                                 )
                             } finally {
                                 GLES20.glDepthMask(true)
@@ -1520,6 +1534,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             lightPosRange = lightPosRangeBuf,
                             lightColorInt = lightColorIntBuf,
                             waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                            suppressUnderwaterCamFog = false,
                         )
                     }
                     GLES20.glEnable(GLES20.GL_DEPTH_TEST)

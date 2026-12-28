@@ -551,6 +551,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     planarReflectionMaxLod: Float = 0f,
     regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
     counters: GlesFrameCounters? = null,
+    underwaterCameraZ: Float = cameraPos[2],
 ) {
     if (program == null) return
     GLES20.glEnable(GLES20.GL_BLEND)
@@ -586,7 +587,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     val regionRawFog = if (hasEnvironmentWaterFog) waterRawFogDensity else lighting.fogDensity
     val regionFogMod = if (hasEnvironmentWaterFog) waterFogModifier else 0.0
     val regionUnderwater = GlesWaterUniformPolicy.resolveRegionUnderwater(
-        cameraZ = cameraPos[2],
+        cameraZ = underwaterCameraZ,
         waterHeight = waterHeight,
         rawFogDensity = regionRawFog,
         fogModifier = regionFogMod,
@@ -905,7 +906,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
             waterModelMatrix[14] = prim.waterLevel
             val primUnderwater = GlesWaterUniformPolicy.resolvePrimUnderwater(
                 prim = prim,
-                cameraZ = cameraPos[2],
+                cameraZ = underwaterCameraZ,
                 fogKS = lighting.fogKS,
             )
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
@@ -918,7 +919,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
             uploadUnderwater(primUnderwater)
             uploadDisplacers(prim.displacerCuts)
             if (isEs3) {
-                val primPlan = GlesWaterPrimRenderer.resolveRefractionPlan(prim, cameraPos[2])
+                val primPlan = GlesWaterPrimRenderer.resolveRefractionPlan(prim, underwaterCameraZ)
                 if (uWaterPassFlagsLoc >= 0) {
                     GLES20.glUniform4f(
                         uWaterPassFlagsLoc,
