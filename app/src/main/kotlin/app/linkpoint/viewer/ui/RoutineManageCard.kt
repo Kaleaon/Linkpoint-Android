@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,7 +96,10 @@ internal fun RoutineManageCard(
                     onClick = onRun,
                     enabled = canRun,
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
@@ -116,12 +117,15 @@ internal fun RoutineManageCard(
                     ThemedButton(
                         onClick = onWriteNfcTag,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_nfc_${routine.id}"),
                     ) {
-                        Icon(Icons.Filled.Nfc, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Inventory.Tag, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.automation_nfc_write_button))
                     }
                 }
@@ -129,7 +133,10 @@ internal fun RoutineManageCard(
                     ThemedButton(
                         onClick = onPinShortcut,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_pin_${routine.id}"),
@@ -167,7 +174,10 @@ internal fun RoutineManageCard(
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_edit_${routine.id}"),
@@ -186,7 +196,10 @@ internal fun RoutineManageCard(
                     ThemedButton(
                         onClick = onDelete,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_delete_${routine.id}"),

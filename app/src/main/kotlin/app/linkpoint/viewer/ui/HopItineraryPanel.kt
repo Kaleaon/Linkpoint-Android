@@ -186,7 +186,6 @@ fun ColumnScope.HopItineraryPanel(
             )
         }
     } else {
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val renderItineraryCard: @Composable (Int, HopItinerary) -> Unit = { index, itinerary ->
             val isActive = state.activeItineraryId == itinerary.id
             HopItineraryCard(
@@ -209,12 +208,15 @@ fun ColumnScope.HopItineraryPanel(
                 onTeleportToStop = { stopId -> onTeleportToStop(itinerary.id, stopId) },
             )
         }
-        if (unifiedScroll) {
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        val bottomPadding = LocalLinkpointDensity.current.cardPadding
+        if (LocalCompactChromeUnifiedScroll.current) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = bottomPadding)
                     .testTag("hop_itinerary_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 state.itineraries.forEachIndexed { index, itinerary ->
                     renderItineraryCard(index, itinerary)
@@ -226,8 +228,8 @@ fun ColumnScope.HopItineraryPanel(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("hop_itinerary_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
                     renderItineraryCard(index, itinerary)

@@ -16,6 +16,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -183,11 +185,11 @@ internal fun InventoryAssetPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
-        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -377,26 +379,59 @@ internal fun InventoryAssetPickerSheet(
                     )
                 }
             } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .testTag("inventory_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    items(visible.folders, key = { "folder_${it.id}" }) { folder ->
+                val renderFolderRow: @Composable (app.linkpoint.core.model.InventoryFolder) -> Unit = { folder ->
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.small,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioClickable(role = Role.Button) {
+                                hasUserNavigated = true
+                                currentFolderId = folder.id
+                            }
+                            .testTag("inventory_picker_folder_${folder.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.Folder,
+                                contentDescription = null,
+                                tint = cs.primary,
+                            )
+                            Text(
+                                text = folder.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                val renderItemRow: @Composable (app.linkpoint.core.model.InventoryItem) -> Unit = { item ->
+                    val resolvedAssetId = BuildStudioTextureLogic.resolvePickerAssetId(inv, item)
+                    if (resolvedAssetId != null) {
+                        val displayName = BuildStudioTextureLogic.resolvePickerDisplayName(inv, item)
                         ThemedSurface(
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = cs.surfaceContainerHigh,
                             shape = MaterialTheme.shapes.small,
                             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) {
-                                    hasUserNavigated = true
-                                    currentFolderId = folder.id
+                                    onSelect(resolvedAssetId, displayName)
+                                    onDismiss()
                                 }
-                                .testTag("inventory_picker_folder_${folder.id}"),
+                                .testTag("inventory_picker_item_${item.id}"),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -406,73 +441,66 @@ internal fun InventoryAssetPickerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Inventory.Folder,
+                                    imageVector = if (assetType == InventoryActionLogic.ASSET_MATERIAL) {
+                                        LinkpointIcons.Layout.Layers
+                                    } else {
+                                        LinkpointIcons.Inventory.Texture
+                                    },
                                     contentDescription = null,
                                     tint = cs.primary,
                                 )
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = resolvedAssetId.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
-
-                    items(visible.items, key = { "item_${it.id}" }) { item ->
-                        val resolvedAssetId = BuildStudioTextureLogic.resolvePickerAssetId(inv, item)
-                        if (resolvedAssetId != null) {
-                            val displayName = BuildStudioTextureLogic.resolvePickerDisplayName(inv, item)
-                            ThemedSurface(
-                                containerColor = cs.surfaceContainerHigh,
-                                shape = MaterialTheme.shapes.small,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) {
-                                        onSelect(resolvedAssetId, displayName)
-                                        onDismiss()
-                                    }
-                                    .testTag("inventory_picker_item_${item.id}"),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    Icon(
-                                        imageVector = if (assetType == InventoryActionLogic.ASSET_MATERIAL) {
-                                            LinkpointIcons.Layout.Layers
-                                        } else {
-                                            LinkpointIcons.Inventory.Texture
-                                        },
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = displayName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = resolvedAssetId.toString(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                }
+                if (isUnifiedScroll) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("inventory_picker_list"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        for (folder in visible.folders) {
+                            key("folder_${folder.id}") {
+                                renderFolderRow(folder)
                             }
+                        }
+                        for (item in visible.items) {
+                            key("item_${item.id}") {
+                                renderItemRow(item)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .testTag("inventory_picker_list"),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        items(visible.folders, key = { "folder_${it.id}" }) { folder ->
+                            renderFolderRow(folder)
+                        }
+
+                        items(visible.items, key = { "item_${it.id}" }) { item ->
+                            renderItemRow(item)
                         }
                     }
                 }

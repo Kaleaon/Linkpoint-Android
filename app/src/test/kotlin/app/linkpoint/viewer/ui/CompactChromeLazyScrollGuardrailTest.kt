@@ -189,6 +189,108 @@ class CompactChromeLazyScrollGuardrailTest {
     }
 
     @Test
+    fun scannerFlagsUnguardedLazyColumnInThemedDialog() {
+        val source =
+            """
+            @Composable
+            fun BadDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Bad Dialog",
+                    scrollableBody = false,
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        item { Text("Row") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadDialog.kt", source)
+        assertFalse("Expected unguarded LazyColumn inside ThemedDialog to fail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsCrossFileResponsiveLazyColumnHelperCalledBySheet() {
+        val sources = linkedMapOf(
+            "Sheet.kt" to """
+                @Composable
+                fun ChatSheet(onDismiss: () -> Unit) {
+                    ThemedBottomSheet(
+                        onDismissRequest = onDismiss,
+                        title = "Chat",
+                        scrollableBody = false,
+                    ) {
+                        TranscriptList(modifier = Modifier.weight(1f))
+                    }
+                }
+            """.trimIndent(),
+            "ChatTranscriptList.kt" to """
+                @Composable
+                fun TranscriptList(modifier: Modifier = Modifier) {
+                    ResponsiveLazyColumn(modifier = modifier.fillMaxWidth()) {
+                        item { Text("Msg") }
+                    }
+                }
+            """.trimIndent(),
+        )
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSources(sources)
+        assertFalse("Expected cross-file ResponsiveLazyColumn helper inside ThemedBottomSheet to fail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerFlagsNestedVerticalScrollInScrollingThemedDialog() {
+        val source =
+            """
+            @Composable
+            fun NestedScrollDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Nested Scroll",
+                ) {
+                    Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        Text("Item")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("NestedScrollDialog.kt", source)
+        assertFalse("Expected nested verticalScroll inside scrolling ThemedDialog to fail", violations.isEmpty())
+    }
+
+    @Test
+    fun scannerAcceptsUnifiedScrollGuardedThemedDialogAndNonScrollingDialogWithGuardedVerticalScroll() {
+        val guardedDialog =
+            """
+            @Composable
+            fun GoodDialog(onDismiss: () -> Unit, items: List<String>) {
+                ThemedDialog(
+                    onDismissRequest = onDismiss,
+                    title = "Good Dialog",
+                    scrollableBody = false,
+                ) {
+                    val unified = LocalCompactChromeUnifiedScroll.current
+                    CompactChromeAdaptiveList(items = items) { Text(it) }
+                    Column(
+                        modifier = if (unified) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                        },
+                    ) {
+                        Text("Details")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodDialog.kt", guardedDialog)
+        assertTrue("Expected guarded ThemedDialog to pass, got: $violations", violations.isEmpty())
+    }
+
+    @Test
     fun scannerFlagsUnguardedResponsiveLazyColumnAcrossCrossFileHelperChain() {
         val sources = mapOf(
             "PostDisconnectChatSheet.kt" to
