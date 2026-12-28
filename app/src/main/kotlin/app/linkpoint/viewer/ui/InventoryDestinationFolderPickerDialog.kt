@@ -62,12 +62,15 @@ internal fun InventoryDestinationFolderPickerDialog(
                 inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
         }
     }
+    val bodyHeaderReserve = 120.dp +
+        (if (!errorMessage.isNullOrBlank()) 56.dp else 0.dp) +
+        (if (!statusNotice.isNullOrBlank()) 32.dp else 0.dp)
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
         modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
         scrollableBody = false,
-        compactBodyHeaderReserve = 120.dp,
+        compactBodyHeaderReserve = bodyHeaderReserve,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,

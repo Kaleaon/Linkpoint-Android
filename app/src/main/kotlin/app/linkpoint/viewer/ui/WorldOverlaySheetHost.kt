@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
@@ -1745,6 +1746,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
                                     },
+                                    onOpenShoppingWishlist = {
+                                        activeTool = ActiveWorldTool.NONE
+                                        host.openShoppingWishlist()
+                                    },
                                     onDropSpatialPin = {
                                         val pos = host.session.agentPosition.value
                                         openDropSpatialPinAt(pos?.x ?: 128f, pos?.y ?: 128f, pos?.z ?: 25f)
@@ -1886,8 +1891,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             }
                                         },
                                         onInspectObject = { row ->
-                                            val sceneObj = host.session.scene.get(row.localId)
-                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            val scope = host.session.currentParcelBudgetScope()
+                                            val sceneObj = host.session.scene.get(row.localId)?.takeIf {
+                                                row.fullId != null && it.fullId == row.fullId && scope?.containsRoot(it) == true
+                                            }
                                             if (sceneObj != null) {
                                                 val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
                                                 openPick(
