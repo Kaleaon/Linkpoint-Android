@@ -97,6 +97,7 @@ internal fun HudToolbarToyboxSheet(
     host: ViewerHost,
     initialEdge: HudToolbarDockEdge = HudToolbarDockEdge.BOTTOM,
     onDismiss: () -> Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
     val layout by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -133,7 +134,7 @@ internal fun HudToolbarToyboxSheet(
             }
         },
         scrollableBody = true,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = archetype,
         modifier = Modifier.testTag("hud_toolbar_toybox_sheet"),
     ) {
         HudToolbarToyboxSheetBody(

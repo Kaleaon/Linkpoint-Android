@@ -172,6 +172,7 @@ internal fun parsePhysicsXml(partEl: Element): ObjectPhysicsData? {
     val frictionEl = XmlSupport.firstChildByTag(partEl, "Friction")
     val restitutionEl = XmlSupport.firstChildByTag(partEl, "Restitution")
     val gravityEl = XmlSupport.firstChildByTag(partEl, "GravityMultiplier")
+        ?: XmlSupport.firstChildByTag(partEl, "GravityModifier")
     if (shapeEl == null && densityEl == null && frictionEl == null && restitutionEl == null && gravityEl == null) {
         return null
     }
