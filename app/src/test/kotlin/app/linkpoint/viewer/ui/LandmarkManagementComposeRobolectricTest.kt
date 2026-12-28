@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,12 +17,14 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -34,6 +37,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -387,6 +391,169 @@ class LandmarkManagementComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
+    }
+
+    @Test
+    fun placesLandmarkTileCardEnforcesCompactHeightTouchTargetsAndOverflowActions() {
+        val writableItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Ahern Central Plaza",
+            assetType = 3,
+            invType = 3,
+            description = "Sandbox and welcome hub",
+            assetId = UUID.randomUUID(),
+        )
+        val libraryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Library Welcome",
+            assetType = 3,
+            invType = 3,
+            description = "Read-only",
+            assetId = UUID.randomUUID(),
+        )
+        val writableResolved = ResolvedLandmarkDestination(
+            destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 30),
+            slurl = "secondlife://Ahern/128/128/30",
+        )
+        var teleported = false
+        var toggledPin = false
+        var showedOnMap = false
+        var copiedSlurl = false
+        var sharedQr = false
+        var moved = false
+        var renamed = false
+        var deleted = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
+                Column(modifier = Modifier.width(204.dp)) {
+                    PlacesLandmarkTileCard(
+                        item = writableItem,
+                        isPinned = true,
+                        canTeleport = true,
+                        canTogglePin = true,
+                        canEdit = true,
+                        canDelete = true,
+                        canMove = true,
+                        folderPathLabel = "Landmarks / Hangouts",
+                        resolvedDestination = writableResolved,
+                        onTeleport = { teleported = true },
+                        onTogglePin = { toggledPin = true },
+                        onCopySlurl = { copiedSlurl = true },
+                        onShareSlurl = { sharedQr = true },
+                        onPreviewOnMap = { showedOnMap = true },
+                        onEdit = { renamed = true },
+                        onMove = { moved = true },
+                        onDelete = { deleted = true },
+                    )
+                    PlacesLandmarkTileCard(
+                        item = libraryItem,
+                        isPinned = false,
+                        canTeleport = false,
+                        canTogglePin = false,
+                        canEdit = false,
+                        canDelete = false,
+                        canMove = false,
+                        onTeleport = {},
+                        onTogglePin = {},
+                        onCopySlurl = {},
+                        onShareSlurl = {},
+                        onPreviewOnMap = {},
+                        onEdit = {},
+                        onMove = {},
+                        onDelete = {},
+                    )
+                }
+            }
+        }
+
+        val tileNode = composeRule.onNodeWithTag("places_landmark_row_${writableItem.id}")
+        val _ = tileNode.assertIsDisplayed().assertHasNoClickAction()
+        val libraryTileHeight = composeRule.onNodeWithTag("places_landmark_row_${libraryItem.id}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue("Compact tile card must stay under 140dp tall (actual=$libraryTileHeight)", libraryTileHeight < 140.dp)
+
+        val _ = composeRule.onNodeWithTag("places_landmark_title_${writableItem.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_landmark_coords_${writableItem.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Ahern (128, 128, 30)")
+        val _ = composeRule.onNodeWithTag("places_landmark_path_${writableItem.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Show on Map and Copy SLurl live in the overflow menu, not inline.
+        composeRule.onNodeWithTag("places_landmark_action_map_${writableItem.id}").assertDoesNotExist()
+        composeRule.onNodeWithTag("places_landmark_action_copy_slurl_${writableItem.id}").assertDoesNotExist()
+
+        // Single bottom action row: Teleport, Pin toggle, More (>= 48.dp touch targets).
+        val _ = composeRule.onNodeWithTag("places_landmark_action_teleport_${writableItem.id}")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(teleported)
+
+        val _ = composeRule.onNodeWithTag("places_pin_toggle_${writableItem.id}")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(toggledPin)
+
+        val moreBtn = composeRule.onNodeWithTag("places_landmark_more_${writableItem.id}")
+        val _ = moreBtn.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_map_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(showedOnMap)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_copy_slurl_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(copiedSlurl)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_share_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(sharedQr)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_move_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(moved)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_edit_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(renamed)
+
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_delete_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(deleted)
+
+        // Read-only / disconnected tile disables Teleport, Pin, Move, Rename, Delete while keeping Map, Copy SLurl, Share enabled.
+        val _ = composeRule.onNodeWithTag("places_landmark_action_teleport_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_pin_toggle_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_more_${libraryItem.id}").performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_map_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_copy_slurl_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_share_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_move_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_edit_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_delete_${libraryItem.id}").assertIsNotEnabled()
     }
 
     @Test
