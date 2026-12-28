@@ -505,6 +505,13 @@ internal fun ViewerHost.loginImpl(
     }
 }
 
+/**
+ * Clears session-scoped transient UI/runtime state.
+ *
+ * When [clearOutboundChat] is `false` (used by terminal-disconnect teardown after the
+ * conditional queue drain already ran), chat enqueued by a newer reconnect is preserved.
+ * Explicit [userInitiated] logout always clears the outbound chat queue.
+ */
 internal fun ViewerHost.clearSessionTransientStateImpl(
     userInitiated: Boolean,
     clearTransientUserStores: Boolean = userInitiated,
@@ -531,8 +538,6 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         clearAuditLog = true,
     )
     mcpApprovalNotifications.cancelForSessionReset()
-    // Terminal-disconnect teardown already conditionally drained the old queue;
-    // don't clear chat queued by a newer reconnect. Explicit logout always clears.
     if (userInitiated || clearOutboundChat) outboundChatQueue.clear()
     activeBeacon.value = null
     focusCameraTarget.value = null

@@ -404,6 +404,15 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaShareRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_share_restricted)
 
+    SessionNoticeReason.RlvaPayRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_pay_restricted)
+
+    SessionNoticeReason.RlvaBuyRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_buy_restricted)
+
+    SessionNoticeReason.RlvaInteractRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_interact_restricted)
+
     SessionNoticeReason.RlvaViewNoteRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_viewnote_restricted)
 

@@ -42,6 +42,7 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
@@ -467,6 +468,7 @@ fun BuildStudioSheet(
     onToggleMultiSelect: (Boolean) -> Unit = {},
     onToggleEditLinked: (Boolean) -> Unit = {},
     onSelectObject: (SimObject) -> Unit = {},
+    onFocusCamera: (CameraFocusTarget) -> Unit = { host.focusCameraTarget.value = it },
     onSelectTab: (BuildStudioTab) -> Unit = {},
     onLinkSelected: () -> Unit = {},
     onClearMultiSelect: () -> Unit = {},
@@ -703,7 +705,7 @@ fun BuildStudioSheet(
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
                 resources.getString(R.string.core_notice_rlva_viewnote_restricted)
             } else {
-                e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
+                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
             }
         } finally {
             notecardLoading = false
@@ -1402,14 +1404,20 @@ fun BuildStudioSheet(
                 }
             }
 
-            // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
+            // Compact Edit linked toggle, tappable part summary, stepper, and inline linkset outliner
             if (liveSelectedObject != null) {
                 BuildStudioEditLinkedBarHost(
+                    host = host,
                     session = session,
+                    backend = backend,
                     liveSelectedObject = liveSelectedObject,
+                    isConnected = isConnected,
+                    rlvaAllowsEdit = rlvaAllowsEdit,
                     editLinkedEnabled = editLinkedEnabled,
                     onToggleEditLinked = onToggleEditLinked,
                     onSelectObject = onSelectObject,
+                    onFocusCamera = onFocusCamera,
+                    onStatus = ::setStatus,
                 )
             }
             if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
@@ -1884,6 +1892,7 @@ fun BuildStudioSheet(
                     objectId = objId,
                 )
             },
+            translationController = host.chatTranslationController,
         )
     }
 

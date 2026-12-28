@@ -2,30 +2,47 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -41,6 +58,7 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
 @Composable
 internal fun PhototoolsCaptureTabContent(
@@ -79,6 +97,12 @@ internal fun PhototoolsCaptureTabContent(
     selectedReplayWindowSeconds: Int,
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
+    effectiveTurnaroundPreset: TurnaroundPreset = TurnaroundPreset.LOOKBOOK_4,
+    onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
+    turnaroundRlvaBlocked: Boolean = false,
+    turnaroundThermalFallback: Boolean = false,
+    selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
+    onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val capabilityLabel =
@@ -115,7 +139,6 @@ internal fun PhototoolsCaptureTabContent(
                 )
             }
         }
-    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     AdaptiveCompactEntityHeader(
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -161,6 +184,8 @@ internal fun PhototoolsCaptureTabContent(
             modifier = Modifier.linkpointPoliteStatus(),
         )
     }
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
+    PhototoolsAvatarQuickPrepCard(host = host)
     PhototoolsCaptureModeSection(
         host = host,
         deviceTier = deviceTier,
@@ -194,6 +219,12 @@ internal fun PhototoolsCaptureTabContent(
         selectedReplayWindowSeconds = selectedReplayWindowSeconds,
         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
         onShareVideoClip = onShareVideoClip,
+        effectiveTurnaroundPreset = effectiveTurnaroundPreset,
+        onSelectTurnaroundPreset = onSelectTurnaroundPreset,
+        turnaroundRlvaBlocked = turnaroundRlvaBlocked,
+        turnaroundThermalFallback = turnaroundThermalFallback,
+        selectedStudioBackdrop = selectedStudioBackdrop,
+        onSelectStudioBackdrop = onSelectStudioBackdrop,
     )
 }
 
@@ -231,6 +262,12 @@ internal fun PhototoolsCaptureModeSection(
     selectedReplayWindowSeconds: Int,
     onSelectReplayWindowSeconds: (Int) -> Unit,
     onShareVideoClip: (SavedVideoClip) -> Unit,
+    effectiveTurnaroundPreset: TurnaroundPreset = TurnaroundPreset.LOOKBOOK_4,
+    onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
+    turnaroundRlvaBlocked: Boolean = false,
+    turnaroundThermalFallback: Boolean = false,
+    selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
+    onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val recordingOrBusy = rememberVideoRecordingBusyState(
@@ -264,6 +301,13 @@ internal fun PhototoolsCaptureModeSection(
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
             modifier = chipModifier.testTag("phototools_mode_lens"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.TURNAROUND,
+            enabled = !capturing && !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.TURNAROUND) },
+            label = { Text(stringResource(R.string.phototools_mode_turnaround)) },
+            modifier = chipModifier.testTag("phototools_mode_turnaround"),
         )
     }
     when (captureMode) {
@@ -343,6 +387,126 @@ internal fun PhototoolsCaptureModeSection(
                 onSelectGuideMode = onSelectCompositionGuideMode,
                 showAspectFrameMask = showAspectFrameMask,
                 onToggleAspectFrameMask = onToggleAspectFrameMask,
+            )
+        }
+
+        PhototoolsCaptureMode.TURNAROUND -> {
+            PhototoolsTurnaroundSection(
+                effectivePreset = effectiveTurnaroundPreset,
+                onSelectPreset = onSelectTurnaroundPreset,
+                rlvaBlocked = turnaroundRlvaBlocked,
+                thermalFallbackActive = turnaroundThermalFallback,
+                selectedBackdrop = selectedStudioBackdrop,
+                onSelectBackdrop = onSelectStudioBackdrop,
+                allowedSnapshotFormats = allowedSnapshotFormats,
+                effectiveSnapshotFormat = effectiveSnapshotFormat,
+                onSelectFormat = onSelectFormat,
+                capturing = capturing,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhototoolsTurnaroundSection(
+    effectivePreset: TurnaroundPreset,
+    onSelectPreset: (TurnaroundPreset) -> Unit,
+    rlvaBlocked: Boolean,
+    thermalFallbackActive: Boolean,
+    selectedBackdrop: StudioBackdropMode,
+    onSelectBackdrop: (StudioBackdropMode) -> Unit,
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    capturing: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
+
+    if (rlvaBlocked) {
+        Text(
+            text = stringResource(R.string.phototools_turnaround_rlva_blocked),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.error,
+            modifier = Modifier
+                .testTag("phototools_turnaround_rlva_blocked")
+                .linkpointPoliteStatus(),
+        )
+    }
+
+    if (thermalFallbackActive) {
+        Text(
+            text = stringResource(R.string.phototools_turnaround_thermal_fallback),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+            modifier = Modifier
+                .testTag("phototools_turnaround_thermal_fallback")
+                .linkpointPoliteStatus(),
+        )
+    }
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_preset_title))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        for (preset in TurnaroundPreset.entries) {
+            val labelRes = when (preset) {
+                TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
+                TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
+                TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
+            }
+            val presetEnabled = !capturing && (!thermalFallbackActive || preset == TurnaroundPreset.LOOKBOOK_4)
+            ThemedChip(
+                selected = effectivePreset == preset,
+                enabled = presetEnabled,
+                onClick = { onSelectPreset(preset) },
+                label = { Text(stringResource(labelRes)) },
+                modifier = chipModifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}"),
+            )
+        }
+    }
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        val quickBackdrops = listOf(
+            StudioBackdropMode.WORLD,
+            StudioBackdropMode.STUDIO_WHITE,
+            StudioBackdropMode.STUDIO_BLACK,
+            StudioBackdropMode.CHROMA_GREEN,
+            StudioBackdropMode.SOFT_SLATE,
+        )
+        for (backdrop in quickBackdrops) {
+            ThemedChip(
+                selected = selectedBackdrop == backdrop,
+                enabled = !capturing,
+                onClick = { onSelectBackdrop(backdrop) },
+                label = { Text(backdrop.label) },
+                modifier = chipModifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}"),
+            )
+        }
+    }
+
+    val turnaroundFormats = allowedSnapshotFormats.filter {
+        it == SnapshotFormat.PNG || it == SnapshotFormat.JPEG
+    }.ifEmpty { listOf(SnapshotFormat.PNG, SnapshotFormat.JPEG) }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        for (fmt in turnaroundFormats) {
+            ThemedChip(
+                selected = effectiveSnapshotFormat == fmt,
+                enabled = !capturing,
+                onClick = { onSelectFormat(fmt) },
+                label = { Text(fmt.label) },
+                modifier = chipModifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}"),
             )
         }
     }
@@ -477,6 +641,106 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onRecordCameraRail = recordCameraRailAction,
         onStopCameraRail = stopCameraRailAction,
         onOpenPoser = { activeTool = ActiveWorldTool.POSER },
+        selectedTurnaroundPreset = selectedTurnaroundPreset,
+        onSelectTurnaroundPreset = { selectedTurnaroundPreset = it },
+        capturingTurnaround = capturingTurnaround,
+        onCaptureTurnaround = { triggerTurnaroundCapture() },
+        onCancelTurnaround = { cancelTurnaroundCapture() },
         modifier = modifier,
     )
+}
+
+@Composable
+internal fun PhototoolsAvatarQuickPrepCard(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
+    var rebakeSent by remember { mutableStateOf(false) }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("phototools_avatar_controls_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.phototools_avatar_controls_title),
+                fillMaxWidth = true,
+            )
+            AdaptiveContentActionRow(
+                content = {
+                    Text(
+                        text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("phototools_hover_height_value"),
+                    )
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                        enabled = abs(localHoverHeight) > 0.004f,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_hover_height_reset"),
+                    ) {
+                        Text(stringResource(R.string.hover_height_reset))
+                    }
+                },
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_cam_section_hover),
+                value = localHoverHeight.coerceIn(-2.0f, 2.0f),
+                onValueChange = { next ->
+                    val snapped = if (abs(next) < 0.015f) 0f else next
+                    host.setLocalHoverHeight(snapped)
+                },
+                valueRange = -2.0f..2.0f,
+                valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
+                showHeader = false,
+                sliderModifier = Modifier.testTag("phototools_hover_height_slider"),
+            )
+            ThemedButton(
+                onClick = {
+                    val _ = runCatching { host.session.rebakeAvatarTextures() }
+                    rebakeSent = true
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_force_rebake"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(look.densityTokens.listSpacing))
+                Text(stringResource(R.string.phototools_avatar_force_rebake))
+            }
+            if (rebakeSent) {
+                Text(
+                    text = stringResource(R.string.phototools_avatar_rebake_sent),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("phototools_rebake_status"),
+                )
+            }
+        }
+    }
 }

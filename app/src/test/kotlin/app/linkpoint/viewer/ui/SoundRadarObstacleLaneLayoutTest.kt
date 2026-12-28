@@ -684,4 +684,53 @@ class SoundRadarObstacleLaneLayoutTest {
             }
         }
     }
+
+    @Test
+    fun hingeObstacleRectAvoidsVerticalBookAndHorizontalTabletopHinges() {
+        val flatObstacle = resolveSoundRadarHingeObstacleRect(
+            posture = WindowPostureState.FLAT,
+            viewportWidthDp = 720f,
+            viewportHeightDp = 900f,
+            density = 1f,
+        )
+        assertEquals("FLAT posture should not emit a hinge obstacle", null, flatObstacle)
+
+        // BOOK posture with zero-width soft fold still produces a non-empty hinge obstacle via min hinge gap
+        val bookSoftFold = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 360, top = 0, right = 360, bottom = 900),
+            isSeparating = true,
+        )
+        val bookObstacle = resolveSoundRadarHingeObstacleRect(
+            posture = bookSoftFold,
+            viewportWidthDp = 720f,
+            viewportHeightDp = 900f,
+            density = 1f,
+        )
+        assertTrue("BOOK posture must produce a positive-width hinge obstacle", bookObstacle != null && bookObstacle.width > 0f && bookObstacle.height == 900f)
+
+        val bookObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = 720f,
+            viewportHeightDp = 900f,
+            hingeObstacleBounds = bookObstacle,
+        )
+        assertTrue("collectSoundRadarHudObstacles must include hingeObstacleBounds", bookObstacles.contains(bookObstacle))
+
+        // TABLETOP posture produces a horizontal hinge obstacle spanning the viewport width
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        val tabletopObstacle = resolveSoundRadarHingeObstacleRect(
+            posture = tabletopPosture,
+            viewportWidthDp = 720f,
+            viewportHeightDp = 900f,
+            density = 1f,
+        )
+        assertTrue(
+            "TABLETOP posture must produce a horizontal hinge obstacle",
+            tabletopObstacle != null && tabletopObstacle.top <= 440f && tabletopObstacle.bottom >= 460f && tabletopObstacle.width == 720f,
+        )
+    }
 }

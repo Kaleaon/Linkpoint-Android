@@ -259,9 +259,10 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf(firstPrim.localId), state.selectedLocalIds)
-        val chip = composeRule.onNodeWithTag("offline_build_prim_chip_${firstPrim.localId}")
-        val _ = chip.performScrollTo()
-        val _ = chip.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("offline_build_outliner_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val row = composeRule.onNodeWithTag("build_linkset_outliner_row_${firstPrim.localId}")
+        val _ = row.assertIsSelected()
 
         // Focus Selection frames firstPrim; Reset View resets camera.
         val focusButton = composeRule.onNodeWithTag("offline_build_viewport_focus_selection")

@@ -268,11 +268,6 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
             } else {
                 null
             }
-            val bookTopHeaderClampedWidthDp = if (bookTopHeaderMaxWidthDp != null) {
-                (lcarsViewportWidth - bookTopHeaderMaxWidthDp).coerceAtLeast(0.dp)
-            } else {
-                0.dp
-            }
             val lcarsTopBarFrame: @Composable () -> Unit = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -302,7 +297,6 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                             trailingActions = {
                                 HeaderActionIcons(
                                     state = state,
-                                    reservedLeadingWidthDp = bookTopHeaderClampedWidthDp,
                                 )
                             },
                         )
@@ -345,7 +339,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                     val wideElbowReservedWidth = spineWidth + wideElbowInnerRadius + panelGap
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = wideElbowReservedWidth + bookTopHeaderClampedWidthDp,
+                                        reservedLeadingWidthDp = wideElbowReservedWidth,
                                     )
                                 },
                             )
@@ -399,7 +393,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = lcarsLeadingReservedWidth + bookTopHeaderClampedWidthDp,
+                                        reservedLeadingWidthDp = lcarsLeadingReservedWidth,
                                     )
                                 },
                             )
