@@ -47,7 +47,6 @@
 #      (<module>/src/<variant>/res/**/*.xml), and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
 #      and per-locale duplicate keys across app/ and wear/ resource catalogs via
-#      tools/ci/check_android_string_escapes.py and
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
@@ -114,7 +113,6 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
-    "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_file_size.py"
@@ -816,7 +814,6 @@ if (repo_root / "wear/build.gradle.kts").is_file():
     xml_localization_args.append("--require-wear")
 
 for script_name, args in (
-    ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
     ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
     ("check_revyl_config.py", ["--repo-root", repo_root_str]),
     ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
