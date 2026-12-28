@@ -112,7 +112,7 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_inventory").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("more_item_nav_map").performScrollTo().assertIsDisplayed()
 
-        // Apply EXPLORER preset -> Map, Inventory, and People appear in compact bar, Radar and Groups are absent.
+        // Apply EXPLORER preset -> Map, Inventory, and People appear in compact bar; Radar & Groups stay absent.
         composeRule.runOnUiThread {
             host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
         }
@@ -141,15 +141,15 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         host.resetNavigationLayoutSettings()
         mountMain()
 
-        // Default wide rail projects the 6-item PRIMARY_ITEMS.
+        // Default wide rail projects 6-item PRIMARY_ITEMS (Chat, Friends, Map, World, Inventory, More).
         val _ = composeRule.onNodeWithTag("nav_tab_map").assertExists()
         val _ = composeRule.onNodeWithTag("nav_tab_inventory").assertExists()
         composeRule.onAllNodesWithTag("nav_tab_groups").assertCountEquals(0)
         composeRule.onAllNodesWithTag("nav_tab_outfits").assertCountEquals(0)
 
-        // Apply SOCIAL preset -> custom wide rail surfaces all 12 destinations including Groups and Outfits.
+        // Apply EXPLORER preset -> custom wide rail projects all 12 visible canonical destinations.
         composeRule.runOnUiThread {
-            host.applyNavigationLayoutPreset(NavigationLayoutPreset.SOCIAL)
+            host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("nav_tab_groups").assertExists()
@@ -168,7 +168,7 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_world").assertExists()
         val _ = composeRule.onNodeWithTag("nav_tab_more").assertExists()
 
-        // Reset restores DEFAULT 6-item PRIMARY_ITEMS in the live wide rail.
+        // Reset restores the default 6-item PRIMARY_ITEMS wide rail.
         composeRule.runOnUiThread {
             host.resetNavigationLayoutSettings()
         }
@@ -201,7 +201,7 @@ class RootNavigationLayoutProjectionComposeRobolectricTest {
             now = Instant.parse("2026-12-27T12:00:00Z"),
         )
 
-        // Reset back to Default and confirm 6-item PRIMARY_ITEMS returns in live shell.
+        // Reset back to Default and confirm 6-item PRIMARY_ITEMS wide rail returns in live shell.
         composeRule.runOnUiThread {
             host.resetNavigationLayoutSettings()
         }

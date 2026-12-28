@@ -97,7 +97,12 @@ internal fun SettingsNavigationLayoutPanel(
         keypadActive = LocalKeypadMode.current.isKeypadActive,
     ),
     useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
-    renderedNavChromeMode: RenderedNavChromeMode? = null,
+    renderedNavChromeMode: RenderedNavChromeMode = resolveRenderedNavChromeMode(
+        effectiveNavChrome = effectiveNavChrome,
+        useStartRail = useWideRail,
+        isUltraCompact = false,
+        suppressPspPivotStrip = false,
+    ),
 ) {
     val navLayout by host.navigationLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -166,25 +171,24 @@ internal fun NavigationLayoutEditorContent(
         keypadActive = LocalKeypadMode.current.isKeypadActive,
     ),
     useWideRail: Boolean = currentLinkpointWindowClass().useWideRail,
-    renderedNavChromeMode: RenderedNavChromeMode? = null,
+    renderedNavChromeMode: RenderedNavChromeMode = resolveRenderedNavChromeMode(
+        effectiveNavChrome = effectiveNavChrome,
+        useStartRail = useWideRail,
+        isUltraCompact = false,
+        suppressPspPivotStrip = false,
+    ),
 ) {
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val activeLayout = LocalLinkpointLayout.current
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
-    val resolvedChromeMode = renderedNavChromeMode ?: resolveRenderedNavChromeMode(
-        effectiveNavChrome = effectiveNavChrome,
-        useStartRail = useWideRail,
-        isUltraCompact = false,
-        suppressPspPivotStrip = false,
-    )
-    val previewMode = resolveNavigationLayoutPreviewMode(resolvedChromeMode)
+    val previewMode = resolveNavigationLayoutPreviewMode(renderedNavChromeMode)
     val projection = remember(normalized) { normalized.toProjection() }
-    val previewDestinations = remember(projection, resolvedChromeMode) {
+    val previewDestinations = remember(projection, renderedNavChromeMode) {
         resolveVisibleNavDestinations(
             navLayout = projection,
-            chromeMode = resolvedChromeMode,
+            chromeMode = renderedNavChromeMode,
         )
     }
     val activePreviewKeys = remember(previewDestinations) {
