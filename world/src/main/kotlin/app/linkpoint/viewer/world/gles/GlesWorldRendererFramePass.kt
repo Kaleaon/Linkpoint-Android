@@ -345,6 +345,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             allowScreenSpaceOverlays = false,
         )
         val cubemapViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
+        _visionSphere3dDepthActive.value = false
         lastPostPassTelemetry.update(
             usePostComposite = false,
             toneMapper = grade.toneMapper,
@@ -417,6 +418,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             allowScreenSpaceOverlays = false,
         )
         val stereoViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
+        _visionSphere3dDepthActive.value = false
         lastPostPassTelemetry.update(
             usePostComposite = false,
             toneMapper = grade.toneMapper,
@@ -486,6 +488,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         val activeAdaptiveExposure = adaptiveExposureEnabled
         val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
         val depthTexUnsupported = post?.isDepthTexUnsupported == true
+        val wantVisionSphere = isVisionSphereRenderActive()
+        val wantVisionSphereDepth = wantVisionSphere && isEs3 && !fboBroken && !depthTexUnsupported
         val gradeToneMapperActive =
             grade.toneMapper != ToneMapperCurve.NEUTRAL ||
                 (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.let { it.toneMapper != ToneMapperCurve.NEUTRAL } == true)
@@ -502,6 +506,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             depthTexUnsupported = depthTexUnsupported,
             toneMapperActive = gradeToneMapperActive,
             adaptiveExposureEv = adaptiveExposureEv,
+            visionSphereActive = wantVisionSphere,
         )
         val wantOffscreenPost = postBloomProgram != null
         val wantBloom = wantOffscreenPost && aurora.bloomEnabled
@@ -559,7 +564,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = thermalThrottling,
         )
-        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth
+        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth
         val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
@@ -579,6 +584,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantSsao = wantSsao,
                 wantSsr = wantSsr,
                 wantParticleDepthSnapshot = wantParticleSoftDepth || wantGodRaysDepth,
+                wantVisionSphereDepth = wantVisionSphereDepth,
             ) == true
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
@@ -665,6 +671,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             } else {
                 null
             }
+            val visionSphereState = rlvaVisionSphere
             post.finishAndComposite(
                 program = postBloomProgram,
                 viewportWidth = viewportWidth,
@@ -684,6 +691,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 referenceGrade = resolvedGrade.referenceGrade,
                 splitWipeEnabled = resolvedGrade.splitWipeEnabled,
                 splitWipeRatio = resolvedGrade.splitRatio,
+                visionSphere = visionSphereState,
+                visionSphereEnabled = wantVisionSphere,
+                visionSphereOriginView = GlesPostBloomPass.resolveVisionSphereOriginView(visionSphereState, viewMat, lastAvatarHeadWorld),
             )
         } else if (usingOffscreen) {
             post.finishAndBlitToDefault(
@@ -694,6 +704,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         val glesViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
         val glesViewFogIblColor = glesViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f
         val livePostCompositeActive = usePostComposite && post.lastCompositeExecuted
+        _visionSphere3dDepthActive.value = wantVisionSphere && livePostCompositeActive && post.isSceneDepthTexAllocated
         val liveBloomActive = livePostCompositeActive && post.lastBloomExecuted
         lastPostPassTelemetry.update(
             usePostComposite = livePostCompositeActive,
@@ -879,6 +890,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             ) {
                 val reflCamPos = reflectionCulling.reflCamPos
                 val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
+                val suppressReflUnderwaterFog =
+                    GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], reflCamPos[2], lighting.waterHeight)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                 GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -904,6 +917,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         lightPosRange = lightPosRangeBuf,
                         lightColorInt = lightColorIntBuf,
                         waterClipZ = reflectionClipZ,
+                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                     )
                 }
                 if (effectiveFilter.showSky && !studioOverride) {
@@ -937,6 +951,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         skyIbl = skyIblManager,
                         iblAmbiance = localProbeAmbiance.currentAmbiance,
                         waterClipZ = reflectionClipZ,
+                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                     )
                 }
                 GLES20.glDisable(GLES20.GL_BLEND)
@@ -976,6 +991,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                     viewProj = reflectionCulling.reflViewProjMat,
                     batches = reflOpaqueBatches,
                     counters = frameCounters,
+                    suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                 )
                 if (reflTransparent.isNotEmpty()) {
                     GLES20.glEnable(GLES20.GL_BLEND)
@@ -995,6 +1011,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             cameraPos = reflCamPos,
                             viewProj = reflectionCulling.reflViewProjMat,
                             counters = frameCounters,
+                            suppressUnderwaterCamFog = suppressReflUnderwaterFog,
                         )
                     } finally {
                         GLES20.glDepthMask(true)
@@ -1026,6 +1043,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                     lightPosRange = lightPosRangeBuf,
                     lightColorInt = lightColorIntBuf,
                     waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                    suppressUnderwaterCamFog = false,
                 )
             }
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -1349,6 +1367,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                         GLES20.glDepthFunc(GLES20.GL_LESS)
                         GLES20.glDepthMask(true)
+                        val suppressMirrorUnderwaterFog =
+                            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], mirrorPass.mirrorCamPos[2], lighting.waterHeight)
                         if (es3Pipeline && uniformBuffers.isReady) {
                             uniformBuffers.uploadFrame(
                                 viewProj = mirrorPass.mirrorViewProjMat,
@@ -1370,6 +1390,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 lightPosRange = lightPosRangeBuf,
                                 lightColorInt = lightColorIntBuf,
                                 waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                                suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                             )
                         }
                         if (effectiveFilter.showSky && !studioOverride) {
@@ -1403,6 +1424,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 skyIbl = skyIblManager,
                                 iblAmbiance = localProbeAmbiance.currentAmbiance,
                                 waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                                suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                             )
                         }
                         GLES20.glDisable(GLES20.GL_BLEND)
@@ -1442,6 +1464,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             viewProj = mirrorPass.mirrorViewProjMat,
                             batches = mirrorOpaqueBatches,
                             counters = frameCounters,
+                            suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
                             env.drawWater(
@@ -1466,6 +1489,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 planarReflectionMaxLod = 0f,
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                                 counters = frameCounters,
+                                underwaterCameraZ = viewCamPos[2],
                             )
                         }
                         if (mirrorTransparent.isNotEmpty()) {
@@ -1486,6 +1510,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                     cameraPos = mirrorPass.mirrorCamPos,
                                     viewProj = mirrorPass.mirrorViewProjMat,
                                     counters = frameCounters,
+                                    suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                                 )
                             } finally {
                                 GLES20.glDepthMask(true)
@@ -1520,6 +1545,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             lightPosRange = lightPosRangeBuf,
                             lightColorInt = lightColorIntBuf,
                             waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                            suppressUnderwaterCamFog = false,
                         )
                     }
                     GLES20.glEnable(GLES20.GL_DEPTH_TEST)

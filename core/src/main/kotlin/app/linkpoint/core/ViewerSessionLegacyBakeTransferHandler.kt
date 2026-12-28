@@ -8,6 +8,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
@@ -425,7 +426,16 @@ internal fun ViewerSession.scheduleLegacyBake(isRebake: Boolean, forcedRebakeInd
     if (_state.value != ConnectionState.CONNECTED) return
     val c = circuit ?: return
     val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() || secureSessionId != Messages.NULL_UUID
-    when (val outcome = legacyBakeTracker.scheduleOrDefer(isRebake, forcedRebakeIndices, wornWearables.value.isEmpty(), hasUploadCap) { buildTrackedLegacyBake(it) }) {
+    val hasPopulatedAppearance = isSelfAppearancePopulatedForLegacySync(scene.avatarAppearance(selfId))
+    when (
+        val outcome = legacyBakeTracker.scheduleOrDefer(
+            isRebake = isRebake,
+            forcedRebakeIndices = forcedRebakeIndices,
+            allowEmptyFastPath = wornWearables.value.isEmpty(),
+            hasUploadCap = hasUploadCap,
+            hasPopulatedAppearance = hasPopulatedAppearance,
+        ) { buildTrackedLegacyBake(it) }
+    ) {
         LegacyBakeTracker.ScheduleOutcome.Deferred -> Unit
 
         is LegacyBakeTracker.ScheduleOutcome.EmptyFastPath -> {
@@ -442,16 +452,51 @@ internal fun ViewerSession.scheduleLegacyBake(isRebake: Boolean, forcedRebakeInd
     }
 }
 
-private suspend fun ViewerSession.performLegacyBake(
+private sealed interface PopulatedAppearanceWaitResult {
+    data class Populated(val appearance: AvatarAppearanceState) : PopulatedAppearanceWaitResult
+    data object Aborted : PopulatedAppearanceWaitResult
+}
+
+private suspend fun ViewerSession.awaitPopulatedSelfAppearanceForLegacyBake(
+    agentId: UUID,
+    expectedRegionGeneration: Long,
+    expectedCircuit: Circuit,
+    expectedSessionId: UUID,
+): AvatarAppearanceState? {
+    val result = combine(
+        scene.observeAvatarAppearance(agentId),
+        state,
+        appearanceBakeCoordinator.regionGenerationFlow,
+    ) { observedAppearance, connState, regionGen ->
+        when {
+            connState != ConnectionState.CONNECTED ||
+                regionGen != expectedRegionGeneration ||
+                circuit !== expectedCircuit ||
+                agentIdBacking != agentId ||
+                sessionIdBacking != expectedSessionId -> PopulatedAppearanceWaitResult.Aborted
+
+            isSelfAppearancePopulatedForLegacySync(observedAppearance) ->
+                PopulatedAppearanceWaitResult.Populated(observedAppearance!!)
+
+            else -> null
+        }
+    }.first { it != null }
+    return (result as? PopulatedAppearanceWaitResult.Populated)?.appearance
+}
+
+internal suspend fun ViewerSession.performLegacyBake(
     forcedRebakeIndices: Set<Int>,
     visualParamsOverride: ByteArray? = null,
     parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+    expectedRegionGeneration: Long = appearanceBakeCoordinator.currentRegionGeneration(),
 ) {
-    val c = circuit ?: return
-    if (_state.value != ConnectionState.CONNECTED) return
+    val c = circuit ?: throw CancellationException("Legacy appearance bake aborted: no active circuit.")
+    if (_state.value != ConnectionState.CONNECTED) {
+        throw CancellationException("Legacy appearance bake aborted: session is not connected.")
+    }
     val bakeAgent = agentId
     val bakeSession = sessionId
-    val bakeRegionGeneration = appearanceBakeCoordinator.currentRegionGeneration()
+    val bakeRegionGeneration = expectedRegionGeneration
     val bakeContext = currentCoroutineContext()
     val wearablesSnapshot = HashMap(wornWearables.value)
     val appearance = scene.avatarAppearance(bakeAgent)
@@ -460,10 +505,13 @@ private suspend fun ViewerSession.performLegacyBake(
     fun sameRegion(): Boolean = circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
         _state.value == ConnectionState.CONNECTED
 
-    fun requirePublication(publish: () -> Unit = {}) {
+    fun requirePublication(
+        expectedAuthoritativeGeneration: Long = authoritativeGeneration,
+        publish: () -> Unit = {},
+    ) {
         bakeContext.ensureActive()
         val accepted = appearanceBakeCoordinator.withCurrentRegionGeneration(bakeRegionGeneration) {
-            sameRegion() && scene.withAuthoritativeBakeGeneration(bakeAgent, authoritativeGeneration) {
+            sameRegion() && scene.withAuthoritativeBakeGeneration(bakeAgent, expectedAuthoritativeGeneration) {
                 bakeContext.ensureActive()
                 publish()
             }
@@ -474,18 +522,45 @@ private suspend fun ViewerSession.performLegacyBake(
         }
     }
     val existingParams = appearance?.persistedVisualParams
+    val hasVisualParamsOverride = visualParamsOverride != null && visualParamsOverride.isNotEmpty()
     var params = when {
-        visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
+        hasVisualParamsOverride -> visualParamsOverride.copyOf()
         existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
         else -> VisualParams.defaultParams()
     }
 
-    // If no wearables are known yet and no explicit rebake was requested (or no upload transport is available),
-    // preserve the simulator-cached baked TextureEntry instead of overwriting it with empty bake slots.
+    // If no wearables are known yet and no explicit rebake was requested (or no upload transport is available,
+    // or self appearance is not yet populated), preserve the simulator-cached baked TextureEntry instead of
+    // overwriting it with empty bake slots or default Ruth parameters.
     val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
         secureSessionId != Messages.NULL_UUID
-    if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
-        sendAgentSetAppearance(params)
+    val selfAppearancePopulated = isSelfAppearancePopulatedForLegacySync(appearance)
+    if (wearablesSnapshot.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap || (!hasVisualParamsOverride && !selfAppearancePopulated))) {
+        if (hasVisualParamsOverride || selfAppearancePopulated) {
+            requirePublication {
+                sendAgentSetAppearance(params)
+            }
+            return
+        }
+        val awaitedAppearance = awaitPopulatedSelfAppearanceForLegacyBake(
+            agentId = bakeAgent,
+            expectedRegionGeneration = bakeRegionGeneration,
+            expectedCircuit = c,
+            expectedSessionId = bakeSession,
+        )
+        if (awaitedAppearance == null) {
+            bakeContext.ensureActive()
+            throw CancellationException("Deferred legacy appearance sync cancelled before self appearance populated.")
+        }
+        val populatedAppearance = scene.avatarAppearance(bakeAgent)
+        if (!isSelfAppearancePopulatedForLegacySync(populatedAppearance)) {
+            bakeContext.ensureActive()
+            throw LegacyBakeSupersededException()
+        }
+        val populatedParams = populatedAppearance!!.persistedVisualParams.copyOf()
+        requirePublication(expectedAuthoritativeGeneration = populatedAppearance.authoritativeBakeGeneration) {
+            sendAgentSetAppearance(populatedParams)
+        }
         return
     }
 

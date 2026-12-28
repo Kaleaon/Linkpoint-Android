@@ -699,13 +699,14 @@ internal object GlesTerrainAndWaterShaders {
                 vec3 lit = envDiff + envSpec + direct + emissive;
 
                 vec3 finalCol;
-                if (vWorldPos.z <= uWaterHeight) {
+                if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
                     finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                } else if (uCameraPos.z > uWaterHeight) {
+                } else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {
                     ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
                     ${d.highp} float dist = length(toFrag);
                     vec3 viewRay = toFrag / max(dist, 0.001);
-                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                    ${d.highp} float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;
+                    float heightAtten = exp(-max(vWorldPos.z - fogCamZ, 0.0) * max(uFogHeightFalloff, 0.0));
                     float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
                     float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
                     vec3 fogTint = mix(fogLin, srgbToLinear(uFogInscatterColor), sunScatter);
@@ -771,6 +772,7 @@ internal object GlesTerrainAndWaterShaders {
             uniform vec3 uWaterFogColor;
             uniform float uWaterFogDensity;
             uniform float uWaterFogKS;
+            uniform float uSuppressUnderwaterCamFog;
             uniform ${d.highp} vec3 uCameraPos;
             ${pointLightAttenuationSnippet("            ")}
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = false)}
@@ -864,13 +866,14 @@ internal object GlesTerrainAndWaterShaders {
                 vec3 lit = albedo * accum + emissive;
 
                 vec3 finalCol;
-                if (vWorldPos.z <= uWaterHeight) {
+                if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
                     finalCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                } else if (uCameraPos.z > uWaterHeight) {
+                } else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {
                     ${d.highp} vec3 toFrag = vWorldPos - uCameraPos;
                     ${d.highp} float dist = length(toFrag);
                     vec3 viewRay = toFrag / max(dist, 0.001);
-                    float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                    ${d.highp} float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;
+                    float heightAtten = exp(-max(vWorldPos.z - fogCamZ, 0.0) * max(uFogHeightFalloff, 0.0));
                     float fogFactor = clamp((1.0 - exp(-max(dist - 28.0, 0.0) * max(uFogDensity, 0.0015))) * heightAtten, 0.0, 0.82);
                     float sunScatter = pow(max(dot(viewRay, lDir), 0.0), 6.0) * 0.35;
                     vec3 fogTint = mix(uFogColor, uFogInscatterColor, sunScatter);
