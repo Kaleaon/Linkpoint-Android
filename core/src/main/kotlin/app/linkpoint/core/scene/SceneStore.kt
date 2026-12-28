@@ -126,8 +126,20 @@ class SceneStore(
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
+    private val _revision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter mirroring [version] as a flow, incremented
+     * non-blockingly whenever the set or any object changes (including
+     * texture-free motion updates that [structuralRevision] excludes).
+     */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     @Volatile var version: Long = 0
-        internal set
+        internal set(value) {
+            field = value
+            _revision.value = value
+        }
 
     @Volatile var structuralVersion: Long = 0
         private set
