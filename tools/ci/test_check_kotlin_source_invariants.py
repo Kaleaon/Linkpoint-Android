@@ -3624,6 +3624,46 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
             self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
 
+    def test_wear_semantic_token_invariants_reject_raw_colors_bare_theme_and_dp_literals(self) -> None:
+        from ui_semantic_token_invariants import find_wear_semantic_token_violations
+
+        offending = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample() {\n"
+            "    MaterialTheme {\n"
+            "        val c = Color(0xFF4CAF50)\n"
+            "        val pad = 10.dp\n"
+            "        materialScope(context = ctx, deviceConfiguration = params) {\n"
+            "            DimensionBuilders.dp(6f)\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_wear_semantic_token_violations(
+            offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 5, msg=f"Expected 5 Wear violations, got: {violations}")
+
+        clean = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample(palette: WearResolvedPalette) {\n"
+            "    LinkpointWearTheme(paletteKey = palette.paletteKey) {\n"
+            "        val pad = WearSpacingTokens.ListItemSpacing\n"
+            "        materialScope(context = ctx, deviceConfiguration = params, defaultColorScheme = wearProtoLayoutColorScheme(palette)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(clean, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"
+            ),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
