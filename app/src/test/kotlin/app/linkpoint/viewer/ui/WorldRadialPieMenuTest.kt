@@ -314,6 +314,12 @@ class WorldRadialPieMenuTest {
                     glassEnabled = true,
                 )
                 assertEquals(
+                    "${pack.key}/${palette.key} frosted activeStroke must be opaque calibrated token",
+                    1f,
+                    frostedColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
                     "${pack.key}/${palette.key} frosted inactiveStroke must be opaque calibrated token",
                     1f,
                     frostedColors.inactiveStroke.alpha,
@@ -325,6 +331,13 @@ class WorldRadialPieMenuTest {
                     frostedColors.inactiveText.alpha,
                     0.0001f,
                 )
+                val activeStrokeRatio = ColorContrast.contrastRatio(
+                    frostedColors.activeStroke,
+                    frostedColors.activeFill.copy(alpha = 1f),
+                )
+                if (activeStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} frosted activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < 3.0:1"
+                }
 
                 val baseTint = if (look.paletteOverlayEnabled) {
                     ColorContrast.applyLiquidGlassOverlayTint(
@@ -360,7 +373,7 @@ class WorldRadialPieMenuTest {
                     }
                 }
 
-                // Glass disabled on frosted packs falls back to opaque fill and standard non-glass tokens
+                // Glass disabled on frosted packs falls back to opaque fills and calibrated opaque chrome strokes
                 val fallbackColors = resolveRadialPieSliceColors(
                     colorScheme = cs,
                     extra = extra,
@@ -368,7 +381,32 @@ class WorldRadialPieMenuTest {
                     glassEnabled = false,
                 )
                 assertEquals(1f, fallbackColors.inactiveFill.alpha, 0.0001f)
-                assertEquals(cs.onSurface.copy(alpha = 0.16f), fallbackColors.inactiveStroke)
+                assertEquals(
+                    "${pack.key}/${palette.key} fallback inactiveStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} fallback activeStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val fallbackInactiveStrokeRatio = ColorContrast.contrastRatio(
+                    fallbackColors.inactiveStroke,
+                    fallbackColors.inactiveFill.copy(alpha = 1f),
+                )
+                if (fallbackInactiveStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} fallback inactiveStroke=${"%.2f".format(fallbackInactiveStrokeRatio)}:1 < 3.0:1"
+                }
+                val fallbackActiveStrokeRatio = ColorContrast.contrastRatio(
+                    fallbackColors.activeStroke,
+                    fallbackColors.activeFill.copy(alpha = 1f),
+                )
+                if (fallbackActiveStrokeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${pack.key}/${palette.key} fallback activeStroke=${"%.2f".format(fallbackActiveStrokeRatio)}:1 < 3.0:1"
+                }
                 assertEquals(cs.onSurface, fallbackColors.inactiveText)
             }
         }
@@ -391,6 +429,7 @@ class WorldRadialPieMenuTest {
             look = look,
             glassEnabled = true,
         )
+        assertEquals(cs.onPrimaryContainer.copy(alpha = 0.28f), metroColors.activeStroke)
         assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
         assertEquals(cs.onSurface, metroColors.inactiveText)
     }
@@ -417,6 +456,19 @@ class WorldRadialPieMenuTest {
                     glassEnabled = true,
                     highContrast = true,
                 )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC frosted activeStroke must be opaque calibrated token",
+                    1f,
+                    colors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val activeStrokeRatio = ColorContrast.contrastRatio(
+                    colors.activeStroke,
+                    colors.activeFill.copy(alpha = 1f),
+                )
+                if (activeStrokeRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC frosted activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < 4.5:1"
+                }
 
                 val baseTint = if (look.paletteOverlayEnabled) {
                     ColorContrast.applyLiquidGlassOverlayTint(
@@ -451,6 +503,40 @@ class WorldRadialPieMenuTest {
                     if (textRatio < 7.0 - 0.01) {
                         failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 7.0:1"
                     }
+                }
+
+                val fallbackColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = false,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC fallback inactiveStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} HC fallback activeStroke must be opaque calibrated token",
+                    1f,
+                    fallbackColors.activeStroke.alpha,
+                    0.0001f,
+                )
+                val fallbackInactiveRatio = ColorContrast.contrastRatio(
+                    fallbackColors.inactiveStroke,
+                    fallbackColors.inactiveFill.copy(alpha = 1f),
+                )
+                if (fallbackInactiveRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC fallback inactiveStroke=${"%.2f".format(fallbackInactiveRatio)}:1 < 4.5:1"
+                }
+                val fallbackActiveRatio = ColorContrast.contrastRatio(
+                    fallbackColors.activeStroke,
+                    fallbackColors.activeFill.copy(alpha = 1f),
+                )
+                if (fallbackActiveRatio < 4.5 - 0.01) {
+                    failures += "${pack.key}/${palette.key} HC fallback activeStroke=${"%.2f".format(fallbackActiveRatio)}:1 < 4.5:1"
                 }
             }
         }
