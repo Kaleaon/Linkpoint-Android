@@ -20,7 +20,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 2494
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 2262
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2492
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt 2132
-app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 2948
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 2079
 app/src/main/kotlin/app/linkpoint/viewer/ui/NonWorldDetailInspectors.kt 2063
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 2957
@@ -44,7 +43,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3580
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2320
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2440
@@ -68,7 +66,6 @@ viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
 viewer-host/src/main/kotlin/app/linkpoint/viewer/McpSessionBridgeImpl.kt 2706
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 11394
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt 2664
-viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt 2192
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt 7502
 world/src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt 2370
 world/src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt 2918
