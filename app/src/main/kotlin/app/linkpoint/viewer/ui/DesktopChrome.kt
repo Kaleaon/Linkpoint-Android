@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -116,7 +117,6 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -125,16 +125,16 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
-import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
@@ -787,13 +787,18 @@ internal fun DesktopMenuButtonsRow(
     }
     val dispatchActionWithFocusRelease: (DesktopMenuAction, Boolean) -> Unit = { action, releaseFocus ->
         dispatchAction(action)
-        if (releaseFocus && shouldReleaseMenuFocusAfterAction(
-                action = action,
-                floaters = desktopChrome.floaters,
-                isDesktopFloatersMode = isDesktopFloatersMode,
-            )
-        ) {
-            desktopChrome.onReleaseMenuFocus()
+        if (releaseFocus) {
+            when (
+                resolveMenuFocusHandoff(
+                    action = action,
+                    floaters = desktopChrome.floaters,
+                    isDesktopFloatersMode = isDesktopFloatersMode,
+                )
+            ) {
+                DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT -> desktopChrome.onReleaseMenuFocus()
+                DesktopMenuFocusHandoff.FOCUS_TOP_FLOATER -> desktopChrome.onFocusTopFloater()
+                DesktopMenuFocusHandoff.NONE -> Unit
+            }
         }
     }
 
@@ -1564,13 +1569,25 @@ internal fun DesktopTaskbar(
                         } else if (isWin95Classic) {
                             val startSelected = if (state.isWide) state.isDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
                             val startInteractionSource = remember { MutableInteractionSource() }
+                            val startBevelPolarity = rememberRetroBevelPolarity(
+                                look = state.look,
+                                interactionSource = startInteractionSource,
+                                selectedOrChecked = startSelected,
+                            )
                             Row(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
                                     .background(cs.surface)
-                                    .retroBevelChrome(state.look, resolveRetroBevelPolarity(selectedOrChecked = startSelected))
+                                    .retroBevelChrome(state.look, startBevelPolarity)
                                     .semantics { selected = startSelected }
+                                    .themedInteractiveState(
+                                        interactionSource = startInteractionSource,
+                                        enabled = true,
+                                        shape = RectangleShape,
+                                        pointerIcon = PointerIcon.Hand,
+                                        drawBorder = false,
+                                    )
                                     .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .audioClickable(
                                         interactionSource = startInteractionSource,
@@ -1609,13 +1626,6 @@ internal fun DesktopTaskbar(
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
                                 onReturnFocusToViewport = desktop.onReturnFocusToViewport,
                                 shape = quickChatShape,
-                                submitFrameModifier = if (state.look.retroControlBevel.enabled) {
-                                    Modifier.retroBevelChrome(state.look, RetroBevelPolarity.RAISED)
-                                } else if (isSharpBevel) {
-                                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false, cornerRadius = 0.dp) // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
-                                } else {
-                                    Modifier
-                                },
                             )
                         }
 

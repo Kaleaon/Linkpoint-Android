@@ -602,7 +602,13 @@ internal fun LocalTextureSketchpadDialog(
                 pendingFinish = null
                 when (action) {
                     SketchpadFinishAction.CLOSE -> onDismiss()
-                    SketchpadFinishAction.PROMOTE -> activeLocalTextureId?.let(onPromoteToUpload)
+
+                    SketchpadFinishAction.PROMOTE -> {
+                        val targetId = activeLocalTextureId
+                        if (targetId != null && onPromoteToUpload != null) {
+                            onPromoteToUpload(targetId)
+                        }
+                    }
                 }
             }
         }
