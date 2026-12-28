@@ -2116,10 +2116,19 @@ class ReflectionProbeRenderingTest {
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxC, boxB)))
         assertFalse(tracker.updateFromActiveProbes(listOf(boxC, boxA, boxB)))
 
-        // Adding or removing non-box (sphere) or mirror probes does not trigger forceSync.
-        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, sphere, boxB, boxC)))
+        // Adding or removing a mirror probe does not trigger forceSync.
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, mirror, boxB, boxC)))
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+
+        // Adding a non-mirror spherical probe triggers forceSync, while reordering it does not.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, sphere, boxB, boxC)))
+        assertEquals(4, tracker.activeBoxProbeCount)
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, sphere, boxC)))
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, sphere, mirror, boxB, boxC)))
+
+        // Removing the spherical probe triggers forceSync.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+        assertEquals(3, tracker.activeBoxProbeCount)
 
         // Adding a new non-mirror box probe (boxD) triggers forceSync.
         assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC, boxD)))
@@ -3318,5 +3327,186 @@ class ReflectionProbeRenderingTest {
         assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY, shOnlyDelta)
         assertEquals("SH-only update must not allocate or rebuild BoxProbeUniforms", 1, state.uniformRebuildCount)
         assertEquals(movedSh[2], state.currentDiffuseSh!![2], 1e-6f)
+    }
+
+    @Test
+    fun sphericalProbeEnclosingResolutionIncludesNonMirrorSpheresAndExcludesMirrors() {
+        val sphereProbe = prim(
+            localId = 701L,
+            pos = Vec3(10f, 0f, 3f),
+            scale = Vec3(10f, 6f, 6f), // Ellipsoid half-extents (5, 3, 3)
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.25f, isBox = false),
+        )
+        val mirrorProbe = prim(
+            localId = 702L,
+            pos = Vec3(10f, 0f, 3f),
+            scale = Vec3(2f, 2f, 2f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.0f, isBox = false, isMirror = true),
+        )
+        val scene = SceneStore().apply {
+            putForTest(sphereProbe)
+            putForTest(mirrorProbe)
+        }
+        val candidates = listOf(sphereProbe, mirrorProbe)
+
+        // Point inside both sphereProbe and mirrorProbe resolves to sphereProbe (mirror ignored).
+        assertEquals(
+            701L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 10f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Point inside the elongated X-axis of the ellipsoid (dx=4 < 5, dy=0, dz=0) resolves to sphereProbe.
+        assertEquals(
+            701L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 14f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Point in the bounding-box corner (dx=4, dy=2.5, dz=0 -> (4/5)^2 + (2.5/3)^2 > 1) is outside ellipsoid -> 0L.
+        assertEquals(
+            0L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 14f,
+                pointY = 2.5f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Mirror-only candidate list resolves to 0L.
+        assertEquals(
+            0L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 10f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = listOf(mirrorProbe),
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+    }
+
+    @Test
+    fun localBoxProbeBucketsUpdateProbeFromTransformForwardsIsSphereToParamsZ() {
+        val buckets = LocalBoxProbeBucketCoordinator<String, String>()
+        buckets.register(probeLocalId = 801L, instance = "mi_sphere")
+        buckets.register(probeLocalId = 802L, instance = "mi_box")
+
+        val paramsByMi = HashMap<String, FloatArray>()
+        val caps = LocalBoxProbeBindingLogic.BoxProbeParamCaps(
+            hasWeight = true,
+            hasCenter = true,
+            hasAxisX = true,
+            hasAxisY = true,
+            hasAxisZ = true,
+            hasHalfExtents = true,
+            hasParams = true,
+            hasMap = true,
+        )
+        fun applyRecorded(
+            mi: String,
+            tex: String?,
+            uni: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) {
+            LocalBoxProbeBindingLogic.applyBoxProbeParams(
+                probeTexture = tex,
+                fallbackCubemap = "whiteCubemap",
+                uniforms = uni,
+                caps = caps,
+                delta = delta,
+                setFloat = { _, _ -> },
+                setFloat3 = { _, _, _, _ -> },
+                setFloat4 = { name, x, y, z, w ->
+                    if (name == LocalBoxProbeBindingLogic.PARAM_PARAMS) {
+                        paramsByMi[mi] = floatArrayOf(x, y, z, w)
+                    }
+                },
+                setCubemap = { _, _ -> },
+            )
+        }
+
+        val sphereUpdated = buckets.updateProbeFromTransform(
+            probeLocalId = 801L,
+            texture = "sphereCube",
+            centerX = 1f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = true,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+        val boxUpdated = buckets.updateProbeFromTransform(
+            probeLocalId = 802L,
+            texture = "boxCube",
+            centerX = 10f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = false,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+
+        assertEquals(1, sphereUpdated)
+        assertEquals(1, boxUpdated)
+        assertEquals("Spherical probe must write 1f to uLocalProbeParams.z", 1f, paramsByMi["mi_sphere"]!![2], 0f)
+        assertEquals("Box probe must write 0f to uLocalProbeParams.z", 0f, paramsByMi["mi_box"]!![2], 0f)
+
+        // Switching probe 801L from sphere to box updates uLocalProbeParams.z to 0f.
+        val toggled = buckets.updateProbeFromTransform(
+            probeLocalId = 801L,
+            texture = "sphereCube",
+            centerX = 1f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = false,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+        assertEquals(1, toggled)
+        assertEquals("Toggled probe must update uLocalProbeParams.z to 0f", 0f, paramsByMi["mi_sphere"]!![2], 0f)
     }
 }

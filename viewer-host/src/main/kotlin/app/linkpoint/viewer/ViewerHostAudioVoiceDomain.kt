@@ -132,7 +132,10 @@ interface ViewerHostAudioVoiceDomain {
     )
     fun rejectIncomingVoiceCall(callId: String? = null)
     fun toggleVoiceMute()
-    fun selectVoiceAudioRoute(deviceType: Int): Boolean
+    fun selectVoiceAudioRoute(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean
     fun toggleVoiceSpeakerphone(): Boolean
     fun refreshVoiceAudioRoutes()
     fun hangUpVoiceCall()
@@ -780,9 +783,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
         toggleVoiceMuteImpl()
     }
 
-    /** Routes WebRTC voice output to [deviceType] and remembers Speaker vs Earpiece handheld preference. */
-    override fun selectVoiceAudioRoute(deviceType: Int): Boolean = with(host) {
-        selectVoiceAudioRouteImpl(deviceType)
+    /** Routes WebRTC voice output to [deviceType] (optionally targeting [endpointId]) and remembers Speaker vs Earpiece handheld preference. */
+    override fun selectVoiceAudioRoute(
+        deviceType: Int,
+        endpointId: String?,
+    ): Boolean = with(host) {
+        selectVoiceAudioRouteImpl(deviceType, endpointId)
     }
 
     /** Toggles WebRTC voice output between built-in Speakerphone and Earpiece. */
