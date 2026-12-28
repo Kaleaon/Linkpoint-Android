@@ -238,8 +238,8 @@ class MirrorCacheAndTierShaderUnloadTest {
     }
 
     @Test
-    fun `each of the seventeen disabled optional Material handles stays alive while referenced and is destroyed once zero references remain`() {
-        assertEquals(17, Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size)
+    fun `each of the nineteen disabled optional Material handles stays alive while referenced and is destroyed once zero references remain`() {
+        assertEquals(19, Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size)
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         for (name in Materials.TIER_DISABLEABLE_MATERIAL_NAMES) {
             assertFalse("$name must be disabled on CONSTRAINED", constrainedPolicy.isMaterialEnabled(name))
@@ -303,9 +303,9 @@ class MirrorCacheAndTierShaderUnloadTest {
             )
         }
 
-        // Pass 1: every one of the 17 materials still has either an active MaterialInstance or an active defaultInstance.
+        // Pass 1: every one of the 19 materials still has either an active MaterialInstance or an active defaultInstance.
         assertEquals(0, runReclaimPass())
-        assertEquals(17, retiredMaterials.size)
+        assertEquals(19, retiredMaterials.size)
         assertTrue(destroyedMaterials.isEmpty())
 
         // Pass 2: detach 4 materials (aurora_sky, god_rays, water_lit, probe_ggx_prefilter) -> only those 4 destroy.
@@ -321,15 +321,110 @@ class MirrorCacheAndTierShaderUnloadTest {
         activeHandles.remove(probeMat.defaultInstanceHandle)
 
         assertEquals(4, runReclaimPass())
-        assertEquals(13, retiredMaterials.size)
+        assertEquals(15, retiredMaterials.size)
         assertEquals(singleOwnerNames.toSet(), destroyedMaterials.toSet())
 
-        // Pass 3: detach the remaining 13 shared-cache materials -> all 17 are now destroyed.
+        // Pass 3: detach the remaining 15 shared-cache materials -> all 19 are now destroyed.
         activeHandles.clear()
-        assertEquals(13, runReclaimPass())
+        assertEquals(15, runReclaimPass())
         assertEquals(0, retiredMaterials.size)
         assertEquals(0, retiredInstances.size)
         assertEquals(Materials.TIER_DISABLEABLE_MATERIAL_NAMES.toSet(), destroyedMaterials.toSet())
+    }
+
+    @Test
+    fun `CONSTRAINED downgrade resolves all nine disabled instanced tint materials including six extended PBR variants and reclaims them once unreferenced`() {
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val disabledNames = Materials.TIER_DISABLEABLE_MATERIAL_NAMES
+            .filterNot(constrainedPolicy::isMaterialEnabled)
+            .toSet()
+
+        val disabledInstancedNames = resolveDisabledInstancedTintMaterialNames(disabledNames)
+        val expectedInstancedNames = setOf(
+            Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+        )
+        assertEquals(9, disabledInstancedNames.size)
+        assertEquals(expectedInstancedNames, disabledInstancedNames)
+
+        // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector instanced variants.
+        assertTrue(resolveDisabledInstancedTintMaterialNames(emptySet()).isEmpty())
+        assertEquals(
+            setOf(
+                Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+            ),
+            resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)),
+        )
+        assertEquals(
+            setOf(
+                Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+            ),
+            resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)),
+        )
+
+        val retiredMaterials: MutableSet<FakeMaterial> = Collections.newSetFromMap(IdentityHashMap())
+        val retiredInstances: MutableSet<FakeMaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+        val activeHandles = HashSet<Long>()
+
+        disabledInstancedNames.forEachIndexed { idx, name ->
+            val mat = FakeMaterial(
+                name = name,
+                nativeHandle = 8000L + idx,
+                defaultInstanceHandle = 8100L + idx,
+            )
+            val mi = FakeMaterialInstance(mat, nativeHandle = 8200L + idx)
+            val _ = retiredMaterials.add(mat)
+            val _ = retiredInstances.add(mi)
+            val _ = activeHandles.add(mi.nativeHandle)
+        }
+
+        val destroyedMaterials = mutableListOf<String>()
+        fun runReclaimPass(): Int {
+            val _ = MaterialRetirementLogic.reclaimUnused(
+                retired = retiredInstances,
+                activeNativeObjects = activeHandles,
+                nativeObjectOf = { it.nativeHandle },
+                onDestroy = { mi ->
+                    mi.nativeHandle = 0L
+                    true
+                },
+            )
+            return MaterialRetirementLogic.reclaimUnusedMaterials(
+                retiredMaterials = retiredMaterials,
+                activeNativeObjects = activeHandles,
+                liveAndRetiredInstances = retiredInstances,
+                materialNativeObjectOf = { it.nativeHandle },
+                defaultInstanceNativeObjectOf = { it.defaultInstanceHandle },
+                instanceNativeObjectOf = { it.nativeHandle },
+                materialOfInstance = { it.material },
+                onDestroy = { mat ->
+                    mat.nativeHandle = 0L
+                    destroyedMaterials += mat.name
+                    true
+                },
+            )
+        }
+
+        // While instanced MaterialInstances remain bound on the downgrade frame, none of the 9 Materials are destroyed.
+        assertEquals(0, runReclaimPass())
+        assertEquals(9, retiredMaterials.size)
+        assertTrue(destroyedMaterials.isEmpty())
+
+        // Once zero live or retired MaterialInstances reference them, all 9 Materials are destroyed.
+        activeHandles.clear()
+        assertEquals(9, runReclaimPass())
+        assertEquals(0, retiredMaterials.size)
+        assertEquals(0, retiredInstances.size)
+        assertEquals(expectedInstancedNames, destroyedMaterials.toSet())
     }
 
     @Test

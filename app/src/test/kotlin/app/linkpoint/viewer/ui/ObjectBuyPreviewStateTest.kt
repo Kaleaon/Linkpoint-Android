@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -72,8 +73,8 @@ class ObjectBuyPreviewStateTest {
         return field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
         val targetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val staleItem = sampleItem("Stale Old Shirt")
@@ -199,7 +200,7 @@ class ObjectBuyPreviewStateTest {
         // Fresh Loaded state unlocks confirmation and displays fresh contents
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(freshItem)))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Fresh Vendor Outfit").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Fresh Vendor Outfit").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
     }
 
@@ -260,7 +261,9 @@ class ObjectBuyPreviewStateTest {
         val _ = composeRule.onNodeWithTag("object_buy_contents_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(abortReason, substring = true)
+        val _ = composeRule.onNodeWithText(abortReason, substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
 
         // Clicking Retry issues a fresh request and unlocks confirmation once Loaded arrives
@@ -272,7 +275,7 @@ class ObjectBuyPreviewStateTest {
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(recoveredItem)))
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("Recovered Item").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Recovered Item").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
         assertTrue(requestedLocalIds.all { it == rootObj.localId })
     }

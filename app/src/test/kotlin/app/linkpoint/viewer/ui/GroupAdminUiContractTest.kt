@@ -1,16 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class GroupAdminUiContractTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun groupsScreenExposesFiveTabsWithScrollableTabRowAndAdminWiring() {
@@ -35,7 +32,7 @@ class GroupAdminUiContractTest {
 
     @Test
     fun groupAdminPanelsGatesActionsOnGroupPowersAndUsesThemedControls() {
-        val adminSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt").readText()
+        val adminSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(adminSource.contains("GroupPowers.GROUP_BAN_ACCESS"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_CREATE"))
         assertTrue(adminSource.contains("GroupPowers.ROLE_DELETE"))
@@ -47,10 +44,10 @@ class GroupAdminUiContractTest {
         assertTrue(Regex("^(?=[\\s\\S]*ThemedButton\\()(?=[\\s\\S]*ThemedSwitchRow\\()").containsMatchIn(adminSource))
         assertTrue(adminSource.contains("ThemedTextField("))
         assertTrue(adminSource.contains("ThemedToolPanel("))
-        assertTrue(adminSource.contains("ThemedHudChip("))
+        assertTrue(adminSource.contains("ThemedChip("))
         assertTrue(adminSource.contains("DeleteRoleConfirmDialog"))
         assertTrue(adminSource.contains("BanConfirmDialog"))
         assertTrue(adminSource.contains("group_create_confirm_button"))
-        assertFalse(adminSource.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(adminSource))
     }
 }

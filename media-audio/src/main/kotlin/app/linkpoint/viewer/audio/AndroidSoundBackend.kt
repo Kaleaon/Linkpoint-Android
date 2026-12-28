@@ -2,12 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
-import android.media.MediaPlayer
 import android.media.SoundPool
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
 import app.linkpoint.core.audio.AcousticEnvironmentState
@@ -42,7 +37,7 @@ import kotlin.math.max
  *   in-memory LRU PCM cache (falling back to staged `.ogg` files after `SoundFetcher.trimMemory()`).
  * - Mixes up to 16 simultaneous 3D sources through [BinauralHrtfMixer] (Woodworth-Schlosberg ITD,
  *   Brown-Duda KEMAR head-shadow IIR, pinna elevation/front-back cues, and optional Android 13+
- *   [AndroidHeadTracker] orientation deltas) into a single low-latency stereo [AudioTrack].
+ *   [AndroidHeadTracker] orientation deltas) into a single low-latency stereo `AudioTrack`.
  * - Works on all headphones regardless of Android Spatializer support.
  *
  * Fallback path (legacy `SoundPool` + `MediaPlayer`):
@@ -80,6 +75,10 @@ class AndroidSoundBackend private constructor(
         totalMaxPcmCacheBytes = maxPcmCacheBytes,
         hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
     ).first
+
+    @Volatile
+    internal var maxSamplesLimit: Int = computeMaxSamplesLimit(totalMaxPcmCacheBytesLimit)
+        private set
 
     val maxPcmCacheBytes: Long get() = totalMaxPcmCacheBytesLimit
 
@@ -916,8 +915,10 @@ class AndroidSoundBackend private constructor(
     }
 
     /**
-     * Update the decoded PCM cache ceiling in bytes and immediately evict least-recently-used idle
-     * buffers over the new limit without interrupting active channels or in-flight decodes.
+     * Update the decoded PCM cache ceiling in bytes and the budget-scaled legacy `SoundPool`
+     * sample limit, then immediately evict least-recently-used idle buffers and idle `SoundPool`
+     * samples over the new limits without interrupting active channels, in-flight decodes/staging,
+     * or deleting staged `.ogg` files on disk.
      */
     fun updateCacheLimits(maxPcmCacheBytes: Long) {
         val clampedTotal = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
@@ -925,34 +926,49 @@ class AndroidSoundBackend private constructor(
             totalMaxPcmCacheBytes = clampedTotal,
             hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
         )
+        val newMaxSamples = computeMaxSamplesLimit(clampedTotal)
+        val detached = DetachedResources()
         synchronized(lock) {
             totalMaxPcmCacheBytesLimit = clampedTotal
             maxPcmCacheBytesLimit = binauralLimit
-            if (!released && pcmCache.isNotEmpty() && pcmCacheBytes > binauralLimit) {
-                val busy = HashSet<UUID>(channels.size + decodingPcm.size)
-                for (c in channels.values) busy += c.soundId
-                busy.addAll(decodingPcm)
-                val it = pcmCache.entries.iterator()
-                while (pcmCacheBytes > binauralLimit && it.hasNext()) {
-                    val (id, buf) = it.next()
-                    if (id in busy) continue
-                    pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
-                    it.remove()
+            maxSamplesLimit = newMaxSamples
+            if (!released) {
+                if (pcmCache.isNotEmpty() && pcmCacheBytes > binauralLimit) {
+                    val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+                    for (c in channels.values) busy += c.soundId
+                    busy.addAll(decodingPcm)
+                    val it = pcmCache.entries.iterator()
+                    while (pcmCacheBytes > binauralLimit && it.hasNext()) {
+                        val (id, buf) = it.next()
+                        if (id in busy) continue
+                        pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                        it.remove()
+                    }
+                }
+                if (samples.size > newMaxSamples) {
+                    evictIdleSamplesLocked(
+                        targetSize = newMaxSamples,
+                        detached = detached,
+                        deleteStagedFiles = false,
+                    )
                 }
             }
         }
+        cleanupDetached(detached)
         spatialAudioEngine.updateCacheLimits(spatialLimit)
     }
 
     /**
-     * Evict idle decoded PCM buffers under Android memory pressure without interrupting
-     * active channels or deleting staged `.ogg` files on disk.
-     * Holds [lock], preserves sounds referenced by active [channels] or [decodingPcm],
-     * and evicts least-recently-used idle entries down to the lower of 50% of current
-     * cached bytes and 50% of [maxPcmCacheBytesLimit] on normal trim, or all idle entries
-     * on aggressive trim.
+     * Evict idle decoded PCM buffers and idle legacy `SoundPool` samples under Android memory
+     * pressure without interrupting active channels or deleting staged `.ogg` files on disk.
+     * Holds [lock] only for in-memory table updates, preserves sounds referenced by active
+     * [channels], [decodingPcm], or [stagingSamples], evicts least-recently-used idle entries
+     * down to the lower of 50% of current cached entries/bytes and 50% of the active limit on
+     * normal trim (or all idle entries on aggressive trim), and unloads evicted `SoundPool`
+     * samples asynchronously off-lock on [callbackScheduler].
      */
     fun trimMemory(aggressive: Boolean) {
+        val detached = DetachedResources()
         synchronized(lock) {
             if (released) return
             if (pcmCache.isNotEmpty()) {
@@ -972,7 +988,20 @@ class AndroidSoundBackend private constructor(
                     it.remove()
                 }
             }
+            if (samples.isNotEmpty()) {
+                val targetSamples = if (aggressive) {
+                    0
+                } else {
+                    minOf(samples.size / 2, maxSamplesLimit / 2)
+                }
+                evictIdleSamplesLocked(
+                    targetSize = targetSamples,
+                    detached = detached,
+                    deleteStagedFiles = false,
+                )
+            }
         }
+        cleanupDetached(detached)
         spatialAudioEngine.trimMemory(aggressive)
     }
 
@@ -987,6 +1016,11 @@ class AndroidSoundBackend private constructor(
         get() = synchronized(lock) { pcmCacheBytes }
 
     internal fun isPcmCached(soundId: UUID): Boolean = synchronized(lock) { pcmCache.containsKey(soundId) }
+
+    internal val cachedSampleCount: Int
+        get() = synchronized(lock) { samples.size }
+
+    internal fun isSampleCached(soundId: UUID): Boolean = synchronized(lock) { samples.containsKey(soundId) }
 
     private fun onBinauralChannelFinished(channel: Int) {
         val finished = synchronized(lock) {
@@ -2317,25 +2351,46 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    /** Keep the number of loaded samples bounded: evict LRU entries that are not playing or staging. */
-    private fun trimLocked(detached: DetachedResources) {
-        if (samples.size < MAX_SAMPLES) return
+    /**
+     * Evict least-recently-used idle entries from [samples] and [readySamples] into
+     * [detached.unloads] until `samples.size <= targetSize`, skipping sounds referenced by active
+     * [channels] or [stagingSamples]. Only load-overflow eviction ([deleteStagedFiles] = true)
+     * schedules conditional deletion of staged `.ogg` files.
+     */
+    private fun evictIdleSamplesLocked(
+        targetSize: Int,
+        detached: DetachedResources,
+        deleteStagedFiles: Boolean,
+    ) {
+        val clampedTarget = targetSize.coerceAtLeast(0)
+        if (samples.size <= clampedTarget) return
         val busy = HashSet<UUID>(channels.size + stagingSamples.size)
         for (c in channels.values) busy += c.soundId
         busy.addAll(stagingSamples)
         val it = samples.entries.iterator()
-        while (samples.size >= MAX_SAMPLES && it.hasNext()) {
+        while (samples.size > clampedTarget && it.hasNext()) {
             val (id, sample) = it.next()
             if (id in busy) continue
             detached.unloads += sample
             readySamples.remove(sample)
             it.remove()
-            detached.deleteSoundIds += id
+            if (deleteStagedFiles) {
+                detached.deleteSoundIds += id
+            }
         }
-        if (detached.deleteSoundIds.isNotEmpty()) {
+        if (deleteStagedFiles && detached.deleteSoundIds.isNotEmpty()) {
             detached.deleteGeneration = gridGeneration
             detached.deleteDir = dir
         }
+    }
+
+    /** Keep the number of loaded samples bounded: evict LRU entries that are not playing or staging. */
+    private fun trimLocked(detached: DetachedResources) {
+        evictIdleSamplesLocked(
+            targetSize = (maxSamplesLimit - 1).coerceAtLeast(0),
+            detached = detached,
+            deleteStagedFiles = true,
+        )
     }
 
     private fun cleanupDetached(detached: DetachedResources) {
@@ -2458,176 +2513,6 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private class AndroidAudioTrackSink(audioAttrs: AudioAttributes) : StereoAudioSink {
-        private val minBufBytes = AudioTrack.getMinBufferSize(
-            BinauralHrtfMixer.SAMPLE_RATE_HZ,
-            AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(TARGET_BUFFER_BYTES)
-
-        private val blockBytes = BinauralHrtfMixer.BLOCK_FRAMES * STEREO_FRAME_BYTES
-        private val chosenBytes = ((maxOf(minBufBytes, TARGET_BUFFER_BYTES) + blockBytes - 1) / blockBytes) * blockBytes
-
-        override val bufferFrames: Int = chosenBytes / STEREO_FRAME_BYTES
-
-        private val track = AudioTrack.Builder()
-            .setAudioAttributes(audioAttrs)
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(BinauralHrtfMixer.SAMPLE_RATE_HZ)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                    .build(),
-            )
-            .setBufferSizeInBytes(chosenBytes)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
-
-        init {
-            check(track.state == AudioTrack.STATE_INITIALIZED) {
-                "AudioTrack failed to initialize (state=${track.state}, bufferBytes=$chosenBytes)"
-            }
-        }
-
-        override fun play() {
-            track.play()
-        }
-
-        override fun pauseAndFlush() {
-            val _ = runCatching { track.pause() }
-            val _ = runCatching { track.flush() }
-        }
-
-        override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int = track.write(pcm16Interleaved, offset, count, AudioTrack.WRITE_BLOCKING)
-
-        override fun stopAndRelease() {
-            val _ = runCatching { track.pause() }
-            val _ = runCatching { track.flush() }
-            val _ = runCatching { track.stop() }
-            val _ = runCatching { track.release() }
-        }
-    }
-
-    private class AndroidPoolHandle(private val delegate: SoundPool) : PoolHandle {
-        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
-            delegate.setOnLoadCompleteListener { _, sampleId, status -> listener(sampleId, status) }
-        }
-
-        override fun load(path: String): Int = delegate.load(path, 1)
-
-        override fun unload(sampleId: Int) {
-            delegate.unload(sampleId)
-        }
-
-        override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int = delegate.play(sampleId, left, right, 1, if (loop) -1 else 0, 1f)
-
-        override fun setVolume(streamId: Int, left: Float, right: Float) {
-            delegate.setVolume(streamId, left, right)
-        }
-
-        override fun stop(streamId: Int) {
-            delegate.stop(streamId)
-        }
-
-        override fun release() {
-            delegate.release()
-        }
-    }
-
-    private class AndroidPlayerHandle(audioAttrs: AudioAttributes) : PlayerHandle {
-        private val delegate = MediaPlayer().apply {
-            setAudioAttributes(audioAttrs)
-        }
-
-        override fun setDataSource(path: String) {
-            delegate.setDataSource(path)
-        }
-
-        override fun setLooping(loop: Boolean) {
-            delegate.isLooping = loop
-        }
-
-        override fun setVolume(left: Float, right: Float) {
-            delegate.setVolume(left, right)
-        }
-
-        override fun setOnPreparedListener(listener: () -> Unit) {
-            delegate.setOnPreparedListener { listener() }
-        }
-
-        override fun setOnCompletionListener(listener: () -> Unit) {
-            delegate.setOnCompletionListener { listener() }
-        }
-
-        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) {
-            delegate.setOnErrorListener { _, what, extra ->
-                listener(what, extra)
-                true
-            }
-        }
-
-        override fun prepareAsync() {
-            delegate.prepareAsync()
-        }
-
-        override fun start() {
-            delegate.start()
-        }
-
-        override fun stopResetRelease() {
-            val _ = runCatching { if (delegate.isPlaying) delegate.stop() }
-            val _ = runCatching { delegate.reset() }
-            val _ = runCatching { delegate.release() }
-        }
-    }
-
-    private class HandlerThreadCallbackScheduler : CallbackScheduler {
-        private val lock = Any()
-        private var thread: HandlerThread? = null
-        private var handler: Handler? = null
-        private var shutDown = false
-
-        private fun ensureHandler(): Handler? = synchronized(lock) {
-            if (shutDown) return null
-            handler ?: run {
-                val createdThread = HandlerThread("SoundBackendCallbacks").apply {
-                    isDaemon = true
-                    start()
-                }
-                val createdHandler = Handler(createdThread.looper)
-                thread = createdThread
-                handler = createdHandler
-                createdHandler
-            }
-        }
-
-        override fun post(action: Runnable) {
-            val _ = ensureHandler()?.post(action)
-        }
-
-        override fun postDelayed(action: Runnable, delayMs: Long) {
-            val _ = ensureHandler()?.postDelayed(action, delayMs)
-        }
-
-        override fun removeCallbacks(action: Runnable) {
-            val currentHandler = synchronized(lock) { handler }
-            currentHandler?.removeCallbacks(action)
-        }
-
-        override fun shutdown() {
-            val currentThread = synchronized(lock) {
-                if (shutDown) return
-                shutDown = true
-                val existing = thread
-                thread = null
-                handler = null
-                existing
-            }
-            val _ = currentThread?.quitSafely()
-        }
-    }
-
     companion object {
         const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = app.linkpoint.viewer.MemoryBudgetProfile.DEFAULT_SOUND_PCM_CACHE_BYTES
         const val MAX_PCM_CACHE_BYTES: Long = DEFAULT_MAX_PCM_CACHE_BYTES
@@ -2641,11 +2526,16 @@ class AndroidSoundBackend private constructor(
         const val SOUNDPOOL_MAX_DURATION_MS = 4_500L
         const val SOUNDPOOL_MAX_PCM_BYTES = 900_000L
 
-        private const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
-        private const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
-        private const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
         private const val IDLE_PAUSE_NS = 200_000_000L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
+
+        /**
+         * Derive the legacy `SoundPool` sample cache cap from [totalMaxPcmCacheBytes] using
+         * [SOUNDPOOL_MAX_PCM_BYTES] per sample, clamped to `1..MAX_SAMPLES`.
+         */
+        fun computeMaxSamplesLimit(totalMaxPcmCacheBytes: Long): Int = (totalMaxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES) / SOUNDPOOL_MAX_PCM_BYTES)
+            .coerceIn(1L, MAX_SAMPLES.toLong())
+            .toInt()
 
         /**
          * Partition [totalMaxPcmCacheBytes] between the binaural (`FloatArray`, 4 bytes/sample) and

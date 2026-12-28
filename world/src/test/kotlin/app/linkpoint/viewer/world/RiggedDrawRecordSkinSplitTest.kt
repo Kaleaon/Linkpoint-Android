@@ -58,12 +58,12 @@ class RiggedDrawRecordSkinSplitTest {
     @Test
     fun `Filament Drawn and GlesDrawnObject do not declare any LlMesh Decoded fields`() {
         val filamentDecodedFields =
-            WorldRenderer.Drawn::class.java.declaredFields.filter { it.type == LlMesh.Decoded::class.java }
+            Drawn::class.java.declaredFields.filter { it.type == LlMesh.Decoded::class.java }
         val glesDecodedFields =
             GlesDrawnObject::class.java.declaredFields.filter { it.type == LlMesh.Decoded::class.java }
 
         assertTrue(
-            "WorldRenderer.Drawn must not declare LlMesh.Decoded fields, found: $filamentDecodedFields",
+            "Drawn must not declare LlMesh.Decoded fields, found: $filamentDecodedFields",
             filamentDecodedFields.isEmpty(),
         )
         assertTrue(
@@ -71,14 +71,14 @@ class RiggedDrawRecordSkinSplitTest {
             glesDecodedFields.isEmpty(),
         )
         assertTrue(
-            "WorldRenderer.Drawn must expose riggedSkin",
-            WorldRenderer.Drawn::class.java.declaredFields.any {
+            "Drawn must expose riggedSkin",
+            Drawn::class.java.declaredFields.any {
                 it.name == "riggedSkin" && it.type == LlMesh.MeshSkin::class.java
             },
         )
         assertTrue(
-            "WorldRenderer.Drawn must expose cpuSkinningFaces",
-            WorldRenderer.Drawn::class.java.declaredFields.any {
+            "Drawn must expose cpuSkinningFaces",
+            Drawn::class.java.declaredFields.any {
                 it.name == "cpuSkinningFaces" && it.type == List::class.java
             },
         )

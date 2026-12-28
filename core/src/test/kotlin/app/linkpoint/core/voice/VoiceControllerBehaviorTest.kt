@@ -3,12 +3,10 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,7 +158,7 @@ class VoiceControllerBehaviorTest {
         }
     }
 
-    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun newScope() = liveIoTestScope()
 
     @Test
     fun holdToTalkAndTogglePttTransitionsControlMicrophone() = runBlocking {

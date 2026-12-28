@@ -1,0 +1,811 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SliderTrackStyle
+
+internal fun resolveTerminalSliderThumbBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): Color = ColorContrast.resolveInteractiveBorderColor(
+    borderColor = colorScheme.onPrimary.copy(alpha = 0.7f),
+    backgrounds = listOf(colorScheme.primary),
+    minRatio = look.chromeFloor,
+    clampOpaque = true,
+)
+
+/**
+ * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
+ * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
+ */
+internal fun resolveSkinSliderAlpha(
+    enabled: Boolean,
+    highContrast: Boolean = false,
+): Float = if (enabled) {
+    1f
+} else if (highContrast) {
+    ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+} else {
+    ThemedControlStateTokens.DISABLED_ALPHA
+}
+
+internal fun resolveChamferedSliderInactiveStrokeColor(
+    controlBorder: Color,
+    trackFill: Color,
+): Color = ColorContrast.ensureMinContrast(
+    controlBorder,
+    trackFill,
+    ColorContrast.WCAG_AA_CHROME,
+)
+
+// Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
+// inset the Slider horizontally so its thumb, track, and semantics bounds stay inside parent bounds.
+private val SKIN_SLIDER_HORIZONTAL_INSET = 10.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SkinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+) {
+    val resolved = LocalLinkpointLook.current
+    val profile = resolved.controlProfile
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val chamferPath = remember { Path() }
+    val bevelTopLeftPath = remember { Path() }
+    val bevelBottomRightPath = remember { Path() }
+
+    val sliderRipple = remember { ripple() }
+    CompositionLocalProvider(LocalIndication provides sliderRipple) {
+        // ui-audio-primitive: SkinSlider wraps Material3 Slider for audio-aware ThemedSlider callers
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .themedInteractiveStateOverlay(
+                            tokens = stateTokens,
+                            shape = resolved.controlThumbShape,
+                            enabled = enabled,
+                            hovered = isHovered,
+                            pressed = isPressed,
+                            dragged = isDragged,
+                            borderWidth = resolved.controlBorderWidth,
+                        ),
+                ) {
+                    when (profile.sliderThumbStyle) {
+                        SliderThumbStyle.TERMINAL_BLOCK -> {
+                            val shape = resolved.controlThumbShape
+                            val thumbBorderColor = resolveTerminalSliderThumbBorderColor(resolved, cs)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .background(cs.primary, shape)
+                                    .border(resolved.controlBorderWidth, thumbBorderColor, shape)
+                                    .testTag("skin_slider_thumb_terminal"),
+                            )
+                        }
+
+                        SliderThumbStyle.METRO_BAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 10.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .background(cs.onSurface, RectangleShape),
+                            )
+                        }
+
+                        SliderThumbStyle.LCARS_PILL -> {
+                            val shape = resolved.controlThumbShape
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 16.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(cs.primary)
+                                    .border(resolved.controlBorderWidth, cs.background, shape)
+                                    .testTag("skin_slider_thumb_lcars"),
+                            )
+                        }
+
+                        SliderThumbStyle.STARGATE_CHAMFER -> {
+                            val shape = ChamferedCornerShape(3.dp)
+                            val stargateThumbColors = resolveStargateSliderThumbColors(cs)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(stargateThumbColors.fill)
+                                    .border(1.dp, stargateThumbColors.border, shape)
+                                    .testTag("skin_slider_thumb_stargate"),
+                            )
+                        }
+
+                        SliderThumbStyle.WINAMP_FADER -> {
+                            val retroBevel = resolveWinampNativeBevel(resolved)
+                            // Beveled horizontal EQ fader knob with center grip line
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .bevel3DFrame(
+                                        raised = true,
+                                        thickness = retroBevel.thickness,
+                                        doubleBevel = retroBevel.doubleBevel,
+                                    )
+                                    .background(cs.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(10.dp)
+                                        .background(cs.primary),
+                                )
+                            }
+                        }
+
+                        SliderThumbStyle.WIN95_BEVEL -> {
+                            val retroBevel = resolveWin95NativeBevel(resolved)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .bevel3DFrame(raised = true, thickness = retroBevel.thickness)
+                                    .background(cs.surfaceContainer),
+                            )
+                        }
+
+                        SliderThumbStyle.AQUA_ORB -> {
+                            val orbColors = resolveMacAquaSliderOrbColors(
+                                colorScheme = cs,
+                                specularHighlight = lp.specularHighlight,
+                                policy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = CircleShape)
+                                    .clip(CircleShape)
+                                    .macAquaGel(
+                                        base = orbColors.orbGel.base,
+                                        highlight = orbColors.orbGel.highlight,
+                                        cornerRadius = orbColors.orbGel.cornerRadius,
+                                    )
+                                    .border(1.dp, orbColors.border, CircleShape)
+                                    .testTag("skin_slider_thumb_aqua"),
+                            )
+                        }
+
+                        SliderThumbStyle.FROSTED_GLASS -> {
+                            val inFrostedHost = LocalFrostedBackdropHost.current
+                            val colors = resolveFrostedNativeSliderThumbColors(
+                                look = resolved,
+                                colorScheme = cs,
+                                highlight = lp.specularHighlight,
+                                themeIsLight = lp.isLight,
+                                glassEnabled = glassEnabled,
+                                inFrostedHost = inFrostedHost,
+                            )
+                            val thumbSurfaceModifier = if (colors.useLiquidGlassSurface) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .liquidGlassSurface(
+                                        tint = colors.thumbTint,
+                                        accent = cs.primary,
+                                        highlight = lp.specularHighlight,
+                                        cornerRadius = 11.dp,
+                                        isLight = colors.thumbIsLight,
+                                        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+                                        glassEnabled = true,
+                                        borderColor = colors.thumbBorder,
+                                        overlayColor = colors.overlayColor,
+                                        overlayOpacity = colors.overlayOpacity,
+                                        overlayBlendMode = colors.overlayBlendMode,
+                                    )
+                            } else {
+                                Modifier
+                                    .clip(resolved.controlThumbShape)
+                                    .background(colors.thumbTint)
+                                    .border(1.5.dp, colors.thumbBorder, resolved.controlThumbShape)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .then(thumbSurfaceModifier)
+                                    .testTag(if (glassEnabled) "skin_slider_thumb_frosted_glass" else "skin_slider_thumb_frosted_glass_solid"),
+                            )
+                        }
+
+                        SliderThumbStyle.XMB_ORB -> {
+                            val colors = resolveXmbSliderOrbColors(resolved)
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
+                            )
+                        }
+
+                        SliderThumbStyle.ART_DECO_DIAMOND -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .rotate(45f)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, resolved.controlThumbOn),
+                            )
+                        }
+
+                        SliderThumbStyle.EDITORIAL_MARKER -> {
+                            val shape = resolved.controlThumbShape
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
+                                    .clip(shape)
+                                    .background(cs.onSurface)
+                                    .border(resolved.controlBorderWidth, cs.surface, shape),
+                            )
+                        }
+
+                        SliderThumbStyle.M3_EXPRESSIVE_BAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 8.dp, height = 26.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, cs.surface, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_m3_expressive"),
+                            )
+                        }
+
+                        SliderThumbStyle.SWISS_BAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 10.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                            )
+                        }
+
+                        SliderThumbStyle.BRUTALIST_BLOCK -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 12.dp, height = 22.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(resolveBrutalistControlBorderWidth(resolved), resolved.controlBorder, resolved.controlThumbShape),
+                            )
+                        }
+
+                        SliderThumbStyle.SKEUOMORPH_KNOB -> {
+                            val knobHighlight = resolveSkeuomorphHighlightColor(
+                                isLight = lp.isLight,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
+                                specularHighlight = lp.specularHighlight,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .shadow(
+                                        elevation = if (enabled) 3.dp else 0.5.dp,
+                                        shape = resolved.controlThumbShape,
+                                        ambientColor = cs.scrim,
+                                        spotColor = cs.scrim,
+                                        clip = false,
+                                    )
+                                    .clip(resolved.controlThumbShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(knobHighlight, cs.surfaceContainerHigh),
+                                        ),
+                                    )
+                                    .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_skeuomorph"),
+                            )
+                        }
+
+                        SliderThumbStyle.CYBERPUNK_HUD -> {
+                            val thumbColors = resolveCyberpunkSliderThumbColors(resolved)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 20.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(thumbColors.fill)
+                                    .border(thumbColors.borderWidth, thumbColors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_cyberpunk"),
+                            )
+                        }
+
+                        SliderThumbStyle.ORBITAL_BEACON -> {
+                            val colors = resolveOrbitalSliderThumbColors(
+                                resolved = resolved,
+                                specularHighlight = lp.specularHighlight,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_orbital"),
+                            )
+                        }
+
+                        SliderThumbStyle.COMPACT_DOT -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_compact"),
+                            )
+                        }
+
+                        SliderThumbStyle.DOCK_ORB -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
+                                    .background(resolved.controlTrackOn)
+                                    .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                            )
+                        }
+                    }
+                }
+            },
+            track = { state ->
+                val span = state.valueRange.endInclusive - state.valueRange.start
+                val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+                Canvas(
+                    modifier = Modifier
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .fillMaxWidth()
+                        .height(14.dp),
+                ) {
+                    val centerY = size.height / 2f
+                    val strokePx = 1.dp.toPx()
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                    when (resolved.sliderTrackStyle) {
+                        SliderTrackStyle.SEGMENTED_BLOCKS -> {
+                            val blocks = 12
+                            val gap = 3.dp.toPx()
+                            val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
+                            val blockH = 8.dp.toPx()
+                            val cornerRadiusPx = resolveSegmentedBlockCornerRadius(resolved)
+                                .toPx()
+                                .coerceAtMost(blockH / 2f)
+                            val filled = (frac * blocks).toInt().coerceIn(0, blocks)
+                            for (i in 0 until blocks) {
+                                val x = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = blockW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
+                                val topLeft = Offset(x, centerY - blockH / 2f)
+                                val blockSize = Size(blockW, blockH)
+                                val fillColor = if (i < filled) cs.primary else lp.trackFill
+                                val outlineColor = if (i < filled) cs.primary else lp.trackOutline
+                                if (cornerRadiusPx > 0f) {
+                                    val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                                    drawRoundRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                } else {
+                                    drawRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                    )
+                                    drawRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
+                            }
+                        }
+
+                        SliderTrackStyle.SEGMENTED_PILLS -> {
+                            // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
+                            val geometry = resolveSegmentedPillTrackGeometry(
+                                trackWidthPx = size.width,
+                                trackHeightPx = size.height,
+                                segments = 10,
+                                nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
+                                nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
+                                fraction = frac,
+                                isRtl = isRtl,
+                            ) ?: return@Canvas
+                            val pillStrokePx = resolved.controlBorderWidth.toPx()
+                            val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
+                            val top = centerY - geometry.segmentHeightPx / 2f
+                            for (i in 0 until geometry.segments) {
+                                val x = geometry.leftPxFor(i)
+                                val isFilled = geometry.isFilled(i)
+                                drawRoundRect(
+                                    color = if (isFilled) cs.primary else lp.trackFill,
+                                    topLeft = Offset(x, top),
+                                    size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                    cornerRadius = r,
+                                )
+                                if (!isFilled) {
+                                    val insetStroke = pillStrokePx.coerceAtMost(
+                                        minOf(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                    )
+                                    if (insetStroke > 0f) {
+                                        drawRoundRect(
+                                            color = lp.trackOutline,
+                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                            size = Size(
+                                                (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
+                                                (geometry.segmentHeightPx - insetStroke).coerceAtLeast(0f),
+                                            ),
+                                            cornerRadius = CornerRadius(
+                                                (r.x - insetStroke / 2f).coerceAtLeast(0f),
+                                                (r.y - insetStroke / 2f).coerceAtLeast(0f),
+                                            ),
+                                            style = Stroke(width = insetStroke),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SliderTrackStyle.HAIRLINE -> {
+                            val hairlineColors = resolveHairlineSliderTrackColors(resolved)
+                            val h = 2.dp.toPx()
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+                            drawRect(
+                                color = hairlineColors.trackColor,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                            )
+                            drawRect(
+                                color = hairlineColors.activeTrackColor,
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
+                            )
+                            // Swiss end-rule ticks
+                            val tickH = 8.dp.toPx()
+                            drawLine(
+                                color = hairlineColors.endTickColor,
+                                start = Offset(strokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(strokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = strokePx,
+                            )
+                            drawLine(
+                                color = hairlineColors.endTickColor,
+                                start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = strokePx,
+                            )
+                        }
+
+                        SliderTrackStyle.SHARP -> {
+                            val h = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+                                8.dp.toPx()
+                            } else {
+                                6.dp.toPx()
+                            }
+                            val insetFill = profile.sliderThumbStyle == SliderThumbStyle.WINAMP_FADER ||
+                                profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+                            drawRect(
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                            )
+                            drawRect(
+                                color = cs.primary,
+                                topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
+                                size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+                            )
+                            if (insetFill) {
+                                val top = centerY - h / 2f
+                                val clampedStroke = strokePx.coerceAtMost(minOf(size.width, h) / 2f)
+                                if (size.width > 0f && h > 0f && clampedStroke > 0f) {
+                                    val bevelColors = resolveBevel3DColors(
+                                        isLight = lp.isLight,
+                                        specularHighlight = lp.specularHighlight,
+                                        surfaceBright = cs.surfaceBright,
+                                        scrim = cs.scrim,
+                                    )
+                                    // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+                                    translate(top = top) {
+                                        drawMiteredBevelRing(
+                                            width = size.width,
+                                            height = h,
+                                            inset = 0f,
+                                            thickness = clampedStroke,
+                                            topLeftColor = bevelColors.outerDark,
+                                            bottomRightColor = bevelColors.outerLight,
+                                            topLeftPath = bevelTopLeftPath,
+                                            bottomRightPath = bevelBottomRightPath,
+                                        )
+                                    }
+                                }
+                            } else {
+                                drawRect(
+                                    color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+                                        resolved.controlBorder
+                                    } else {
+                                        lp.trackOutline
+                                    },
+                                    topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                    size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+
+                        SliderTrackStyle.TACTILE_GROOVE -> {
+                            val h = 9.dp.toPx()
+                            val r = CornerRadius(h / 2f, h / 2f)
+                            val grooveLighting = resolveSkeuomorphRecessedLighting(
+                                isLight = lp.isLight,
+                                scrim = cs.scrim,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
+                                specularHighlight = lp.specularHighlight,
+                            )
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+                            drawRoundRect(
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                color = cs.primary,
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
+                                cornerRadius = r,
+                            )
+                            // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
+                            if (size.width > h) {
+                                val startX = h / 2f
+                                val endX = size.width - h / 2f
+                                drawLine(
+                                    color = grooveLighting.topShadowColor,
+                                    start = Offset(startX, centerY - h / 2f + strokePx),
+                                    end = Offset(endX, centerY - h / 2f + strokePx),
+                                    strokeWidth = strokePx,
+                                )
+                                drawLine(
+                                    color = grooveLighting.bottomCatchlightColor,
+                                    start = Offset(startX, centerY + h / 2f - strokePx),
+                                    end = Offset(endX, centerY + h / 2f - strokePx),
+                                    strokeWidth = strokePx,
+                                )
+                            }
+                            drawRoundRect(
+                                color = lp.trackOutline,
+                                topLeft = Offset(strokePx / 2f, centerY - h / 2f + strokePx / 2f),
+                                size = Size((size.width - strokePx).coerceAtLeast(1f), (h - strokePx).coerceAtLeast(1f)),
+                                cornerRadius = r,
+                                style = Stroke(width = strokePx),
+                            )
+                        }
+
+                        SliderTrackStyle.CHAMFERED -> {
+                            val segments = 10
+                            val gap = 3.dp.toPx()
+                            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
+                            val segH = 7.dp.toPx()
+                            val cut = 2.dp.toPx().coerceAtMost(minOf(segW, segH) / 2f).coerceAtLeast(0f)
+                            val filled = (frac * segments).toInt().coerceIn(0, segments)
+                            val top = centerY - segH / 2f
+                            val bottom = top + segH
+                            for (i in 0 until segments) {
+                                val left = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = segW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
+                                val right = left + segW
+                                chamferPath.rewind()
+                                chamferPath.moveTo(left + cut, top)
+                                chamferPath.lineTo(right - cut, top)
+                                chamferPath.lineTo(right, top + cut)
+                                chamferPath.lineTo(right, bottom - cut)
+                                chamferPath.lineTo(right - cut, bottom)
+                                chamferPath.lineTo(left + cut, bottom)
+                                chamferPath.lineTo(left, bottom - cut)
+                                chamferPath.lineTo(left, top + cut)
+                                chamferPath.close()
+                                drawPath(
+                                    path = chamferPath,
+                                    color = if (i < filled) cs.primary else lp.trackFill,
+                                )
+                                drawPath(
+                                    path = chamferPath,
+                                    color = if (i < filled) cs.primary else stateTokens.sliderUnfilledSegmentBorderColor,
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+
+                        SliderTrackStyle.ROUNDED -> {
+                            val h = resolveRoundedSliderTrackHeight(profile.sliderThumbStyle).toPx()
+                            val r = CornerRadius(h / 2f, h / 2f)
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+                            drawRoundRect(
+                                color = lp.trackFill,
+                                topLeft = Offset(0f, centerY - h / 2f),
+                                size = Size(size.width, h),
+                                cornerRadius = r,
+                            )
+                            drawRoundRect(
+                                color = cs.primary,
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
+                                cornerRadius = r,
+                            )
+                            val roundedStroke = resolveRoundedSliderTrackStrokeWidth(resolved).toPx()
+                                .coerceAtMost(minOf(size.width, h))
+                            if (roundedStroke > 0f) {
+                                drawRoundRect(
+                                    color = lp.trackOutline,
+                                    topLeft = Offset(roundedStroke / 2f, centerY - h / 2f + roundedStroke / 2f),
+                                    size = Size((size.width - roundedStroke).coerceAtLeast(0f), (h - roundedStroke).coerceAtLeast(0f)),
+                                    cornerRadius = CornerRadius(
+                                        (r.x - roundedStroke / 2f).coerceAtLeast(0f),
+                                        (r.y - roundedStroke / 2f).coerceAtLeast(0f),
+                                    ),
+                                    style = Stroke(width = roundedStroke),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+internal fun resolveSliderActiveFillWidth(
+    trackWidthPx: Float,
+    fraction: Float,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    return (trackWidthPx * clampedFraction).coerceIn(0f, trackWidthPx)
+}
+
+internal fun resolveSliderActiveFillStartX(
+    trackWidthPx: Float,
+    activeWidthPx: Float,
+    isRtl: Boolean,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedActive = if (activeWidthPx.isFinite()) activeWidthPx.coerceIn(0f, trackWidthPx) else 0f
+    return if (isRtl) (trackWidthPx - clampedActive).coerceIn(0f, trackWidthPx) else 0f
+}
+
+internal fun resolveSliderSegmentStartX(
+    trackWidthPx: Float,
+    segmentIndex: Int,
+    segmentWidthPx: Float,
+    gapPx: Float,
+    isRtl: Boolean,
+): Float {
+    val safeIndex = segmentIndex.coerceAtLeast(0)
+    val safeSegW = if (segmentWidthPx.isFinite()) segmentWidthPx.coerceAtLeast(0f) else 0f
+    val safeGap = if (gapPx.isFinite()) gapPx.coerceAtLeast(0f) else 0f
+    val ltrX = safeIndex * (safeSegW + safeGap)
+    if (!isRtl) return ltrX
+    val safeTrackW = if (trackWidthPx.isFinite()) trackWidthPx.coerceAtLeast(0f) else 0f
+    return (safeTrackW - safeSegW - ltrX).coerceAtLeast(0f)
+}

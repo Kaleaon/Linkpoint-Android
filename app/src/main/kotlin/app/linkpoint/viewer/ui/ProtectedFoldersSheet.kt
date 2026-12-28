@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -140,6 +138,13 @@ internal fun ProtectedFoldersSheetContent(
         val availableMaxHeight = maxHeight
         val useUnifiedScroll =
             parentUnifiedScroll || (constraints.hasBoundedHeight && availableMaxHeight < 260.dp)
+        // Reserve header + search + helper caption space so the weighted list
+        // cannot push the caption below the fold at compact heights.
+        val listMaxHeight = if (constraints.hasBoundedHeight) {
+            minOf(360.dp, (availableMaxHeight - 220.dp).coerceAtLeast(48.dp))
+        } else {
+            360.dp
+        }
         val containerModifier = if (useUnifiedScroll && !parentUnifiedScroll) {
             Modifier
                 .fillMaxWidth()
@@ -211,6 +216,7 @@ internal fun ProtectedFoldersSheetContent(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.inventory_protected_folders_search_placeholder),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.inventory_protected_folders_search_placeholder),
@@ -234,7 +240,7 @@ internal fun ProtectedFoldersSheetContent(
                                 .testTag("protected_folders_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -294,7 +300,7 @@ internal fun ProtectedFoldersSheetContent(
                         .weight(1f, fill = false)
                         .viewportBoundedHeightIn(
                             availableMaxHeight = availableMaxHeight,
-                            maxHeight = 360.dp,
+                            maxHeight = listMaxHeight,
                         )
                         .testTag("protected_folders_list"),
                 ) {
