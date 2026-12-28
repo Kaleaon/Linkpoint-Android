@@ -349,6 +349,9 @@ class ViewerSession(
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
 
+    internal val agentUpdateCompletedCycles: Flow<Long>
+        get() = _agentUpdateCycleProgress.map { it.completed }
+
     /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
     val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
@@ -2141,6 +2144,9 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = joinGroupImpl(groupId)
     fun requestGroupNotices(groupId: UUID) = requestGroupNoticesImpl(groupId)
+    /** Opaque generation for UI cache publication; never exposes session credentials. */
+    fun groupNoticeDigestConnectionToken(): Long? =
+        groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = refreshGroupNoticeDigestImpl(throttleMs)
     fun cancelGroupNoticeDigestRefresh() = cancelGroupNoticeDigestRefreshImpl()
     fun requestGroupNoticeBody(noticeId: UUID) = requestGroupNoticeBodyImpl(noticeId)

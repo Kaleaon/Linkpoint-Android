@@ -495,6 +495,7 @@ fun BuildStudioSheet(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            taskPermissionError = { it.toUserFacingError(context, R.string.core_notice_no_modify_object) },
             formatPathfindingError = { err ->
                 err.formatLocalizedPathfindingError(
                     context = context,
@@ -707,7 +708,7 @@ fun BuildStudioSheet(
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
                 resources.getString(R.string.core_notice_rlva_viewnote_restricted)
             } else {
-                e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
+                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
             }
         } finally {
             notecardLoading = false

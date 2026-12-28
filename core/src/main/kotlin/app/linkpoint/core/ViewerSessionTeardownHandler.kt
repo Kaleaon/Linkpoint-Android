@@ -51,6 +51,7 @@ internal suspend fun ViewerSession.teardown(
     preserveReconnectState: Boolean = preserveVoiceIntent,
 ) {
     val _ = teardownDepth.incrementAndGet()
+    val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
     try {
         val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
         if (preserveReconnectState) {
