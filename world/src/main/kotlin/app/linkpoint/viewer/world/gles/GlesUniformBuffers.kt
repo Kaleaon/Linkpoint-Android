@@ -325,24 +325,43 @@ class GlesUniformBuffers {
 
         /**
          * Packs up to [GlesShaderCatalog.MAX_INSTANCES_PER_BATCH] 4x4 column-major model matrices
-         * from [items] starting at [startIndex] into [out] (std140 `mat4` array layout) without
-         * allocating. Returns the number of packed instances.
+         * and per-instance RGBA colors from [items] starting at [startIndex] into [out] (std140
+         * `mat4[64]` + `vec4[64]` layout) without allocating. Returns the number of packed
+         * instances.
          */
-        internal fun packInstanceMatrices(
+        internal fun packInstanceData(
             items: List<GlesDrawItem<*>>,
             startIndex: Int = 0,
             count: Int = items.size - startIndex,
             out: FloatArray,
         ): Int {
             if (startIndex < 0 || startIndex >= items.size || count <= 0) return 0
-            val maxByOut = out.size / 16
+            val colorsOffset = GlesShaderCatalog.INSTANCE_COLORS_OFFSET_FLOATS
+            if (out.size <= colorsOffset) return 0
+            val maxByOut = (out.size - colorsOffset) / 4
             val available = items.size - startIndex
             val packedCount = minOf(count, available, GlesShaderCatalog.MAX_INSTANCES_PER_BATCH, maxByOut)
             for (i in 0 until packedCount) {
-                val model = items[startIndex + i].modelMatrix
-                model.copyInto(out, destinationOffset = i * 16, startIndex = 0, endIndex = 16)
+                val item = items[startIndex + i]
+                item.modelMatrix.copyInto(out, destinationOffset = i * 16, startIndex = 0, endIndex = 16)
+                val colorOffset = colorsOffset + i * 4
+                out[colorOffset] = item.colorR
+                out[colorOffset + 1] = item.colorG
+                out[colorOffset + 2] = item.colorB
+                out[colorOffset + 3] = item.colorA
             }
             return packedCount
+        }
+
+        /**
+         * Computes the exact byte count uploaded to `InstanceUniforms` for [packedCount] instances
+         * so both `uInstanceModels[0..packedCount-1]` and `uInstanceColors[0..packedCount-1]` are
+         * covered without reading stale color slots.
+         */
+        internal fun computeInstanceUploadByteCount(packedCount: Int): Int {
+            if (packedCount <= 0) return 0
+            val clamped = packedCount.coerceAtMost(GlesShaderCatalog.MAX_INSTANCES_PER_BATCH)
+            return (GlesShaderCatalog.INSTANCE_COLORS_OFFSET_FLOATS + clamped * 4) * 4
         }
 
         /**
@@ -366,10 +385,10 @@ class GlesUniformBuffers {
         count: Int = items.size - startIndex,
     ): Int {
         if (instanceUbo == 0) return 0
-        val packedCount = packInstanceMatrices(items, startIndex, count, instanceArray)
+        val packedCount = packInstanceData(items, startIndex, count, instanceArray)
         if (packedCount <= 0) return 0
-        val floatCount = packedCount * 16
-        val byteCount = floatCount * 4
+        val byteCount = computeInstanceUploadByteCount(packedCount)
+        val floatCount = byteCount / 4
         instanceFloatBuf.clear()
         instanceFloatBuf.put(instanceArray, 0, floatCount)
         instanceBuf.position(0)

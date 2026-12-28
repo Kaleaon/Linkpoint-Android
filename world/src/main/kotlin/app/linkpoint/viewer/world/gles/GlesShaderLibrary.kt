@@ -100,8 +100,9 @@ object GlesShaderCatalog {
     const val UBO_INSTANCE_BINDING: Int = 2
     const val FRAME_UBO_FLOATS: Int = 48 + MAX_POINT_LIGHTS_ES3 * 8 // 240 floats (960 bytes, std140 mat4/vec4 aligned)
     const val MAX_INSTANCES_PER_BATCH: Int = 64
-    const val INSTANCE_UBO_FLOATS: Int = MAX_INSTANCES_PER_BATCH * 16 // 64 mat4 = 1,024 floats
-    const val INSTANCE_UBO_BYTES: Int = INSTANCE_UBO_FLOATS * 4 // 4,096 bytes (<= 16,384 min ES 3.0 UBO size)
+    const val INSTANCE_COLORS_OFFSET_FLOATS: Int = MAX_INSTANCES_PER_BATCH * 16 // 64 mat4 = 1,024 floats (4,096 bytes)
+    const val INSTANCE_UBO_FLOATS: Int = MAX_INSTANCES_PER_BATCH * 20 // 64 mat4 + 64 vec4 = 1,280 floats
+    const val INSTANCE_UBO_BYTES: Int = INSTANCE_UBO_FLOATS * 4 // 5,120 bytes (<= 16,384 min ES 3.0 UBO size)
 
     /** Shader programs that provide an ES 3.0 `InstanceUniforms` hardware-instanced vertex variant. */
     val INSTANCED_PROGRAM_IDS: List<GlesShaderProgramId> =
@@ -230,6 +231,7 @@ object GlesShaderCatalog {
         """
             layout(std140) uniform InstanceUniforms {
                 highp mat4 uInstanceModels[$MAX_INSTANCES_PER_BATCH];
+                highp vec4 uInstanceColors[$MAX_INSTANCES_PER_BATCH];
             };
             """,
         indent,
