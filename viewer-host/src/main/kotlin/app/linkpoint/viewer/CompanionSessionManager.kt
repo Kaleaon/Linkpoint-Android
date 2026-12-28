@@ -484,8 +484,9 @@ class CompanionSessionManager(
     /**
      * Wakes due scheduled companion [AutoReconnectController] backoffs (whose
      * `scheduledDeadlineElapsedMs` has elapsed) concurrently and awaits exit from `Scheduled` up
-     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Returns
-     * `true` if at least one companion woke.
+     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Refreshes
+     * [companionAutoReconnectState] synchronously before returning so callers immediately observe
+     * woken state transitions. Returns `true` if at least one companion woke.
      */
     suspend fun wakeScheduledAutoReconnectsAndAwait(
         timeoutMs: Long = AutoReconnectController.DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
@@ -493,19 +494,26 @@ class CompanionSessionManager(
         val controllers = synchronized(lock) {
             companions.values.map { it.autoReconnectController }
         }
-        if (controllers.isEmpty()) return false
-        return coroutineScope {
-            controllers.map { controller ->
-                async {
-                    try {
-                        controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        false
+        if (controllers.isEmpty()) {
+            updateAggregateAutoReconnectState()
+            return false
+        }
+        return try {
+            coroutineScope {
+                controllers.map { controller ->
+                    async {
+                        try {
+                            controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
-                }
-            }.awaitAll().any { it }
+                }.awaitAll().any { it }
+            }
+        } finally {
+            updateAggregateAutoReconnectState()
         }
     }
 

@@ -3147,6 +3147,9 @@ class ViewerHost(
             override fun objectsFolderId(): UUID? = session.inventory.value.personalSystemFolderId(6)
                 ?: session.inventory.value.rootId
             override fun canRez(): Boolean = !rlvaEnabled.value || session.rlva.canRez()
+            override fun canOpenInventory(): Boolean = !rlvaEnabled.value || session.rlva.canOpenInventory()
+            override fun canEditObject(localId: Long, objectId: UUID?): Boolean = !rlvaEnabled.value ||
+                session.canEditObjectByRlva(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled.value)
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)

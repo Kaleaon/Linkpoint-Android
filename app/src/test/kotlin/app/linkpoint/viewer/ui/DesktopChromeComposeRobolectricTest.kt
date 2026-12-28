@@ -6440,6 +6440,122 @@ class DesktopChromeComposeRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_sharpBevelDropdownsAttachHardOffsetDesktopShadowAndSuppressWhenFlat() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var flatOverlayChrome by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                val baseLook = LocalLinkpointLook.current
+                val effectiveLook = if (flatOverlayChrome) {
+                    baseLook.copy(flatOverlayChrome = true)
+                } else {
+                    baseLook
+                }
+                CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeDesktopState(),
+                        ) {
+                            Text("3D World Viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val expectedChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = false,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertTrue(
+                "${pack.key} dropdownShadow must be enabled with 2.dp hard-offset and 0.dp blur",
+                expectedChrome.dropdownShadow.enabled &&
+                    expectedChrome.dropdownShadow.offsetX == 2.dp &&
+                    expectedChrome.dropdownShadow.offsetY == 2.dp &&
+                    expectedChrome.dropdownShadow.blurRadius == 0.dp &&
+                    expectedChrome.dropdownShadow.color.alpha > 0f,
+            )
+            assertEquals(
+                "${pack.key} LookResolver dropdownShadowElevation must remain 0.dp for sharp-bevel",
+                0.dp,
+                expectedChrome.dropdownShadowElevation,
+            )
+            val flatChrome = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = true,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "${pack.key} dropdownShadow must resolve to NONE when flatOverlayChrome is true",
+                DesktopShadowSpec.NONE,
+                flatChrome.dropdownShadow,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pack
+                flatOverlayChrome = false
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val normalItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val normalAncestors = generateSequence(normalItemNode.layoutInfo) { it.parentInfo }.toList()
+            val normalShadowElevations = normalAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} dropdown menu must keep Material shadowElevation at 0.dp, got $normalShadowElevations",
+                normalShadowElevations.none { it > 0f },
+            )
+            val normalDrawWithCacheCount = normalAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            composeRule.runOnIdle { flatOverlayChrome = true }
+            composeRule.waitForIdle()
+            val flatItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val flatAncestors = generateSequence(flatItemNode.layoutInfo) { it.parentInfo }.toList()
+            val flatShadowElevations = flatAncestors
+                .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }) }
+            assertTrue(
+                "${pack.key} flat dropdown menu must keep Material shadowElevation at 0.dp, got $flatShadowElevations",
+                flatShadowElevations.none { it > 0f },
+            )
+            val flatDrawWithCacheCount = flatAncestors
+                .flatMap { layoutInfo -> layoutInfo.getModifierInfo().map { it.modifier } }
+                .count { it.javaClass.name.contains("DrawWithCache") }
+
+            assertEquals(
+                "${pack.key} dropdown menu must attach Modifier.desktopShadow (DrawWithCache) unless flatOverlayChrome is true",
+                flatDrawWithCacheCount + 1,
+                normalDrawWithCacheCount,
+            )
+
+            // Close dropdown before switching to the next layout pack
+            val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").performKeyInput {
+                pressKey(Key.Escape)
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
     @Test
     fun macAquaTaskbar_fitsAllEightDockButtonsWithoutClippingAt1024DpAndShowsOverflowCuesWhenConstrained() {
         var containerWidth by mutableStateOf(1024.dp)

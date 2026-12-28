@@ -922,6 +922,7 @@
         <item quantity="other">+%1$d altre</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Cancella ricerca abilità</string>
+    <string name="group_role_abilities_search_label">Cerca abilità del ruolo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Cerca tra %1$d abilità…</item>
         <item quantity="many">Cerca tra %1$d abilità…</item>

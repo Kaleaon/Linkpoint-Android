@@ -520,6 +520,7 @@ internal fun BodyShapeStudioContent(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
                     placeholder = {
                         Text(
                             pluralStringResource(
