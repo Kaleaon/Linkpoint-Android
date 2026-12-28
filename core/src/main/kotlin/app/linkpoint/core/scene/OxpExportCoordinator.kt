@@ -155,23 +155,22 @@ sealed interface OxpExportOutcome {
 
 /**
  * True when [id] can never name a material asset: the null UUID and the
- * blank/invisible/Bakes on Mesh texture sentinels. A prim carrying one in a
+ * blank/invisible/default-avatar/Bakes on Mesh texture sentinels. A prim carrying one in a
  * PBR or legacy material slot has no material there, so export must not
  * audit, resolve, or fetch it (matching the raw-export fetch refusal).
  */
-private fun isSentinelMaterialId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        AvatarTextureSlots.isBomSentinel(id)
+private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+    id == FaceAppearance.BLANK_ID ||
+    AvatarTextureSlots.isInvisibleTexture(id) ||
+    id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+    AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * True when [id] can never name a texture asset: the null UUID and Bakes on
  * Mesh sentinels. The blank and built-in invisible textures stay fetchable --
  * they are real texture assets a face can legitimately carry.
  */
-private fun isUnfetchableTextureId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+private fun isUnfetchableTextureId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
@@ -493,7 +492,7 @@ class OxpExportCoordinator(
             if (existing != null && existing.eligibility.allowed) {
                 return existing
             }
-            val invItem = inventoryByAssetId[texId]
+            val invItem = inventoryByAssetId[texId to OxpArchiveCodec.ASSET_TYPE_TEXTURE]
             val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                 primEligibility = primEligibility,
                 matchingInventoryItem = invItem,
@@ -519,7 +518,7 @@ class OxpExportCoordinator(
             for (entry in primEntries) {
                 for (matId in entry.prim.materialIds) {
                     if (isSentinelMaterialId(matId) || matId in pbrMaterialsToFetch) continue
-                    val invItem = inventoryByAssetId[matId]
+                    val invItem = inventoryByAssetId[matId to OxpArchiveCodec.ASSET_TYPE_MATERIAL]
                     val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                         primEligibility = entry.eligibility,
                         matchingInventoryItem = invItem,
@@ -566,44 +565,50 @@ class OxpExportCoordinator(
                 if (isSentinelMaterialId(matId)) continue
                 val existing = seenAssets[matId]
                 if (existing != null && existing.eligibility.allowed) continue
-                val invItem = inventoryByAssetId[matId]
-                val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+                val invItem = inventoryByAssetId[matId to OxpArchiveCodec.ASSET_TYPE_MATERIAL]
+                val baseElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                     primEligibility = entry.eligibility,
                     matchingInventoryItem = invItem,
                     agentId = agentId,
                     gridPlatform = platform,
                 )
+                val effectiveElig = if (!baseElig.allowed) {
+                    baseElig
+                } else {
+                    val matBytes = fetchedPbrMaterialBytes[matId]
+                    val parsedMaterial = matBytes?.takeIf { it.isNotEmpty() }?.let(::parseGltfMaterialForExport)
+                    if (parsedMaterial == null) {
+                        ObjectPermissionsLogic.ExportEligibility.denied(
+                            ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA,
+                        )
+                    } else {
+                        var firstDeniedReason: ObjectPermissionsLogic.ExportDenyReason? = null
+                        for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
+                            val texAudit = auditTextureAsset(
+                                texId = embeddedTexId,
+                                primEligibility = entry.eligibility,
+                                fallbackPrefix = "Material Texture",
+                            )
+                            if (!texAudit.eligibility.allowed && firstDeniedReason == null) {
+                                firstDeniedReason = texAudit.eligibility.denyReason
+                                    ?: ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA
+                            }
+                        }
+                        if (firstDeniedReason != null) {
+                            ObjectPermissionsLogic.ExportEligibility.denied(firstDeniedReason)
+                        } else {
+                            baseElig
+                        }
+                    }
+                }
                 val audited = OxpAssetAuditEntry(
                     assetId = matId,
                     assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
                     label = invItem?.name?.takeIf { it.isNotBlank() } ?: "Material ${matId.toString().take(8)}",
-                    eligibility = elig,
+                    eligibility = effectiveElig,
                 )
-                if (existing == null || elig.allowed) {
+                if (existing == null || effectiveElig.allowed) {
                     seenAssets[matId] = audited
-                }
-                if (elig.allowed) {
-                    val matBytes = fetchedPbrMaterialBytes[matId]
-                    val parsedMaterial = matBytes?.takeIf { it.isNotEmpty() }?.let(::parseGltfMaterialForExport)
-                    if (parsedMaterial != null) {
-                        for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
-                            if (embeddedTexId == Llsd.NIL_UUID || embeddedTexId in seenAssets) continue
-                            val texInvItem = inventoryByAssetId[embeddedTexId]
-                            val texElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
-                                primEligibility = entry.eligibility,
-                                matchingInventoryItem = texInvItem,
-                                agentId = agentId,
-                                gridPlatform = platform,
-                            )
-                            seenAssets[embeddedTexId] = OxpAssetAuditEntry(
-                                assetId = embeddedTexId,
-                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
-                                label = texInvItem?.name?.takeIf { it.isNotBlank() }
-                                    ?: "Material Texture ${embeddedTexId.toString().take(8)}",
-                                eligibility = texElig,
-                            )
-                        }
-                    }
                 }
             }
             for (legacyMatId in collectReferencedLegacyMaterials(prim)) {
@@ -681,7 +686,7 @@ class OxpExportCoordinator(
                     when (fetchResult) {
                         is TaskInventoryFetchResult.Loaded -> {
                             for (item in fetchResult.items) {
-                                val itemInvMatch = item.assetId?.let { inventoryByAssetId[it] }
+                                val itemInvMatch = item.assetId?.let { inventoryByAssetId[it to item.assetType] }
                                 val elig = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
                                     item = item,
                                     parentObjectProperties = entry.properties,
@@ -877,7 +882,11 @@ class OxpExportCoordinator(
                     synchronized(stateLock) {
                         emitDownloadProgressLocked(item.name)
                     }
-                    val effectiveAssetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: item.itemId
+                    // A sentinel asset id names no asset: bundle the
+                    // task-fetched payload under the item id, never under
+                    // the sentinel.
+                    val effectiveAssetId =
+                        item.assetId?.takeUnless { isSentinelMaterialId(it) } ?: item.itemId
                     val bytes = fetchContentBytes(contentEntry)
                     if (bytes != null && bytes.isNotEmpty()) {
                         val entrySize = bytes.size.toLong()
@@ -971,6 +980,11 @@ class OxpExportCoordinator(
 
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val permittedPbrMaterialIds = audit.permittedAssets
+                .asSequence()
+                .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL && !isSentinelMaterialId(it.assetId) }
+                .map { it.assetId }
+                .toHashSet()
             val permittedLegacyMaterialIds = audit.legacyMaterials.keys
             val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
             val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
@@ -992,7 +1006,7 @@ class OxpExportCoordinator(
                     sanitizeTextureEntryForExport(te, permittedAssetIds, permittedLegacyMaterialIds)
                 }
                 val sanitizedMaterials = prim.materialIds.map { matId ->
-                    if (matId in permittedAssetIds) matId else Llsd.NIL_UUID
+                    if (matId in permittedPbrMaterialIds) matId else Llsd.NIL_UUID
                 }
                 val sanitizedLightImage = prim.lightImage?.let { li ->
                     if (li.texture in permittedAssetIds) li else li.copy(texture = Llsd.NIL_UUID)
@@ -1113,7 +1127,17 @@ class OxpExportCoordinator(
     private suspend fun fetchContentBytes(entry: OxpContentAuditEntry): ByteArray? {
         val item = entry.item
         val taskId = entry.primFullId
-        if (taskId != null && (item.assetId == null || item.assetId == Llsd.NIL_UUID || item.isScript || item.isNotecard)) {
+        // A sentinel asset id is masked, not readable: route through the
+        // task transfer (identified by task + item) like a null/masked
+        // asset id, for every content type -- not just scripts/notecards.
+        // A sentinel task or item id can never be transferred, so only a
+        // readable asset id may still be raw-fetched then.
+        val rawAssetId = item.assetId
+        val assetMasked = rawAssetId == null || isSentinelMaterialId(rawAssetId)
+        val taskReadable = taskId != null &&
+            !isSentinelMaterialId(taskId) &&
+            !isSentinelMaterialId(item.itemId)
+        if (taskId != null && taskReadable && (assetMasked || item.isScript || item.isNotecard)) {
             session.fetchTaskAssetBytes(
                 taskId = taskId,
                 itemId = item.itemId,
@@ -1122,7 +1146,7 @@ class OxpExportCoordinator(
                 assetId = item.assetId,
             )?.takeIf { it.isNotEmpty() }?.let { return it }
         }
-        val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+        val assetId = item.assetId?.takeUnless { isSentinelMaterialId(it) } ?: return null
         return session.fetchRawAssetBytes(assetId, item.assetType)
     }
 
@@ -1226,6 +1250,8 @@ class OxpExportCoordinator(
         }
         material.specularTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
         material.specularColorTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
+        material.transmissionTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
+        material.thicknessTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
         return out.toList()
     }
 
@@ -1297,13 +1323,22 @@ class OxpExportCoordinator(
         return TextureEntry(default = sanitizedDefault, faces = sanitizedFaces)
     }
 
-    private fun indexInventoryByAssetId(state: InventoryState): Map<UUID, InventoryItem> {
-        val map = HashMap<UUID, InventoryItem>()
+    private fun indexInventoryByAssetId(state: InventoryState): Map<Pair<UUID, Int>, InventoryItem> {
+        val map = HashMap<Pair<UUID, Int>, InventoryItem>()
         for (folderItems in state.items.values) {
             for (item in folderItems) {
                 val assetId = item.assetId ?: continue
-                if (!AvatarTextureSlots.isBomSentinel(assetId) && assetId != Llsd.NIL_UUID && assetId !in map) {
-                    map[assetId] = item
+                // Only real texture records may establish ownership for blank/invisible.
+                // Other masked asset IDs cannot prove creator ownership, and a
+                // wrong-type inventory record cannot authorize a referenced asset.
+                val unavailable = if (item.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE) {
+                    isUnfetchableTextureId(assetId)
+                } else {
+                    isSentinelMaterialId(assetId)
+                }
+                val key = assetId to item.assetType
+                if (!unavailable && key !in map) {
+                    map[key] = item
                 }
             }
         }

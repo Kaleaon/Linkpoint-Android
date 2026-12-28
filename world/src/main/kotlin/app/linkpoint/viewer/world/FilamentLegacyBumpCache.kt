@@ -38,6 +38,10 @@ internal class FilamentLegacyBumpCache(
 
     private val procedural = HashMap<Int, Entry>()
 
+    /** Estimated GPU bytes for procedural RGBA8 legacy bump normal maps currently resident. */
+    var estimatedGpuBytes: Long = 0L
+        private set
+
     fun getOrCreate(
         bumpiness: Int,
         diffuseTextureId: UUID?,
@@ -50,6 +54,7 @@ internal class FilamentLegacyBumpCache(
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
             val uploaded = Entry(texture = uploadRgba8Normal(data), isRg8 = false)
             procedural[masked] = uploaded
+            estimatedGpuBytes += data.width.toLong().coerceAtLeast(0L) * data.height.toLong().coerceAtLeast(0L) * 4L
             return uploaded
         }
         val gpuTex = resolveLuminanceBump(
@@ -90,6 +95,7 @@ internal class FilamentLegacyBumpCache(
             destroyImmediately(entry.texture)
         }
         procedural.clear()
+        estimatedGpuBytes = 0L
     }
 
     private fun uploadRgba8Normal(data: TextureData): Texture {
@@ -134,8 +140,7 @@ internal class FilamentLegacyBumpCache(
     }
 
     companion object {
-        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean =
-            (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
+        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
             AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
             AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
 

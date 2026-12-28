@@ -20,7 +20,6 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -142,7 +141,7 @@ class MockGridDensePbrWorkloadTest {
 
         val _ = grid.start()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
 
         try {

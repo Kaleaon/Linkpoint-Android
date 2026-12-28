@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,18 +35,26 @@ import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
@@ -163,21 +169,12 @@ internal fun EstateTelehubDialog(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (!canManageEstate) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerHigh,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("estate_telehub_read_only_banner"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_admin_read_only_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_estate_admin_read_only_notice),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.Status.Info,
+                    modifier = Modifier.testTag("estate_telehub_read_only_banner"),
+                )
             }
 
             // 1. Connected Telehub status card
@@ -187,11 +184,12 @@ internal fun EstateTelehubDialog(
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = false)
                     .testTag("estate_telehub_status_card"),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 ) {
                     when {
                         !telehubState.loaded -> {
@@ -265,6 +263,7 @@ internal fun EstateTelehubDialog(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 ThemedTextField(
                     value = searchQuery,
@@ -303,7 +302,8 @@ internal fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(12.dp)
+                                .padding(LocalLinkpointDensity.current.cardPadding)
+                                .linkpointPoliteStatus()
                                 .testTag("estate_telehub_no_objects_text"),
                         )
                     }
@@ -312,8 +312,7 @@ internal fun EstateTelehubDialog(
                         verticalArrangement = Arrangement.spacedBy(compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .verticalScroll(rememberScrollState())
+                            .selectableGroup()
                             .testTag("estate_telehub_nearby_objects_list"),
                     ) {
                         for (candidate in filteredObjects) {
@@ -331,7 +330,7 @@ internal fun EstateTelehubDialog(
                                 onClick = { selectedObjectId = candidate.fullId },
                                 variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 selected = isSelected,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -350,65 +349,51 @@ internal fun EstateTelehubDialog(
                 }
             }
 
-            // 3. Side-by-side Connect Telehub and Add Spawnpoint buttons
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        val target = selectedCandidate ?: return@ThemedButton
-                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                host.session.connectTelehub(target.fullId)
+            // 3. Connect Telehub and Add Spawnpoint actions (stacks vertically on compact/large font)
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_telehub_connect),
+                        onClick = {
+                            val target = selectedCandidate ?: return@AdaptiveCardButtonAction
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.connectTelehub(target.fullId)
+                                }
+                            ) {
+                                onStatus(
+                                    context.getString(R.string.settings_estate_telehub_status_connected, target.name),
+                                )
                             }
-                        ) {
-                            onStatus(
-                                context.getString(R.string.settings_estate_telehub_status_connected, target.name),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.TONAL,
-                    enabled = canEdit && selectedCandidate != null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_telehub_connect_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_telehub_connect),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        val target = selectedCandidate ?: return@ThemedButton
-                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                host.session.addTelehubSpawnPoint(target.fullId)
+                        },
+                        enabled = canEdit && selectedCandidate != null,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "estate_telehub_connect_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_telehub_add_spawnpoint),
+                        onClick = {
+                            val target = selectedCandidate ?: return@AdaptiveCardButtonAction
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.addTelehubSpawnPoint(target.fullId)
+                                }
+                            ) {
+                                onStatus(
+                                    context.getString(
+                                        R.string.settings_estate_telehub_status_spawnpoint_added,
+                                        target.name,
+                                    ),
+                                )
                             }
-                        ) {
-                            onStatus(
-                                context.getString(
-                                    R.string.settings_estate_telehub_status_spawnpoint_added,
-                                    target.name,
-                                ),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canAddSpawnPoint,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_telehub_add_spawnpoint_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_telehub_add_spawnpoint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        },
+                        enabled = canAddSpawnPoint,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "estate_telehub_add_spawnpoint_btn",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+            )
 
             // 4. Spawnpoints (N / 16) section
             Column(
@@ -422,7 +407,9 @@ internal fun EstateTelehubDialog(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier.testTag("estate_telehub_spawnpoints_header"),
+                    modifier = Modifier
+                        .linkpointHeading()
+                        .testTag("estate_telehub_spawnpoints_header"),
                 )
 
                 ThemedSurface(
@@ -439,7 +426,7 @@ internal fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(12.dp)
+                                .padding(LocalLinkpointDensity.current.cardPadding)
                                 .testTag("estate_telehub_no_spawnpoints_text"),
                         )
                     } else {
@@ -456,7 +443,7 @@ internal fun EstateTelehubDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = 14.dp, end = 4.dp)
+                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp)
                                         .testTag("estate_telehub_spawnpoint_row_$index"),
                                 ) {
                                     Text(

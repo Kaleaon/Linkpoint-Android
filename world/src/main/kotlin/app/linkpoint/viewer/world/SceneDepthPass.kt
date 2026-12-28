@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderTarget
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
@@ -18,10 +20,10 @@ internal enum class ParticleSceneDepthSource {
     /** Soft-particle depth fade is disabled or no depth texture is available. */
     NONE,
 
-    /** Reuse [RefractionPass.depthTexture] because [RefractionPass] redrew on this frame. */
+    /** Reuse [RefractionPass.depthTexture] because [RefractionPass] is active with a valid depth texture. */
     REFRACTION_DEPTH,
 
-    /** Render and sample the dedicated half-resolution opaque [SceneDepthPass]. */
+    /** Render or reuse the dedicated half-resolution opaque [SceneDepthPass]. */
     SCENE_DEPTH_PASS,
 }
 
@@ -35,26 +37,34 @@ internal data class ParticleSceneDepthDecision(
 )
 
 /**
- * Pure-Kotlin policy selecting the mono soft-particle scene depth source for the current frame.
+ * Pure-Kotlin policy selecting the shared mono scene depth source for soft particles and
+ * depth-occluded crepuscular god rays on the current frame.
  *
  * - Preserves the `DeviceTier.CONSTRAINED`, Battery Saver, and `CONSERVE` budget cutoffs in
  *   [shouldEnableParticleSoftDepthFade].
- * - When particles are inactive or soft depth fade is disallowed, selects [ParticleSceneDepthSource.NONE]
- *   and requests releasing any allocated [SceneDepthPass] target so idle scenes consume zero extra VRAM.
- * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] redrew a fresh sampleable depth
- *   texture on this frame, avoiding duplicate depth rendering and keeping any already-allocated
- *   [SceneDepthPass] target warm across alternating refraction-redraw / throttled frames.
- * - Otherwise runs [SceneDepthPass] when it has a recorded positive viewport size.
+ * - When neither particles nor god rays need scene depth, or when depth sampling is disallowed,
+ *   selects [ParticleSceneDepthSource.NONE] and requests releasing any allocated [SceneDepthPass]
+ *   target so idle scenes consume zero extra VRAM.
+ * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] is active and holds a valid
+ *   sampleable depth texture on this frame (including throttled refraction frames), and releases any
+ *   allocated [SceneDepthPass] target so both half-resolution depth targets are never resident together.
+ * - Otherwise runs [SceneDepthPass] when the offscreen pass coordinator granted budget
+ *   ([redrawSceneDepthThisFrame]) and a positive viewport size is recorded, reuses the cached
+ *   [SceneDepthPass.depthTexture] when valid ([hasValidSceneDepthTexture]), or falls back to
+ *   [ParticleSceneDepthSource.NONE] when no valid depth target exists yet.
  */
 internal fun resolveParticleSceneDepthPlan(
     hasActiveParticles: Boolean,
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean,
     conserveBudget: Boolean,
-    refractionRedrawnThisFrame: Boolean,
+    refractionActiveAndValid: Boolean,
     hasRefractionDepthTexture: Boolean,
     sceneDepthPassHasViewportSize: Boolean,
     sceneDepthPassReady: Boolean,
+    redrawSceneDepthThisFrame: Boolean = true,
+    hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
+    hasActiveGodRays: Boolean = false,
 ): ParticleSceneDepthDecision {
     val policyAllowed = shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
@@ -62,24 +72,31 @@ internal fun resolveParticleSceneDepthPlan(
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
     )
-    if (!hasActiveParticles || !policyAllowed) {
+    if ((!hasActiveParticles && !hasActiveGodRays) || !policyAllowed) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.NONE,
             shouldRunSceneDepthPass = false,
             shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )
     }
-    if (refractionRedrawnThisFrame && hasRefractionDepthTexture) {
+    if (refractionActiveAndValid && hasRefractionDepthTexture) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.REFRACTION_DEPTH,
             shouldRunSceneDepthPass = false,
-            shouldReleaseSceneDepthTarget = false,
+            shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )
     }
-    if (sceneDepthPassHasViewportSize) {
+    if (redrawSceneDepthThisFrame && sceneDepthPassHasViewportSize) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.SCENE_DEPTH_PASS,
             shouldRunSceneDepthPass = true,
+            shouldReleaseSceneDepthTarget = false,
+        )
+    }
+    if (hasValidSceneDepthTexture) {
+        return ParticleSceneDepthDecision(
+            source = ParticleSceneDepthSource.SCENE_DEPTH_PASS,
+            shouldRunSceneDepthPass = false,
             shouldReleaseSceneDepthTarget = false,
         )
     }
@@ -101,6 +118,34 @@ internal fun <T : Any> selectParticleSceneDepthTexture(
     ParticleSceneDepthSource.REFRACTION_DEPTH -> refractionDepthTexture
     ParticleSceneDepthSource.SCENE_DEPTH_PASS -> sceneDepthTexture
     ParticleSceneDepthSource.NONE -> null
+}
+
+/**
+ * Decide whether shared mono scene-depth bindings (particles and god rays) must be cleared before
+ * mono offscreen scene passes execute.
+ *
+ * - Always unbinds when [redrawRefraction] is `true` so [RefractionPass] never writes to a depth
+ *   texture while particle or god-rays materials still sample it.
+ * - When [redrawRefraction] is `false`, unbinds only if a consumer currently holds a bound
+ *   scene-depth texture and at least one secondary scene pass ([redrawLocalProbe],
+ *   [redrawPlanarMirror], or [redrawWaterPlanarReflection]) will redraw on this frame.
+ */
+internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+    redrawRefraction: Boolean,
+    redrawLocalProbe: Boolean,
+    redrawPlanarMirror: Boolean,
+    redrawWaterPlanarReflection: Boolean,
+    hasBoundParticleSceneDepthTexture: Boolean,
+    hasActiveParticles: Boolean,
+    hasBoundGodRaysSceneDepthTexture: Boolean = false,
+    hasActiveGodRays: Boolean = false,
+): Boolean {
+    if (redrawRefraction) return true
+    val anySecondarySceneRedraw =
+        redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection
+    val particlesNeedUnbind = hasBoundParticleSceneDepthTexture && hasActiveParticles
+    val godRaysNeedUnbind = hasBoundGodRaysSceneDepthTexture && hasActiveGodRays
+    return anySecondarySceneRedraw && (particlesNeedUnbind || godRaysNeedUnbind)
 }
 
 /**
@@ -151,6 +196,14 @@ internal class SceneDepthTargetState<D : Any, C : Any, RT : Any> {
 
     /** Allocated target height, or 0 when unallocated. */
     val allocatedHeight: Int get() = targetHeight
+
+    /** Estimated GPU bytes for the allocated depth (4 B/px) and optional fallback R8 color (1 B/px) target. */
+    val allocatedTargetBytes: Long
+        get() {
+            if (renderTarget == null || targetWidth <= 0 || targetHeight <= 0) return 0L
+            val bpp = if (fallbackColor != null) 5L else 4L
+            return targetWidth.toLong() * targetHeight.toLong() * bpp
+        }
 
     /**
      * Record the presentation viewport dimensions at half resolution without eagerly allocating
@@ -279,12 +332,16 @@ class SceneDepthPass(
     private val view: View = engine.createView()
     private val targetState = SceneDepthTargetState<Texture, Texture, RenderTarget>()
     private var appliedGuardBandEnabled: Boolean = false
+    internal val materialSwapScope = SceneDepthMaterialSwapScope<MaterialInstance>()
 
     /** Sampleable half-resolution `DEPTH24` texture, or `null` when unallocated. */
     val depthTexture: Texture? get() = targetState.depthTexture
 
     /** True once the offscreen depth target is currently allocated. */
     val isReady: Boolean get() = targetState.isAllocated
+
+    /** Estimated GPU bytes for the allocated offscreen depth target, or `0L` when unallocated. */
+    val allocatedTargetBytes: Long get() = targetState.allocatedTargetBytes
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = targetState.hasViewportSize
@@ -437,6 +494,7 @@ class SceneDepthPass(
  */
 inline fun runAggressiveOffscreenPassTeardown(
     unbindAndReleaseProjectorShadow: () -> Unit,
+    unbindAndReleaseProjectorGoboAtlas: () -> Unit = {},
     unbindAndReleaseRefraction: () -> Unit,
     unbindAndReleaseSceneDepth: () -> Unit = {},
     unbindPlanarMirror: () -> Unit,
@@ -450,6 +508,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     teardownArCorePassthrough: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
+    unbindAndReleaseProjectorGoboAtlas()
     unbindAndReleaseRefraction()
     unbindAndReleaseSceneDepth()
     unbindPlanarMirror()
@@ -463,4 +522,321 @@ inline fun runAggressiveOffscreenPassTeardown(
         releaseLocalProbeTargets()
     }
     teardownArCorePassthrough()
+}
+
+/**
+ * Returns `true` when [materialName] identifies an opaque layer-0 shader that can safely be
+ * overridden with `depth_only.mat` during [SceneDepthPass].
+ *
+ * Alpha-masked shaders (`prim_mask`, `prim_lit_mask`, `prim_lit_ext_mask`, `avatar_skin_sss_mask`,
+ * and their `*_low` / `*_instanced` / `*_probe_mask` / `*_proj_mask` variants) return `false` so
+ * foliage and cutout silhouettes keep accurate alpha-tested depth. Blended, refractive, hidden,
+ * and uninitialized paths also return `false`.
+ */
+internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
+    if (materialName.isNullOrEmpty()) return false
+    return when (materialName) {
+        "prim",
+        Materials.MATERIAL_PRIM_INSTANCED,
+        Materials.MATERIAL_PRIM_LIT,
+        Materials.MATERIAL_PRIM_LIT_LOW,
+        Materials.MATERIAL_PRIM_LIT_INSTANCED,
+        Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+        Materials.MATERIAL_TERRAIN,
+        Materials.MATERIAL_TERRAIN_LOW,
+        -> true
+
+        else -> false
+    }
+}
+
+/**
+ * Returns `true` when a primitive with [materialName] and [isDoubleSided] can safely be overridden
+ * with single-sided `depth_only.mat` during depth-only passes ([SceneDepthPass] and
+ * [ProjectorShadowPass]).
+ *
+ * Double-sided opaque primitives (`isDoubleSided == true`) are skipped because `depth_only.mat`
+ * declares `doubleSided : false`, so thin opaque casters keep accurate back-face depth and shadows.
+ */
+internal fun isDepthOnlySwappablePrimitive(
+    materialName: String?,
+    isDoubleSided: Boolean = false,
+): Boolean = !isDoubleSided && isDepthOnlySwappableShaderPath(materialName)
+
+/**
+ * Safely queries whether [mi] renders double-sided, conservatively returning `true` (skip swap)
+ * if the native instance has been invalidated.
+ */
+internal fun safeMaterialIsDoubleSided(mi: MaterialInstance?): Boolean {
+    if (mi == null) return false
+    return try {
+        mi.isDoubleSided
+    } catch (_: IllegalStateException) {
+        true
+    }
+}
+
+/**
+ * Zero-allocation scoped material override helper for depth-only passes ([SceneDepthPass] and
+ * [ProjectorShadowPass]).
+ *
+ * Reuses scratch arrays across frames so steady-state depth redraws allocate zero heap objects.
+ * Every swapped primitive is recorded before overriding and restored unconditionally in a
+ * `finally` block before returning to the main color pass.
+ */
+internal class SceneDepthMaterialSwapScope<M : Any>(initialCapacity: Int = 256) {
+    private var renderableInstances = IntArray(initialCapacity.coerceAtLeast(16))
+    private var primitiveIndices = IntArray(initialCapacity.coerceAtLeast(16))
+
+    @Suppress("UNCHECKED_CAST")
+    private var savedMaterials = arrayOfNulls<Any?>(initialCapacity.coerceAtLeast(16)) as Array<M?>
+    private var count: Int = 0
+    private var activeOverride: M? = null
+
+    /** Number of primitives currently swapped inside an active scope (0 after restoration). */
+    val activeSwapCount: Int get() = count
+
+    /** Current scratch array capacity (exposed for reuse/growth verification in unit tests). */
+    internal val capacity: Int get() = renderableInstances.size
+
+    @PublishedApi
+    internal fun begin(overrideMaterial: M) {
+        count = 0
+        activeOverride = overrideMaterial
+    }
+
+    @PublishedApi
+    internal fun ensureCapacity(required: Int) {
+        if (required <= renderableInstances.size) return
+        var next = renderableInstances.size
+        while (next < required) {
+            next = next shl 1
+        }
+        renderableInstances = renderableInstances.copyOf(next)
+        primitiveIndices = primitiveIndices.copyOf(next)
+        savedMaterials = savedMaterials.copyOf(next)
+    }
+
+    @PublishedApi
+    internal fun record(renderableInstance: Int, primitiveIndex: Int, originalMaterial: M) {
+        val idx = count
+        renderableInstances[idx] = renderableInstance
+        primitiveIndices[idx] = primitiveIndex
+        savedMaterials[idx] = originalMaterial
+        count = idx + 1
+    }
+
+    @PublishedApi
+    internal fun currentOverride(): M? = activeOverride
+
+    @PublishedApi
+    internal fun clearState() {
+        count = 0
+        activeOverride = null
+    }
+
+    @PublishedApi
+    internal fun savedRenderableInstanceAt(index: Int): Int = renderableInstances[index]
+
+    @PublishedApi
+    internal fun savedPrimitiveIndexAt(index: Int): Int = primitiveIndices[index]
+
+    @PublishedApi
+    internal fun takeSavedMaterialAt(index: Int): M? {
+        val original = savedMaterials[index]
+        savedMaterials[index] = null
+        return original
+    }
+
+    /**
+     * Swap `(renderableInstance, primitiveIndex)` to the active depth-only override when
+     * [isOpaqueSwappable] is `true`, recording [currentMaterial] for `finally` restoration.
+     */
+    inline fun trySwap(
+        renderableInstance: Int,
+        primitiveIndex: Int,
+        currentMaterial: M?,
+        isOpaqueSwappable: Boolean,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+    ) {
+        val override = currentOverride() ?: return
+        if (!isOpaqueSwappable || renderableInstance == 0 || currentMaterial == null || currentMaterial === override) {
+            return
+        }
+        ensureCapacity(activeSwapCount + 1)
+        setMaterial(renderableInstance, primitiveIndex, override)
+        record(renderableInstance, primitiveIndex, currentMaterial)
+    }
+
+    /** Restore every swapped primitive recorded during the current scope and clear saved references. */
+    inline fun restoreAll(
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+    ) {
+        val n = activeSwapCount
+        for (i in 0 until n) {
+            val original = takeSavedMaterialAt(i)
+            if (original != null) {
+                setMaterial(savedRenderableInstanceAt(i), savedPrimitiveIndexAt(i), original)
+            }
+        }
+        clearState()
+    }
+
+    /**
+     * Temporarily bind [depthOnlyMaterial] to eligible opaque primitives collected by
+     * [swapPrimitives], run [render], and restore all original materials in a `finally` block.
+     *
+     * When [depthOnlyMaterial] is `null`, invokes [render] directly without modifying any materials.
+     */
+    inline fun withDepthOnlyOverride(
+        depthOnlyMaterial: M?,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+        swapPrimitives: SceneDepthMaterialSwapScope<M>.() -> Unit,
+        render: () -> Unit,
+    ): Int {
+        if (depthOnlyMaterial == null) {
+            render()
+            return 0
+        }
+        begin(depthOnlyMaterial)
+        try {
+            swapPrimitives()
+            val swapped = activeSwapCount
+            render()
+            return swapped
+        } finally {
+            restoreAll(setMaterial)
+        }
+    }
+
+    /**
+     * Temporarily bind [depthOnlyMaterial] to eligible opaque primitives collected by
+     * [swapPrimitives], run [render], restore all original materials in a `finally` block,
+     * and return the value produced by [render].
+     *
+     * When [depthOnlyMaterial] is `null`, invokes [render] directly without modifying any materials.
+     */
+    inline fun <T> withDepthOnlyOverrideResult(
+        depthOnlyMaterial: M?,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+        swapPrimitives: SceneDepthMaterialSwapScope<M>.() -> Unit,
+        render: () -> T,
+    ): T {
+        if (depthOnlyMaterial == null) {
+            return render()
+        }
+        begin(depthOnlyMaterial)
+        try {
+            swapPrimitives()
+            return render()
+        } finally {
+            restoreAll(setMaterial)
+        }
+    }
+}
+
+/**
+ * Run [render] while temporarily overriding single-sided opaque layer-0 primitives across
+ * [WorldRenderer.drawn], [WorldRenderer.terrain], and [WorldRenderer.staticInstancePool]
+ * with the shared lazy-loaded `depth_only` material instance, restoring every swapped primitive
+ * unconditionally in a `finally` block before returning.
+ *
+ * Double-sided opaque primitives, alpha-masked cutouts, and blended materials keep their original
+ * material instances. When `depth_only` is unavailable (`null`), [render] runs directly with zero
+ * material swaps.
+ */
+internal fun <T> WorldRenderer.withOpaqueDepthOnlyOverride(render: () -> T): T {
+    val depthOnlyMi = materials.getOrLoadDepthOnlyInstance()
+    val renderableManager = rm
+    return sceneDepthPass.materialSwapScope.withDepthOnlyOverrideResult(
+        depthOnlyMaterial = depthOnlyMi,
+        setMaterial = { ri, primIdx, mi -> renderableManager.setMaterialInstanceAt(ri, primIdx, mi) },
+        swapPrimitives = {
+            for (d in drawn.values) {
+                if (d.isHiddenInScene || d.entity == 0 || d.owner !== scene) continue
+                val ri = renderableManager.getInstance(d.entity)
+                if (ri == 0) continue
+                val primaryIndices = d.primaryFaceIndices
+                val shaderPaths = d.appliedShaderPath
+                val primCount = minOf(primaryIndices.size, renderableManager.getPrimitiveCount(ri))
+                for (primIdx in 0 until primCount) {
+                    val faceIdx = primaryIndices[primIdx]
+                    if (faceIdx !in shaderPaths.indices) continue
+                    if (!isDepthOnlySwappableShaderPath(shaderPaths[faceIdx])) continue
+                    val currentMi = renderableManager.getMaterialInstanceAt(ri, primIdx)
+                    if (safeMaterialNativeObject(currentMi) == 0L) continue
+                    trySwap(
+                        renderableInstance = ri,
+                        primitiveIndex = primIdx,
+                        currentMaterial = currentMi,
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
+                            materialName = shaderPaths[faceIdx],
+                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
+                        ),
+                        setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                    )
+                }
+            }
+            val chunkEntities = terrain.chunkEntities
+            val chunkInScene = terrain.chunkInScene
+            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                if (!chunkInScene[i]) continue
+                val entity = chunkEntities[i]
+                if (entity == 0) continue
+                val ri = renderableManager.getInstance(entity)
+                if (ri == 0) continue
+                val currentMi = renderableManager.getMaterialInstanceAt(ri, 0)
+                if (safeMaterialNativeObject(currentMi) == 0L) continue
+                trySwap(
+                    renderableInstance = ri,
+                    primitiveIndex = 0,
+                    currentMaterial = currentMi,
+                    isOpaqueSwappable = !safeMaterialIsDoubleSided(currentMi),
+                    setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                )
+            }
+            staticInstancePool.stickyPool.forEachBatch { batch ->
+                val entity = batch.handle.entity
+                if (entity == 0) return@forEachBatch
+                val ri = renderableManager.getInstance(entity)
+                if (ri == 0) return@forEachBatch
+                val primaryIndices = batch.handle.primaryFaceIndices
+                val shaderPaths = batch.handle.shaderPaths
+                val primCount = minOf(primaryIndices.size, renderableManager.getPrimitiveCount(ri))
+                for (primIdx in 0 until primCount) {
+                    val faceIdx = primaryIndices[primIdx]
+                    if (faceIdx !in shaderPaths.indices) continue
+                    if (!isDepthOnlySwappableShaderPath(shaderPaths[faceIdx])) continue
+                    val currentMi = renderableManager.getMaterialInstanceAt(ri, primIdx)
+                    if (safeMaterialNativeObject(currentMi) == 0L) continue
+                    trySwap(
+                        renderableInstance = ri,
+                        primitiveIndex = primIdx,
+                        currentMaterial = currentMi,
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
+                            materialName = shaderPaths[faceIdx],
+                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
+                        ),
+                        setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                    )
+                }
+            }
+        },
+        render = render,
+    )
+}
+
+/**
+ * Render [WorldRenderer.sceneDepthPass] while temporarily overriding opaque layer-0 primitives
+ * via [withOpaqueDepthOnlyOverride].
+ */
+internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: Renderer) {
+    withOpaqueDepthOnlyOverride {
+        sceneDepthPass.render(renderer)
+    }
 }

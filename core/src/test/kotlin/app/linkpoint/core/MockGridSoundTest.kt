@@ -37,7 +37,7 @@ class MockGridSoundTest {
     @Test fun theMockRegionIsAudibleAndHasParcelMedia() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "t"))
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val events = s.soundEvents.recordIn(scope)
@@ -55,7 +55,7 @@ class MockGridSoundTest {
 
             // Download through ViewerAsset, check it is Ogg Vorbis.
             val caps = s.capabilities.awaitStateValue(what = "capabilities") { it.takeIf { c -> "ViewerAsset" in c } }
-            val fetcherScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+            val fetcherScope = liveIoTestScope() + SupervisorJob(scope.coroutineContext[Job])
             val fetcher = SoundFetcher(http, fetcherScope, { caps["ViewerAsset"] })
             fetcher.request(MockGrid.SOUND_TONE)
             fetcherScope.awaitIdle(what = "the tone")

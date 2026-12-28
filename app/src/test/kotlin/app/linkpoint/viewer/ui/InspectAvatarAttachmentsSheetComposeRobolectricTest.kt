@@ -1,36 +1,61 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +65,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -56,10 +82,34 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
     fun tearDown() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.session.scene.clear()
+        setSessionObjectProperties(app.host.session, emptyMap())
+        setSessionKnownNames(app.host.session, emptyMap())
         val blacklistIds = app.host.assetBlacklist.value.allIds.toList()
         for (id in blacklistIds) {
             val _ = app.host.removeFromAssetBlacklist(id)
         }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionObjectProperties(
+        session: ViewerSession,
+        props: Map<UUID, ObjectInspectInfo>,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_objectProperties")
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<Map<UUID, ObjectInspectInfo>>
+        flow.value = props
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionKnownNames(
+        session: ViewerSession,
+        names: Map<UUID, String>,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_knownNames")
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<Map<UUID, String>>
+        flow.value = names
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -543,5 +593,540 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
         val entry = app.host.assetBlacklist.value.permanentEntries.first { it.id == hairId }
         assertEquals(AssetBlacklistType.OBJECT, entry.type)
         val _ = composeRule.onNodeWithTag("inspect_attachment_derender_temp_801").assertIsNotEnabled()
+    }
+
+    private fun dispatchImeInsets(view: View, imeBottomPx: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
+        val horizontalOverlap = a.left < b.right && b.left < a.right
+        val verticalOverlap = a.top < b.bottom && b.top < a.bottom
+        return horizontalOverlap && verticalOverlap
+    }
+
+    private fun assertActionButtonsWithinViewportWithoutOverlap(
+        localId: Long,
+        viewportWidth: Dp,
+        contextLabel: String,
+    ) {
+        val tags = listOf(
+            "inspect_attachment_creator_profile_$localId",
+            "inspect_attachment_owner_profile_$localId",
+            "inspect_attachment_derender_temp_$localId",
+            "inspect_attachment_blacklist_$localId",
+        )
+        val boundsByTag = linkedMapOf<String, DpRect>()
+        for (tag in tags) {
+            val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+                .performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $tag left >= 0.dp ($contextLabel), actual=${bounds.left} ($bounds)",
+                bounds.left >= -1.dp,
+            )
+            assertTrue(
+                "Expected $tag right <= $viewportWidth ($contextLabel), actual=${bounds.right} ($bounds)",
+                bounds.right <= viewportWidth + 1.dp,
+            )
+            boundsByTag[tag] = bounds
+        }
+        val entries = boundsByTag.entries.toList()
+        for (i in entries.indices) {
+            for (j in i + 1 until entries.size) {
+                val (tagA, rectA) = entries[i]
+                val (tagB, rectB) = entries[j]
+                assertFalse(
+                    "Expected $tagA ($rectA) and $tagB ($rectB) not to overlap ($contextLabel)",
+                    rectsOverlap(rectA, rectB),
+                )
+            }
+        }
+    }
+
+    private fun sampleAttachments(count: Int): List<InspectedAttachmentItem> {
+        val creatorId = UUID.fromString("50000000-0000-4000-8000-000000000005")
+        val ownerId = UUID.fromString("60000000-0000-4000-8000-000000000006")
+        return (1..count).map { index ->
+            val localId = 900L + index
+            InspectedAttachmentItem(
+                localId = localId,
+                fullId = UUID.fromString("70000000-0000-4000-8000-${index.toString().padStart(12, '0')}"),
+                attachmentPoint = 2,
+                attachmentPointLabel = "Skull",
+                score = 45_000 - (index * 2_000),
+                triangleEstimate = 38_000 - (index * 1_500),
+                isMesh = true,
+                displayName = "Attachment Item $index Mesh",
+                description = if (index == 1) "Rigged bento mesh with custom materials" else "",
+                creatorId = creatorId,
+                ownerId = ownerId,
+                creatorName = "Velvet Atelier",
+                ownerName = "Elena Vance",
+                propertiesLoaded = true,
+                isDerendered = false,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun portrait320dpWrapsExpandedCardActionsWithinViewportWithoutOverlapAndScrollsList() {
+        val items = sampleAttachments(count = 6)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InspectAvatarAttachmentsSheetContent(
+                    avatarDisplayName = "Elena Vance",
+                    totalArc = 148_400,
+                    totalAttachmentCount = items.size,
+                    severity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isConnected = false,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    sortMode = sortMode,
+                    onSelectSortMode = { sortMode = it },
+                    items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                    hasAnyAttachments = true,
+                    expandedLocalId = expandedLocalId,
+                    onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                    onOpenProfile = { _, _ -> },
+                    onDerenderTemp = {},
+                    onRequestBlacklist = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertActionButtonsWithinViewportWithoutOverlap(
+            localId = 901L,
+            viewportWidth = 320.dp,
+            contextLabel = "320dp portrait",
+        )
+
+        // Scrolling down reaches the bottom attachment card.
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape360dpKeepsAttachmentListScrollableWithAndWithoutImeInsetsAndPreservesSearchQuery() {
+        val items = sampleAttachments(count = 6)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+        lateinit var sheetView: View
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Inspect Attachments",
+                    sheetState = sheetState,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    scrollableBody = false,
+                    compactHeightScrollAdaptive = false,
+                    playTransitionSound = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("inspect_avatar_attachments_sheet"),
+                ) {
+                    sheetView = LocalView.current
+                    InspectAvatarAttachmentsSheetContent(
+                        avatarDisplayName = "Elena Vance",
+                        totalArc = 148_400,
+                        totalAttachmentCount = items.size,
+                        severity = AvatarComplexitySeverity.OVER_LIMIT,
+                        isConnected = false,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        sortMode = sortMode,
+                        onSelectSortMode = { sortMode = it },
+                        items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                        hasAnyAttachments = true,
+                        expandedLocalId = expandedLocalId,
+                        onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                        onOpenProfile = { _, _ -> },
+                        onDerenderTemp = {},
+                        onRequestBlacklist = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Without IME: list is visible with positive height and scrolls to the last attachment.
+        val listBeforeIme = composeRule.onNodeWithTag("inspect_attachments_list").assertIsDisplayed()
+        assertTrue(
+            "Expected inspect_attachments_list height >= 80.dp in 360dp landscape, actual=${listBeforeIme.getUnclippedBoundsInRoot().height}",
+            listBeforeIme.getUnclippedBoundsInRoot().height >= 80.dp,
+        )
+        val _ = listBeforeIme.performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+
+        // Scroll back to search, enter a query, scroll search offscreen, and verify hoisted query persists.
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachments_search"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspect_attachments_search").performTextInput("Attachment")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachments_search"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_search")
+            .assertTextContains("Attachment", substring = true)
+
+        // With simulated IME insets: list remains visible and scrollable to attachment rows.
+        val imeInsetPx = (140f * sheetView.resources.displayMetrics.density).toInt()
+        composeRule.runOnUiThread {
+            dispatchImeInsets(sheetView, imeBottomPx = imeInsetPx)
+        }
+        composeRule.waitForIdle()
+
+        val listWithIme = composeRule.onNodeWithTag("inspect_attachments_list").assertIsDisplayed()
+        assertTrue(
+            "Expected inspect_attachments_list height > 48.dp with IME open in 360dp landscape, actual=${listWithIme.getUnclippedBoundsInRoot().height}",
+            listWithIme.getUnclippedBoundsInRoot().height > 48.dp,
+        )
+        val _ = listWithIme.performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun expandedCardActionsStayWithin360dpViewportWithoutOverlapUpTo2xFontScale() {
+        val items = sampleAttachments(count = 3)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InspectAvatarAttachmentsSheetContent(
+                        avatarDisplayName = "Elena Vance",
+                        totalArc = 148_400,
+                        totalAttachmentCount = items.size,
+                        severity = AvatarComplexitySeverity.OVER_LIMIT,
+                        isConnected = false,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        sortMode = sortMode,
+                        onSelectSortMode = { sortMode = it },
+                        items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                        hasAnyAttachments = true,
+                        expandedLocalId = expandedLocalId,
+                        onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                        onOpenProfile = { _, _ -> },
+                        onDerenderTemp = {},
+                        onRequestBlacklist = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+            assertActionButtonsWithinViewportWithoutOverlap(
+                localId = 901L,
+                viewportWidth = 360.dp,
+                contextLabel = "360dp fontScale=$scale",
+            )
+        }
+    }
+
+    @Test
+    fun resolveInspectedAttachmentRootsSumsNestedLinksetPrimsAndExcludesHudAndMissingAvatar() {
+        val avatarId = UUID.fromString("10000000-0000-4000-8000-000000000101")
+        val rootFullId = UUID.fromString("20000000-0000-4000-8000-000000000102")
+        val childFullId = UUID.fromString("30000000-0000-4000-8000-000000000103")
+        val grandChildFullId = UUID.fromString("40000000-0000-4000-8000-000000000104")
+        val meshAssetId = UUID.fromString("50000000-0000-4000-8000-000000000105")
+        val hudRootId = UUID.fromString("60000000-0000-4000-8000-000000000106")
+        val hudChildId = UUID.fromString("70000000-0000-4000-8000-000000000107")
+        val worldObjId = UUID.fromString("80000000-0000-4000-8000-000000000108")
+        val worldChildId = UUID.fromString("90000000-0000-4000-8000-000000000109")
+
+        val scene = SceneStore()
+        scene.putForTest(SimObject(localId = 100L, fullId = avatarId, pcode = 47))
+
+        val attachRoot = SimObject(
+            localId = 101L,
+            fullId = rootFullId,
+            parentId = 100L,
+            attachmentPoint = 2, // Skull
+        )
+        val attachChildMesh = SimObject(
+            localId = 102L,
+            fullId = childFullId,
+            parentId = 101L,
+            sculpt = SculptInfo(assetId = meshAssetId, type = 5), // SculptKind.MESH
+        )
+        val attachGrandChild = SimObject(
+            localId = 103L,
+            fullId = grandChildFullId,
+            parentId = 102L,
+        )
+        scene.putForTest(attachRoot)
+        scene.putForTest(attachChildMesh)
+        scene.putForTest(attachGrandChild)
+
+        // HUD attachment root + child prim must stay excluded.
+        scene.putForTest(
+            SimObject(
+                localId = 104L,
+                fullId = hudRootId,
+                parentId = 100L,
+                attachmentPoint = 31, // HUD Center 2
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 105L,
+                fullId = hudChildId,
+                parentId = 104L,
+            ),
+        )
+
+        // Unrelated world linkset must stay excluded.
+        scene.putForTest(SimObject(localId = 200L, fullId = worldObjId))
+        scene.putForTest(SimObject(localId = 201L, fullId = worldChildId, parentId = 200L))
+
+        val roots = resolveInspectedAttachmentRoots(
+            avatarLocalId = 100L,
+            report = null,
+            scene = scene,
+        )
+        assertEquals(1, roots.size)
+        val resolved = roots.single()
+        assertEquals(101L, resolved.localId)
+        assertEquals(rootFullId, resolved.fullId)
+        assertEquals(2, resolved.attachmentPoint)
+        assertTrue(resolved.isMesh)
+
+        val parts = listOf(attachRoot, attachChildMesh, attachGrandChild)
+        val expectedTris = parts.sumOf { AvatarComplexity.defaultTriangleEstimate(it).coerceAtLeast(12) }
+        val expectedScore = parts.sumOf { part ->
+            val partTris = AvatarComplexity.defaultTriangleEstimate(part).coerceAtLeast(12)
+            if (part.sculpt != null) (partTris * 2.5f).toInt() + 150 else (partTris * 1.4f).toInt() + 80
+        }
+        assertEquals(expectedTris, resolved.triangleEstimate)
+        assertEquals(expectedScore, resolved.score)
+
+        // Missing avatar or non-avatar parent must return empty scene attachments (matching attachmentRoot).
+        assertTrue(resolveInspectedAttachmentRoots(avatarLocalId = 9999L, report = null, scene = scene).isEmpty())
+        assertTrue(resolveInspectedAttachmentRoots(avatarLocalId = 200L, report = null, scene = scene).isEmpty())
+
+        // Null fullId in report resolves from SceneStore and falls back to propsLookup during hydration.
+        val reportWithNullFullId = AvatarComplexityReport(
+            avatarId = avatarId,
+            localId = 100L,
+            score = 5000,
+            attachmentCount = 1,
+            triangleEstimate = 500,
+            isJellyDoll = false,
+            attachments = listOf(
+                AttachmentComplexity(
+                    localId = 101L,
+                    fullId = null,
+                    displayName = null,
+                    attachmentPoint = 2,
+                    score = 3000,
+                    triangleEstimate = 500,
+                    isMesh = true,
+                ),
+            ),
+        )
+        val reportRoots = resolveInspectedAttachmentRoots(
+            avatarLocalId = 100L,
+            report = reportWithNullFullId,
+            scene = scene,
+        )
+        assertEquals(rootFullId, reportRoots.single().fullId)
+        val hydrated = hydrateInspectedAttachments(
+            roots = reportRoots,
+            scene = scene,
+            propsMap = emptyMap(),
+            propsLookup = { localId, fullId ->
+                if (localId == 101L && fullId == rootFullId) {
+                    ObjectInspectInfo(objectId = rootFullId, name = "Fallback Hair", description = "Loaded via lookup")
+                } else {
+                    null
+                }
+            },
+            knownNames = emptyMap(),
+            blacklistedIds = emptySet(),
+            hideNames = false,
+            fallbackUnnamedLabel = "Unnamed object",
+            hiddenResidentLabel = "Nearby resident",
+        )
+        assertEquals("Fallback Hair", hydrated.single().displayName)
+        assertTrue(hydrated.single().propertiesLoaded)
+    }
+
+    @Test
+    fun inspectAvatarAttachmentsSheetScopesMetadataFlowsAndAvoidsFullSceneScanOnUnrelatedUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val avatarId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val gogglesFullId = UUID.fromString("33333333-3333-4333-8333-333333333331")
+        val gogglesChildId = UUID.fromString("33333333-3333-4333-8333-333333333332")
+        val coatFullId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val hudFullId = UUID.fromString("33333333-3333-4333-8333-333333333334")
+        val creatorId = UUID.fromString("44444444-4444-4444-8444-444444444441")
+        setSessionSelfIdAndState(session, selfId, ConnectionState.CONNECTED)
+
+        // Populate SceneStore with target avatar, worn attachments, HUD, and 800 unrelated region objects.
+        session.scene.putForTest(SimObject(localId = 1000L, fullId = avatarId, pcode = 47))
+        session.scene.putForTest(
+            SimObject(
+                localId = 1001L,
+                fullId = gogglesFullId,
+                parentId = 1000L,
+                attachmentPoint = 2, // Skull
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = 1002L,
+                fullId = gogglesChildId,
+                parentId = 1001L,
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = 1003L,
+                fullId = coatFullId,
+                parentId = 1000L,
+                attachmentPoint = 9, // Spine
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = 1004L,
+                fullId = hudFullId,
+                parentId = 1000L,
+                attachmentPoint = 31, // HUD Center 2
+            ),
+        )
+        for (i in 0 until 800) {
+            val unrelatedId = UUID(0x55555555_0000_4000L, i.toLong() + 1L)
+            session.scene.putForTest(SimObject(localId = 10_000L + i, fullId = unrelatedId))
+        }
+
+        // Check attachment discovery against an independent full-scene reference without
+        // comparing wall-clock durations. The indexed body query must expose only three
+        // worn prims despite hundreds of unrelated objects in the region.
+        val fullScanRootLookup: () -> Set<Long> = {
+            val found = LinkedHashSet<Long>()
+            for (obj in session.scene.snapshot()) {
+                if (obj.isAvatar) continue
+                val root = session.scene.attachmentRoot(obj) ?: continue
+                if (root.parentId == 1000L && !AttachmentPoints.isHud(root.attachmentPoint)) {
+                    val _ = found.add(root.localId)
+                }
+            }
+            found
+        }
+        assertTrue(session.scene.snapshot().size >= 805)
+        assertEquals(setOf(1001L, 1002L, 1003L), session.scene.bodyAttachmentsOf(1000L).map { it.localId }.toSet())
+        val scopedRoots = resolveInspectedAttachmentRoots(avatarLocalId = 1000L, report = null, scene = session.scene)
+        val scopedRootIds = scopedRoots.map { it.localId }
+        assertEquals(setOf(1001L, 1003L), scopedRootIds.toSet())
+        assertEquals(fullScanRootLookup(), scopedRootIds.toSet())
+        assertEquals(2, scopedRoots.size)
+
+        var resolveRootsCalls = 0
+        var metadataFetchEffectStarts = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InspectAvatarAttachmentsSheet(
+                    host = app.host,
+                    target = InspectAvatarAttachmentsTarget(
+                        avatarId = avatarId,
+                        avatarLocalId = 1000L,
+                        fallbackDisplayName = "Elena Vance",
+                    ),
+                    avatarComplexity = null,
+                    onDismiss = {},
+                    onResolveAttachmentRoots = { resolveRootsCalls++ },
+                    onMetadataFetchEffectStart = { metadataFetchEffectStarts++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, resolveRootsCalls)
+        assertEquals(2, metadataFetchEffectStarts)
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_1001").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_1003").assertIsDisplayed()
+        composeRule.onNodeWithTag("inspect_attachment_card_1004").assertDoesNotExist()
+
+        // Emit dozens of unrelated objectProperties and knownNames snapshots; neither structural
+        // resolution nor the lazy metadata fetch LaunchedEffects should re-run.
+        val unrelatedProps = LinkedHashMap<UUID, ObjectInspectInfo>()
+        val unrelatedNames = LinkedHashMap<UUID, String>()
+        for (i in 0 until 40) {
+            val unrelatedObjId = UUID(0x55555555_0000_4000L, i.toLong() + 1L)
+            val unrelatedAgentId = UUID(0x66666666_0000_4000L, i.toLong() + 1L)
+            unrelatedProps[unrelatedObjId] = ObjectInspectInfo(
+                objectId = unrelatedObjId,
+                creatorId = unrelatedAgentId,
+                name = "Unrelated Region Prop $i",
+            )
+            unrelatedNames[unrelatedAgentId] = "Unrelated Resident $i"
+            setSessionObjectProperties(session, unrelatedProps.toMap())
+            setSessionKnownNames(session, unrelatedNames.toMap())
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, resolveRootsCalls)
+        assertEquals(2, metadataFetchEffectStarts)
+
+        // Emit relevant metadata for a worn attachment; UI hydrates without re-running root discovery.
+        unrelatedProps[gogglesFullId] = ObjectInspectInfo(
+            objectId = gogglesFullId,
+            creatorId = creatorId,
+            ownerId = avatarId,
+            name = "Steampunk Goggles",
+            description = "Brass lenses",
+        )
+        unrelatedNames[creatorId] = "Clockwork Studio"
+        setSessionObjectProperties(session, unrelatedProps.toMap())
+        setSessionKnownNames(session, unrelatedNames.toMap())
+        composeRule.waitForIdle()
+
+        assertEquals(1, resolveRootsCalls)
+        val _ = composeRule.onNodeWithText("Steampunk Goggles", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_creator_1001")
+            .assertTextContains("Clockwork Studio", substring = true)
     }
 }

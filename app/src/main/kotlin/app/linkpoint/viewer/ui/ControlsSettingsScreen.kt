@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -42,9 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +58,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -75,7 +71,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -307,7 +302,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.gamepadEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.secondary)
+                            Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = cs.secondary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
@@ -542,7 +537,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -840,72 +835,51 @@ private fun BindingRow(
             val primaryKeyCd = stringResource(R.string.settings_controls_primary_key_cd, primaryVisibleLabel, actionText)
             val alternateKeyCd = stringResource(R.string.settings_controls_alternate_key_cd, secondaryVisibleLabel, actionText)
             val gamepadButtonCd = stringResource(R.string.settings_controls_gamepad_button_cd, gamepadVisibleLabel, actionText)
+            val rebindPrimaryLabel = stringResource(R.string.settings_controls_rebind_primary_action, actionText)
+            val rebindAlternateLabel = stringResource(R.string.settings_controls_rebind_alternate_action, actionText)
+            val rebindControllerLabel = stringResource(R.string.settings_controls_rebind_controller_action, actionText)
             ThemedFlowActionRow(
                 horizontalSpacing = density.listSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
                     icon = LinkpointIcons.Comms.TypingInput,
                     active = primaryKey != null,
+                    role = Role.Button,
+                    accessibilityLabel = primaryKeyCd,
                     stateDescription = primaryState,
-                    modifier = run {
-                        val rebindPrimaryLabel = stringResource(R.string.settings_controls_rebind_primary_action, actionText)
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = primaryKeyCd
-                                stateDescription = primaryState
-                                role = Role.Button
-                                onClick(label = rebindPrimaryLabel) {
-                                    onEditPrimary()
-                                    true
-                                }
-                            }.testTag("bind_key_primary_${action.name.lowercase()}")
-                    },
+                    onClickLabel = rebindPrimaryLabel,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("bind_key_primary_${action.name.lowercase()}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = secondaryVisibleLabel,
                     onClick = onEditSecondary,
                     active = secondaryKey != null,
+                    role = Role.Button,
+                    accessibilityLabel = alternateKeyCd,
                     stateDescription = secondaryState,
-                    modifier = run {
-                        val rebindAlternateLabel = stringResource(R.string.settings_controls_rebind_alternate_action, actionText)
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = alternateKeyCd
-                                stateDescription = secondaryState
-                                role = Role.Button
-                                onClick(label = rebindAlternateLabel) {
-                                    onEditSecondary()
-                                    true
-                                }
-                            }.testTag("bind_key_secondary_${action.name.lowercase()}")
-                    },
+                    onClickLabel = rebindAlternateLabel,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("bind_key_secondary_${action.name.lowercase()}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = gamepadVisibleLabel,
                     onClick = onEditGamepad,
-                    icon = Icons.Filled.Gamepad,
+                    icon = LinkpointIcons.System.Gamepad,
                     active = gamepadCode != 0,
+                    role = Role.Button,
+                    accessibilityLabel = gamepadButtonCd,
                     stateDescription = gamepadState,
+                    onClickLabel = rebindControllerLabel,
                     accent = cs.secondary,
-                    modifier = run {
-                        val rebindControllerLabel = stringResource(R.string.settings_controls_rebind_controller_action, actionText)
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = gamepadButtonCd
-                                stateDescription = gamepadState
-                                role = Role.Button
-                                onClick(label = rebindControllerLabel) {
-                                    onEditGamepad()
-                                    true
-                                }
-                            }.testTag("bind_gamepad_${action.name.lowercase()}")
-                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("bind_gamepad_${action.name.lowercase()}"),
                 )
             }
             val desktopConflictPair = listOfNotNull(primaryKey, secondaryKey)

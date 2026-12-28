@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +38,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
@@ -77,6 +79,7 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -85,6 +88,7 @@ import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -103,6 +107,25 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
+internal val SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+
+internal fun computeSplitWipeHandleExclusionRect(
+    stripSize: IntSize,
+    maxVerticalHalfSpanPx: Float,
+): Rect {
+    if (stripSize.width <= 0 || stripSize.height <= 0 || !maxVerticalHalfSpanPx.isFinite() || maxVerticalHalfSpanPx <= 0f) {
+        return Rect.Zero
+    }
+    val width = stripSize.width.toFloat()
+    val height = stripSize.height.toFloat()
+    val centerY = height * 0.5f
+    val top = (centerY - maxVerticalHalfSpanPx).coerceIn(0f, height)
+    val bottom = (centerY + maxVerticalHalfSpanPx).coerceIn(0f, height)
+    if (bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = 0f, top = top, right = width, bottom = bottom)
+}
 
 /**
  * Compact A/B comparison controls placed beside `Reset Look` in `PhototoolsDrawer`'s Look tab:
@@ -184,7 +207,7 @@ internal fun PhototoolsLookCompareBar(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_reset_look),
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 onClick = onResetLook,
                 modifier = Modifier.testTag("phototools_reset_cinematic"),
             )
@@ -344,7 +367,7 @@ private fun PressAndHoldCompareChip(
         borderColor = borderColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -500,6 +523,9 @@ private fun SplitWipeDividerChrome(
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val splitXPx = (widthPx * clampedRatio).roundToInt()
         val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val maxHandleExclusionHalfHeightPx = with(density) {
+            SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT.toPx()
+        }
         val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
         val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
 
@@ -553,6 +579,12 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeSplitWipeHandleExclusionRect(
+                        stripSize = layoutCoordinates.size,
+                        maxVerticalHalfSpanPx = maxHandleExclusionHalfHeightPx,
+                    )
+                }
                 .linkpointDpadCapture(
                     shape = RectangleShape,
                     baseStateDescription = dividerState,
@@ -626,12 +658,13 @@ private fun SplitBadgePill(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.badgeShape,
         containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {
-        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
@@ -653,7 +686,8 @@ private fun WorldStats.isGpuOverloadedOrConserve(): Boolean {
 private fun resolveLiveSplitPostProcessingSupported(
     context: Context,
     renderBackendStatus: RenderBackendStatus,
-): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+): Boolean = renderBackendStatus.activeBackend != RenderEngineBackend.FILAMENT ||
+    renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
     RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
 internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3
@@ -730,7 +764,7 @@ internal fun PhototoolsLookCompareBarHost(
         },
         onResetLook = {
             host.setCinematicLookBypass(false)
-            host.resetCinematicLook()
+            host.auroraWeather.resetCinematicLook()
         },
     )
 }
@@ -844,7 +878,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
             onClick = { onSplitCurtainEnabledChange(!splitCurtainEnabled) },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(8.dp)
+                .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                 .testTag("snapshot_preview_split_compare_toggle"),
         )
     }

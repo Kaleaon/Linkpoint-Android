@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-24T06:50:13Z",
+  "generatedAtUtc": "2026-12-26T06:44:11Z",
   "commit": {
-    "sha": "363989aa40c66c9d2076d1cc64ceb87fbecadd46",
+    "sha": "28886014619eb30564ee653aecc3e6b96221cb4a",
     "branch": "main",
     "workflow": "OpenSim Live Latency Baseline Refresh",
-    "runId": "51525520576"
+    "runId": "51908173722"
   },
   "environment": {
     "os": "Linux",
@@ -30,261 +30,261 @@
   },
   "metrics": {
     "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported::capabilities": {
-      "elapsedMs": 56.0
+      "elapsedMs": 51.1
     },
     "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported::login": {
-      "elapsedMs": 603.0
+      "elapsedMs": 530.4
     },
     "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported::region_handshake": {
-      "elapsedMs": 2.0
+      "elapsedMs": 0.46
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {
-      "elapsedMs": 3581.0
+      "elapsedMs": 3706.6
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.025
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {
-      "elapsedMs": 79.0
+      "elapsedMs": 155.4
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin_region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::capabilities": {
       "elapsedMs": 50.3
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_get": {
-      "elapsedMs": 1.0,
+      "elapsedMs": 0.848,
       "p50Ms": 1.0,
       "p95Ms": 1.0
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_recovery": {
-      "elapsedMs": 159.0
+      "elapsedMs": 157.9
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {
-      "elapsedMs": 21.8
+      "elapsedMs": 29.0
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::region_handshake": {
-      "elapsedMs": 0.407
+      "elapsedMs": 0.38
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::asset_fetch": {
-      "elapsedMs": 303.0
+      "elapsedMs": 553.9
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::capabilities": {
-      "elapsedMs": 0.313
+      "elapsedMs": 0.27
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::login": {
-      "elapsedMs": 92.0
+      "elapsedMs": 114.1
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::object_streaming": {
-      "elapsedMs": 452.4
+      "elapsedMs": 402.3
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.008
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::viewer_asset": {
-      "elapsedMs": 303.0
+      "elapsedMs": 553.9
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::capabilities": {
-      "elapsedMs": 0.378
+      "elapsedMs": 0.311
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::chat_echo": {
-      "elapsedMs": 59.9
+      "elapsedMs": 53.8
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::inventory_fetch": {
-      "elapsedMs": 85.8
+      "elapsedMs": 86.7
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login": {
-      "elapsedMs": 104.0
+      "elapsedMs": 107.5
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.008
     },
     "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession::chat_echo": {
-      "elapsedMs": 50.8
+      "elapsedMs": 50.5
     },
     "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession::login": {
-      "elapsedMs": 62.0
+      "elapsedMs": 71.0
     },
     "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.006
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::asset_fetch": {
-      "elapsedMs": 474.0
+      "elapsedMs": 375.7
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::capabilities": {
-      "elapsedMs": 50.7
+      "elapsedMs": 50.6
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::get_mesh2": {
-      "elapsedMs": 474.0
+      "elapsedMs": 375.7
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::login": {
-      "elapsedMs": 77.0
+      "elapsedMs": 71.5
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::object_streaming": {
-      "elapsedMs": 352.3
+      "elapsedMs": 352.4
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.006
     },
     "OpenSimLiveSessionTest.teleportHome::inter_region_teleport": {
-      "elapsedMs": 3102.4
+      "elapsedMs": 3102.8
     },
     "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {
-      "elapsedMs": 35448.0
+      "elapsedMs": 35454.7
     },
     "OpenSimLiveSessionTest.teleportHome::login": {
-      "elapsedMs": 104.0
+      "elapsedMs": 103.3
     },
     "OpenSimLiveSessionTest.teleportHome::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::capabilities": {
-      "elapsedMs": 0.399
+      "elapsedMs": 0.371
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {
-      "elapsedMs": 9320.1
+      "elapsedMs": 9274.4
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back": {
-      "elapsedMs": 25360.9
+      "elapsedMs": 25377.7
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_out": {
-      "elapsedMs": 3050.3
+      "elapsedMs": 3050.9
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::login": {
-      "elapsedMs": 3656.0
+      "elapsedMs": 3640.8
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::terrain_completion": {
-      "elapsedMs": 752.3
+      "elapsedMs": 802.4
     },
     "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced::local_teleport": {
-      "elapsedMs": 104.0
+      "elapsedMs": 209.4
     },
     "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced::login": {
-      "elapsedMs": 115.0
+      "elapsedMs": 68.8
     },
     "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSessionTest.theParcelsMusicAndMediaArriveFromOpenSim::login": {
-      "elapsedMs": 21.0
+      "elapsedMs": 102.6
     },
     "OpenSimLiveSessionTest.theParcelsMusicAndMediaArriveFromOpenSim::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour::border_crossing": {
-      "elapsedMs": 1925.3
+      "elapsedMs": 1717.3
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour::chat_echo": {
-      "elapsedMs": 50.7
+      "elapsedMs": 51.7
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour::local_teleport": {
       "elapsedMs": 50.9
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour::login": {
-      "elapsedMs": 79.0
+      "elapsedMs": 110.7
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour::region_handshake": {
-      "elapsedMs": 0.0
+      "elapsedMs": 0.007
     },
     "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::friend_accept_sync": {
-      "elapsedMs": 101.0
+      "elapsedMs": 100.9
     },
     "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::friend_offer_delivery": {
       "elapsedMs": 101.0
     },
     "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::social_pair_login": {
-      "elapsedMs": 3708.0
+      "elapsedMs": 3754.7
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::social_pair_login": {
-      "elapsedMs": 144.0
+      "elapsedMs": 327.4
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_arrival": {
-      "elapsedMs": 36450.2
+      "elapsedMs": 38155.8
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_delivery": {
       "elapsedMs": 101.1
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_to_neighbour": {
-      "elapsedMs": 3100.9
+      "elapsedMs": 3100.8
     },
     "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::profile_request": {
-      "elapsedMs": 22.5
+      "elapsedMs": 18.5
     },
     "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered::social_pair_login": {
-      "elapsedMs": 176.0
+      "elapsedMs": 189.2
     },
     "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {
-      "elapsedMs": 100.7
+      "elapsedMs": 100.6
     },
     "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {
-      "elapsedMs": 101.2
+      "elapsedMs": 101.3
     },
     "OpenSimLiveSocialTest.instantMessagesTravelBothWays::social_pair_login": {
-      "elapsedMs": 139.0
+      "elapsedMs": 231.7
     },
     "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_name_resolve": {
-      "elapsedMs": 0.322
+      "elapsedMs": 0.262
     },
     "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_presence": {
-      "elapsedMs": 3605.4
+      "elapsedMs": 3404.4
     },
     "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::radar_reciprocal": {
-      "elapsedMs": 0.265
+      "elapsedMs": 0.184
     },
     "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName::social_pair_login": {
-      "elapsedMs": 144.0
+      "elapsedMs": 179.8
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities": {
-      "elapsedMs": 13.6
+      "elapsedMs": 12.3
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo": {
-      "elapsedMs": 2.0
+      "elapsedMs": 2.2
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {
-      "elapsedMs": 25.9
+      "elapsedMs": 151.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
-      "elapsedMs": 9.3
+      "elapsedMs": 8.3
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion::terrain_completion": {
-      "elapsedMs": 756.9
+      "elapsedMs": 759.5
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::asset_fetch": {
-      "elapsedMs": 247.8
+      "elapsedMs": 314.5
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {
-      "elapsedMs": 5.7
+      "elapsedMs": 5.6
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::event_queue_get": {
-      "elapsedMs": 829.5,
-      "p50Ms": 4.0,
-      "p95Ms": 829.0
+      "elapsedMs": 864.3,
+      "p50Ms": 2.0,
+      "p95Ms": 865.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::get_mesh2": {
-      "elapsedMs": 80.4,
-      "p50Ms": 56.0,
-      "p95Ms": 78.0
+      "elapsedMs": 83.5,
+      "p50Ms": 83.0,
+      "p95Ms": 83.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture": {
-      "elapsedMs": 62.4,
-      "p50Ms": 32.0,
-      "p95Ms": 32.0
+      "elapsedMs": 118.6,
+      "p50Ms": 100.0,
+      "p95Ms": 101.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::login": {
-      "elapsedMs": 28.0
+      "elapsedMs": 30.5
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::object_streaming": {
-      "elapsedMs": 836.9
+      "elapsedMs": 841.4
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::prim_geometry": {
-      "elapsedMs": 18.6
+      "elapsedMs": 17.1
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent::sculpt_fetch": {
-      "elapsedMs": 100.5
+      "elapsedMs": 100.8
     }
   },
   "telemetry": {
@@ -315,6 +315,7 @@
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced": {
@@ -330,6 +331,7 @@
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered": {

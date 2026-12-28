@@ -93,6 +93,14 @@ internal class WaterRippleFieldController<T : Any>(
     private var allocatedGridSize: Int = 0
     private var allocatedWorldSize: Float = 0f
 
+    /** Estimated GPU bytes for the resident `RGBA8` ripple texture, or `0L` when unallocated. */
+    val estimatedGpuTextureBytes: Long
+        get() = if (texture != null && allocatedGridSize > 0) {
+            allocatedGridSize.toLong() * allocatedGridSize.toLong() * 4L
+        } else {
+            0L
+        }
+
     /** True while a GPU ripple texture is allocated, not pending destroy, and has active wave energy. */
     val isActive: Boolean
         get() {
@@ -294,6 +302,10 @@ internal class WaterRippleGpuField(
         },
         isPendingDestroy = { tex -> textureDestroyer?.isPendingDestroy(tex) == true },
     )
+
+    /** Estimated GPU bytes for the resident `RGBA8` ripple texture, or `0L` when unallocated. */
+    val estimatedGpuTextureBytes: Long
+        get() = controller.estimatedGpuTextureBytes
 
     /** True while a GPU ripple texture is allocated and has active wave energy. */
     val isActive: Boolean

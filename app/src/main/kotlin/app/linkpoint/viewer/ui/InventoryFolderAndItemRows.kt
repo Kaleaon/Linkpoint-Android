@@ -22,10 +22,11 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -92,6 +93,8 @@ internal fun FolderRow(
         PipBoyFolderRow(
             folder = folder,
             parentPath = parentPath,
+            isUserProtected = isUserProtected,
+            showSuitcaseBadge = showSuitcaseBadge,
             isMultiSelectMode = isMultiSelectMode,
             isSelected = isSelected,
             isPipBoyInverted = isPipBoyInverted,
@@ -109,7 +112,7 @@ internal fun FolderRow(
             ) {
                 Text(
                     text = folder.name,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -134,6 +137,7 @@ internal fun FolderRow(
                                 text = stringResource(R.string.inventory_suitcase_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -210,8 +214,8 @@ internal fun FolderRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = rowInteractionModifier,
@@ -421,7 +425,7 @@ internal fun ItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
@@ -429,7 +433,7 @@ internal fun ItemRow(
                                 text = stringResource(R.string.social_info_attached_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
                             )
                         }
                     }
@@ -444,8 +448,8 @@ internal fun ItemRow(
             }
         },
         containerColor = when {
-            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
-            isHighlighted -> MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> Color.Transparent
         },
         modifier = itemRowModifier,

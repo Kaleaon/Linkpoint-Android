@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,9 +36,13 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -65,11 +67,13 @@ internal object WorldMapLandmarksLogic {
         inv: InventoryState,
         locale: Locale = Locale.getDefault(),
     ): List<ResolvedLandmark> {
-        val favIds = favorites.map { it.id }.toHashSet()
-        val combined = LinkedHashMap<UUID, ResolvedLandmark>()
-        for (item in favorites + allLandmarks) {
-            if (item.id in combined) continue
-            val resolvedTarget = inv.resolveItem(item)
+        val combined = LinkedHashMap<UUID, ResolvedLandmark>(favorites.size + allLandmarks.size)
+        fun addItem(
+            item: InventoryItem,
+            isFavorite: Boolean,
+        ) {
+            if (item.id in combined) return
+            val resolvedTarget = inv.resolveLandmarkItem(item)
             val assetId = resolvedTarget.assetId ?: item.assetId
             val existing = resolved[item.id] ?: resolved[resolvedTarget.id]
             combined[item.id] = if (existing != null) {
@@ -78,7 +82,7 @@ internal object WorldMapLandmarksLogic {
                     assetId = assetId ?: existing.assetId,
                     name = item.name,
                     description = item.description,
-                    isFavorite = item.id in favIds,
+                    isFavorite = isFavorite,
                 )
             } else {
                 ResolvedLandmark(
@@ -86,10 +90,16 @@ internal object WorldMapLandmarksLogic {
                     assetId = assetId,
                     name = item.name,
                     description = item.description,
-                    isFavorite = item.id in favIds,
+                    isFavorite = isFavorite,
                     status = ResolvedLandmark.Status.PENDING,
                 )
             }
+        }
+        for (item in favorites) {
+            addItem(item, isFavorite = true)
+        }
+        for (item in allLandmarks) {
+            addItem(item, isFavorite = false)
         }
         return combined.values.sortedWith(
             compareByDescending<ResolvedLandmark> { it.isFavorite }
@@ -159,7 +169,7 @@ internal fun WorldMapLandmarksPanel(
         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -211,31 +221,57 @@ internal fun WorldMapLandmarksPanel(
 
             when {
                 landmarks.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.world_map_landmarks_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp).testTag("world_map_landmarks_empty"),
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.INLINE,
+                        icon = LinkpointIcons.World.LandmarkPin,
+                        title = stringResource(R.string.world_map_landmarks_empty_title),
+                        message = stringResource(R.string.world_map_landmarks_empty),
+                        actionLabel = stringResource(R.string.world_map_landmarks_refresh),
+                        onAction = onRefreshLandmarks,
+                        scrollable = false,
+                        primaryActionTestTag = "world_map_landmarks_empty_refresh",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_map_landmarks_empty"),
                     )
                 }
 
                 filtered.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.world_map_landmarks_empty_filtered, filterQuery),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                    val trimmedFilter = filterQuery.trim()
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.INLINE,
+                        icon = LinkpointIcons.Status.NoResults,
+                        title = stringResource(R.string.world_map_landmarks_empty_filtered_title),
+                        message = if (trimmedFilter.isNotEmpty()) {
+                            stringResource(R.string.world_map_landmarks_empty_filtered, trimmedFilter)
+                        } else {
+                            stringResource(R.string.world_map_landmarks_empty_favorites)
+                        },
+                        actionLabel = stringResource(R.string.world_places_clear_filter),
+                        onAction = {
+                            filterQuery = ""
+                            favoritesOnly = false
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "world_map_landmarks_clear_filter",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("world_map_landmarks_filtered_empty"),
                     )
                 }
 
                 else -> {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = 260.dp),
                     ) {
-                        filtered.forEachIndexed { idx, lm ->
+                        itemsIndexed(
+                            items = filtered,
+                            key = { _, lm -> lm.itemId },
+                        ) { idx, lm ->
                             val subtitle = when (lm.status) {
                                 ResolvedLandmark.Status.RESOLVED -> {
                                     val regionLabel = lm.regionName?.takeIf { it.isNotBlank() }
@@ -338,7 +374,6 @@ internal fun WorldMapLandmarksPanel(
                                     }
                                     if (onShareSlurl != null || onEditLandmark != null || onDeleteLandmark != null) {
                                         var menuExpanded by remember(lm.itemId) { mutableStateOf(false) }
-                                        val canMutate = canMutateLandmark(lm)
                                         Box {
                                             ThemedIconButton(
                                                 onClick = { menuExpanded = true },
@@ -359,6 +394,11 @@ internal fun WorldMapLandmarksPanel(
                                                 expanded = menuExpanded,
                                                 onDismissRequest = { menuExpanded = false },
                                             ) {
+                                                val canMutate = if (menuExpanded && (onEditLandmark != null || onDeleteLandmark != null)) {
+                                                    canMutateLandmark(lm)
+                                                } else {
+                                                    false
+                                                }
                                                 if (onShareSlurl != null) {
                                                     ThemedDropdownMenuItem(
                                                         text = {
@@ -366,7 +406,7 @@ internal fun WorldMapLandmarksPanel(
                                                         },
                                                         leadingIcon = {
                                                             Icon(
-                                                                imageVector = Icons.Filled.QrCode2,
+                                                                imageVector = LinkpointIcons.Action.QrCode,
                                                                 contentDescription = null,
                                                                 modifier = Modifier.size(18.dp),
                                                             )

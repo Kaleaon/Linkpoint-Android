@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +22,7 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -35,12 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
-
-enum class GroupListSortMode {
-    RECENT_ACTIVITY,
-    UNREAD_FIRST,
-    ALPHABETICAL,
-}
 
 /**
  * Pure filtering and sorting helper shared by `GroupsScreen`, the Roles sub-view group picker,
@@ -215,6 +208,7 @@ internal fun GroupSearchAndSortControls(
         ThemedTextField(
             value = query,
             onValueChange = onQueryChange,
+            accessibilityLabel = stringResource(R.string.group_search_placeholder),
             placeholder = { Text(stringResource(R.string.group_search_placeholder)) },
             leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
@@ -226,7 +220,7 @@ internal fun GroupSearchAndSortControls(
                             .testTag("${testTagPrefix}_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.group_search_clear_cd),
                         )
                     }
@@ -275,7 +269,7 @@ internal fun GroupEmptyFilterState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 20.dp, horizontal = 12.dp)
+            .padding(vertical = LocalLinkpointDensity.current.sectionSpacing, horizontal = LocalLinkpointDensity.current.screenPadding)
             .testTag("${testTagPrefix}_empty_filter_state"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

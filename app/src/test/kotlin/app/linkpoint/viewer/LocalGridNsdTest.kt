@@ -36,7 +36,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetAddress
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
@@ -52,8 +51,8 @@ class LocalGridNsdTest {
             hostAddress = "192.168.1.42",
             port = 9000,
             attributes = mapOf(
-                LocalGridNsd.ATTR_LOGIN_PATH to "/login".toByteArray(StandardCharsets.UTF_8),
-                LocalGridNsd.ATTR_REGION to "Meetup Plaza".toByteArray(StandardCharsets.UTF_8),
+                LocalGridNsd.ATTR_LOGIN_PATH to "/login".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_REGION to "Meetup Plaza".toByteArray(Charsets.UTF_8),
             ),
         )
         assertNotNull(grid)
@@ -69,7 +68,7 @@ class LocalGridNsdTest {
                 serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
                 hostAddress = "192.168.1.42",
                 port = 9000,
-                attributes = mapOf(LocalGridNsd.ATTR_SCHEME to "http".toByteArray(StandardCharsets.UTF_8)),
+                attributes = mapOf(LocalGridNsd.ATTR_SCHEME to "http".toByteArray(Charsets.UTF_8)),
             ),
         )
         assertNull(
@@ -78,7 +77,7 @@ class LocalGridNsdTest {
                 serviceType = LocalGridNsd.SERVICE_TYPE_OPENSIM,
                 hostAddress = "192.168.1.42",
                 port = 9000,
-                attributes = mapOf(LocalGridNsd.ATTR_TLS to "false".toByteArray(StandardCharsets.UTF_8)),
+                attributes = mapOf(LocalGridNsd.ATTR_TLS to "false".toByteArray(Charsets.UTF_8)),
             ),
         )
 
@@ -122,7 +121,7 @@ class LocalGridNsdTest {
             serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
             hostAddress = "10.0.0.12",
             port = 9000,
-            attributes = mapOf(LocalGridNsd.ATTR_REGION to "Workshop Sim".toByteArray(StandardCharsets.UTF_8)),
+            attributes = mapOf(LocalGridNsd.ATTR_REGION to "Workshop Sim".toByteArray(Charsets.UTF_8)),
         )!!
 
         val merged1 = LocalGridNsd.mergeDiscoveredGrid(emptyList(), opensim)
@@ -571,5 +570,121 @@ class LocalGridNsdTest {
         this.port = port
         setAttribute(LocalGridNsd.ATTR_LOGIN_PATH, LocalGridNsd.DEFAULT_LOGIN_PATH)
         setAttribute(LocalGridNsd.ATTR_REGION, regionName)
+    }
+
+    @Test
+    fun buildDiscoveredGridParsesAndValidatesTlsFingerprintAttribute() {
+        val lowercaseFp = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+        val expectedNormalized = lowercaseFp.uppercase()
+
+        val valid = LocalGridNsd.buildDiscoveredGrid(
+            serviceName = "Linkpoint Local",
+            serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
+            hostAddress = "192.168.1.42",
+            port = 9000,
+            attributes = mapOf(
+                LocalGridNsd.ATTR_SCHEME to "https".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_TLS to "true".toByteArray(Charsets.UTF_8),
+                LocalGridNsd.ATTR_TLS_FP to lowercaseFp.toByteArray(Charsets.UTF_8),
+            ),
+        )
+        assertNotNull(valid)
+        assertEquals(expectedNormalized, valid!!.tlsFingerprintSha256)
+
+        // Malformed tlsFp must be rejected.
+        assertNull(
+            LocalGridNsd.buildDiscoveredGrid(
+                serviceName = "Bad FP",
+                serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
+                hostAddress = "192.168.1.42",
+                port = 9000,
+                attributes = mapOf(
+                    LocalGridNsd.ATTR_TLS_FP to "not-a-sha256-fingerprint".toByteArray(Charsets.UTF_8),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun addCustomGridDialogDoesNotTrustUnauthenticatedDiscoveredTlsFingerprint() {
+        val sampleFp = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val discovered = listOf(
+            DiscoveredLanGrid(
+                serviceName = "Linkpoint Local",
+                host = "192.168.1.42",
+                port = 9000,
+                loginUrl = "https://192.168.1.42:9000/login",
+                regionName = "LAN Pinned Sim",
+                serviceType = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
+                tlsFingerprintSha256 = sampleFp,
+            ),
+        )
+        val fakeClient = object : LanGridDiscoveryClient {
+            override fun start(
+                onGridsChanged: (List<DiscoveredLanGrid>) -> Unit,
+                onScanningChanged: (Boolean) -> Unit,
+            ) {
+                onScanningChanged(true)
+                onGridsChanged(discovered)
+            }
+
+            override fun stop() = Unit
+        }
+
+        var capturedUri: String? = null
+        var capturedAllowCleartext: Boolean? = null
+        var capturedAllowInsecureTls: Boolean? = null
+        var capturedFingerprint: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                AddCustomGridDialog(
+                    onDismiss = {},
+                    onAddGrid = { _, _ -> },
+                    onAddGridWithTlsPin = { rawUri, _, allowCleartext, allowInsecureTls, fp ->
+                        capturedUri = rawUri
+                        capturedAllowCleartext = allowCleartext
+                        capturedAllowInsecureTls = allowInsecureTls
+                        capturedFingerprint = fp
+                    },
+                    discoveryClientFactory = { fakeClient },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_nearby_item_0").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("https://192.168.1.42:9000/login", capturedUri)
+        assertEquals(false, capturedAllowCleartext)
+        assertEquals(false, capturedAllowInsecureTls)
+        assertNull(capturedFingerprint)
+    }
+
+    @Test
+    fun viewerHostEndpointPolicyPropagatesTlsFingerprintForCustomGridsOnly() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val sampleFp = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+
+        val customPolicy = host.endpointPolicyForGrid(
+            Grid(
+                key = "custom-lan-pinned",
+                label = "LAN Pinned",
+                loginUrl = "https://192.168.1.42:9000/login",
+                tlsFingerprintSha256 = sampleFp,
+            ),
+        )
+        assertTrue(customPolicy.allowsLocal)
+        assertFalse(customPolicy.allowCleartextCaps)
+        assertFalse(customPolicy.allowInsecureTls)
+        assertEquals(sampleFp, customPolicy.tlsFingerprintSha256)
+
+        // Presets must never carry a pinned fingerprint.
+        assertNull(host.endpointPolicyForGrid(Grid.AGNI).tlsFingerprintSha256)
+        assertNull(host.endpointPolicyForGrid(Grid.ADITI).tlsFingerprintSha256)
+        assertNull(host.endpointPolicyForGrid(Grid.LOCAL).tlsFingerprintSha256)
     }
 }

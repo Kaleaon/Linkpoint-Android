@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -528,7 +529,12 @@ class AisClient(
         folderId: String,
         thumbnailId: UUID?,
     ): AisMutationResult<String> {
-        val effectiveThumbnail = thumbnailId?.takeUnless { it == Llsd.NIL_UUID }
+        // A BoM sentinel names no thumbnail texture: clear like the null UUID
+        // instead of persisting it as thumbnail.asset_id. Blank/invisible
+        // stay real thumbnail textures.
+        val effectiveThumbnail = thumbnailId?.takeUnless {
+            it == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(it)
+        }
         val thumbnailMap: Map<String, Any> = if (effectiveThumbnail != null) {
             mapOf("asset_id" to effectiveThumbnail)
         } else {
@@ -600,7 +606,9 @@ class AisClient(
         if (update.clearThumbnail) {
             fields["thumbnail"] = emptyMap<String, Any>()
         } else if (update.thumbnailId != null) {
-            val effectiveThumbnail = update.thumbnailId.takeUnless { it == Llsd.NIL_UUID }
+            val effectiveThumbnail = update.thumbnailId.takeUnless {
+                it == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(it)
+            }
             fields["thumbnail"] = if (effectiveThumbnail != null) {
                 mapOf("asset_id" to effectiveThumbnail)
             } else {
@@ -635,7 +643,9 @@ class AisClient(
         itemId: String,
         thumbnailId: UUID?,
     ): AisMutationResult<String> {
-        val effectiveThumbnail = thumbnailId?.takeUnless { it == Llsd.NIL_UUID }
+        val effectiveThumbnail = thumbnailId?.takeUnless {
+            it == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(it)
+        }
         val thumbnailMap: Map<String, Any> = if (effectiveThumbnail != null) {
             mapOf("asset_id" to effectiveThumbnail)
         } else {

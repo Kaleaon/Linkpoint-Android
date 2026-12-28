@@ -1,27 +1,35 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SavedVideoClip
@@ -30,6 +38,8 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.VideoStopReason
+import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -54,6 +64,10 @@ internal fun PhototoolsCaptureTabContent(
     onToggleAspectFrameMask: (Boolean) -> Unit,
     customSnapshotSize: CustomSnapshotSize,
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
@@ -103,41 +117,42 @@ internal fun PhototoolsCaptureTabContent(
         }
     PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(
-            title = stringResource(R.string.world_phototools_section_capture_export),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = LocalLinkpointLook.current.badgeShape,
-            containerColor =
-            if (offscreenPostEnabled) {
-                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
-            } else {
-                cs.surfaceVariant.copy(alpha = 0.7f)
-            },
-            border = LocalLinkpointLook.current.borderStroke(
-                if (offscreenPostEnabled) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
-                } else {
-                    cs.outlineVariant
-                },
-            ),
-            modifier = Modifier.testTag("phototools_backend_capability_chip"),
-        ) {
-            Text(
-                text = capabilityLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+    AdaptiveCompactEntityHeader(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        title = {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_phototools_section_capture_export),
             )
-        }
-    }
+        },
+        trailing = {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = LocalLinkpointLook.current.badgeShape,
+                containerColor =
+                if (offscreenPostEnabled) {
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+                } else {
+                    cs.surfaceVariant.copy(alpha = 0.7f)
+                },
+                border = LocalLinkpointLook.current.borderStroke(
+                    if (offscreenPostEnabled) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.outlineVariant
+                    },
+                ),
+                modifier = Modifier.testTag("phototools_backend_capability_chip"),
+            ) {
+                Text(
+                    text = capabilityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+                )
+            }
+        },
+    )
     if (!captureStatus.isNullOrBlank()) {
         Text(
             text = captureStatus,
@@ -164,6 +179,10 @@ internal fun PhototoolsCaptureTabContent(
         onToggleAspectFrameMask = onToggleAspectFrameMask,
         customSnapshotSize = customSnapshotSize,
         onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
+        showHudInSnapshot = showHudInSnapshot,
+        onShowHudInSnapshotChange = onShowHudInSnapshotChange,
+        showUiInSnapshot = showUiInSnapshot,
+        onShowUiInSnapshotChange = onShowUiInSnapshotChange,
         videoRecordingSupported = videoRecordingSupported,
         videoRecordingState = videoRecordingState,
         videoRecordingStateFlow = videoRecordingStateFlow,
@@ -175,5 +194,289 @@ internal fun PhototoolsCaptureTabContent(
         selectedReplayWindowSeconds = selectedReplayWindowSeconds,
         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
         onShareVideoClip = onShareVideoClip,
+    )
+}
+
+@Composable
+internal fun PhototoolsCaptureModeSection(
+    host: ViewerHost,
+    deviceTier: DeviceTier,
+    captureMode: PhototoolsCaptureMode,
+    capturing: Boolean,
+    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+    compositionGuideMode: CompositionGuideMode,
+    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
+    showAspectFrameMask: Boolean,
+    onToggleAspectFrameMask: (Boolean) -> Unit,
+    customSnapshotSize: CustomSnapshotSize,
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
+    videoRecordingSupported: Boolean,
+    videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
+    allowedVideoResolutions: List<VideoResolution>,
+    effectiveVideoResolution: VideoResolution,
+    onSelectVideoResolution: (VideoResolution) -> Unit,
+    selectedVideoAudioMode: VideoAudioMode,
+    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
+    selectedReplayWindowSeconds: Int,
+    onSelectReplayWindowSeconds: (Int) -> Unit,
+    onShareVideoClip: (SavedVideoClip) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val recordingOrBusy = rememberVideoRecordingBusyState(
+        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = videoRecordingStateFlow,
+        includeReplayArmed = false,
+    )
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.PHOTO,
+            enabled = !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
+            label = { Text(stringResource(R.string.phototools_mode_photo)) },
+            modifier = chipModifier.testTag("phototools_mode_photo"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.VIDEO,
+            enabled = !capturing,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
+            label = { Text(stringResource(R.string.phototools_mode_video)) },
+            modifier = chipModifier.testTag("phototools_mode_video"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.LENS,
+            enabled = !capturing && !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
+            label = { Text(stringResource(R.string.phototools_mode_lens)) },
+            modifier = chipModifier.testTag("phototools_mode_lens"),
+        )
+    }
+    when (captureMode) {
+        PhototoolsCaptureMode.PHOTO -> {
+            PhototoolsSnapshotFormatAndResolutionRow(
+                allowedSnapshotFormats = allowedSnapshotFormats,
+                effectiveSnapshotFormat = effectiveSnapshotFormat,
+                onSelectFormat = onSelectFormat,
+                allowedSnapshotResolutions = allowedSnapshotResolutions,
+                effectiveSnapshotResolution = effectiveSnapshotResolution,
+                onSelectResolution = onSelectResolution,
+            )
+            if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
+                CustomSnapshotDimensionsRow(
+                    customSize = customSnapshotSize,
+                    deviceTier = deviceTier,
+                    enabled = !capturing,
+                    onCustomSizeChange = onCustomSnapshotSizeChange,
+                    testTagPrefix = "phototools",
+                    host = host,
+                )
+            }
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.phototools_show_hud_label),
+                    checked = showHudInSnapshot,
+                    onCheckedChange = onShowHudInSnapshotChange,
+                    modifier = Modifier.testTag("phototools_show_hud_switch"),
+                    summary = stringResource(R.string.phototools_show_hud_summary),
+                    enabled = !capturing,
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.phototools_show_ui_label),
+                    checked = showUiInSnapshot,
+                    onCheckedChange = onShowUiInSnapshotChange,
+                    modifier = Modifier.testTag("phototools_show_ui_switch"),
+                    summary = stringResource(R.string.phototools_show_ui_summary),
+                    enabled = !capturing,
+                )
+            }
+        }
+
+        PhototoolsCaptureMode.LENS -> {
+            Text(
+                text = stringResource(R.string.phototools_lens_caption),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_lens_caption"),
+            )
+        }
+
+        PhototoolsCaptureMode.VIDEO -> {
+            PhototoolsVideoSettingsSection(
+                videoRecordingSupported = videoRecordingSupported,
+                videoRecordingState = videoRecordingState,
+                videoRecordingStateFlow = videoRecordingStateFlow,
+                allowedVideoResolutions = allowedVideoResolutions,
+                effectiveVideoResolution = effectiveVideoResolution,
+                onSelectVideoResolution = onSelectVideoResolution,
+                selectedVideoAudioMode = selectedVideoAudioMode,
+                onSelectVideoAudioMode = onSelectVideoAudioMode,
+                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+                onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
+                onShareVideoClip = onShareVideoClip,
+            )
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WorldScreenState.WorldPhototoolsDrawer(
+    onOpenVisualLens: () -> Unit,
+    onHideHud: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
+) {
+    val showHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
+    val showUiInSnapshot by host.showUiInSnapshot.collectAsStateWithLifecycle()
+    PhototoolsDrawer(
+        host = host,
+        cameraRig = renderer.cameraRig,
+        capturing = capturingPhoto,
+        captureStatus = captureStatus,
+        selectedFormat = selectedSnapshotFormat,
+        selectedResolution = selectedSnapshotResolution,
+        onSelectFormat = { selectedSnapshotFormat = it },
+        onSelectResolution = { selectedSnapshotResolution = it },
+        compositionGuideMode = compositionGuideMode,
+        onSelectCompositionGuideMode = { compositionGuideMode = it },
+        showAspectFrameMask = showAspectFrameMask,
+        onToggleAspectFrameMask = { showAspectFrameMask = it },
+        customSnapshotSize = customSnapshotSize,
+        onCustomSnapshotSizeChange = { customSnapshotSize = it },
+        showHudInSnapshot = showHudInSnapshot,
+        onShowHudInSnapshotChange = host::setShowHudInSnapshot,
+        showUiInSnapshot = showUiInSnapshot,
+        onShowUiInSnapshotChange = host::setShowUiInSnapshot,
+        onCapture2d = { trigger2dSnapshot() },
+        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
+        onCapture360 = { trigger360Panorama() },
+        onOpenEepEditor = {
+            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                activeTool = ActiveWorldTool.EEP_EDITOR
+            }
+        },
+        onOpenVisualLens = onOpenVisualLens,
+        onHideHud = onHideHud,
+        onCameraChanged = {},
+        onClose = onClose,
+        embeddedInSheet = true,
+        collapsedOverride = collapsedOverride,
+        onToggleCollapsedOverride = onToggleCollapsedOverride,
+        gyroViewfinderState = gyroViewfinderState,
+        onToggleGyroViewfinder = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            gyroViewfinder.setEnabled(enabled)
+            if (enabled) {
+                renderer.cameraRig.beginGyroViewfinder()
+            } else {
+                renderer.cameraRig.endGyroViewfinder()
+            }
+        },
+        onRecenterGyroViewfinder = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            gyroViewfinder.recenter()
+        },
+        onToggleGyroLock = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            val nextLocked = !gyroViewfinderState.locked
+            if (!nextLocked) {
+                renderer.cameraRig.beginGyroViewfinder()
+            }
+            gyroViewfinder.setLocked(nextLocked)
+        },
+        onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+        onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
+        captureMode = phototoolsCaptureMode,
+        onSelectCaptureMode = { phototoolsCaptureMode = it },
+        videoRecordingSupported = renderer.supportsViewportVideoRecording,
+        videoRecordingStateFlow = renderer.videoRecordingState,
+        studioLightThermalCapActive = studioLightThermalCapActive,
+        liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
+        freezeFrameEnabled = freezeFrameEnabled,
+        onToggleFreezeFrame = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            setFreezeFrameEnabled(enabled)
+        },
+        cameraPassthroughState = cameraPassthroughState,
+        cameraPassthroughNotice = cameraPassthroughNotice,
+        onSelectStudioBackdrop = ::selectStudioBackdrop,
+        onToggleCameraPassthroughLens = ::toggleCameraPassthroughLens,
+        onRecenterCameraPassthrough = ::recenterCameraPassthrough,
+        onToggleLiveLightMatch = ::toggleLiveLightMatch,
+        onResetArCoreAnchor = ::resetArCoreAnchor,
+        selectedVideoResolution = selectedVideoResolution,
+        onSelectVideoResolution = { selectedVideoResolution = it },
+        selectedVideoAudioMode = selectedVideoAudioMode,
+        onSelectVideoAudioMode = { selectedVideoAudioMode = it },
+        onStartVideoRecording = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            val started = renderer.startVideoRecording(
+                resolution = selectedVideoResolution,
+                metadata = currentSnapshotMetadata(),
+                audioMode = selectedVideoAudioMode,
+            )
+            if (started) {
+                setFreezeFrameEnabled(false)
+            } else {
+                performHaptic(HapticEffect.REJECT)
+            }
+        },
+        onStopVideoRecording = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        },
+        onShareVideoClip = { clip ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            val launched = ViewportVideoMediaStore.launchVideoShareIntent(
+                context = ctx,
+                clip = clip,
+                chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
+            )
+            if (!launched) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+            }
+        },
+        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+        onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
+        onArmReplayBuffer = armReplayBufferAction,
+        onDisarmReplayBuffer = disarmReplayBufferAction,
+        onSaveReplayClip = saveReplayClipAction,
+        onPreviewCameraRail = previewCameraRailAction,
+        onRecordCameraRail = recordCameraRailAction,
+        onStopCameraRail = stopCameraRailAction,
+        onOpenPoser = { activeTool = ActiveWorldTool.POSER },
+        modifier = modifier,
     )
 }

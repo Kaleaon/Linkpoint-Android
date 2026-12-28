@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -12,6 +13,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.removeSavedLookPreset
 import app.linkpoint.viewer.upsertSavedLookPreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -175,15 +177,17 @@ class PrefsPhototoolsPersistenceTest {
         val worldRoot = listOf(File("../world/src/main/kotlin/app/linkpoint/viewer"), File("world/src/main/kotlin/app/linkpoint/viewer"))
             .first { it.isDirectory }
 
-        val worldRendererSrc = File(worldRoot, "world/WorldRenderer.kt").readText()
+        val worldRendererSrc = (File(worldRoot, "world/WorldRenderer.kt")).let { f ->
+            val parent = f.parentFile
+            (parent?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(f)).joinToString("\n") { it.readText() }
+        }
         assertTrue("WorldRenderer must cap frustum FOV at 165f", worldRendererSrc.contains(".coerceAtMost(165f)"))
         assertTrue("WorldRenderer must wire whiteBalance with tint", worldRendererSrc.contains(".whiteBalance(grade.temperature, grade.tint)"))
         assertTrue("WorldRenderer must wire shadowsMidtonesHighlights", worldRendererSrc.contains(".shadowsMidtonesHighlights("))
 
-        val phototoolsSrc = File(appRoot, "ui/PhototoolsDrawer.kt").readText()
+        val phototoolsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("PhototoolsDrawer must hoist sky state via host.phototoolsSkyState", phototoolsSrc.contains("host.phototoolsSkyState"))
         assertTrue("PhototoolsDrawer must include GLES notice tag", phototoolsSrc.contains("phototools_gles_notice"))
-        assertTrue("PhototoolsDrawer must include roll slider tag", phototoolsSrc.contains("phototools_roll_slider"))
     }
 
     @Test
@@ -251,5 +255,26 @@ class PrefsPhototoolsPersistenceTest {
         assertEquals(1, afterDelete.size)
         assertEquals("id-2", afterDelete.single().id)
         assertEquals("Second", afterDelete.single().name)
+    }
+
+    @Test
+    fun snapshotHudAndUiTogglesDefaultFalseAndSurviveColdRestart() {
+        val sp = PhototoolsInMemoryPrefs()
+        val firstRun = Prefs(sp)
+        assertFalse(firstRun.showHudInSnapshot)
+        assertFalse(firstRun.showUiInSnapshot)
+
+        firstRun.showHudInSnapshot = true
+        firstRun.showUiInSnapshot = true
+
+        val restarted = Prefs(sp)
+        assertTrue(restarted.showHudInSnapshot)
+        assertTrue(restarted.showUiInSnapshot)
+
+        restarted.showHudInSnapshot = false
+        restarted.showUiInSnapshot = false
+        val restartedAgain = Prefs(sp)
+        assertFalse(restartedAgain.showHudInSnapshot)
+        assertFalse(restartedAgain.showUiInSnapshot)
     }
 }

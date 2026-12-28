@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -120,7 +121,7 @@ internal fun PlacesCreateLandmarkDialog(
                 .worldTextInputFocus(host.worldInput)
                 .testTag("places_create_landmark_name_input"),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         ThemedTextField(
             value = createDescInput,
             onValueChange = { onCreateDescChange(it.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH)) },
@@ -132,7 +133,7 @@ internal fun PlacesCreateLandmarkDialog(
                 .testTag("places_create_landmark_description_input"),
         )
         if (destinationFolders.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
             LandmarkDestinationFolderPicker(
                 label = stringResource(R.string.world_places_destination_folder_label),
                 selectedPath = selectedFolderLabel,
@@ -147,7 +148,7 @@ internal fun PlacesCreateLandmarkDialog(
                 optionTagPrefix = "places_create_landmark_folder_option_",
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         ThemedSwitchRow(
             title = stringResource(R.string.world_map_bookmark_pin_to_favorites),
             checked = createPinToFavorites,

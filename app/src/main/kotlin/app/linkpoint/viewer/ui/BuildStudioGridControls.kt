@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +31,9 @@ import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -51,12 +51,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-
-/** Display candidate for the Build Studio Reference coordinate frame picker. */
-internal data class BuildReferenceCandidate(
-    val localId: Long,
-    val label: String,
-)
 
 /**
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:
@@ -102,7 +96,7 @@ internal fun BuildStudioGridFrameBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -149,10 +143,9 @@ internal fun BuildStudioGridFrameBar(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f
+            val snapChip: @Composable (Modifier) -> Unit = { chipModifier ->
                 ThemedChip(
                     selected = settings.snapEnabled,
                     enabled = enabled,
@@ -170,22 +163,21 @@ internal fun BuildStudioGridFrameBar(
                     label = {
                         Text(
                             text = snapLabel,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = chipModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_grid_snap_toggle"),
                 )
-
+            }
+            val gridOptionsButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = onOpenGridOptions,
                     enabled = enabled,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_grid_options_button"),
                 ) {
@@ -196,10 +188,27 @@ internal fun BuildStudioGridFrameBar(
                     )
                     Text(
                         text = stringResource(R.string.world_build_studio_grid_options),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 6.dp),
                     )
+                }
+            }
+            if (stackGridActionControls) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    snapChip(Modifier.fillMaxWidth())
+                    gridOptionsButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    snapChip(Modifier.weight(1f))
+                    gridOptionsButton(Modifier.weight(1f))
                 }
             }
 
@@ -230,7 +239,7 @@ internal fun BuildStudioGridFrameBar(
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(
-                                imageVector = Icons.Filled.ArrowDropDown,
+                                imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                 contentDescription = null,
                             )
                         }

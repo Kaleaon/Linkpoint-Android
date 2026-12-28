@@ -12,11 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.core.chat.TranslationSkipReason
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.ViewerUriAction
@@ -41,14 +40,14 @@ import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -78,6 +77,7 @@ fun VisualLensSheet(
     onConfirmModelDownload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -90,6 +90,11 @@ fun VisualLensSheet(
         },
     )
 
+    val effectiveMaxScrollHeight = if (maxHeightDp.isSpecified) {
+        minOf(460.dp, maxHeightDp.coerceAtLeast(0.dp))
+    } else {
+        460.dp
+    }
     ThemedToolPanel(
         title = title,
         subtitle = sourceLabel,
@@ -97,13 +102,20 @@ fun VisualLensSheet(
         closeTestTag = "visual_lens_close",
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (maxHeightDp.isSpecified) {
+                    Modifier.heightIn(max = maxHeightDp.coerceAtLeast(0.dp))
+                } else {
+                    Modifier
+                },
+            )
             .testTag("visual_lens_sheet"),
     ) {
         val density = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp)
+                .heightIn(max = effectiveMaxScrollHeight)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -127,7 +139,7 @@ fun VisualLensSheet(
                     )
                     val copyableUri = statusNotice.copyableUri
                     if (!copyableUri.isNullOrBlank()) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.visual_lens_action_copy_link),
                             icon = LinkpointIcons.Action.Copy,
                             onClick = { onCopyText(copyableUri) },
@@ -149,7 +161,7 @@ fun VisualLensSheet(
                         labelColor = cs.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                             .testTag("visual_lens_scanning_indicator"),
                     )
                 }
@@ -180,14 +192,20 @@ fun VisualLensSheet(
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
-                                text = stringResource(R.string.visual_lens_empty),
+                                text = stringResource(
+                                    if (VisualLensEngineFailure.OCR_UNAVAILABLE in scanState.failedEngines) {
+                                        R.string.visual_lens_no_qr_ocr_unavailable
+                                    } else {
+                                        R.string.visual_lens_empty
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier
                                     .linkpointPoliteStatus()
                                     .testTag("visual_lens_empty_notice"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(
                                     if (sourceKind == VisualLensSourceKind.PRIM_TEXTURE) {
                                         R.string.visual_lens_try_viewport_crop
@@ -268,7 +286,7 @@ private fun VisualLensErrorCard(
 
     ThemedSurface(
         shape = look.cardShape,
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
         contentColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()
@@ -291,7 +309,7 @@ private fun VisualLensErrorCard(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_action_retry),
                     icon = LinkpointIcons.Action.Refresh,
                     active = true,
@@ -301,7 +319,7 @@ private fun VisualLensErrorCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_error_retry"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_adjust_crop),
                     icon = Icons.Filled.Crop,
                     onClick = onAdjustCrop,
@@ -309,9 +327,9 @@ private fun VisualLensErrorCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_error_adjust_crop"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_crop_recapture),
-                    icon = Icons.Filled.CameraAlt,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
                     onClick = onRecaptureViewport,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -328,6 +346,7 @@ private fun VisualLensPartialFailureNotice(
 ) {
     val cs = MaterialTheme.colorScheme
     val message = when {
+        VisualLensEngineFailure.OCR_UNAVAILABLE in failedEngines -> stringResource(R.string.visual_lens_ocr_unavailable)
         VisualLensEngineFailure.OCR in failedEngines -> stringResource(R.string.visual_lens_partial_ocr_failed)
         VisualLensEngineFailure.QR in failedEngines -> stringResource(R.string.visual_lens_partial_qr_failed)
         else -> return
@@ -433,7 +452,7 @@ private fun VisualLensActionChip(
             when (val action = item.action) {
                 is ViewerUriAction.Teleport -> Triple(
                     stringResource(R.string.visual_lens_action_open_slurl, action.destination.toDisplayLabel()),
-                    if (item.fromQr) Icons.Filled.QrCode2 else LinkpointIcons.World.LandmarkPin,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.LandmarkPin,
                     cs.primary,
                 )
 
@@ -445,7 +464,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.WebUrl -> Triple(
                     stringResource(R.string.visual_lens_action_open_web, action.host),
-                    if (item.fromQr) Icons.Filled.QrCode2 else Icons.Filled.Public,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.PublicGlobe,
                     cs.secondary,
                 )
 
@@ -511,6 +530,14 @@ private fun VisualLensActionChip(
                     cs.primary,
                 )
 
+                is ViewerUriAction.SpatialPinPack -> Triple(
+                    action.packTitle?.takeIf { it.isNotBlank() }
+                        ?: action.pins.firstOrNull()?.title?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.uri_label_spatial_pin),
+                    LinkpointIcons.World.LandmarkPin,
+                    cs.primary,
+                )
+
                 is ViewerUriAction.UnsupportedAppCommand -> Triple(
                     stringResource(R.string.uri_unsupported_command_title),
                     LinkpointIcons.Status.Info,
@@ -532,19 +559,19 @@ private fun VisualLensActionChip(
             }
             Triple(
                 stringResource(R.string.visual_lens_action_open_pairing, detail.take(32)),
-                Icons.Filled.QrCode2,
+                LinkpointIcons.Action.QrCode,
                 cs.tertiary,
             )
         }
 
         is VisualLensActionItem.PlainQr -> Triple(
             stringResource(R.string.visual_lens_action_copy_qr, item.text.take(36)),
-            Icons.Filled.QrCode2,
+            LinkpointIcons.Action.QrCode,
             cs.secondary,
         )
     }
 
-    ThemedHudChip(
+    ThemedChip(
         label = label,
         icon = icon,
         active = true,
@@ -614,7 +641,7 @@ private fun VisualLensExtractedTextSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     modifier = Modifier
-                        .padding(12.dp)
+                        .padding(LocalLinkpointDensity.current.cardPadding)
                         .testTag("visual_lens_extracted_text"),
                 )
             }
@@ -625,7 +652,7 @@ private fun VisualLensExtractedTextSection(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.visual_lens_action_copy),
                 icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopyText(activeText) },
@@ -633,7 +660,7 @@ private fun VisualLensExtractedTextSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("visual_lens_copy"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.visual_lens_action_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShareText(activeText) },
@@ -643,7 +670,7 @@ private fun VisualLensExtractedTextSection(
             )
             when (translationState) {
                 is VisualLensTranslationState.Translating -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.visual_lens_action_translating),
                         icon = LinkpointIcons.System.Locale,
                         enabled = false,
@@ -655,7 +682,7 @@ private fun VisualLensExtractedTextSection(
                 }
 
                 is VisualLensTranslationState.Translated -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(
                             if (translationState.showingOriginal) {
                                 R.string.visual_lens_action_show_translation
@@ -674,7 +701,7 @@ private fun VisualLensExtractedTextSection(
                 }
 
                 else -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.visual_lens_action_translate),
                         icon = LinkpointIcons.System.Locale,
                         onClick = onTranslate,
@@ -706,7 +733,7 @@ private fun VisualLensTranslationFeedback(
         is VisualLensTranslationState.ModelDownloadRequired -> {
             ThemedSurface(
                 shape = look.cardShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -714,7 +741,7 @@ private fun VisualLensTranslationFeedback(
                     .testTag("visual_lens_model_download_prompt"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
@@ -744,7 +771,7 @@ private fun VisualLensTranslationFeedback(
                         )
                     }
                     if (!translationState.isLowStorage) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.visual_lens_model_download_confirm),
                             icon = LinkpointIcons.Action.Download,
                             active = true,
@@ -778,6 +805,9 @@ private fun VisualLensTranslationFeedback(
                 VisualLensTranslationErrorReason.MODEL_UNAVAILABLE ->
                     stringResource(R.string.visual_lens_translation_error_model_unavailable)
 
+                VisualLensTranslationErrorReason.LANGUAGE_DETECTION_UNAVAILABLE ->
+                    stringResource(R.string.social_chat_translation_error_language_detection_unavailable)
+
                 VisualLensTranslationErrorReason.TRANSLATION_FAILED ->
                     stringResource(R.string.visual_lens_translation_error_failed)
             }
@@ -790,7 +820,7 @@ private fun VisualLensTranslationFeedback(
                         .linkpointAssertiveAlert()
                         .testTag("visual_lens_translation_error"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_action_retry),
                     icon = LinkpointIcons.Action.Refresh,
                     onClick = onRetryTranslation,

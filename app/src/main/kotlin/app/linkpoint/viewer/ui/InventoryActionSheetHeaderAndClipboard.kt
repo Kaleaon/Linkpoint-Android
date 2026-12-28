@@ -3,10 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +27,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -56,7 +54,7 @@ internal fun InventoryActionSheetHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
@@ -170,7 +168,7 @@ internal fun InventoryActionSheetDestructiveActions(
             headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteOutline,
+                    LinkpointIcons.Action.DeleteOutline,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -202,7 +200,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -218,7 +216,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -235,7 +233,7 @@ internal fun InventoryActionSheetDestructiveActions(
             text = stringResource(R.string.social_info_protected_system_folders),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         )
     }
 }
@@ -311,7 +309,7 @@ internal fun InventoryChangeThumbnailActionRow(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }

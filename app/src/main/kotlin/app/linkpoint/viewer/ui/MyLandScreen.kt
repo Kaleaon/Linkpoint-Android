@@ -55,7 +55,9 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -238,9 +240,10 @@ internal fun MyLandScreenContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -249,6 +252,7 @@ internal fun MyLandScreenContent(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         MyLandCountPill(
                             count = filteredParcels.size,
@@ -280,6 +284,7 @@ internal fun MyLandScreenContent(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
+                        accessibilityLabel = stringResource(R.string.my_land_parcels_search_placeholder),
                         placeholder = {
                             Text(stringResource(R.string.my_land_parcels_search_placeholder))
                         },
@@ -586,7 +591,7 @@ private fun TierSummaryRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
@@ -677,20 +682,19 @@ private fun OwnedParcelCard(
                         text = landType,
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     )
                 }
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+                horizontalSpacing = density.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = onTeleport,
                     variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("my_land_parcel_teleport_$index"),
                 ) {
@@ -699,14 +703,13 @@ private fun OwnedParcelCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(R.string.my_land_action_teleport))
                 }
                 ThemedButton(
                     onClick = onShowOnMap,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("my_land_parcel_map_$index"),
                 ) {
@@ -715,7 +718,7 @@ private fun OwnedParcelCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(R.string.my_land_action_map))
                 }
             }
@@ -820,7 +823,7 @@ private fun MyLandCountPill(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }

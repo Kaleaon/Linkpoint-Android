@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests for injecting interior bounce tint into Filament IBL spherical harmonics:
@@ -20,21 +20,13 @@ import java.io.File
  */
 class BounceIblWiringTest {
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $name from ${File("").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `syncEnvironment updates bounceLight before IBL and preserves raw ambient for reflections`() {
-        val src = readWorldFile("WorldRenderer.kt")
-        val syncStart = src.indexOf("private fun syncEnvironment(")
-        val syncEnd = src.indexOf("private fun syncSunShadows(")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
+        val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
+        val syncEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("syncEnvironment located", syncStart in 0 until syncEnd)
         val syncBody = src.substring(syncStart, syncEnd)
 
@@ -56,9 +48,9 @@ class BounceIblWiringTest {
 
     @Test
     fun `applyReadyReflections preserves active bounce tint when installing async cubemap`() {
-        val src = readWorldFile("WorldRenderer.kt")
-        val applyStart = src.indexOf("private fun applyReadyReflections()")
-        val syncStart = src.indexOf("private fun syncEnvironment(")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
+        val applyStart = src.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
+        val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
         assertTrue("applyReadyReflections located", applyStart in 0 until syncStart)
         val applyBody = src.substring(applyStart, syncStart)
 

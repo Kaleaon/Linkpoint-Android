@@ -1,15 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import java.util.UUID
@@ -24,6 +31,7 @@ internal fun BuildStudioPermissionsTab(
     isConnected: Boolean = backend.canMutate,
     onOpenGroupPicker: () -> Unit = {},
     onOpenDeedConfirm: () -> Unit = {},
+    onOpenBulkContentPermissions: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -182,4 +190,17 @@ internal fun BuildStudioPermissionsTab(
         style = MaterialTheme.typography.bodySmall,
         color = cs.onSurfaceVariant,
     )
+    if (onOpenBulkContentPermissions != null) {
+        ThemedHorizontalDivider()
+        ThemedButton(
+            onClick = onOpenBulkContentPermissions,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_perm_adjust_content_permissions"),
+        ) {
+            Text(stringResource(R.string.world_build_studio_bulk_content_perms_title))
+        }
+    }
 }

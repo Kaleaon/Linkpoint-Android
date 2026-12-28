@@ -5,9 +5,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,18 +24,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,22 +49,21 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,22 +81,35 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFieldLabel
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -108,6 +117,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.util.Locale
@@ -128,11 +138,11 @@ internal data class CommandPaletteFeedback(
 @Composable
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     startVoiceOnOpen: Boolean = false,
     playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -142,6 +152,7 @@ internal fun WorldCommandPaletteSheet(
     val pendingApprovals by host.mcpPolicy.pendingApprovals.collectAsStateWithLifecycle()
     val recentIds by host.recentCommandPaletteIds.collectAsStateWithLifecycle()
     val canUndo by host.canUndoQuickRoutine.collectAsStateWithLifecycle()
+    val quickRoutineStatus by host.quickRoutineStatus.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     val dictationController = remember(
@@ -184,43 +195,48 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
-        CommandPaletteSheetContent(
-            routines = allRoutines,
-            toolPermissions = permissions,
-            killSwitchEngaged = killSwitchEngaged,
-            pendingApprovals = pendingApprovals.filter {
-                it.clientName == CommandPaletteRegistry.CLIENT_NAME
-            },
-            recentIds = recentIds,
-            canUndo = canUndo,
-            dictationController = dictationController,
-            speechRecognitionAvailable = speechRecognitionAvailable,
-            startVoiceOnOpen = startVoiceOnOpen,
-            onRequestVoiceListening = { onGranted ->
-                micRequester.request(onGranted = onGranted)
-            },
-            onExecuteTool = { toolName, args ->
-                host.executeCommandPaletteTool(toolName, args)
-            },
-            onStartRoutine = { routine ->
-                host.startQuickRoutine(routine)
-            },
-            onDispatchShortcut = onDispatchShortcutAction,
-            onRecordRecent = { id -> host.recordRecentCommandPaletteId(id) },
-            onResolveApproval = { id, choice -> host.resolveMcpApproval(id, choice) },
-            onUndo = { host.undoLastQuickRoutine() },
-            onDismissSheet = {
-                dictationController.cancel()
-                scope.launch {
-                    sheetState.hide()
-                    onDismiss()
-                }
-            },
-        )
+        val resolvedWorldInput = LocalWorldInputController.current ?: host.worldInput
+        CompositionLocalProvider(LocalWorldInputController provides resolvedWorldInput) {
+            CommandPaletteSheetContent(
+                routines = allRoutines,
+                toolPermissions = permissions,
+                killSwitchEngaged = killSwitchEngaged,
+                pendingApprovals = pendingApprovals.filter {
+                    it.clientName == CommandPaletteRegistry.CLIENT_NAME
+                },
+                recentIds = recentIds,
+                canUndo = canUndo,
+                dictationController = dictationController,
+                quickRoutineStatus = quickRoutineStatus,
+                speechRecognitionAvailable = speechRecognitionAvailable,
+                startVoiceOnOpen = startVoiceOnOpen,
+                onRequestVoiceListening = { onGranted ->
+                    micRequester.request(onGranted = onGranted)
+                },
+                onExecuteTool = { toolName, args ->
+                    host.executeCommandPaletteTool(toolName, args)
+                },
+                onStartRoutine = { routine ->
+                    host.startQuickRoutine(routine)
+                },
+                onDispatchShortcut = onDispatchShortcutAction,
+                onRecordRecent = { id -> host.recordRecentCommandPaletteId(id) },
+                onResolveApproval = { id, choice -> host.resolveMcpApproval(id, choice) },
+                onUndo = { host.undoLastQuickRoutine() },
+                onDismissSheet = {
+                    dictationController.cancel()
+                    scope.launch {
+                        sheetState.hide()
+                        onDismiss()
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -238,17 +254,18 @@ internal fun CommandPaletteSheetContent(
     recentIds: List<String>,
     canUndo: Boolean,
     dictationController: ChatVoiceDictationController?,
+    modifier: Modifier = Modifier,
+    quickRoutineStatus: QuickRoutineStatus = QuickRoutineStatus.Idle,
     speechRecognitionAvailable: Boolean = true,
     startVoiceOnOpen: Boolean = false,
     onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
     onExecuteTool: suspend (toolName: String, arguments: JsonObject) -> McpExecutionResult,
-    onStartRoutine: (QuickRoutine) -> Unit,
+    onStartRoutine: (QuickRoutine) -> QuickRoutineStartResult,
     onDispatchShortcut: (String) -> Unit,
     onRecordRecent: (String) -> Unit,
     onResolveApproval: (requestId: String, choice: McpApprovalChoice) -> Unit,
     onUndo: () -> Unit,
     onDismissSheet: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -264,8 +281,6 @@ internal fun CommandPaletteSheetContent(
     }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val reducedMotion = rememberReducedMotionEnabled()
-
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(CommandPaletteCategory.ALL) }
     var selectedEntryId by remember { mutableStateOf<String?>(null) }
@@ -360,6 +375,9 @@ internal fun CommandPaletteSheetContent(
         }
     }
 
+    val runningRoutine = quickRoutineStatus as? QuickRoutineStatus.Running
+    val isRoutineRunning = runningRoutine != null
+
     fun effectivePermission(entry: CommandPaletteEntry): McpToolPermission? {
         val tool = (entry.kind as? CommandEntryKind.McpTool)?.tool ?: return null
         return toolPermissions[tool.name] ?: tool.defaultPermission
@@ -367,9 +385,12 @@ internal fun CommandPaletteSheetContent(
 
     fun isEntryDisabled(entry: CommandPaletteEntry): Boolean {
         if (killSwitchEngaged) return true
+        if (entry.kind is CommandEntryKind.Routine && isRoutineRunning) return true
         val perm = effectivePermission(entry)
         return perm == McpToolPermission.OFF
     }
+
+    fun isToolExecutionBlocked(entry: CommandPaletteEntry): Boolean = executingEntryId != null && entry.kind is CommandEntryKind.McpTool
 
     fun resolvedSlotsFor(match: CommandPaletteMatch): Map<String, String> {
         val defaults = buildMap {
@@ -389,33 +410,87 @@ internal fun CommandPaletteSheetContent(
         }
         when (val kind = entry.kind) {
             is CommandEntryKind.Routine -> {
-                performHaptic(HapticEffect.CONFIRM)
-                onRecordRecent(entry.id)
-                onStartRoutine(kind.routine)
-                feedback = CommandPaletteFeedback(
-                    message = context.getString(R.string.world_command_palette_routine_started, entry.title),
-                    isError = false,
-                    canUndo = true,
-                )
+                when (val result = onStartRoutine(kind.routine)) {
+                    QuickRoutineStartResult.Started -> {
+                        performHaptic(HapticEffect.CONFIRM)
+                        onRecordRecent(entry.id)
+                        feedback = CommandPaletteFeedback(
+                            message = context.getString(R.string.world_command_palette_routine_started, entry.title),
+                            isError = false,
+                            canUndo = true,
+                        )
+                    }
+
+                    is QuickRoutineStartResult.AlreadyRunning -> {
+                        performHaptic(HapticEffect.REJECT)
+                        val activeName = result.activeRoutineName?.takeIf { it.isNotBlank() }?.let { rawName ->
+                            result.activeRoutineId?.takeIf { it.isNotBlank() }?.let { id ->
+                                LocalizedQuickRoutines.localizedName(context, id, rawName)
+                            } ?: rawName
+                        }
+                        val message = if (activeName != null) {
+                            context.getString(R.string.world_command_palette_routine_busy_named, activeName)
+                        } else {
+                            context.getString(R.string.world_command_palette_routine_busy)
+                        }
+                        feedback = CommandPaletteFeedback(
+                            message = message,
+                            isError = true,
+                            canUndo = false,
+                        )
+                    }
+
+                    QuickRoutineStartResult.BlockedByKillSwitch -> {
+                        performHaptic(HapticEffect.REJECT)
+                        feedback = CommandPaletteFeedback(
+                            message = context.getString(R.string.world_command_palette_kill_switch_banner),
+                            isError = true,
+                            canUndo = false,
+                        )
+                    }
+                }
             }
 
             is CommandEntryKind.McpTool -> {
+                if (executingEntryId != null) {
+                    return
+                }
                 val args = CommandSlotExtractor.buildArgumentsJson(entry, resolvedSlotsFor(match))
                 executingEntryId = entry.id
                 scope.launch {
-                    val result = onExecuteTool(kind.tool.name, args)
-                    executingEntryId = null
-                    if (!result.isError) {
-                        performHaptic(HapticEffect.CONFIRM)
-                        onRecordRecent(entry.id)
-                    } else {
+                    try {
+                        val result = onExecuteTool(kind.tool.name, args)
+                        if (!result.isError) {
+                            performHaptic(HapticEffect.CONFIRM)
+                            onRecordRecent(entry.id)
+                        } else {
+                            performHaptic(HapticEffect.REJECT)
+                        }
+                        feedback = CommandPaletteFeedback(
+                            message = result.text,
+                            isError = result.isError,
+                            canUndo = !result.isError && canUndo,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
+                        val detail = e.toUserFacingError(context)
+                        val message = if (detail != context.getString(R.string.core_error_generic)) {
+                            context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
+                        } else {
+                            context.getString(R.string.world_command_palette_tool_failed, entry.title)
+                        }
+                        feedback = CommandPaletteFeedback(
+                            message = message,
+                            isError = true,
+                            canUndo = false,
+                        )
+                    } finally {
+                        if (executingEntryId == entry.id) {
+                            executingEntryId = null
+                        }
                     }
-                    feedback = CommandPaletteFeedback(
-                        message = result.text,
-                        isError = result.isError,
-                        canUndo = !result.isError && canUndo,
-                    )
                 }
             }
 
@@ -458,13 +533,18 @@ internal fun CommandPaletteSheetContent(
     val announcementText = if (matches.isEmpty()) {
         stringResource(R.string.world_command_palette_no_matches_announcement)
     } else {
-        stringResource(R.string.world_command_palette_matches_announcement, matches.size, matches.first().entry.title)
+        pluralStringResource(
+            R.plurals.world_command_palette_matches_announcement,
+            matches.size,
+            matches.size,
+            matches.first().entry.title,
+        )
     }
 
     ViewportBoundedSheetBody(
         modifier = modifier.testTag("command_palette_content"),
         maxHeight = 620.dp,
-        horizontalPadding = 16.dp,
+        horizontalPadding = density.sectionSpacing,
         header = {
             // Polite TalkBack live region announcing match count and top match
             Box(
@@ -491,7 +571,6 @@ internal fun CommandPaletteSheetContent(
                 },
                 isListening = isListening,
                 speechRecognitionAvailable = speechRecognitionAvailable && dictationController != null,
-                reducedMotion = reducedMotion,
                 onVoiceClick = ::startVoiceInput,
             )
 
@@ -520,13 +599,12 @@ internal fun CommandPaletteSheetContent(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(density.listSpacing))
 
             // Horizontal Scrollable Category Filter Chips
             CommandPaletteCategoryRow(
                 selected = selectedCategory,
                 onSelect = { cat ->
-                    performHaptic(HapticEffect.CHIP_TAP)
                     selectedCategory = cat
                     selectedEntryId = null
                 },
@@ -534,7 +612,7 @@ internal fun CommandPaletteSheetContent(
 
             // Emergency Kill Switch status banner
             if (killSwitchEngaged) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(density.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.errorContainer,
@@ -546,7 +624,7 @@ internal fun CommandPaletteSheetContent(
                         .testTag("command_palette_kill_switch_banner"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -563,10 +641,57 @@ internal fun CommandPaletteSheetContent(
                 }
             }
 
+            // Active Quick Routine status banner
+            if (runningRoutine != null) {
+                val activeRoutineBannerText = stringResource(
+                    R.string.quick_routines_running_banner,
+                    LocalizedQuickRoutines.localizedName(
+                        context = context,
+                        routineId = runningRoutine.routineId,
+                        fallbackName = runningRoutine.routineName,
+                    ),
+                    runningRoutine.stepIndex,
+                    runningRoutine.totalSteps,
+                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                        context = context,
+                        routineId = runningRoutine.routineId,
+                        oneBasedStepIndex = runningRoutine.stepIndex,
+                        fallbackLabel = runningRoutine.stepLabel,
+                    ),
+                )
+                Spacer(Modifier.height(density.listSpacing))
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                    shape = look.cardShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus(activeRoutineBannerText)
+                        .testTag("command_palette_active_routine_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = activeRoutineBannerText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+
             // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
             val activeApproval = pendingApprovals.firstOrNull()
             if (activeApproval != null) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(density.listSpacing))
                 CommandPaletteApprovalCard(
                     approval = activeApproval,
                     onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
@@ -576,7 +701,7 @@ internal fun CommandPaletteSheetContent(
 
             // Inline execution feedback banner with optional Undo
             feedback?.let { fb ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(density.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
@@ -601,7 +726,10 @@ internal fun CommandPaletteSheetContent(
                                 .testTag("command_palette_feedback_live_region"),
                         )
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(
+                                horizontal = density.screenPadding,
+                                vertical = density.menuItemVerticalPadding,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
@@ -627,7 +755,7 @@ internal fun CommandPaletteSheetContent(
                                         )
                                     },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = 4.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("command_palette_undo_button"),
@@ -649,7 +777,7 @@ internal fun CommandPaletteSheetContent(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(density.listSpacing))
         },
         body = { listModifier ->
             // Scrollable Command Results
@@ -657,7 +785,7 @@ internal fun CommandPaletteSheetContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 32.dp)
+                        .padding(vertical = density.sectionSpacing * 2)
                         .testTag("command_palette_empty_state"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -675,7 +803,7 @@ internal fun CommandPaletteSheetContent(
                 LazyColumn(
                     state = listState,
                     modifier = listModifier.testTag("command_palette_results_list"),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                 ) {
                     // Best Match section
@@ -691,7 +819,7 @@ internal fun CommandPaletteSheetContent(
                                     slotValues = resolvedSlotsFor(bestMatch),
                                     permission = effectivePermission(bestMatch.entry),
                                     disabled = isEntryDisabled(bestMatch.entry),
-                                    isExecuting = executingEntryId == bestMatch.entry.id,
+                                    isExecuting = isToolExecutionBlocked(bestMatch.entry),
                                     onSlotValueChange = { key, value ->
                                         val existing = slotOverrides[bestMatch.entry.id].orEmpty()
                                         slotOverrides[bestMatch.entry.id] = existing + (key to value)
@@ -721,7 +849,7 @@ internal fun CommandPaletteSheetContent(
                                         CommandActionRow(
                                             match = match,
                                             permission = effectivePermission(match.entry),
-                                            disabled = isEntryDisabled(match.entry),
+                                            disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
                                             leadingIconOverride = LinkpointIcons.Nav.History,
                                             onSelectOrRun = {
                                                 if (match.entry.slots.isNotEmpty()) {
@@ -755,7 +883,7 @@ internal fun CommandPaletteSheetContent(
                                     }
                                     CommandRoutineRow(
                                         match = match,
-                                        disabled = killSwitchEngaged,
+                                        disabled = isEntryDisabled(match.entry),
                                         onRun = { executeMatch(match) },
                                     )
                                 }
@@ -785,7 +913,7 @@ internal fun CommandPaletteSheetContent(
                                 CommandActionRow(
                                     match = match,
                                     permission = effectivePermission(match.entry),
-                                    disabled = isEntryDisabled(match.entry),
+                                    disabled = isEntryDisabled(match.entry) || isToolExecutionBlocked(match.entry),
                                     onSelectOrRun = {
                                         if (match.entry.slots.isNotEmpty()) {
                                             selectedEntryId = match.entry.id
@@ -803,6 +931,16 @@ internal fun CommandPaletteSheetContent(
     )
 }
 
+internal fun resolveCommandPaletteSearchBarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isListening: Boolean,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = if (isListening) colorScheme.primary else colorScheme.outlineVariant)
+}
+
 @Composable
 private fun CommandPaletteSearchBar(
     query: String,
@@ -811,12 +949,10 @@ private fun CommandPaletteSearchBar(
     onSubmit: () -> Unit,
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
-    reducedMotion: Boolean,
     onVoiceClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = look.densityTokens
     val clearCd = stringResource(R.string.world_command_palette_clear_cd)
     val voiceCd = if (isListening) {
         stringResource(R.string.world_command_palette_voice_stop_cd)
@@ -829,6 +965,7 @@ private fun CommandPaletteSearchBar(
         stringResource(R.string.world_command_palette_voice_state_idle)
     }
 
+    val reducedMotion = rememberReducedMotionEnabled()
     val pulseScale = if (isListening && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
@@ -845,72 +982,42 @@ private fun CommandPaletteSearchBar(
         1f
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.inputShape,
-        containerColor = cs.surfaceContainerLow,
-        border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant,
+    val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+    val tonalListening = isListening && look.look.card == CardStyle.TONAL && !look.highContrast
+    LinkpointInlineTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        fieldLabel = searchPlaceholder,
+        modifier = Modifier.fillMaxWidth(),
+        inputModifier = Modifier.testTag("command_palette_search_input"),
+        placeholder = searchPlaceholder,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        imeAction = ImeAction.Go,
+        onSubmit = onSubmit,
+        containerColor = if (tonalListening) cs.secondaryContainer else null,
+        border = resolveCommandPaletteSearchBarBorder(
+            look = look,
+            colorScheme = cs,
+            isListening = isListening,
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+        contentPadding = PaddingValues(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
+        minHeight = 52.dp,
+        leadingContent = {
             Icon(
                 imageVector = LinkpointIcons.Action.Search,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                decorationBox = { innerTextField ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = searchPlaceholder,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .linkpointFieldLabel(searchPlaceholder)
-                    .testTag("command_palette_search_input"),
-            )
+        },
+        trailingContent = {
             if (query.isNotEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onClear)
+                        .audioClickable(role = Role.Button, onClick = onClear)
                         .semantics { contentDescription = clearCd }
                         .testTag("command_palette_clear_button"),
                 ) {
@@ -928,7 +1035,11 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onVoiceClick)
+                        .audioClickable(
+                            role = Role.Button,
+                            sound = if (isListening) UiInteractionSound.TOGGLE_OFF else null,
+                            onClick = onVoiceClick,
+                        )
                         .semantics {
                             contentDescription = voiceCd
                             stateDescription = voiceStateDesc
@@ -961,8 +1072,8 @@ private fun CommandPaletteSearchBar(
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -970,48 +1081,25 @@ private fun CommandPaletteCategoryRow(
     selected: CommandPaletteCategory,
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (cat in CommandPaletteCategory.entries) {
-            val isSelected = cat == selected
-            val label = stringResource(categoryLabelRes(cat))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .clickable(role = Role.Tab) { onSelect(cat) }
-                    .semantics {
-                        this.selected = isSelected
-                    }
-                    .testTag("command_palette_category_${cat.name.lowercase()}"),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                    border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
+    val options = CommandPaletteCategory.entries.map { cat ->
+        ThemedSegmentedOption(
+            value = cat,
+            label = stringResource(categoryLabelRes(cat)),
+            testTag = "command_palette_category_${cat.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selected,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = true,
+        compact = true,
+        sound = UiInteractionSound.SELECTION_TICK,
+        hapticEffect = HapticEffect.CHIP_TAP,
+    )
 }
 
 @Composable
@@ -1053,7 +1141,7 @@ private fun BestMatchCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(14.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1065,7 +1153,7 @@ private fun BestMatchCard(
                         shape = look.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
-                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        border = look.borderStroke(cs.primary),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1105,7 +1193,7 @@ private fun BestMatchCard(
                             containerColor = cs.primaryContainer,
                             contentColor = cs.onPrimaryContainer,
                         ),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        contentPadding = LocalLinkpointDensity.current.buttonContentPadding,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                             .testTag("command_palette_run_${entry.id}"),
@@ -1120,9 +1208,9 @@ private fun BestMatchCard(
 
                 // Inline editable parameter chips
                 if (entry.slots.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                         for (slot in entry.slots) {
                             SlotEditorRow(
@@ -1130,6 +1218,7 @@ private fun BestMatchCard(
                                 slot = slot,
                                 currentValue = slotValues[slot.key].orEmpty(),
                                 onValueChange = { next -> onSlotValueChange(slot.key, next) },
+                                onSubmit = if (!disabled && !isExecuting) onRun else null,
                             )
                         }
                     }
@@ -1145,16 +1234,15 @@ private fun SlotEditorRow(
     slot: CommandSlotSpec,
     currentValue: String,
     onValueChange: (String) -> Unit,
+    onSubmit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = look.densityTokens
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("command_palette_slot_group_${entryId}_${slot.key}"),
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
@@ -1169,9 +1257,13 @@ private fun SlotEditorRow(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
+                            .linkpointBringIntoViewOnFocus()
+                            .audioSelectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onValueChange(opt.value) },
+                            )
                             .semantics {
-                                selected = isSelected
                                 contentDescription = chipCd
                             }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
@@ -1188,7 +1280,7 @@ private fun SlotEditorRow(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
                             )
                         }
                     }
@@ -1200,60 +1292,24 @@ private fun SlotEditorRow(
         CommandSlotKind.NUMBER,
         CommandSlotKind.BOOLEAN,
         -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = look.inputShape,
-                containerColor = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant),
+            LinkpointInlineTextField(
+                value = currentValue,
+                onValueChange = onValueChange,
+                fieldLabel = slot.label,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
+                inputModifier = Modifier.testTag("command_palette_slot_input_${entryId}_${slot.key}"),
+                placeholder = slot.placeholder,
+                textStyle = MaterialTheme.typography.bodySmall,
+                imeAction = ImeAction.Go,
+                onSubmit = onSubmit,
+                leadingContent = {
                     Text(
                         text = "${slot.label}:",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
-                    BasicTextField(
-                        value = currentValue,
-                        onValueChange = onValueChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
-                        cursorBrush = SolidColor(cs.primary),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                val placeholder = slot.placeholder
-                                if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
-                                    Text(
-                                        text = placeholder,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointFieldLabel(slot.label)
-                            .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
-                    )
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -1273,9 +1329,14 @@ private fun CommandRoutineRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-            .semantics(mergeDescendants = true) { contentDescription = runCd }
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+            .semantics(mergeDescendants = false) { contentDescription = runCd }
+            .padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            )
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1312,6 +1373,7 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
+                .semantics { if (disabled) disabled() }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
@@ -1342,8 +1404,8 @@ private fun CommandActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
+            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1430,7 +1492,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1457,7 +1519,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1512,7 +1574,7 @@ private fun CommandPaletteApprovalCard(
                     .testTag("command_palette_approval_live_alert"),
             )
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimConstraints
@@ -1022,9 +1023,11 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
 
     @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
-        val root = File(System.getProperty("user.dir") ?: ".")
-        val worldRenderer = File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
-        val glesRenderer = File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt").readText()
+        val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
+        val glesRenderer = KotlinPackageSourceLookup.readPackageSources(
+            "world" to "app.linkpoint.viewer.world.gles",
+            "world" to "app.linkpoint.viewer.world",
+        )
 
         for ((name, src) in listOf("WorldRenderer" to worldRenderer, "GlesWorldRenderer" to glesRenderer)) {
             assertTrue("$name must pass triangleLookup = attachmentTriangleLookup", src.contains("triangleLookup = attachmentTriangleLookup"))

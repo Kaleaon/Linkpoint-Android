@@ -123,11 +123,11 @@ class SpotProjectorMaterialTest {
                     !src.contains("material.postLightingColor = vec4(projDiffuse + projSpec + projAmb, 1.0);"),
             )
         }
-        assertTrue("prim_lit.mat: writes exposed postAdd with alpha 0.0 above water", lit.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
-        assertTrue("prim_lit_mask.mat: writes exposed postAdd with alpha 0.0 above water", masked.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+        assertTrue("prim_lit.mat: writes exposed postAdd with aerial fogFactor above water", lit.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
+        assertTrue("prim_lit_mask.mat: writes exposed postAdd with aerial fogFactor above water", masked.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
         assertTrue("prim_lit_blend.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
         assertTrue("prim_lit_blend_2pass.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend2Pass.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
-        assertTrue("terrain.mat: writes exposed postAdd with alpha 0.0 above water", terrain.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+        assertTrue("terrain.mat: writes exposed postAdd with aerial fogFactor above water", terrain.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
 
         // Translucent blend materials must opt into alpha-scaling for dielectric projSpec
         // and local box-probe radiance so alpha==0 cutout texels emit zero additive reflection,
@@ -221,8 +221,12 @@ class SpotProjectorMaterialTest {
         // is uploaded as hardware sRGB so the sampler decodes sRGB→linear without
         // a second software srgbToLinear call.
         assertTrue(
-            "diffuse fetch at the ramped lod",
-            term.contains("projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);"),
+            "diffuse fetch at the ramped lod using clamped atlas UV sub-rect",
+            term.contains("projPlcol = textureLod(materialParams_uProjMap, projSampleTc, projLod);"),
+        )
+        assertTrue(
+            "UV sub-rect remap and clamp",
+            term.contains("clamp(mix(projUvRect.xy, projUvRect.zw, projTc), projUvRect.xy, projUvRect.zw)"),
         )
         assertTrue(
             "diffuse software sRGB decode is strictly guarded by useProjector > 1.5",
@@ -327,8 +331,8 @@ class SpotProjectorMaterialTest {
         // focus ramp; radial falloff (getTexture2DLodAmbient, :355-380);
         // amb_da = ambiance × (1 + nl²·0.5+0.5), attenuated, capped at 1 − lit.
         assertTrue(
-            "ambiance sampled at full lod",
-            term.contains("projAmbTex = textureLod(materialParams_uProjMap, projTc, projMaxLod);"),
+            "ambiance sampled at full lod using clamped atlas UV sub-rect",
+            term.contains("projAmbTex = textureLod(materialParams_uProjMap, projSampleTc, projMaxLod);"),
         )
         assertTrue(
             "ambiance software sRGB decode is strictly guarded by useProjector > 1.5",

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.IntSize
@@ -16,14 +17,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,14 +100,9 @@ class MapScreenRecompositionTest {
         advanceUntilIdle()
     }
 
-    private fun readMapScreenSource(): String {
-        val file =
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt"),
-            ).first { it.exists() }
-        return file.readText()
-    }
+    private fun readMapUiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+
+    private fun readMapUiDeclarationBlock(symbolName: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbolName)
 
     private fun sampleRegion(): RegionInfo = RegionInfo(
         name = "Ahern",
@@ -417,13 +419,11 @@ class MapScreenRecompositionTest {
 
     @Test
     fun mapScreenSourceEnforcesLayerIsolationAndDeferredStateReads() {
-        val src = readMapScreenSource()
-        val tileLayerIdx = src.indexOf("internal fun WorldMapTileLayer(")
-        assertTrue("WorldMapTileLayer must be extracted in MapScreen.kt", tileLayerIdx > 0)
-
-        val mapScreenStart = src.indexOf("fun MapScreen(host: ViewerHost)")
-        assertTrue("MapScreen root must precede extracted composables", mapScreenStart in 0 until tileLayerIdx)
-        val mapScreenRoot = src.substring(mapScreenStart, tileLayerIdx)
+        val mapScreenRoot = readMapUiSymbolSource("MapScreen") +
+            "\n" +
+            readMapUiDeclarationBlock("WorldMapCanvasPanel") +
+            "\n" +
+            readMapUiSymbolSource("MapInspectorSheet")
 
         assertFalse(
             "MapScreen root must not collect host.session.nearby",
@@ -434,23 +434,27 @@ class MapScreenRecompositionTest {
             mapScreenRoot.contains("host.session.agentPosition.collectAsState()"),
         )
         assertTrue("MapScreen must delegate tile grid to WorldMapTileLayer", mapScreenRoot.contains("WorldMapTileLayer("))
-        assertTrue("MapScreen must scale tile cache and span from host.deviceTier", mapScreenRoot.contains("DeviceTierDefaults.forTier(host.deviceTier)"))
-        assertTrue("MapScreen must clear tileBitmapCache when host.mapTileCacheTrimSignal fires", mapScreenRoot.contains("host.mapTileCacheTrimSignal"))
-        assertTrue("MapScreen must pass tier-scaled maxHalfSpan to WorldMapTileLayer", mapScreenRoot.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"))
+        assertTrue(
+            "MapScreen must derive tier defaults and tile bitmap cache reactively via rememberReactiveMapTierCacheState",
+            mapScreenRoot.contains("rememberReactiveMapTierCacheState<ImageBitmap>("),
+        )
+        assertTrue(
+            "MapScreen must pass tier defaults into WorldMapCanvasPanel",
+            mapScreenRoot.contains("tierDefaults = tierDefaults"),
+        )
+        assertTrue(
+            "WorldMapCanvasPanel must pass tier-scaled maxHalfSpan to WorldMapTileLayer",
+            mapScreenRoot.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"),
+        )
         assertTrue("MapScreen must delegate live overlay to WorldMapLiveOverlay", mapScreenRoot.contains("WorldMapLiveOverlay("))
         assertTrue("MapScreen must delegate inspector subtitle to MapInspectorSubtitle", mapScreenRoot.contains("MapInspectorSubtitle("))
         assertTrue("MapScreen must delegate mini-map to MiniMapView", mapScreenRoot.contains("MiniMapView("))
 
-        val tileLayerEnd = src.indexOf("internal fun WorldMapTile(")
-        assertTrue("WorldMapTile must be extracted", tileLayerEnd > tileLayerIdx)
-        val tileLayerBody = src.substring(tileLayerIdx, tileLayerEnd)
+        val tileLayerBody = readMapUiDeclarationBlock("WorldMapTileLayer")
         assertTrue("WorldMapTileLayer must key each tile with key(gx, gy)", tileLayerBody.contains("key(gx, gy)"))
         assertTrue("WorldMapTileLayer must invoke WorldMapTile", tileLayerBody.contains("WorldMapTile("))
 
-        val liveOverlayIdx = src.indexOf("private fun WorldMapLiveOverlayContent(")
-        val subtitleIdx = src.indexOf("internal fun MapInspectorSubtitle(")
-        assertTrue("WorldMapLiveOverlayContent must precede MapInspectorSubtitle", liveOverlayIdx in 0 until subtitleIdx)
-        val liveOverlayBody = src.substring(liveOverlayIdx, subtitleIdx)
+        val liveOverlayBody = readMapUiDeclarationBlock("WorldMapLiveOverlayContent")
         val canvasIdx = liveOverlayBody.indexOf("Canvas(")
         val surfaceIdx = liveOverlayBody.indexOf("Surface(")
         val offsetIdx = liveOverlayBody.indexOf(".offset {")
@@ -471,9 +475,7 @@ class MapScreenRecompositionTest {
             betweenSurfaceAndOffset.contains("agentPosState.value"),
         )
 
-        val miniMapIdx = src.indexOf("internal fun MiniMapView(")
-        assertTrue("MapInspectorSubtitle must precede MiniMapView", miniMapIdx > subtitleIdx)
-        val subtitleBody = src.substring(subtitleIdx, miniMapIdx)
+        val subtitleBody = readMapUiDeclarationBlock("MapInspectorSubtitle")
         assertTrue("MapInspectorSubtitle must use derivedStateOf", subtitleBody.contains("derivedStateOf"))
     }
 
@@ -524,6 +526,255 @@ class MapScreenRecompositionTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+        }
+    }
+
+    @Test
+    fun reactiveMapTierCacheStateTracksDeviceTierGridKeyAndTrimSignal() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val gridKeyFlow = MutableStateFlow("grid-alpha")
+        val deviceTierFlow = MutableStateFlow(DeviceTier.CONSTRAINED)
+        val trimSignalFlow = MutableStateFlow(5L)
+        var latestState: ReactiveMapTierCacheState<String>? = null
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    latestState = rememberReactiveMapTierCacheState(
+                        activeGridCacheKeyFlow = gridKeyFlow,
+                        deviceTierFlow = deviceTierFlow,
+                        trimSignalFlow = trimSignalFlow,
+                    )
+                }
+            }
+            flushCompose()
+
+            val initialState = checkNotNull(latestState)
+            val constrainedDefaults = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+            assertEquals(DeviceTier.CONSTRAINED, initialState.deviceTier)
+            assertEquals(constrainedDefaults, initialState.tierDefaults)
+            assertEquals(constrainedDefaults.worldMapTileBitmapCacheEntries, initialState.tileBitmapCache.maxEntries)
+
+            // Initial trim signal value must be dropped so newly cached tiles survive mount.
+            initialState.tileBitmapCache.put("tile-1", "bmp-1")
+            flushCompose()
+            assertEquals(1, initialState.tileBitmapCache.size())
+
+            // Emitting a trim signal clears the active tile cache in place.
+            trimSignalFlow.value = 6L
+            flushCompose()
+            assertEquals(0, initialState.tileBitmapCache.size())
+
+            // Changing deviceTier updates tierDefaults and recreates the tile bitmap cache with the new capacity.
+            initialState.tileBitmapCache.put("tile-2", "bmp-2")
+            deviceTierFlow.value = DeviceTier.STANDARD
+            flushCompose()
+
+            val standardState = checkNotNull(latestState)
+            val standardDefaults = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+            assertEquals(DeviceTier.STANDARD, standardState.deviceTier)
+            assertEquals(standardDefaults, standardState.tierDefaults)
+            assertEquals(standardDefaults.worldMapTileBitmapCacheEntries, standardState.tileBitmapCache.maxEntries)
+            assertTrue("Cache instance must be recreated when tier capacity changes", standardState.tileBitmapCache !== initialState.tileBitmapCache)
+            assertEquals(0, standardState.tileBitmapCache.size())
+
+            // Changing activeGridCacheKey also recreates the tile bitmap cache cleanly.
+            standardState.tileBitmapCache.put("tile-3", "bmp-3")
+            gridKeyFlow.value = "grid-beta"
+            flushCompose()
+
+            val switchedGridState = checkNotNull(latestState)
+            assertTrue("Cache instance must be recreated when activeGridCacheKey changes", switchedGridState.tileBitmapCache !== standardState.tileBitmapCache)
+            assertEquals(0, switchedGridState.tileBitmapCache.size())
+
+            // Trim signal continues to clear the recreated cache instance.
+            switchedGridState.tileBitmapCache.put("tile-4", "bmp-4")
+            assertEquals(1, switchedGridState.tileBitmapCache.size())
+            trimSignalFlow.value = 7L
+            flushCompose()
+            assertEquals(0, switchedGridState.tileBitmapCache.size())
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unrelatedInventoryCrawlWavesTriggerZeroRootRecompositionsAndLeaveItemIndexUninitialized() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val rootId = UUID(0L, 1L)
+        val landmarksFolderId = UUID(0L, 2L)
+        val favoritesFolderId = UUID(0L, 3L)
+        val clutterFolderBase = 100L
+
+        val folders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+            favoritesFolderId to InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1),
+        )
+        val initialItems = linkedMapOf<UUID, List<InventoryItem>>()
+        val directLandmarks = (1..199).map { idx ->
+            InventoryItem(
+                id = UUID(1L, idx.toLong()),
+                parentId = landmarksFolderId,
+                name = "Landmark ${idx.toString().padStart(3, '0')}",
+                assetType = 3,
+                invType = 3,
+                description = "Desc $idx",
+                assetId = UUID(2L, idx.toLong()),
+            )
+        }
+        val danglingFavLink = InventoryItem(
+            id = UUID(3L, 1L),
+            parentId = favoritesFolderId,
+            name = "Dangling Favorite Link",
+            assetType = 24,
+            invType = 3,
+            description = "Target not loaded",
+            assetId = UUID(999L, 999L),
+        )
+        initialItems[landmarksFolderId] = directLandmarks
+        initialItems[favoritesFolderId] = listOf(danglingFavLink)
+
+        // Populate 5,000 non-landmark items across 50 folders (100 items per folder)
+        for (wave in 1..50) {
+            val fid = UUID(0L, clutterFolderBase + wave)
+            folders[fid] = InventoryFolder(fid, rootId, "Objects $wave", 6, 1)
+            initialItems[fid] = (1..100).map { j ->
+                InventoryItem(
+                    id = UUID(10_000L + wave, j.toLong()),
+                    parentId = fid,
+                    name = "Object $wave-$j",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID(20_000L + wave, j.toLong()),
+                )
+            }
+        }
+
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = initialItems,
+            loaded = folders.keys.toSet(),
+        )
+        assertFalse("Initial InventoryState must not initialize itemById", initialInventory.isItemByIdInitialized())
+
+        val inventoryFlow = MutableStateFlow(initialInventory)
+        val resolvedLandmarksFlow = MutableStateFlow<Map<UUID, ResolvedLandmark>>(emptyMap())
+        val favoriteLandmarksFlow = MutableStateFlow(listOf(danglingFavLink))
+        val allLandmarksFlow = MutableStateFlow(directLandmarks)
+
+        var rootCompositions = 0
+        var buildDisplayListCalls = 0
+        var latestDisplayLandmarks: List<ResolvedLandmark> = emptyList()
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    rootCompositions++
+                    val resolvedLandmarks by resolvedLandmarksFlow.collectAsStateWithLifecycle()
+                    val favoriteLandmarks by favoriteLandmarksFlow.collectAsStateWithLifecycle()
+                    val allLandmarks by allLandmarksFlow.collectAsStateWithLifecycle()
+                    val displayLandmarks = remember(
+                        resolvedLandmarks,
+                        favoriteLandmarks,
+                        allLandmarks,
+                    ) {
+                        buildDisplayListCalls++
+                        WorldMapLandmarksLogic.buildDisplayList(
+                            resolved = resolvedLandmarks,
+                            favorites = favoriteLandmarks,
+                            allLandmarks = allLandmarks,
+                            inv = inventoryFlow.value,
+                        )
+                    }
+                    latestDisplayLandmarks = displayLandmarks
+                }
+            }
+            flushCompose()
+
+            assertEquals("Initial root composition count must be 1", 1, rootCompositions)
+            assertEquals("Initial buildDisplayList call count must be 1", 1, buildDisplayListCalls)
+            assertEquals("Display list must include all 200 landmarks", 200, latestDisplayLandmarks.size)
+            assertFalse(
+                "Initial buildDisplayList with dangling favorite AT_LINK must not initialize itemById",
+                inventoryFlow.value.isItemByIdInitialized(),
+            )
+
+            // Emit 50 unrelated non-landmark folder crawl waves
+            for (wave in 1..50) {
+                val extraFolderId = UUID(0L, 1_000L + wave)
+                val extraItems = (1..20).map { j ->
+                    InventoryItem(
+                        id = UUID(50_000L + wave, j.toLong()),
+                        parentId = extraFolderId,
+                        name = "Crawled Texture $wave-$j",
+                        assetType = 0,
+                        invType = 0,
+                        description = "",
+                        assetId = UUID(60_000L + wave, j.toLong()),
+                    )
+                }
+                val prev = inventoryFlow.value
+                inventoryFlow.value = prev.copy(
+                    folders = prev.folders + (extraFolderId to InventoryFolder(extraFolderId, rootId, "Crawl $wave", 0, 1)),
+                    items = prev.items + (extraFolderId to extraItems),
+                    loaded = prev.loaded + extraFolderId,
+                )
+                flushCompose()
+            }
+
+            assertEquals(
+                "50 unrelated inventory crawl waves must cause 0 root recompositions",
+                0,
+                rootCompositions - 1,
+            )
+            assertEquals(
+                "50 unrelated inventory crawl waves must cause 0 buildDisplayList rebuilds",
+                0,
+                buildDisplayListCalls - 1,
+            )
+            assertFalse(
+                "InventoryState.itemById must remain uninitialized across all 50 crawl waves",
+                inventoryFlow.value.isItemByIdInitialized(),
+            )
+
+            // Verify on-demand landmark lookup and mutability check also keep itemById uninitialized
+            val currentInv = inventoryFlow.value
+            val foundDangling = currentInv.findLandmarkItem(danglingFavLink.id)
+            assertEquals(danglingFavLink.id, foundDangling?.id)
+            assertTrue(PlacesUiLogic.canMutateLandmark(danglingFavLink, currentInv))
+            assertFalse(
+                "findLandmarkItem and canMutateLandmark must leave itemById uninitialized",
+                currentInv.isItemByIdInitialized(),
+            )
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 }

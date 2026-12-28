@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SculptInfo
@@ -7,20 +8,11 @@ import app.linkpoint.core.scene.SimObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class WorldObjectSheetLogicTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun resolveObjectOwnerNameShowsEmDashWhenUnknownOrZeroUuid() {
@@ -70,28 +62,30 @@ class WorldObjectSheetLogicTest {
 
     @Test
     fun standUpFeedbackChecksBooleanResultAndShowsRlvaBlockedMessage() {
-        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        val actionSheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val standBlockedCountInSheet = Regex("""R\.string\.world_action_stand_blocked_rlva""").findAll(actionSheetSrc).count()
-        assertEquals(
-            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() returns false",
-            2,
-            standBlockedCountInSheet,
+        assertTrue(
+            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() or seated sitOn() is blocked",
+            standBlockedCountInSheet >= 2,
         )
         assertTrue(
             "WorldActionSheet and ObjectDetailsDialog must pass local sit offset derived from hit",
             Regex("""WorldPicker\.localSitOffset\(hit,\s*session\.scene\)""").findAll(actionSheetSrc).count() >= 2,
         )
 
-        val areaSearchSrc = readAppSource("app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        val areaSearchSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "AreaSearchPanel Stand action must show localized 'Stand blocked by RLVa' resource when standUp() returns false",
             areaSearchSrc.contains("R.string.world_action_stand_blocked_rlva"),
         )
 
-        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        // SIT_OR_STAND handling was extracted from WorldScreen into
+        // WorldInputHandlerEffects; the local sit offset contract is unchanged.
+        val inputEffectsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
-            "WorldScreen SIT_OR_STAND must pass local sit offset derived from hit",
-            worldScreenSrc.contains("WorldPicker.localSitOffset(hit, host.session.scene)"),
+            "WorldInputHandlerEffects SIT_OR_STAND must pass local sit offset derived from hit",
+            Regex("""WorldAction\.SIT_OR_STAND\s*->[\s\S]*?WorldPicker\.localSitOffset\(hit,\s*host\.session\.scene\)""")
+                .find(inputEffectsSrc) != null,
         )
     }
 }
