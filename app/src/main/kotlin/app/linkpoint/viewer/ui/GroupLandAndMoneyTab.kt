@@ -361,6 +361,7 @@ private fun GroupParcelsCard(
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("group_land_teleport_error"),
             )
+        }
 
         val parcelsError = parcelsState.error
         when {
