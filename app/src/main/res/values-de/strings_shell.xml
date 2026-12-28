@@ -798,6 +798,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
+    <string name="offline_outbox_sync_error_im_rlva">Diese Sofortnachricht wird derzeit durch RLVa eingeschränkt.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Dieser Outfit-Ordner ist nicht mehr gültig.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">Diese vorgemerkte Nachricht hat einen ungültigen Empfänger.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Inventar wird noch geladen. Bitte kurz warten und erneut versuchen.</string>

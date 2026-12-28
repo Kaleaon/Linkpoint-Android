@@ -22,7 +22,6 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.notifyChatBubbles
-import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -658,6 +657,7 @@ class ChatDirectReplyDispatcher(
     private val onReplyStaleSession: ((DirectReplyRequest) -> Unit)? = null,
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canSendIm: (UUID?) -> Boolean = { true },
+    private val canSendImWithName: ((UUID?, String?) -> Boolean)? = null,
     private val onReplyBlocked: ((DirectReplyRequest) -> Unit)? = null,
     private val onMarkedRead: (MarkAsReadRequest) -> Unit = {},
     private val sendConferenceChat: (sessionId: UUID, text: String) -> Unit = { _, _ -> },
@@ -752,12 +752,13 @@ class ChatDirectReplyDispatcher(
         return when (val target = request.target) {
             is DirectReplyTarget.PrivateIm -> {
                 val targetId = target.peerId ?: target.sessionId?.let(resolvePeerIdForSession) ?: target.sessionId
-                !canSendIm(targetId)
+                val targetName = target.peerName.ifBlank { null }
+                !(canSendImWithName?.invoke(targetId, targetName) ?: canSendIm(targetId))
             }
 
-            is DirectReplyTarget.GroupChat -> !canSendIm(target.groupId)
+            is DirectReplyTarget.GroupChat -> !(canSendImWithName?.invoke(target.groupId, null) ?: canSendIm(target.groupId))
 
-            is DirectReplyTarget.ConferenceChat -> !canSendIm(target.sessionId)
+            is DirectReplyTarget.ConferenceChat -> !(canSendImWithName?.invoke(target.sessionId, null) ?: canSendIm(target.sessionId))
         }
     }
 
@@ -900,7 +901,10 @@ class ChatDirectReplyReceiver constructor(
             val prefs = host?.prefs ?: Prefs(appContext)
             val privacyShieldProvider: () -> Boolean = { host?.privacyShieldState?.value?.isActive == true }
             val canSendImProvider: (UUID?) -> Boolean = { targetId ->
-                host == null || !host.rlvaEnabled.value || host.session.rlva.canSendIm(targetId)
+                host == null || host.canSendImTo(targetId)
+            }
+            val canSendImWithNameProvider: (UUID?, String?) -> Boolean = { targetId, targetName ->
+                host == null || host.canSendImTo(targetId, targetName)
             }
             val poster = AndroidBackgroundNotificationPoster(
                 context = localizedContext,
@@ -1021,6 +1025,7 @@ class ChatDirectReplyReceiver constructor(
                 },
                 isPrivacyShieldActive = privacyShieldProvider,
                 canSendIm = canSendImProvider,
+                canSendImWithName = canSendImWithNameProvider,
                 onReplyBlocked = { req ->
                     if (host != null) {
                         host.backgroundNotifications.onDirectReplyBlocked(req)
