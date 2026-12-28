@@ -4365,6 +4365,9 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
+                if (disconnectAllInProgress && activeCount == 0) {
+                    return
+                }
                 if (shouldRetainSessionForegroundService(session.state.value, loginUi.value is LoginUi.Working, isAutoReconnectActive(), activeCount > 0 || companionSessionManager.hasActiveCompanionSessions(), companionSessionManager.hasActiveAutoReconnect())) {
                     connectivityObserver?.start()
                     syncForegroundService()
@@ -6644,7 +6647,17 @@ class ViewerHost(
         clearTransientUserStores = clearTransientUserStores,
     )
 
+    @Volatile
+    internal var disconnectAllInProgress: Boolean = false
+
     fun logout() = logoutImpl()
+
+    /**
+     * Full teardown entry point (used by [ViewerService.ACTION_DISCONNECT]) that logs out the
+     * primary session and disconnects all companion sessions concurrently before stopping
+     * [ViewerService].
+     */
+    fun disconnectAllSessions() = performLogoutImpl(includeCompanions = true)
 
     /**
      * Triggers graceful [logout] for an authenticated local-network handoff release request and

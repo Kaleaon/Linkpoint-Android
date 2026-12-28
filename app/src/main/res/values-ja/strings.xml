@@ -2335,6 +2335,7 @@
     <string name="script_dialog_tab_history">履歴（%1$d）</string>
     <string name="script_dialog_unpin_action_cd">%1$s のピン留めを解除</string>
     <string name="service_action_disconnect">切断</string>
+    <string name="service_action_disconnect_all">すべて切断</string>
     <string name="service_action_mute_readout">読み上げをミュート</string>
     <string name="service_action_return">戻る</string>
     <string name="service_action_skip_readout">読み上げをスキップ</string>

@@ -2795,6 +2795,7 @@
     <string name="script_dialog_tab_history">السجل (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">إلغاء تثبيت %1$s</string>
     <string name="service_action_disconnect">قطع الاتصال</string>
+    <string name="service_action_disconnect_all">قطع جميع الاتصالات</string>
     <string name="service_action_mute_readout">كتم القراءة</string>
     <string name="service_action_return">عودة</string>
     <string name="service_action_skip_readout">تخطي القراءة</string>
