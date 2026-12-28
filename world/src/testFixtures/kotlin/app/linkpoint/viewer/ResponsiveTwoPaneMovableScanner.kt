@@ -43,7 +43,15 @@ object ResponsiveTwoPaneMovableScanner {
     )
 
     private val MOVABLE_PRIMITIVE_RE = Regex(
-        """\b(?:MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout|movableContentOf)\b""",
+        """\b(?:MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout|MovableFoldableHeaderList|rememberMovableHeaderSlot|rememberMovableSlot|movableContentOf)\b""",
+    )
+
+    private val FOLD_SEARCH_HEADER_CALL_RE = Regex(
+        """\bshouldFoldSearchFilterHeaderIntoList\s*\(""",
+    )
+
+    private val FOLDABLE_HEADER_CONTAINER_RE = Regex(
+        """\bMovableFoldableHeaderList\b""",
     )
 
     private val BRANCH_LAYOUT_CONTAINER_RE = Regex(
@@ -64,8 +72,6 @@ object ResponsiveTwoPaneMovableScanner {
      */
     private val LEGACY_UNMIGRATED_FILES = setOf(
         "DiagnosticsBreakdownPanels.kt",
-        "ObjectInspectorCards.kt",
-        "PipBoyInventoryTerminal.kt",
     )
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
@@ -120,6 +126,24 @@ object ResponsiveTwoPaneMovableScanner {
     }
 
     /**
+     * Scans a single Kotlin UI source file for unguarded `shouldFoldSearchFilterHeaderIntoList`
+     * usage that does not delegate header folding to `MovableFoldableHeaderList`.
+     */
+    fun scanFoldableSearchHeaderSource(fileName: String, source: String): List<String> {
+        if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
+        val code = stripComments(source)
+        if (!FOLD_SEARCH_HEADER_CALL_RE.containsMatchIn(code)) return emptyList()
+        return if (FOLDABLE_HEADER_CONTAINER_RE.containsMatchIn(code)) {
+            emptyList()
+        } else {
+            listOf(
+                "$fileName calls shouldFoldSearchFilterHeaderIntoList without using " +
+                    "MovableFoldableHeaderList to preserve search focus and scroll state.",
+            )
+        }
+    }
+
+    /**
      * Verifies that `Root.kt` wraps `LoginScreen` in `movableContentOf` across `loginSplitMode`
      * branches so switching between `DESKTOP_FLOATERS` and full-screen preserves login form state.
      */
@@ -152,6 +176,7 @@ object ResponsiveTwoPaneMovableScanner {
                 if (file.name in LEGACY_UNMIGRATED_FILES) return@forEach
                 val source = file.readText()
                 violations += scanUiSource(file.name, source)
+                violations += scanFoldableSearchHeaderSource(file.name, source)
                 if (file.name == "Root.kt" || file.name == "RootDestinationRouting.kt") {
                     violations += scanRootLoginSplit(source)
                 }
