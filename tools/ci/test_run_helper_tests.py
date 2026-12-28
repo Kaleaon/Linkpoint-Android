@@ -602,6 +602,47 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertNotIn("test_first_case", quiet_result.stderr)
         self.assertNotIn("test_second_case", quiet_result.stderr)
 
+    def test_run_module_appends_verbose_flag_once(self) -> None:
+        from unittest import mock
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        module = run_helper_tests.DiscoveredModule(
+            suite_dir=root / "tools/ci",
+            file_path=root / "tools/ci/test_sample.py",
+            rel_path="tools/ci/test_sample.py",
+            size_bytes=100,
+        )
+        completed = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout="",
+            stderr="Ran 1 test in 0.01s\n\nOK\n",
+        )
+
+        with mock.patch.object(
+            run_helper_tests.subprocess, "run", return_value=completed
+        ) as mock_run:
+            result = run_helper_tests.run_module(
+                module,
+                repo_root=root,
+                inner_workers=2,
+                verbose=True,
+            )
+            self.assertTrue(result.passed)
+            verbose_cmd = mock_run.call_args.args[0]
+            self.assertEqual(verbose_cmd.count("-v"), 1)
+
+            mock_run.reset_mock()
+            quiet_result = run_helper_tests.run_module(
+                module,
+                repo_root=root,
+                inner_workers=2,
+                verbose=False,
+            )
+            self.assertTrue(quiet_result.passed)
+            quiet_cmd = mock_run.call_args.args[0]
+            self.assertNotIn("-v", quiet_cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
