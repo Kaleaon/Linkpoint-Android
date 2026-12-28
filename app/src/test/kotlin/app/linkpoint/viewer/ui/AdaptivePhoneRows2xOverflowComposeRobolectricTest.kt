@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,6 +36,7 @@ import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -42,8 +44,12 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -560,6 +567,167 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
             val ctaBounds = ctaNode.getUnclippedBoundsInRoot()
             assertWithinViewport("linkpoint_state_block_primary_cta", ctaBounds, scale)
+        }
+    }
+
+    @Test
+    fun externalTeleportConfirmDialogActionRowStacksWithoutClippingAt2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            host.pendingTeleportPrompt.value = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ExternalTeleportConfirmDialog(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val openMap = composeRule.onNodeWithTag("external_teleport_open_map")
+            val saveRecent = composeRule.onNodeWithTag("external_teleport_save_recent")
+            val _ = openMap.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val _ = saveRecent.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+
+            val openMapBounds = openMap.getUnclippedBoundsInRoot()
+            val saveRecentBounds = saveRecent.getUnclippedBoundsInRoot()
+            assertTrue("Expected non-zero width for external_teleport_open_map at 2.0f", openMapBounds.width > 0.dp)
+            assertTrue("Expected non-zero width for external_teleport_save_recent at 2.0f", saveRecentBounds.width > 0.dp)
+            assertWithinViewport("external_teleport_open_map", openMapBounds, 2.0f)
+            assertWithinViewport("external_teleport_save_recent", saveRecentBounds, 2.0f)
+            assertFalse(
+                "Expected modal action buttons not to overlap at fontScale=2.0 ($openMapBounds vs $saveRecentBounds)",
+                rectsOverlap(openMapBounds, saveRecentBounds),
+            )
+            assertTrue(
+                "Expected vertical stacking at fontScale=2.0 " +
+                    "(saveRecent.top=${saveRecentBounds.top}, openMap.bottom=${openMapBounds.bottom})",
+                saveRecentBounds.top >= openMapBounds.bottom - 1.dp,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+            host.pendingTeleportPrompt.value = null
+        }
+    }
+
+    @Test
+    fun groupActiveRoleCardActionRowStacksWithoutClippingAt2xFontScale() {
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        GroupActiveRoleCard(
+                            activeRoleTitle = "Officers",
+                            roleCount = 3,
+                            canSendNotices = true,
+                            canInvite = true,
+                            onPostNotice = {},
+                            onInviteMember = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val postNotice = composeRule.onNodeWithTag("group_card_post_notice")
+            val inviteMember = composeRule.onNodeWithTag("group_card_invite_member")
+            val _ = postNotice.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val _ = inviteMember.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+
+            val postBounds = postNotice.getUnclippedBoundsInRoot()
+            val inviteBounds = inviteMember.getUnclippedBoundsInRoot()
+            assertTrue("Expected non-zero width for group_card_post_notice at $scale", postBounds.width > 0.dp)
+            assertTrue("Expected non-zero width for group_card_invite_member at $scale", inviteBounds.width > 0.dp)
+            assertWithinViewport("group_card_post_notice", postBounds, scale)
+            assertWithinViewport("group_card_invite_member", inviteBounds, scale)
+            assertFalse(
+                "Expected GroupActiveRoleCard buttons not to overlap at fontScale=$scale ($postBounds vs $inviteBounds)",
+                rectsOverlap(postBounds, inviteBounds),
+            )
+            if (scale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD) {
+                assertTrue(
+                    "Expected vertical stacking at fontScale=$scale " +
+                        "(invite.top=${inviteBounds.top}, post.bottom=${postBounds.bottom})",
+                    inviteBounds.top >= postBounds.bottom - 1.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun adaptiveCardActionBarStackedRowsSupportsMixedWeightsAndCustomContentAt2x() {
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        AdaptiveCardActionBar(
+                            actions = listOf(
+                                AdaptiveCardButtonAction(
+                                    label = "Retry Connection Now",
+                                    onClick = {},
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                    weight = 1f,
+                                    testTag = "mixed_row_primary",
+                                ),
+                                AdaptiveCardButtonAction(
+                                    label = "Cancel",
+                                    onClick = {},
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    weight = null,
+                                    testTag = "mixed_row_secondary",
+                                    customContent = {
+                                        Text(text = "Cancel Recovery")
+                                    },
+                                ),
+                            ),
+                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val primary = composeRule.onNodeWithTag("mixed_row_primary")
+            val secondary = composeRule.onNodeWithTag("mixed_row_secondary")
+            val _ = primary.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val _ = secondary.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+
+            val primaryBounds = primary.getUnclippedBoundsInRoot()
+            val secondaryBounds = secondary.getUnclippedBoundsInRoot()
+            assertTrue("Expected non-zero width for mixed_row_primary at $scale", primaryBounds.width > 0.dp)
+            assertTrue("Expected non-zero width for mixed_row_secondary at $scale", secondaryBounds.width > 0.dp)
+            assertWithinViewport("mixed_row_primary", primaryBounds, scale)
+            assertWithinViewport("mixed_row_secondary", secondaryBounds, scale)
+            assertFalse(
+                "Expected mixed-weight buttons not to overlap at fontScale=$scale ($primaryBounds vs $secondaryBounds)",
+                rectsOverlap(primaryBounds, secondaryBounds),
+            )
+            if (scale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD) {
+                assertTrue(
+                    "Expected mixed-weight buttons to stack vertically at fontScale=$scale " +
+                        "(secondary.top=${secondaryBounds.top}, primary.bottom=${primaryBounds.bottom})",
+                    secondaryBounds.top >= primaryBounds.bottom - 1.dp,
+                )
+            }
         }
     }
 }

@@ -453,12 +453,14 @@ internal fun PostUnpackTriageSheet(
                                                 undoCoordinator = host.inventoryUndoCoordinator,
                                                 context = host.app,
                                             )
-                                            if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
-                                                errorMessage = result.failureDetails.joinToString("\n").ifBlank {
+                                            when {
+                                                result.scopeChanged -> onDismiss()
+                                                result.hasChanges || result.failedCount == 0 -> onCompleted(result)
+                                                result.folderMoveFailed && result.failureDetails.isEmpty() ->
+                                                    errorMessage = host.app.getString(R.string.core_notice_inv_move_folder_failed)
+                                                else -> errorMessage = result.failureDetails.joinToString("\n").ifBlank {
                                                     host.app.getString(R.string.world_action_error_request_failed)
                                                 }
-                                            } else {
-                                                onCompleted(result)
                                             }
                                         } catch (err: CancellationException) {
                                             throw err

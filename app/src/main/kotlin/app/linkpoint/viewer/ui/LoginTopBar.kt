@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -10,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -37,13 +39,14 @@ internal fun LoginTopBar(
     layoutKey: String,
     appLanguageTag: String,
     onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val proxyConfig by host.proxyConfig.collectAsStateWithLifecycle()
+    var showProxySheet by rememberSaveable { mutableStateOf(false) }
     val topBarModifier = Modifier
         .widthIn(max = maxWidth)
         .fillMaxWidth()
@@ -92,32 +95,12 @@ internal fun LoginTopBar(
             )
         }
     }
-    val soundButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSound,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_sound_button"),
-        ) {
-            Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_sound),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
     val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
         ThemedButton(
             onClick = onOpenAppearance,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("login_appearance_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
@@ -129,6 +112,36 @@ internal fun LoginTopBar(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    val proxyButton: @Composable () -> Unit = {
+        ThemedButton(
+            onClick = { showProxySheet = true },
+            variant = if (proxyConfig.isAnyProxyEnabled) {
+                ThemedButtonVariant.TONAL
+            } else {
+                ThemedButtonVariant.OUTLINED
+            },
+            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("login_proxy_button")
+                .semantics { selected = proxyConfig.isAnyProxyEnabled },
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.World.GridNetwork,
+                contentDescription = null,
+                tint = if (proxyConfig.isAnyProxyEnabled) cs.primary else cs.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.shell_login_proxy),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
         }
     }
@@ -152,7 +165,9 @@ internal fun LoginTopBar(
             )
         }
     }
-    if (wrapTopBar) {
+    // Five chips need ~480dp single-row; below that the weighted
+    // appearance chip collapses under the 48dp touch minimum.
+    if (wrapTopBar || shouldWrapLoginTopBar(containerWidth = maxWidth)) {
         FlowRow(
             modifier = topBarModifier,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -160,8 +175,8 @@ internal fun LoginTopBar(
         ) {
             masterMuteButton()
             languageButton()
-            soundButton()
             appearanceButton(Modifier)
+            proxyButton()
             settingsButton()
         }
     } else {
@@ -172,9 +187,15 @@ internal fun LoginTopBar(
         ) {
             masterMuteButton()
             languageButton()
-            soundButton()
             appearanceButton(Modifier.weight(1f, fill = false))
+            proxyButton()
             settingsButton()
         }
+    }
+    if (showProxySheet) {
+        ProxySettingsSheet(
+            host = host,
+            onDismiss = { showProxySheet = false },
+        )
     }
 }
