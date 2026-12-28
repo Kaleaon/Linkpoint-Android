@@ -35,6 +35,21 @@ class LightParamsTest {
         .f32(radius).f32(cutoff).f32(falloff)
         .toByteArray()
 
+    @Test fun bomSentinelLightImageTextureMasksLikeNil() {
+        // A BoM sentinel (IMG_USE_BAKED_*) names no projection texture:
+        // masked like nil on parse, and never a spotlight. Blank/invisible
+        // stay real (a spotlight projecting the invisible texture).
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val parsed = LightImageParams.parse(LightImageParams(bomUpper, 1f, 0f, 0f).encode())!!
+        assertEquals(UUID(0, 0), parsed.texture)
+        assertFalse(parsed.isSpotlight)
+        assertFalse(LightImageParams(bomUpper, 1f, 0f, 0f).isSpotlight)
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+        val kept = LightImageParams.parse(LightImageParams(invisible, 1f, 0f, 0f).encode())!!
+        assertEquals(invisible, kept.texture)
+        assertTrue(kept.isSpotlight)
+    }
+
     @Test fun paramTypeIs0x20() {
         // Pinned official viewer cf58687, indra/llprimitive/llprimitive.h:194
         // (anonymous enum in LLNetworkData, 1-indexed raw lines).

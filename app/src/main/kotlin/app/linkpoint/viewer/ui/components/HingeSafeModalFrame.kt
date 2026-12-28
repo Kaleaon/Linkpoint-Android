@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +42,7 @@ import app.linkpoint.viewer.ui.DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.ModalSafePanePx
+import app.linkpoint.viewer.ui.resolveHingeSafeModalConsumedInsetsPx
 import app.linkpoint.viewer.ui.resolveHingeSafeModalPane
 import kotlin.math.roundToInt
 
@@ -49,12 +54,31 @@ data class HingeSafeModalPaneMetrics(
     val safePanePx: ModalSafePanePx,
     val paneWidthDp: Dp,
     val paneHeightDp: Dp,
+    val consumedLeftInsetPx: Int = 0,
+    val consumedTopInsetPx: Int = 0,
+    val consumedRightInsetPx: Int = 0,
     val consumedBottomInsetPx: Int = 0,
 ) {
     val isConstrained: Boolean get() = safePanePx.isConstrained
     val postureKind: DevicePostureKind get() = safePanePx.postureKind
     val isRelocatedAboveHinge: Boolean get() = safePanePx.isRelocatedAboveHinge
+    val hasConsumedInsets: Boolean
+        get() = consumedLeftInsetPx > 0 ||
+            consumedTopInsetPx > 0 ||
+            consumedRightInsetPx > 0 ||
+            consumedBottomInsetPx > 0
 }
+
+private const val HINGE_SAFE_MODAL_LOG_TAG = "HingeSafeModalFrame"
+
+/**
+ * Exposes the active [HingeSafeModalPaneMetrics] provided by the nearest enclosing
+ * [HingeSafeModalFrame], or `null` when outside any [HingeSafeModalFrame].
+ *
+ * Nested [HingeSafeModalFrame] calls observe this local and pass through using the ancestor's
+ * metrics instead of re-measuring or double-offsetting inside an already-constrained pane.
+ */
+val LocalHingeSafeModalPaneMetrics = compositionLocalOf<HingeSafeModalPaneMetrics?> { null }
 
 /**
  * Resolves the active [HingeSafeModalPaneMetrics] from [LocalWindowPosture],
@@ -106,19 +130,23 @@ internal fun rememberHingeSafeModalPaneMetrics(
             imeBottomPx = localImeBottomPx,
             minUsableImePaneHeightPx = minUsableImePaneHeightPx,
         )
-        val consumedBottomInsetPx =
-            if (safePanePx.isRelocatedAboveHinge) {
-                val lowerCoveredPx =
-                    (effectiveContainerSize.height.toFloat() - safePanePx.bottomPx).coerceAtLeast(0f)
-                (lowerCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
-            } else {
-                0
-            }
+        val consumedInsetsPx = resolveHingeSafeModalConsumedInsetsPx(
+            safePanePx = safePanePx,
+            containerWidthPx = effectiveContainerSize.width.toFloat(),
+            containerHeightPx = effectiveContainerSize.height.toFloat(),
+            containerOriginX = containerOriginInWindow.x,
+            containerOriginY = containerOriginInWindow.y,
+            windowWidthPx = windowContainerSize.width.toFloat(),
+            windowHeightPx = windowContainerSize.height.toFloat(),
+        )
         HingeSafeModalPaneMetrics(
             safePanePx = safePanePx,
             paneWidthDp = with(density) { safePanePx.widthPx.toDp() },
             paneHeightDp = with(density) { safePanePx.heightPx.toDp() },
-            consumedBottomInsetPx = consumedBottomInsetPx,
+            consumedLeftInsetPx = consumedInsetsPx.leftPx,
+            consumedTopInsetPx = consumedInsetsPx.topPx,
+            consumedRightInsetPx = consumedInsetsPx.rightPx,
+            consumedBottomInsetPx = consumedInsetsPx.bottomPx,
         )
     }
 }
@@ -210,6 +238,38 @@ fun HingeSafeModalFrame(
     metrics: HingeSafeModalPaneMetrics? = null,
     content: @Composable BoxScope.(HingeSafeModalPaneMetrics) -> Unit,
 ) {
+    val ancestorMetrics = LocalHingeSafeModalPaneMetrics.current
+    if (ancestorMetrics != null) {
+        val effectiveMetrics = metrics ?: ancestorMetrics
+        val hasNestedScrim = scrimColor != Color.Unspecified || onScrimClick != null
+        LaunchedEffect(hasNestedScrim) {
+            if (hasNestedScrim) {
+                val _ = Log.w(
+                    HINGE_SAFE_MODAL_LOG_TAG,
+                    "Nested HingeSafeModalFrame detected with scrimColor or onScrimClick; " +
+                        "reusing ancestor pane metrics without re-offsetting or rendering a nested scrim.",
+                )
+            }
+        }
+        Box(
+            modifier = modifier
+                .then(
+                    if (effectiveMetrics.isConstrained || fillWindowWhenUnconstrained) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(paneTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+            contentAlignment = paneContentAlignment,
+        ) {
+            CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides effectiveMetrics) {
+                content(effectiveMetrics)
+            }
+        }
+        return
+    }
+
     val windowContainerSize = LocalWindowInfo.current.containerSize
     var measuredOriginInWindow by remember(windowContainerSize) { mutableStateOf(Offset.Zero) }
     var measuredContainerSize by remember(windowContainerSize) { mutableStateOf(IntSize.Zero) }
@@ -228,30 +288,37 @@ fun HingeSafeModalFrame(
 
     val stablePaneContent = remember {
         movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
-            Box(
-                modifier = Modifier
-                    .then(
-                        if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
-                            Modifier.fillMaxSize()
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .then(
-                        if (activeMetrics.isRelocatedAboveHinge && activeMetrics.consumedBottomInsetPx > 0) {
-                            Modifier.consumeWindowInsets(
-                                WindowInsets(bottom = activeMetrics.consumedBottomInsetPx),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .then(
-                        currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                    ),
-                contentAlignment = currentAlignment,
-            ) {
-                currentContent(activeMetrics)
+            CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides activeMetrics) {
+                Box(
+                    modifier = Modifier
+                        .then(
+                            if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
+                            if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
+                                Modifier.consumeWindowInsets(
+                                    WindowInsets(
+                                        left = activeMetrics.consumedLeftInsetPx,
+                                        top = activeMetrics.consumedTopInsetPx,
+                                        right = activeMetrics.consumedRightInsetPx,
+                                        bottom = activeMetrics.consumedBottomInsetPx,
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
+                            currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        ),
+                    contentAlignment = currentAlignment,
+                ) {
+                    currentContent(activeMetrics)
+                }
             }
         }
     }
@@ -349,6 +416,7 @@ private fun HingeSafeModalScrim(
             .then(
                 if (onScrimClick != null) {
                     Modifier.pointerInput(Unit) {
+                        // ui-audio-quiet: modal scrim tap delegates dismiss audio to hosting modal overlay
                         detectTapGestures {
                             onScrimClick()
                         }

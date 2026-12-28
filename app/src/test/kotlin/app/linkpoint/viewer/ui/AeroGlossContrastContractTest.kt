@@ -1,9 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HudChipBorderColorRole
+import app.linkpoint.viewer.theme.HudChipInactiveColorRole
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -12,16 +20,28 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
+import app.linkpoint.viewer.ui.components.calibrateThemedIconButtonColors
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
+import app.linkpoint.viewer.ui.components.resolveHudChipGlossCornerRadii
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedFilledTonalIconButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -166,6 +186,20 @@ class AeroGlossContrastContractTest {
                 if (modalSubtitle < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "$tag modal subtitle ${"%.2f".format(modalSubtitle)}:1 < 4.5:1"
                 }
+                val modalHeaderSubtitleGlossed = ColorContrast.contrastRatio(
+                    modal.panelStyle.headerSubtitleColor,
+                    expectedGlossedRef,
+                )
+                val modalHeaderSubtitleBase = ColorContrast.contrastRatio(
+                    modal.panelStyle.headerSubtitleColor,
+                    cs.surfaceContainerHigh,
+                )
+                if (modalHeaderSubtitleGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag modal headerSubtitle vs glossed ref ${"%.2f".format(modalHeaderSubtitleGlossed)}:1 < 4.5:1"
+                }
+                if (modalHeaderSubtitleBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag modal headerSubtitle vs base surfaceContainerHigh ${"%.2f".format(modalHeaderSubtitleBase)}:1 < 4.5:1"
+                }
                 val modalDismiss = ColorContrast.contrastRatio(modal.dismissContent, expectedGlossedRef)
                 if (modalDismiss < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "$tag modal dismiss ${"%.2f".format(modalDismiss)}:1 < 4.5:1"
@@ -197,7 +231,7 @@ class AeroGlossContrastContractTest {
             val extra = buildLinkpointExtraColors(palette, aeroPack)
             val shell = resolveFrutigerAeroShellContrastColors(cs, extra.specularHighlight)
 
-            val checks = listOf(
+            val standardTextChecks = listOf(
                 "activeTab vs glossed primaryContainer" to ColorContrast.contrastRatio(shell.activeTabForeground, shell.activeTabGlossSurface),
                 "activeTab vs base primaryContainer" to ColorContrast.contrastRatio(shell.activeTabForeground, cs.primaryContainer),
                 "inactiveTab vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.inactiveTabForeground, shell.barGlossSurface),
@@ -205,9 +239,74 @@ class AeroGlossContrastContractTest {
                 "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, shell.barGlossSurface),
                 "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, cs.surfaceContainerHigh),
             )
-            for ((label, ratio) in checks) {
+            for ((label, ratio) in standardTextChecks) {
                 if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
-                    failures += "${palette.key} $label: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                    failures += "${palette.key} [std] $label: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            val standardChromeChecks = listOf(
+                "activeDockUnderline vs glossed primaryContainer" to ColorContrast.contrastRatio(shell.activeDockUnderlineColor, shell.activeTabGlossSurface),
+                "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(shell.activeDockUnderlineColor, cs.primaryContainer),
+                "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, shell.barGlossSurface),
+                "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, cs.surfaceContainerHigh),
+            )
+            for ((label, ratio) in standardChromeChecks) {
+                if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${palette.key} [std] $label: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                }
+            }
+
+            val hcLook = LookResolver.resolve(aeroPack, cs, extra, highContrast = true)
+            assertEquals(
+                "${palette.key} high-contrast must downgrade SurfaceTreatment.GLOSS to STANDARD",
+                SurfaceTreatment.STANDARD,
+                hcLook.surfaceTreatment,
+            )
+            val hcEffectiveGlass = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS
+            assertFalse("${palette.key} high-contrast effectiveGlassEnabled must be false", hcEffectiveGlass)
+            assertEquals(
+                "${palette.key} high-contrast bar chrome base must collapse to opaque",
+                1f,
+                resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, hcEffectiveGlass).alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${palette.key} high-contrast active tab base must collapse to opaque",
+                1f,
+                resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, hcEffectiveGlass).alpha,
+                0.0001f,
+            )
+
+            val hcShell = resolveFrutigerAeroShellContrastColors(
+                colorScheme = cs,
+                specularHighlight = extra.specularHighlight,
+                minTextContrast = hcLook.textFloor,
+                minChromeContrast = hcLook.chromeFloor,
+            )
+            val hcTextChecks = listOf(
+                "activeTab vs glossed primaryContainer" to ColorContrast.contrastRatio(hcShell.activeTabForeground, hcShell.activeTabGlossSurface),
+                "activeTab vs base primaryContainer" to ColorContrast.contrastRatio(hcShell.activeTabForeground, cs.primaryContainer),
+                "inactiveTab vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.inactiveTabForeground, hcShell.barGlossSurface),
+                "inactiveTab vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.inactiveTabForeground, cs.surfaceContainerHigh),
+                "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, hcShell.barGlossSurface),
+                "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, cs.surfaceContainerHigh),
+            )
+            for ((label, ratio) in hcTextChecks) {
+                if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
+                    failures += "${palette.key} [hc] $label: ${"%.2f".format(ratio)}:1 < 7.0:1"
+                }
+            }
+
+            val hcChromeChecks = listOf(
+                "activeDockUnderline vs glossed primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, hcShell.activeTabGlossSurface),
+                "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, cs.primaryContainer),
+                "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, hcShell.barGlossSurface),
+                "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, cs.surfaceContainerHigh),
+            )
+            for ((label, ratio) in hcChromeChecks) {
+                if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
+                    failures += "${palette.key} [hc] $label: ${"%.2f".format(ratio)}:1 < 4.5:1"
                 }
             }
         }
@@ -868,6 +967,789 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Unified button/surface gloss highlight contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun glossTabRowAndFilledTonalIconButtonPassWcagAaAcrossAll64Palettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. resolveThemedTabRowStyle
+                val tabRowStyle = resolveThemedTabRowStyle(look)
+                val tabBase = tabRowStyle.containerColor.copy(alpha = 1f)
+                val tabGlossed = ColorContrast.aeroGlossCompositedSurface(tabBase, highlight)
+                val tabChecks = listOf(
+                    Triple("tabRow.content vs base", tabRowStyle.contentColor, tabBase to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.content vs glossed", tabRowStyle.contentColor, tabGlossed to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.unselected vs base", tabRowStyle.unselectedContentColor, tabBase to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.unselected vs glossed", tabRowStyle.unselectedContentColor, tabGlossed to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.divider vs base", tabRowStyle.dividerColor, tabBase to ColorContrast.WCAG_AA_CHROME),
+                    Triple("tabRow.divider vs glossed", tabRowStyle.dividerColor, tabGlossed to ColorContrast.WCAG_AA_CHROME),
+                )
+                for ((label, fg, bgAndMin) in tabChecks) {
+                    val ratio = ColorContrast.contrastRatio(fg, bgAndMin.first)
+                    if (ratio < bgAndMin.second - 0.01) {
+                        failures += "$tag $label ${"%.2f".format(ratio)}:1 < ${bgAndMin.second}:1"
+                    }
+                }
+
+                // 2. resolveThemedFilledTonalIconButtonColors (default tonal icon button)
+                val defaultTonal = resolveThemedFilledTonalIconButtonColors(look, cs)
+                val defaultTonalBase = defaultTonal.containerColor.copy(alpha = 1f)
+                val defaultTonalGlossed = ColorContrast.aeroGlossCompositedSurface(defaultTonalBase, highlight)
+                val defaultTonalBaseRatio = ColorContrast.contrastRatio(defaultTonal.contentColor, defaultTonalBase)
+                val defaultTonalGlossedRatio = ColorContrast.contrastRatio(defaultTonal.contentColor, defaultTonalGlossed)
+                if (defaultTonalBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag defaultTonalIconButton vs base ${"%.2f".format(defaultTonalBaseRatio)}:1 < 4.5:1"
+                }
+                if (defaultTonalGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag defaultTonalIconButton vs glossed ${"%.2f".format(defaultTonalGlossedRatio)}:1 < 4.5:1"
+                }
+
+                // 3. calibrateThemedIconButtonColors (custom filled tonal icon buttons)
+                for ((name, container, content) in listOf(
+                    Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                    Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
+                    Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                )) {
+                    val calibrated = calibrateThemedIconButtonColors(
+                        colors = IconButtonColors(
+                            containerColor = container,
+                            contentColor = content,
+                            disabledContainerColor = Color.Unspecified,
+                            disabledContentColor = Color.Unspecified,
+                        ),
+                        isFilledTonal = true,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    val customBase = calibrated.containerColor.copy(alpha = 1f)
+                    val customGlossed = ColorContrast.aeroGlossCompositedSurface(customBase, highlight)
+                    val customBaseRatio = ColorContrast.contrastRatio(calibrated.contentColor, customBase)
+                    val customGlossedRatio = ColorContrast.contrastRatio(calibrated.contentColor, customGlossed)
+                    if (customBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedIconButtonColors($name) vs base ${"%.2f".format(customBaseRatio)}:1 < 4.5:1"
+                    }
+                    if (customGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedIconButtonColors($name) vs glossed ${"%.2f".format(customGlossedRatio)}:1 < 4.5:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Gloss tab row & filled tonal icon button WCAG AA contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aeroLoginHeaderSnackbarAndLoginCardPolicyPassWcagAaAndZeroShadowAcrossAll64Palettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. LoginHeaderStyle.FRUTIGER_AERO_GLOSS label must pass >= 4.5:1 against raw & glossed primaryContainer
+                val headerLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+                val glossedHeaderBg = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+                val headerBaseRatio = ColorContrast.contrastRatio(headerLabelColor, cs.primaryContainer)
+                val headerGlossedRatio = ColorContrast.contrastRatio(headerLabelColor, glossedHeaderBg)
+                if (headerBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs base primaryContainer ${"%.2f".format(headerBaseRatio)}:1 < 4.5:1"
+                }
+                if (headerGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs glossed primaryContainer ${"%.2f".format(headerGlossedRatio)}:1 < 4.5:1"
+                }
+
+                // 2. LinkpointSnackbarStyle under GLOSS must pass >= 4.5:1 for content/action and >= 3.0:1 for border
+                val snackbar = resolveLinkpointSnackbarStyle(look, cs)
+                val glossedSnackbarBg = ColorContrast.aeroGlossCompositedSurface(snackbar.containerColor, highlight)
+                for ((bgName, bg) in listOf("base" to snackbar.containerColor, "glossed" to glossedSnackbarBg)) {
+                    val contentRatio = ColorContrast.contrastRatio(snackbar.contentColor, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar content vs $bgName ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                    val actionRatio = ColorContrast.contrastRatio(snackbar.actionContentColor, bg)
+                    if (actionRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar action vs $bgName ${"%.2f".format(actionRatio)}:1 < 4.5:1"
+                    }
+                    val borderColor = (snackbar.border?.brush as? SolidColor)?.value
+                    if (borderColor != null) {
+                        val borderRatio = ColorContrast.contrastRatio(borderColor, bg)
+                        if (borderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag snackbar border vs $bgName ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+
+                // 3. CardStyle.GLOSS login card routed through ThemedSurface zeroes elevation when glassEnabled=true
+                val (_, glassOnPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = null,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertTrue("$tag CardStyle.GLOSS glassEnabled=true must use shader backdrop", glassOnPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true tonalElevation", 0.dp, glassOnPolicy.tonalElevation)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true shadowElevation", 0.dp, glassOnPolicy.shadowElevation)
+
+                val (_, glassOffPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertFalse("$tag CardStyle.GLOSS glassEnabled=false must not use shader backdrop", glassOffPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=false shadowElevation", look.cardElevation, glassOffPolicy.shadowElevation)
+            }
+        }
+
+        assertTrue(
+            "Aero login header/snackbar gloss contrast contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frutigerAeroHudChipRolesContrastAndSingleBorderHoldAcrossAll64Palettes() {
+        val aeroChrome = LookResolver.hudChipChromeFor(NavChrome.FRUTIGER_AERO)
+        assertEquals(
+            "FRUTIGER_AERO must map inactive HUD chips to GLOSS_ON_SURFACE_ON_CONTAINER_HIGH",
+            HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            aeroChrome.inactiveColorRole,
+        )
+        assertEquals(
+            "FRUTIGER_AERO must map HUD chip borders to GLOSS_ACCENT_WHEN_ACTIVE",
+            HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+            aeroChrome.borderColorRole,
+        )
+        assertEquals(2.dp, aeroChrome.activeCueThickness)
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val glossedInactiveBg = ColorContrast.aeroGlossCompositedSurface(cs.surfaceContainerHigh, highlight)
+                val accents = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "error" to cs.error,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "info" to extra.info,
+                    "badge" to extra.badge,
+                )
+
+                for (glassEnabled in listOf(true, false)) {
+                    for (passExtra in listOf(extra, null)) {
+                        val extraTag = if (passExtra != null) "extra" else "nullExtra"
+                        val tag = "${palette.key}×${pack.key}(glass=$glassEnabled,$extraTag)"
+
+                        // Inactive foreground contrast against raw & glossed surfaceContainerHigh
+                        val (inactiveFg, inactiveBg) = hudChipColors(
+                            active = false,
+                            accent = cs.primary,
+                            navChrome = pack.navChrome,
+                            colorScheme = cs,
+                            extra = passExtra,
+                            glassEnabled = glassEnabled,
+                        )
+                        assertEquals("$tag inactive bg must be surfaceContainerHigh", cs.surfaceContainerHigh, inactiveBg)
+                        val inactiveRawRatio = ColorContrast.contrastRatio(inactiveFg, cs.surfaceContainerHigh)
+                        val inactiveGlossRatio = ColorContrast.contrastRatio(inactiveFg, glossedInactiveBg)
+                        if (inactiveRawRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag inactive fg vs raw ${"%.2f".format(inactiveRawRatio)}:1 < 4.5:1"
+                        }
+                        if (inactiveGlossRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag inactive fg vs glossed ${"%.2f".format(inactiveGlossRatio)}:1 < 4.5:1"
+                        }
+
+                        // Inactive border contrast against raw surfaces & glossed surfaceContainerHigh
+                        val inactiveBorderColor = hudChipBorderColor(
+                            active = false,
+                            accent = cs.primary,
+                            navChrome = pack.navChrome,
+                            colorScheme = cs,
+                            extra = passExtra,
+                            glassEnabled = glassEnabled,
+                        )
+                        for ((surfName, surf) in listOf(
+                            "background" to cs.background,
+                            "surface" to cs.surface,
+                            "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                            "glossedSurfaceContainerHigh" to glossedInactiveBg,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(inactiveBorderColor, surf)
+                            if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                                failures += "$tag inactive border vs $surfName ${"%.2f".format(ratio)}:1 < 3.0:1"
+                            }
+                        }
+
+                        // Single-border policy: FRUTIGER_AERO owns its border via Modifier.themedBorder
+                        val inactiveStroke = hudChipBorder(
+                            showStatefulActiveCue = false,
+                            navChrome = pack.navChrome,
+                            resolvedLook = look,
+                            chipBorderColor = inactiveBorderColor,
+                            activeCueColor = inactiveBorderColor,
+                        )
+                        val inactivePolicy = resolveHudChipBorderPolicy(pack, isActive = false, effectiveBorder = inactiveStroke)
+                        if (inactivePolicy.modifierBorder == null) {
+                            failures += "$tag inactive policy must keep modifierBorder as single border owner"
+                        }
+
+                        for ((accentName, accent) in accents) {
+                            val opaqueAccent = accent.copy(alpha = 1f)
+                            val glossedAccent = ColorContrast.aeroGlossCompositedSurface(opaqueAccent, highlight)
+
+                            val (activeFg, activeBg) = hudChipColors(
+                                active = true,
+                                accent = accent,
+                                navChrome = pack.navChrome,
+                                colorScheme = cs,
+                                extra = passExtra,
+                                glassEnabled = glassEnabled,
+                            )
+                            assertEquals("$tag/$accentName active bg must be opaque accent", opaqueAccent, activeBg)
+                            val activeRawRatio = ColorContrast.contrastRatio(activeFg, opaqueAccent)
+                            val activeGlossRatio = ColorContrast.contrastRatio(activeFg, glossedAccent)
+                            if (activeRawRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                                failures += "$tag/$accentName active fg vs raw ${"%.2f".format(activeRawRatio)}:1 < 4.5:1"
+                            }
+                            if (activeGlossRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                                failures += "$tag/$accentName active fg vs glossed ${"%.2f".format(activeGlossRatio)}:1 < 4.5:1"
+                            }
+
+                            val activeCue = hudChipActiveBorderColor(
+                                accent = accent,
+                                navChrome = pack.navChrome,
+                                colorScheme = cs,
+                                extra = passExtra,
+                            )
+                            val cueRawRatio = ColorContrast.contrastRatio(activeCue, opaqueAccent)
+                            val cueGlossRatio = ColorContrast.contrastRatio(activeCue, glossedAccent)
+                            if (cueRawRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                                failures += "$tag/$accentName activeCue vs raw ${"%.2f".format(cueRawRatio)}:1 < 4.5:1"
+                            }
+                            if (cueGlossRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                                failures += "$tag/$accentName activeCue vs glossed ${"%.2f".format(cueGlossRatio)}:1 < 4.5:1"
+                            }
+
+                            val activeBorderColor = hudChipBorderColor(
+                                active = true,
+                                accent = accent,
+                                navChrome = pack.navChrome,
+                                colorScheme = cs,
+                                extra = passExtra,
+                                glassEnabled = glassEnabled,
+                            )
+                            val activeBorderRawRatio = ColorContrast.contrastRatio(activeBorderColor, opaqueAccent)
+                            val activeBorderGlossRatio = ColorContrast.contrastRatio(activeBorderColor, glossedAccent)
+                            if (activeBorderRawRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                                failures += "$tag/$accentName active border vs raw ${"%.2f".format(activeBorderRawRatio)}:1 < 3.0:1"
+                            }
+                            if (activeBorderGlossRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                                failures += "$tag/$accentName active border vs glossed ${"%.2f".format(activeBorderGlossRatio)}:1 < 3.0:1"
+                            }
+
+                            val activeStroke = hudChipBorder(
+                                showStatefulActiveCue = true,
+                                navChrome = pack.navChrome,
+                                resolvedLook = look,
+                                chipBorderColor = activeBorderColor,
+                                activeCueColor = activeCue,
+                            )
+                            val activePolicy = resolveHudChipBorderPolicy(pack, isActive = true, effectiveBorder = activeStroke)
+                            if (activePolicy.modifierBorder == null) {
+                                failures += "$tag/$accentName active policy must keep modifierBorder as single border owner"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frutiger Aero HUD chip gloss contrast contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveHudChipGlossCornerRadiiDerivesExactCornersFromResolvedShape() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val palette = Palettes.ALL.first { it.key == "aero" }
+        val cs = buildLinkpointColorScheme(palette, aeroPack)
+        val extra = buildLinkpointExtraColors(palette, aeroPack)
+        val look = LookResolver.resolve(aeroPack, cs, extra)
+
+        assertEquals(
+            SurfaceCornerRadii.Zero,
+            resolveHudChipGlossCornerRadii(aeroPack, RectangleShape),
+        )
+        assertEquals(
+            SurfaceCornerRadii(topStart = 12.dp, topEnd = 6.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+            resolveHudChipGlossCornerRadii(
+                aeroPack,
+                RoundedCornerShape(topStart = 12.dp, topEnd = 6.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+            ),
+        )
+        val circleRadii = resolveHudChipGlossCornerRadii(aeroPack, CircleShape)
+        assertTrue(
+            "CircleShape must derive pill-sized corner radii (>= 400.dp, got $circleRadii)",
+            circleRadii.topStart >= 400.dp &&
+                circleRadii.topEnd >= 400.dp &&
+                circleRadii.bottomEnd >= 400.dp &&
+                circleRadii.bottomStart >= 400.dp,
+        )
+
+        val desktopButtonShape = resolveDesktopCameraHudButtonShape(aeroPack, look.desktopAdaptation.cameraHud)
+        val desktopRadii = resolveHudChipGlossCornerRadii(aeroPack, desktopButtonShape)
+        assertEquals(
+            "DesktopCameraHud buttonShape must derive exact corner radii instead of hardcoded 24.dp",
+            SurfaceCornerRadii.all(aeroPack.cornerSmall),
+            desktopRadii,
+        )
+    }
+
+    @Test
+    fun frutigerAeroStartOrbPassesWcagAaUnderCalibratedGlossAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val hcLook = LookResolver.resolve(aeroPack, cs, extra, highContrast = true)
+            assertEquals(
+                "${palette.key} high-contrast Start orb must downgrade SurfaceTreatment.GLOSS to STANDARD",
+                SurfaceTreatment.STANDARD,
+                hcLook.surfaceTreatment,
+            )
+
+            for (selected in listOf(true, false)) {
+                for (glassEnabled in listOf(true, false)) {
+                    val tag = "${palette.key}(selected=$selected,glass=$glassEnabled)"
+                    val orb = resolveFrutigerAeroStartOrbColors(
+                        colorScheme = cs,
+                        specularHighlight = extra.specularHighlight,
+                        selected = selected,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    if (orb.glossWeights.upperPeak !in 0.02f - 0.0001f..0.22f + 0.0001f) {
+                        failures += "$tag upperPeak=${orb.glossWeights.upperPeak} out of [0.02, 0.22]"
+                    }
+                    if (!glassEnabled) {
+                        assertEquals("$tag opaque fallback orbCoreColor alpha", 1f, orb.orbCoreColor.alpha, 0.0001f)
+                        assertEquals("$tag opaque fallback effectiveBase alpha", 1f, orb.glossWeights.effectiveBase.alpha, 0.0001f)
+                    }
+
+                    val opaqueBase = orb.glossWeights.effectiveBase.copy(alpha = 1f)
+                    val glossedSurface = ColorContrast.aeroGlossCompositedSurface(
+                        base = opaqueBase,
+                        highlight = orb.orbHighlight,
+                    )
+                    val baseRatio = ColorContrast.contrastRatio(orb.iconTint, opaqueBase)
+                    val glossedRatio = ColorContrast.contrastRatio(orb.iconTint, glossedSurface)
+                    val rimRatio = ColorContrast.contrastRatio(orb.glossWeights.outerRimColor, opaqueBase)
+
+                    if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag iconTint vs base ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                    }
+                    if (glossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag iconTint vs glossed ${"%.2f".format(glossedRatio)}:1 < 4.5:1"
+                    }
+                    if (rimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag outerRimColor vs base ${"%.2f".format(rimRatio)}:1 < 3.0:1"
+                    }
+                }
+
+                val hcTag = "${palette.key}(selected=$selected,highContrast=true)"
+                val hcOrb = resolveFrutigerAeroStartOrbColors(
+                    colorScheme = cs,
+                    specularHighlight = extra.specularHighlight,
+                    selected = selected,
+                    glassEnabled = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS,
+                    minRatio = hcLook.textFloor,
+                )
+                assertEquals("$hcTag opaque fallback orbCoreColor alpha", 1f, hcOrb.orbCoreColor.alpha, 0.0001f)
+                assertEquals("$hcTag opaque fallback effectiveBase alpha", 1f, hcOrb.glossWeights.effectiveBase.alpha, 0.0001f)
+                val hcOpaqueBase = hcOrb.glossWeights.effectiveBase.copy(alpha = 1f)
+                val hcGlossedSurface = ColorContrast.aeroGlossCompositedSurface(
+                    base = hcOpaqueBase,
+                    highlight = hcOrb.orbHighlight,
+                )
+                val hcBaseRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcOpaqueBase)
+                val hcGlossedRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcGlossedSurface)
+                if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
+                    failures += "$hcTag iconTint vs base ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
+                }
+                if (hcGlossedRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
+                    failures += "$hcTag iconTint vs glossed ${"%.2f".format(hcGlossedRatio)}:1 < 7.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "FrutigerAeroStartOrb calibrated gloss contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun translucentGlossNearbyChatToastsPassWcagAaAcrossAll64PalettesAndBothGlossPaths() {
+        val failures = mutableListOf<String>()
+        val aeroPaletteKeys = setOf("aero", "aero_aurora", "aurora")
+        val expectedAlphas = listOf(0.88f, 0.80f, 0.72f)
+        val backdrops = listOf("black" to ColorContrast.BLACK, "white" to ColorContrast.WHITE)
+
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val opaqueBase = look.panelSurface.copy(alpha = 1f)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra).copy(alpha = 1f)
+                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(opaqueBase))
+                val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(opaqueBase, highlight)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = cs,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    expectedAlphas.forEachIndexed { age, requestedAlpha ->
+                        val baseAlpha = resolveNearbyChatToastSurfaceAlpha(
+                            pack = pack,
+                            look = look,
+                            ageFromNewest = age,
+                        )
+                        assertEquals(
+                            "${palette.key}×${pack.key} age=$age standard toast alpha",
+                            requestedAlpha,
+                            baseAlpha,
+                            0.0001f,
+                        )
+                        val requestedContainer = look.panelSurface.copy(alpha = baseAlpha)
+                        val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                            containerColor = requestedContainer,
+                            colorScheme = cs,
+                            extra = extra,
+                        )
+                        if (palette.key in aeroPaletteKeys) {
+                            assertEquals(
+                                "${palette.key}×${pack.key} age=$age must preserve Aero fade alpha without lift",
+                                requestedContainer.alpha,
+                                resolvedContainer.alpha,
+                                0.0001f,
+                            )
+                        }
+                        val effectiveAlpha = if (glassEnabled) resolvedContainer.alpha else 1f
+                        for ((backdropName, backdrop) in backdrops) {
+                            val unglossedSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(opaqueBase.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                opaqueBase
+                            }
+                            val agslSurface = if (effectiveAlpha < 1f) {
+                                ColorContrast.compositeOver(agslGlossedOpaque.copy(alpha = effectiveAlpha), backdrop)
+                            } else {
+                                agslGlossedOpaque
+                            }
+                            val canvasSurface = ColorContrast.compositeOver(
+                                highlight.copy(alpha = upperPeak),
+                                unglossedSurface,
+                            )
+                            val tag = "${palette.key}×${pack.key}(glass=$glassEnabled,age=$age,alpha=${"%.2f".format(effectiveAlpha)},bg=$backdropName)"
+                            for ((pathName, surface) in listOf(
+                                "unglossed" to unglossedSurface,
+                                "agsl" to agslSurface,
+                                "canvas" to canvasSurface,
+                            )) {
+                                val bodyRatio = ColorContrast.contrastRatio(toastColors.body, surface)
+                                if (bodyRatio < ColorContrast.WCAG_AA_TEXT) {
+                                    failures += "$tag $pathName body ${"%.2f".format(bodyRatio)}:1 < 4.5:1"
+                                }
+                                val senderRatio = ColorContrast.contrastRatio(toastColors.sender, surface)
+                                if (senderRatio < ColorContrast.WCAG_AA_TEXT) {
+                                    failures += "$tag $pathName sender ${"%.2f".format(senderRatio)}:1 < 4.5:1"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Translucent glossy nearby chat toast contrast contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frutigerAeroHudOverlaysMeetHighContrastFloorsAcrossAll64Palettes() {
+        val textFloor = 7.0
+        val chromeFloor = 4.5
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme = cs)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val tag = "${palette.key}×${pack.key}(glass=$glassEnabled)"
+
+                    // 1. WorldRadialPieMenu active/inactive/disabled slices under high contrast
+                    val pieColors = resolveRadialPieSliceColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        highContrast = true,
+                    )
+                    val activeBase = pieColors.activeFill.copy(alpha = 1f)
+                    val activeGlossed = ColorContrast.aeroGlossCompositedSurface(activeBase, highlight)
+                    val inactiveBase = pieColors.inactiveFill.copy(alpha = 1f)
+                    val inactiveGlossed = ColorContrast.aeroGlossCompositedSurface(inactiveBase, highlight)
+                    val disabledBase = pieColors.disabledFill.copy(alpha = 1f)
+                    val disabledGlossed = ColorContrast.aeroGlossCompositedSurface(disabledBase, highlight)
+
+                    val pieChromeChecks = listOf(
+                        "pie.activeStroke vs activeBase" to ColorContrast.contrastRatio(pieColors.activeStroke, activeBase),
+                        "pie.inactiveStroke vs inactiveBase" to ColorContrast.contrastRatio(pieColors.inactiveStroke, inactiveBase),
+                    )
+                    for ((label, ratio) in pieChromeChecks) {
+                        if (ratio < chromeFloor - epsilon) {
+                            failures += "$tag $label ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                    val pieTextChecks = listOf(
+                        "pie.activeText vs activeBase" to ColorContrast.contrastRatio(pieColors.activeText, activeBase),
+                        "pie.activeText vs activeGlossed" to ColorContrast.contrastRatio(pieColors.activeText, activeGlossed),
+                        "pie.inactiveText vs inactiveBase" to ColorContrast.contrastRatio(pieColors.inactiveText, inactiveBase),
+                        "pie.inactiveText vs inactiveGlossed" to ColorContrast.contrastRatio(pieColors.inactiveText, inactiveGlossed),
+                        "pie.disabledText vs disabledBase" to ColorContrast.contrastRatio(pieColors.disabledText, disabledBase),
+                        "pie.disabledText vs disabledGlossed" to ColorContrast.contrastRatio(pieColors.disabledText, disabledGlossed),
+                    )
+                    for ((label, ratio) in pieTextChecks) {
+                        if (ratio < textFloor - epsilon) {
+                            failures += "$tag $label ${"%.2f".format(ratio)}:1 < 7.0:1"
+                        }
+                    }
+
+                    // 2. SoundRadarOverlay caption pills under high contrast
+                    val pillColors = resolveSoundRadarCaptionPillContrastColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        highContrast = true,
+                    )
+                    val pillBase = pillColors.fill.copy(alpha = 1f)
+                    val pillGlossed = ColorContrast.aeroGlossCompositedSurface(pillBase, highlight)
+                    val pillSurfaces = listOf("pillBase" to pillBase, "pillGlossed" to pillGlossed)
+                    for ((surfName, bg) in pillSurfaces) {
+                        for ((slot, fg) in listOf(
+                            "pill.speakerText" to pillColors.speakerText,
+                            "pill.distanceText" to pillColors.distanceText,
+                            "pill.captionText" to pillColors.captionText,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < textFloor - epsilon) {
+                                failures += "$tag $slot vs $surfName ${"%.2f".format(ratio)}:1 < 7.0:1"
+                            }
+                        }
+                        for ((slot, fg) in listOf(
+                            "pill.borderLive" to pillColors.borderLive,
+                            "pill.borderRecent" to pillColors.borderRecent,
+                            "pill.chevron" to pillColors.chevron,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < chromeFloor - epsilon) {
+                                failures += "$tag $slot vs $surfName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                    }
+
+                    // 3. WorldChatBar & NearbyChatOverlayStrip under high contrast
+                    val chatColors = resolveWorldChatBarContentColors(
+                        colorScheme = cs,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                        highContrast = true,
+                    )
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = cs,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                        highContrast = true,
+                    )
+                    val chatPillBase = resolveWorldChatBarGlossSurfaceColor(
+                        base = cs.surfaceContainerHigh.copy(alpha = 1f),
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = true,
+                    )
+                    val chatPanelBase = resolveWorldChatBarGlossSurfaceColor(
+                        base = look.panelSurface.copy(alpha = 1f),
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = true,
+                    )
+                    val chatEnvelope = listOf(
+                        "pillBase" to chatPillBase,
+                        "panelBase" to chatPanelBase,
+                        "pillGlossed" to ColorContrast.aeroGlossCompositedSurface(chatPillBase, highlight),
+                        "panelGlossed" to ColorContrast.aeroGlossCompositedSurface(chatPanelBase, highlight),
+                    )
+                    for ((surfName, bg) in chatEnvelope) {
+                        for ((slot, fg) in listOf(
+                            "chat.inputText" to chatColors.inputText,
+                            "chat.placeholder" to chatColors.placeholder,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < textFloor - epsilon) {
+                                failures += "$tag $slot vs $surfName ${"%.2f".format(ratio)}:1 < 7.0:1"
+                            }
+                        }
+                        for ((slot, fg) in listOf(
+                            "chat.cursor" to chatColors.cursor,
+                            "chat.activeIcon" to chatColors.activeIcon,
+                            "chat.inactiveIcon" to chatColors.inactiveIcon,
+                            "chat.listeningIcon" to chatColors.listeningIcon,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < chromeFloor - epsilon) {
+                                failures += "$tag $slot vs $surfName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                    }
+                    val toastEnvelope = resolveNearbyChatToastGlossEnvelope(
+                        colorScheme = cs,
+                        look = look,
+                        extra = extra,
+                        highContrast = true,
+                    )
+                    toastEnvelope.forEachIndexed { idx, bg ->
+                        for ((slot, fg) in listOf(
+                            "toast.body" to toastColors.body,
+                            "toast.sender" to toastColors.sender,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < textFloor - epsilon) {
+                                failures += "$tag $slot vs toastEnvelope[$idx] ${"%.2f".format(ratio)}:1 < 7.0:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frutiger Aero HUD high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aeroLoginHeaderLabelColorPassesHighContrast7To1AndStandard45To1AcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val highlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                // Standard mode (highContrast = false): GLOSS treatment, >= 4.5:1 against raw & glossed primaryContainer
+                val standardLook = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                assertEquals("$tag standard surfaceTreatment", SurfaceTreatment.GLOSS, standardLook.surfaceTreatment)
+                assertEquals("$tag standard textFloor", ColorContrast.WCAG_AA_TEXT, standardLook.textFloor, 0.0)
+                val standardLabel = resolveAeroLoginHeaderLabelColor(
+                    colorScheme = cs,
+                    surfaceTreatment = standardLook.surfaceTreatment,
+                    minRatio = standardLook.textFloor,
+                )
+                assertEquals(
+                    "$tag default parameters must match standard GLOSS/WCAG_AA_TEXT resolution",
+                    resolveAeroLoginHeaderLabelColor(cs),
+                    standardLabel,
+                )
+                val glossedBg = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+                val stdBaseRatio = ColorContrast.contrastRatio(standardLabel, cs.primaryContainer)
+                val stdGlossRatio = ColorContrast.contrastRatio(standardLabel, glossedBg)
+                if (stdBaseRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag standard login header vs base ${"%.2f".format(stdBaseRatio)}:1 < 4.5:1"
+                }
+                if (stdGlossRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag standard login header vs glossed ${"%.2f".format(stdGlossRatio)}:1 < 4.5:1"
+                }
+
+                // High-contrast mode (highContrast = true): downgraded to STANDARD opaque fill, >= 7.0:1
+                val hcLook = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                assertEquals("$tag highContrast surfaceTreatment", SurfaceTreatment.STANDARD, hcLook.surfaceTreatment)
+                assertEquals("$tag highContrast textFloor", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, hcLook.textFloor, 0.0)
+                val hcLabel = resolveAeroLoginHeaderLabelColor(
+                    colorScheme = cs,
+                    surfaceTreatment = hcLook.surfaceTreatment,
+                    minRatio = hcLook.textFloor,
+                )
+                val hcBaseRatio = ColorContrast.contrastRatio(hcLabel, cs.primaryContainer)
+                if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag highContrast login header vs opaque primaryContainer ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Aero login header contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )
     }

@@ -66,12 +66,29 @@ LABEL_MERGE_CONFLICT = "merge-conflict"
 LABEL_STALE_BRANCH = "stale-branch"
 LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
 LABEL_DUPLICATE_PR = "duplicate-pr"
+DRAFT_MANAGED_LABELS: frozenset[str] = frozenset(
+    {
+        LABEL_MERGE_CONFLICT,
+        LABEL_STALE_BRANCH,
+    }
+)
 
 DUPLICATE_JACCARD_THRESHOLD = 0.70
 DUPLICATE_MIN_OVERLAPPING_FILES = 2
 _DUPLICATE_TITLE_PREFIX_RE = re.compile(
     r"^(?:[\[(]\s*(?:wip|draft)\s*[\])]\s*|(?:wip|draft)\s*[:\-–—]\s*|wip\s+)",
     re.IGNORECASE,
+)
+_REPLACES_PR_SUFFIX_RE = re.compile(
+    r"(?:\s*[\[(]\s*(?:replaces|supersedes)\s+#(\d+)\s*[\])]|\s*(?:[:\-–—]\s*|\s+)(?:replaces|supersedes)\s+#(\d+)|^(?:replaces|supersedes)\s+#(\d+))\s*$",
+    re.IGNORECASE,
+)
+_CANONICAL_PR_COMMENT_RES: tuple[re.Pattern[str], ...] = (
+    re.compile(r"-\s*\*\*Canonical PR\*\*:\s*#(\d+)", re.IGNORECASE),
+    re.compile(r"duplicates?\s+canonical\s+PR\s+#(\d+)", re.IGNORECASE),
+)
+_ACTIVE_WORKFLOW_RUN_STATUSES: frozenset[str] = frozenset(
+    {"queued", "in_progress", "waiting", "pending", "requested"}
 )
 
 MANAGED_LABELS: dict[str, dict[str, str]] = {
@@ -94,13 +111,32 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
 }
 
 DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
+DYNAMIC_WORKFLOW_PATH_PREFIX = "dynamic/"
+DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD = 10
+CUTOVER_RUNBOOK_PATH = "docs/CI-DEFAULT-SETUP-CUTOVER.md"
+DRAIN_WORKFLOW_PATH = ".github/workflows/drain-dynamic-runs.yml"
 
-SENSITIVE_PATH_GATE_CHECK = "Sensitive Path Gate"
+
+@dataclass(frozen=True)
+class DynamicQueueTelemetry:
+    total_queued: int
+    dynamic_queued: int
+    total_in_progress: int
+    dynamic_in_progress: int
+    dynamic_queued_by_path: tuple[tuple[str, int], ...] = ()
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD
+    error: str | None = None
+
+    @property
+    def queue_saturated(self) -> bool:
+        return self.error is None and self.dynamic_queued > self.warning_threshold
+
+SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
-    "OpenSim Live Gate",
+    "opensim-live / OpenSim Live Gate",
 )
 
 DEFAULT_MERGE_METHOD = "MERGE"
@@ -119,7 +155,11 @@ DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS = 6.0
 DEFAULT_MAX_BRANCH_UPDATES_PER_RUN = 2
 DEFAULT_DEPENDABOT_REBASE_COOLDOWN_HOURS = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS
 DEFAULT_MAX_DEPENDABOT_REBASES_PER_RUN = DEFAULT_MAX_BRANCH_UPDATES_PER_RUN
+DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS = 15
+DEFAULT_AUTO_RECOVER_STALLED_MAX_PER_RUN = 3
+DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES = 15.0
 MAX_PAGINATION_PAGES = 20
+DEFAULT_MERGED_PR_LOOKUP_MAX_PAGES = 3
 
 OPEN_PRS_GRAPHQL_QUERY = """
 query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
@@ -140,6 +180,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
         number
         title
         url
+        updatedAt
         author {
           login
         }
@@ -215,6 +256,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
           nodes {
             commit {
               oid
+              committedDate
               statusCheckRollup {
                 contexts(first: 100) {
                   pageInfo {
@@ -419,6 +461,79 @@ mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!, $expectedHe
 }
 """
 
+PR_MERGE_STATE_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number
+      state
+      merged
+      mergedAt
+      baseRefName
+    }
+  }
+}
+"""
+
+RECENT_MERGED_PRS_GRAPHQL_QUERY = """
+query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(
+      states: MERGED
+      baseRefName: $baseRefName
+      first: 100
+      after: $cursor
+      orderBy: { field: UPDATED_AT, direction: DESC }
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        number
+        title
+        baseRefName
+        merged
+        mergedAt
+      }
+    }
+  }
+}
+"""
+
+PR_MERGEABILITY_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number
+      mergeable
+      mergeStateStatus
+      headRefOid
+    }
+  }
+}
+"""
+
+CLOSE_PULL_REQUEST_MUTATION = """
+mutation($pullRequestId: ID!) {
+  closePullRequest(
+    input: { pullRequestId: $pullRequestId }
+  ) {
+    pullRequest {
+      number
+      state
+    }
+  }
+}
+"""
+
+IGNORABLE_CLOSE_PR_ERRORS: tuple[str, ...] = (
+    "already closed",
+    "pull request is closed",
+    "already merged",
+    "was already merged",
+)
+
 IGNORABLE_DISABLE_AUTO_MERGE_ERRORS: tuple[str, ...] = (
     "auto merge is not enabled",
     "auto-merge is not enabled",
@@ -475,6 +590,30 @@ class PullRequestReview:
 
 
 @dataclass(frozen=True)
+class PullRequestMergeState:
+    number: int
+    state: str
+    merged: bool
+    base_ref_name: str
+    merged_at: str = ""
+    title: str = ""
+    replaces_pr_number: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.replaces_pr_number is None and self.title:
+            parsed = extract_replaces_pr_number(self.title)
+            if parsed is not None and parsed != self.number:
+                object.__setattr__(self, "replaces_pr_number", parsed)
+
+
+@dataclass(frozen=True)
+class PropagatedMergedReplacement:
+    merged_pr: PullRequestMergeState
+    chain: tuple[int, ...]
+    via_explicit_chain: bool = True
+
+
+@dataclass(frozen=True)
 class PullRequestSnapshot:
     node_id: str
     number: int
@@ -504,6 +643,15 @@ class PullRequestSnapshot:
     reviews_complete: bool = True
     check_contexts_complete: bool = True
     author_login: str = ""
+    replaces_pr_number: int | None = None
+    updated_at: str = ""
+    head_commit_committed_at: str = ""
+
+    def __post_init__(self) -> None:
+        if self.replaces_pr_number is None:
+            parsed = extract_replaces_pr_number(self.title)
+            if parsed is not None and parsed != self.number:
+                object.__setattr__(self, "replaces_pr_number", parsed)
 
 
 @dataclass(frozen=True)
@@ -517,6 +665,14 @@ class DuplicatePrCandidate:
     files_complete: bool
     mergeable: str = ""
     merge_state_status: str = ""
+    replaces_pr_number: int | None = None
+    is_cross_repository: bool = False
+
+    def __post_init__(self) -> None:
+        if self.replaces_pr_number is None:
+            parsed = extract_replaces_pr_number(self.title)
+            if parsed is not None and parsed != self.number:
+                object.__setattr__(self, "replaces_pr_number", parsed)
 
 
 @dataclass(frozen=True)
@@ -527,6 +683,10 @@ class DuplicatePrInfo:
     file_overlap_ratio: float | None = None
     overlapping_file_count: int = 0
     preserved_without_siblings: bool = False
+    matched_by_replaces: bool = False
+    replaces_target_number: int | None = None
+    explicitly_superseded: bool = False
+    canonical_is_viable: bool = True
 
 
 @dataclass(frozen=True)
@@ -556,6 +716,8 @@ class AuditDecision:
     missing_checks: tuple[str, ...] = ()
     is_duplicate: bool = False
     duplicate_info: DuplicatePrInfo | None = None
+    should_close: bool = False
+    close_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -577,6 +739,9 @@ class AuditActionPlan:
     branch_update_marker: str | None = None
     comment_action_without_branch_update: str = "none"
     comment_body_without_branch_update: str | None = None
+    close_pr: bool = False
+    close_reason: str | None = None
+    cancel_workflow_runs: bool = False
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -731,6 +896,17 @@ def _has_active_checks(check_contexts: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+def _is_skipped_check_run(ctx: dict[str, Any] | None) -> bool:
+    """Return True when a check context is a completed CheckRun with conclusion SKIPPED."""
+    if ctx is None:
+        return False
+    if ctx.get("__typename", "") == "StatusContext":
+        return False
+    status = str(ctx.get("status") or "").upper()
+    conclusion = str(ctx.get("conclusion") or "").upper()
+    return status == "COMPLETED" and conclusion == "SKIPPED"
+
+
 def evaluate_required_checks_detailed(
     required_checks: Sequence[str],
     check_contexts: Sequence[dict[str, Any]],
@@ -739,7 +915,8 @@ def evaluate_required_checks_detailed(
 
     Returns ``(passing, failing, active_pending, missing)`` where ``active_pending``
     contains checks with an existing non-terminal context and ``missing`` contains
-    checks with no context (``ctx is None``).
+    checks with no context (``ctx is None``) or a latest ``COMPLETED`` ``SKIPPED``
+    CheckRun.
     """
     latest_by_name = _latest_check_contexts_by_name(check_contexts)
 
@@ -770,6 +947,8 @@ def evaluate_required_checks_detailed(
                 active_pending.append(check_name)
             elif conclusion == "SUCCESS":
                 passing.append(check_name)
+            elif conclusion == "SKIPPED":
+                missing.append(check_name)
             else:
                 failing.append(check_name)
 
@@ -829,98 +1008,75 @@ def detect_conflicting_files_git(
     pr_number: int,
     head_sha: str,
     base_ref: str | None = None,
-) -> tuple[str, ...]:
+    *,
+    ensure_unshallow: bool = True,
+    resolved_base_sha: str | None = None,
+    fetch_base_ref: bool = True,
+    return_none_on_error: bool = False,
+) -> tuple[str, ...] | None:
     """Read-only conflict file detection using ``git merge-tree --write-tree``.
 
-    Never creates or modifies local branches or rewrites history.
+    Never creates or modifies local branches or rewrites history. When
+    ``return_none_on_error`` is True, returns ``None`` on git/fetch errors or
+    timeouts so callers can distinguish a clean zero-conflict check ``()`` from
+    an incomplete/failed check.
     """
+    error_result: tuple[str, ...] | None = None if return_none_on_error else ()
     normalized_base_ref = (base_ref or "").strip().removeprefix("refs/heads/")
-    if not head_sha or (not base_sha and not normalized_base_ref):
-        return ()
+    if (
+        pr_number <= 0
+        or not head_sha
+        or (not resolved_base_sha and not base_sha and not normalized_base_ref)
+    ):
+        return error_result
+    context = f"PR #{pr_number}"
     try:
-        shallow_check = subprocess.run(
-            ["git", "rev-parse", "--is-shallow-repository"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if shallow_check.returncode == 0 and shallow_check.stdout.strip() == "true":
-            unshallow = subprocess.run(
-                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=60,
+        if ensure_unshallow and not _ensure_unshallow_git(repo_root, context=context):
+            return error_result
+
+        target_base_sha = resolved_base_sha
+        if not target_base_sha:
+            target_base_sha = _resolve_base_sha_git(
+                repo_root=repo_root,
+                base_sha=base_sha,
+                base_ref=normalized_base_ref or None,
+                fetch_base_ref=fetch_base_ref,
+                context=context,
             )
-            if unshallow.returncode != 0:
+            if not target_base_sha:
                 print(
-                    f"[audit_open_prs] warning: git fetch --unshallow failed for PR #{pr_number} "
-                    f"(exit={unshallow.returncode}): {unshallow.stderr.strip()}",
+                    f"[audit_open_prs] warning: unable to resolve base commit for {context}",
                     file=sys.stderr,
                 )
-                return ()
+                return error_result
 
-        target_base_sha = ""
-        if normalized_base_ref:
-            remote_ref = f"refs/remotes/origin/{normalized_base_ref}"
-            fetch_base_ref = subprocess.run(
-                [
-                    "git",
-                    "fetch",
-                    "--no-tags",
-                    "origin",
-                    f"+refs/heads/{normalized_base_ref}:{remote_ref}",
-                ],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=30,
-            )
-            if fetch_base_ref.returncode == 0:
-                resolved_base = subprocess.run(
-                    ["git", "rev-parse", "--verify", f"{remote_ref}^{{commit}}"],
-                    cwd=repo_root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if resolved_base.returncode == 0 and resolved_base.stdout.strip():
-                    target_base_sha = resolved_base.stdout.strip()
-
-        if not target_base_sha:
-            if not base_sha:
-                return ()
-            target_base_sha = base_sha
-            fetch_base = subprocess.run(
-                ["git", "cat-file", "-e", f"{target_base_sha}^{{commit}}"],
-                cwd=repo_root,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if fetch_base.returncode != 0:
-                subprocess.run(
-                    ["git", "fetch", "--no-tags", "origin", target_base_sha],
-                    cwd=repo_root,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=30,
-                )
-
-        fetch_pr = subprocess.run(
-            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+        has_head = subprocess.run(
+            ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
         )
-        if fetch_pr.returncode != 0:
-            return ()
+        if has_head.returncode == 0:
+            target_head_ref = head_sha
+        else:
+            fetch_pr = subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            if fetch_pr.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
+                    f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return error_result
+            target_head_ref = "FETCH_HEAD"
 
         merge_tree = subprocess.run(
             [
@@ -930,7 +1086,7 @@ def detect_conflicting_files_git(
                 "--name-only",
                 "--no-messages",
                 target_base_sha,
-                "FETCH_HEAD",
+                target_head_ref,
             ],
             cwd=repo_root,
             capture_output=True,
@@ -940,18 +1096,18 @@ def detect_conflicting_files_git(
         )
         if merge_tree.returncode not in (0, 1):
             print(
-                f"[audit_open_prs] warning: git merge-tree failed for PR #{pr_number} "
+                f"[audit_open_prs] warning: git merge-tree failed for {context} "
                 f"(exit={merge_tree.returncode}): {merge_tree.stderr.strip()}",
                 file=sys.stderr,
             )
-            return ()
+            return error_result
         return parse_merge_tree_conflicts(merge_tree.returncode, merge_tree.stdout)
     except (OSError, subprocess.SubprocessError) as exc:
         print(
-            f"[audit_open_prs] warning: conflict detection failed for PR #{pr_number}: {exc}",
+            f"[audit_open_prs] warning: conflict detection failed for {context}: {exc}",
             file=sys.stderr,
         )
-        return ()
+        return error_result
 
 
 def _ensure_unshallow_git(repo_root: str, *, context: str) -> bool:
@@ -1115,24 +1271,36 @@ def count_first_parent_behind_by_git(
                 )
                 return None
 
-        fetch_pr = subprocess.run(
-            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+        has_head = subprocess.run(
+            ["git", "cat-file", "-e", f"{head_sha}^{{commit}}"],
             cwd=repo_root,
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
         )
-        if fetch_pr.returncode != 0:
-            print(
-                f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
-                f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
-                file=sys.stderr,
+        if has_head.returncode == 0:
+            target_head_ref = head_sha
+        else:
+            fetch_pr = subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
             )
-            return None
+            if fetch_pr.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
+                    f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return None
+            target_head_ref = "FETCH_HEAD"
 
         merge_base_proc = subprocess.run(
-            ["git", "merge-base", target_base_sha, "FETCH_HEAD"],
+            ["git", "merge-base", target_base_sha, target_head_ref],
             cwd=repo_root,
             capture_output=True,
             text=True,
@@ -1181,11 +1349,31 @@ def count_first_parent_behind_by_git(
         return None
 
 
+def extract_replaces_pr_number(title: str) -> int | None:
+    """Extract target PR number from trailing '(Replaces #N)', '(Supersedes #N)', '[...]', or bare markers."""
+    text = str(title or "").strip()
+    if not text:
+        return None
+    match = _REPLACES_PR_SUFFIX_RE.search(text)
+    if not match:
+        return None
+    raw_num = match.group(1) or match.group(2) or match.group(3)
+    if not raw_num:
+        return None
+    parsed = int(raw_num)
+    return parsed if parsed > 0 else None
+
+
 def normalize_pr_title(title: str) -> str:
-    """Normalize a PR title for duplicate detection (strip draft/WIP prefixes, lowercase, collapse whitespace)."""
+    """Normalize a PR title for duplicate detection (strip draft/WIP prefixes and Replaces/Supersedes #N suffixes, lowercase, collapse whitespace)."""
     text = str(title or "").strip()
     while text:
         stripped = _DUPLICATE_TITLE_PREFIX_RE.sub("", text, count=1).strip()
+        if stripped == text:
+            break
+        text = stripped
+    while text:
+        stripped = _REPLACES_PR_SUFFIX_RE.sub("", text, count=1).strip()
         if stripped == text:
             break
         text = stripped
@@ -1220,6 +1408,11 @@ def format_duplicate_match_reason(info: DuplicatePrInfo) -> str:
     reasons: list[str] = []
     if info.matched_by_title:
         reasons.append("identical normalized title")
+    if info.matched_by_replaces:
+        if info.replaces_target_number is not None:
+            reasons.append(f"replacement reference (Replaces #{info.replaces_target_number})")
+        else:
+            reasons.append("replacement reference")
     if info.file_overlap_ratio is not None and info.overlapping_file_count >= DUPLICATE_MIN_OVERLAPPING_FILES:
         pct = round(info.file_overlap_ratio * 100)
         reasons.append(
@@ -1257,6 +1450,17 @@ def detect_duplicate_prs(
             continue
 
         norm_titles = {pr.number: normalize_pr_title(pr.title) for pr in group_prs}
+        replaces_targets: dict[int, int | None] = {}
+        for pr in group_prs:
+            target = (
+                pr.replaces_pr_number
+                if pr.replaces_pr_number is not None
+                else extract_replaces_pr_number(pr.title)
+            )
+            # Fork-authored titles are not authorization to suppress another PR's CI.
+            replaces_targets[pr.number] = (
+                target if not pr.is_cross_repository and target != pr.number else None
+            )
         file_sets = {
             pr.number: _normalize_changed_files_set(pr.changed_files)
             if pr.files_complete
@@ -1280,15 +1484,32 @@ def detect_duplicate_prs(
                 else:
                     parent[ra] = rb
 
-        edge_reasons: dict[tuple[int, int], tuple[bool, float | None, int]] = {}
+        edge_reasons: dict[tuple[int, int], tuple[bool, float | None, int, bool, int | None]] = {}
         for i in range(len(group_prs)):
             pr_a = group_prs[i]
             title_a = norm_titles[pr_a.number]
             files_a = file_sets[pr_a.number]
+            target_a = replaces_targets[pr_a.number]
             for j in range(i + 1, len(group_prs)):
                 pr_b = group_prs[j]
+                # Fork titles/files are untrusted and cannot suppress same-repository PRs.
+                if pr_a.is_cross_repository != pr_b.is_cross_repository:
+                    continue
                 title_b = norm_titles[pr_b.number]
+                target_b = replaces_targets[pr_b.number]
                 matched_by_title = bool(title_a) and title_a == title_b
+
+                matched_by_replaces = False
+                replaces_target: int | None = None
+                if target_a is not None and target_a == pr_b.number:
+                    matched_by_replaces = True
+                    replaces_target = target_a
+                elif target_b is not None and target_b == pr_a.number:
+                    matched_by_replaces = True
+                    replaces_target = target_b
+                elif target_a is not None and target_a == target_b:
+                    matched_by_replaces = True
+                    replaces_target = target_a
 
                 file_overlap_ratio: float | None = None
                 overlapping_count = 0
@@ -1303,10 +1524,16 @@ def detect_duplicate_prs(
                         file_overlap_ratio = jaccard
                         overlapping_count = overlap
 
-                if matched_by_title or matched_by_files:
+                if matched_by_title or matched_by_files or matched_by_replaces:
                     union(pr_a.number, pr_b.number)
                     key = (min(pr_a.number, pr_b.number), max(pr_a.number, pr_b.number))
-                    edge_reasons[key] = (matched_by_title, file_overlap_ratio, overlapping_count)
+                    edge_reasons[key] = (
+                        matched_by_title,
+                        file_overlap_ratio,
+                        overlapping_count,
+                        matched_by_replaces,
+                        replaces_target,
+                    )
 
         components: dict[int, list[PullRequestSnapshot | DuplicatePrCandidate]] = {}
         for pr in group_prs:
@@ -1315,19 +1542,59 @@ def detect_duplicate_prs(
         for members in components.values():
             if len(members) < 2:
                 continue
-            # Keep queued PRs stable, but never let a known empty or conflicting
-            # older PR indefinitely suppress a viable replacement. Unknown
-            # mergeability is not evidence of a conflict. All normal review and
-            # required-check gates still apply to the selected canonical PR.
-            def canonical_key(item: PullRequestSnapshot | DuplicatePrCandidate) -> tuple[bool, bool, bool, int]:
-                empty = item.files_complete and not item.changed_files
-                conflicting = (
+            members_by_number = {m.number: m for m in members}
+
+            def _is_empty(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return item.files_complete and not item.changed_files
+
+            def _is_conflicting(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return (
                     item.mergeable.upper() == "CONFLICTING"
                     or item.merge_state_status.upper() == "DIRTY"
                 )
-                return (not item.in_merge_queue, empty, conflicting, item.number)
+
+            def _is_viable(item: PullRequestSnapshot | DuplicatePrCandidate) -> bool:
+                return not _is_empty(item) and not _is_conflicting(item)
+
+            # Identify members explicitly superseded by a viable sibling in this
+            # component so healthy replacement PRs beat non-queued targets while
+            # merge-queue targets stay protected and cycles tie-break by number.
+            superseded_numbers: set[int] = set()
+            for item in members:
+                if not _is_viable(item):
+                    continue
+                target = replaces_targets[item.number]
+                if target is not None and target in members_by_number and target != item.number:
+                    superseded_numbers.add(target)
+
+            # Keep queued PRs stable, never let a known empty or conflicting
+            # older PR indefinitely suppress a viable replacement, and prefer
+            # viable replacement PRs over the non-queued targets they replace.
+            # Unknown mergeability is not evidence of a conflict. All normal
+            # review and required-check gates still apply to the canonical PR.
+            def canonical_key(
+                item: PullRequestSnapshot | DuplicatePrCandidate,
+            ) -> tuple[bool, bool, bool, bool, int]:
+                empty = _is_empty(item)
+                conflicting = _is_conflicting(item)
+                superseded = item.number in superseded_numbers
+                return (not item.in_merge_queue, empty, conflicting, superseded, item.number)
 
             canonical = min(members, key=canonical_key)
+            explicitly_superseded_by_canonical: set[int] = set()
+            if _is_viable(canonical) and canonical.number not in superseded_numbers:
+                cursor = replaces_targets[canonical.number]
+                while (
+                    cursor is not None
+                    and cursor in members_by_number
+                    and cursor != canonical.number
+                    and cursor not in explicitly_superseded_by_canonical
+                ):
+                    explicitly_superseded_by_canonical.add(cursor)
+                    if not _is_viable(members_by_number[cursor]):
+                        break
+                    cursor = replaces_targets[cursor]
+
             member_numbers = tuple(sorted(m.number for m in members))
             for member in members:
                 if member.number == canonical.number:
@@ -1343,8 +1610,14 @@ def detect_duplicate_prs(
                         if candidate_key in edge_reasons:
                             reason = edge_reasons[candidate_key]
                             break
-                matched_by_title, file_overlap_ratio, overlapping_count = (
-                    reason if reason is not None else (False, None, 0)
+                (
+                    matched_by_title,
+                    file_overlap_ratio,
+                    overlapping_count,
+                    matched_by_replaces,
+                    replaces_target,
+                ) = (
+                    reason if reason is not None else (False, None, 0, False, None)
                 )
                 duplicate_map[member.number] = DuplicatePrInfo(
                     canonical_pr_number=canonical.number,
@@ -1352,9 +1625,338 @@ def detect_duplicate_prs(
                     matched_by_title=matched_by_title,
                     file_overlap_ratio=file_overlap_ratio,
                     overlapping_file_count=overlapping_count,
+                    matched_by_replaces=matched_by_replaces,
+                    replaces_target_number=replaces_target,
+                    explicitly_superseded=member.number in explicitly_superseded_by_canonical,
+                    canonical_is_viable=_is_viable(canonical),
                 )
 
     return duplicate_map
+
+
+def build_inbound_merged_replacements(
+    merged_prs: Sequence[PullRequestMergeState] | None,
+    *,
+    base_branch: str,
+) -> dict[int, PullRequestMergeState]:
+    """Map target PR numbers to the latest merged PR that explicitly replaces/supersedes them on base_branch."""
+    if not merged_prs or not base_branch:
+        return {}
+
+    inbound: dict[int, PullRequestMergeState] = {}
+
+    def _replacement_rank(item: PullRequestMergeState) -> tuple[float, int]:
+        ts = _parse_iso_timestamp(item.merged_at)
+        return (ts.timestamp() if ts is not None else 0.0, item.number)
+
+    for merged_pr in merged_prs:
+        if not merged_pr.merged or merged_pr.state.upper() != "MERGED":
+            continue
+        if merged_pr.base_ref_name != base_branch:
+            continue
+        target = (
+            merged_pr.replaces_pr_number
+            if merged_pr.replaces_pr_number is not None
+            else extract_replaces_pr_number(merged_pr.title)
+        )
+        if target is None or target <= 0 or target == merged_pr.number:
+            continue
+        existing = inbound.get(target)
+        if existing is None or _replacement_rank(merged_pr) > _replacement_rank(existing):
+            inbound[target] = merged_pr
+    return inbound
+
+
+def propagate_merged_replacements(
+    pull_requests: Sequence[PullRequestSnapshot | DuplicatePrCandidate],
+    duplicate_map: dict[int, DuplicatePrInfo],
+    inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]],
+    *,
+    lookup_merge_state: Any = None,
+) -> dict[int, PropagatedMergedReplacement]:
+    """Propagate merged replacement status along explicit supersession chains and empty-diff duplicate siblings."""
+    open_by_number: dict[int, PullRequestSnapshot | DuplicatePrCandidate] = {}
+    for pr in pull_requests:
+        if pr.is_draft:
+            continue
+        existing = open_by_number.get(pr.number)
+        if existing is None or (
+            isinstance(pr, PullRequestSnapshot) and not isinstance(existing, PullRequestSnapshot)
+        ):
+            open_by_number[pr.number] = pr
+
+    if not open_by_number:
+        return {}
+
+    propagated: dict[int, PropagatedMergedReplacement] = {}
+    queue: list[int] = []
+
+    # 1. Seed direct explicit inbound merged replacements on the same base branch.
+    for number in sorted(open_by_number):
+        pr = open_by_number[number]
+        inbound = inbound_merged_by_base.get(pr.base_ref_name) or {}
+        direct = inbound.get(number)
+        if (
+            direct is not None
+            and direct.number != number
+            and direct.merged
+            and direct.state.upper() == "MERGED"
+            and direct.base_ref_name == pr.base_ref_name
+        ):
+            propagated[number] = PropagatedMergedReplacement(
+                merged_pr=direct,
+                chain=(direct.number,),
+                via_explicit_chain=True,
+            )
+            queue.append(number)
+
+    # 2. Propagate along explicit Replaces/Supersedes chains among open PRs on the same base branch.
+    idx = 0
+    while idx < len(queue):
+        current_num = queue[idx]
+        idx += 1
+        current_pr = open_by_number.get(current_num)
+        current_prop = propagated.get(current_num)
+        if current_pr is None or current_prop is None or not current_prop.via_explicit_chain:
+            continue
+        if current_pr.in_merge_queue:
+            continue
+        target_num = (
+            current_pr.replaces_pr_number
+            if current_pr.replaces_pr_number is not None
+            else extract_replaces_pr_number(current_pr.title)
+        )
+        if target_num is None or target_num == current_num or target_num in propagated:
+            continue
+        target_pr = open_by_number.get(target_num)
+        if target_pr is None or target_pr.base_ref_name != current_pr.base_ref_name:
+            continue
+        if target_num == current_prop.merged_pr.number or target_num in current_prop.chain:
+            continue
+        propagated[target_num] = PropagatedMergedReplacement(
+            merged_pr=current_prop.merged_pr,
+            chain=current_prop.chain + (current_num,),
+            via_explicit_chain=True,
+        )
+        queue.append(target_num)
+
+    # 3. Propagate merged replacement status to non-canonical empty-diff siblings in duplicate groups
+    #    whose canonical PR is replaced by a merged PR or whose canonical PR's explicit replacement
+    #    target merged into the same base branch.
+    canonical_merged_sources: dict[int, tuple[PullRequestMergeState, tuple[int, ...]]] = {}
+    for number, prop in propagated.items():
+        pr_item = open_by_number.get(number)
+        if pr_item is not None and not pr_item.in_merge_queue:
+            canonical_merged_sources[number] = (prop.merged_pr, prop.chain + (number,))
+
+    if callable(lookup_merge_state):
+        canonical_numbers = sorted(
+            {
+                info.canonical_pr_number
+                for info in duplicate_map.values()
+                if info.canonical_pr_number is not None
+            }
+        )
+        for canonical_num in canonical_numbers:
+            if canonical_num in canonical_merged_sources:
+                continue
+            canonical_pr = open_by_number.get(canonical_num)
+            if canonical_pr is None or canonical_pr.in_merge_queue:
+                continue
+            if not (canonical_pr.files_complete and not canonical_pr.changed_files):
+                continue
+            replaces_target = (
+                canonical_pr.replaces_pr_number
+                if canonical_pr.replaces_pr_number is not None
+                else extract_replaces_pr_number(canonical_pr.title)
+            )
+            if replaces_target is None or replaces_target == canonical_num:
+                continue
+            target_state = lookup_merge_state(replaces_target)
+            if (
+                target_state is not None
+                and target_state.merged
+                and target_state.state.upper() == "MERGED"
+                and target_state.base_ref_name == canonical_pr.base_ref_name
+            ):
+                canonical_merged_sources[canonical_num] = (
+                    target_state,
+                    (target_state.number, canonical_num),
+                )
+
+    for number in sorted(open_by_number):
+        if number in propagated:
+            continue
+        pr = open_by_number[number]
+        if not (pr.files_complete and not pr.changed_files):
+            continue
+        dup_info = duplicate_map.get(number)
+        if dup_info is None or dup_info.canonical_pr_number is None:
+            continue
+        source = canonical_merged_sources.get(dup_info.canonical_pr_number)
+        if source is None:
+            continue
+        merged_pr, chain = source
+        if merged_pr.base_ref_name != pr.base_ref_name or merged_pr.number == number:
+            continue
+        propagated[number] = PropagatedMergedReplacement(
+            merged_pr=merged_pr,
+            chain=chain,
+            via_explicit_chain=False,
+        )
+
+    return propagated
+
+
+def extract_recorded_canonical_pr_number(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> int | None:
+    """Extract the canonical PR number recorded in the latest allowed bot triage comment."""
+    latest: int | None = None
+    for comment in pr.comments:
+        if COMMENT_MARKER not in comment.body:
+            continue
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        for pattern in _CANONICAL_PR_COMMENT_RES:
+            match = pattern.search(comment.body)
+            if match:
+                parsed = int(match.group(1))
+                if parsed > 0 and parsed != pr.number:
+                    latest = parsed
+                    break
+    return latest
+
+
+def evaluate_superseded_closure(
+    pr: PullRequestSnapshot,
+    duplicate_info: DuplicatePrInfo | None,
+    lookup_merge_state: Any,
+    *,
+    close_superseded: bool = True,
+    allowed_bot_logins: Iterable[str] | None = None,
+    preserve_duplicate_state: bool = False,
+    inbound_merged_replacements: dict[int, PullRequestMergeState] | None = None,
+    propagated_merged_replacement: PropagatedMergedReplacement | None = None,
+) -> str | None:
+    """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
+    if not close_superseded or pr.is_draft or pr.in_merge_queue or preserve_duplicate_state:
+        return None
+
+    # Condition 0a: An explicit inbound replacement PR (Replaces/Supersedes #<pr.number>)
+    # merged into the same base branch (closes even when changed_files is non-empty).
+    direct_replacement = (
+        inbound_merged_replacements.get(pr.number)
+        if inbound_merged_replacements
+        else None
+    )
+    if (
+        direct_replacement is not None
+        and direct_replacement.number != pr.number
+        and direct_replacement.merged
+        and direct_replacement.state.upper() == "MERGED"
+        and direct_replacement.base_ref_name == pr.base_ref_name
+    ):
+        direct_target = (
+            direct_replacement.replaces_pr_number
+            if direct_replacement.replaces_pr_number is not None
+            else extract_replaces_pr_number(direct_replacement.title)
+        )
+        if direct_target == pr.number:
+            return (
+                f"Explicitly replaced by merged PR #{direct_replacement.number} "
+                f"on `{pr.base_ref_name}`"
+            )
+
+    # Condition 0b: Propagated merged replacement along an explicit supersession chain
+    # (closes even when changed_files is non-empty) or to an empty-diff duplicate sibling.
+    if propagated_merged_replacement is not None:
+        merged_pr = propagated_merged_replacement.merged_pr
+        if (
+            merged_pr.number != pr.number
+            and merged_pr.merged
+            and merged_pr.state.upper() == "MERGED"
+            and merged_pr.base_ref_name == pr.base_ref_name
+        ):
+            if propagated_merged_replacement.via_explicit_chain:
+                if len(propagated_merged_replacement.chain) <= 1:
+                    return (
+                        f"Explicitly replaced by merged PR #{merged_pr.number} "
+                        f"on `{pr.base_ref_name}`"
+                    )
+                via_text = " -> ".join(f"#{n}" for n in propagated_merged_replacement.chain)
+                return (
+                    f"Superseded by merged PR #{merged_pr.number} via explicit "
+                    f"replacement chain ({via_text}) on `{pr.base_ref_name}`"
+                )
+            if pr.files_complete and not pr.changed_files:
+                canonical_num = (
+                    propagated_merged_replacement.chain[-1]
+                    if propagated_merged_replacement.chain
+                    else merged_pr.number
+                )
+                return (
+                    f"Empty-diff duplicate of canonical PR #{canonical_num} "
+                    f"superseded by merged PR #{merged_pr.number} on `{pr.base_ref_name}`"
+                )
+
+    # Titles and merged siblings identify candidates, never prove their work landed.
+    # A complete empty PR diff is required before any remaining automatic closure.
+    if not pr.files_complete or pr.changed_files:
+        return None
+    # Never close a pull request whose canonical sibling is still open.
+    if duplicate_info is not None and duplicate_info.canonical_pr_number is not None:
+        return None
+
+    # Condition 1: GraphQL confirms (Replaces #N) target merged into the same base branch.
+    replaces_target = (
+        pr.replaces_pr_number
+        if pr.replaces_pr_number is not None
+        else extract_replaces_pr_number(pr.title)
+    )
+    if replaces_target is not None and replaces_target != pr.number and callable(lookup_merge_state):
+        target_state = lookup_merge_state(replaces_target)
+        if (
+            target_state is not None
+            and target_state.merged
+            and target_state.base_ref_name == pr.base_ref_name
+        ):
+            return (
+                f"Target PR #{replaces_target} referenced by `Replaces #{replaces_target}` "
+                f"merged into `{pr.base_ref_name}`"
+            )
+
+    # Condition 2: GraphQL confirms recorded canonical sibling merged into main.
+    recorded_canonical = extract_recorded_canonical_pr_number(
+        pr, allowed_bot_logins=allowed_bot_logins
+    )
+    if (
+        recorded_canonical is not None
+        and recorded_canonical != pr.number
+        and pr.base_ref_name == "main"
+        and callable(lookup_merge_state)
+    ):
+        canonical_state = lookup_merge_state(recorded_canonical)
+        if (
+            canonical_state is not None
+            and canonical_state.merged
+            and canonical_state.base_ref_name == "main"
+        ):
+            return f"Recorded canonical sibling PR #{recorded_canonical} merged into `main`"
+
+    # Condition 3: Complete diff against main has zero changed files while labeled duplicate-pr.
+    if (
+        not preserve_duplicate_state
+        and pr.base_ref_name == "main"
+        and pr.files_complete
+        and len(pr.changed_files) == 0
+        and LABEL_DUPLICATE_PR in pr.labels
+    ):
+        return "PR has 0 changed files against `main` while labeled `duplicate-pr`"
+
+    return None
 
 
 def classify_pr(
@@ -1368,6 +1970,7 @@ def classify_pr(
     sensitive_paths: str | Path | None = None,
     policy_error: str | None = None,
     duplicate_info: DuplicatePrInfo | None = None,
+    close_reason: str | None = None,
 ) -> AuditDecision:
     """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
     mergeable = pr.mergeable.upper()
@@ -1379,8 +1982,52 @@ def classify_pr(
         or bool(pr.conflicting_files)
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
+    if pr.is_draft:
+        draft_labels: set[str] = set()
+        if is_conflicting:
+            draft_labels.add(LABEL_MERGE_CONFLICT)
+        if is_stale:
+            draft_labels.add(LABEL_STALE_BRANCH)
+        return AuditDecision(
+            classification="conflicting" if is_conflicting else "draft",
+            is_conflicting=is_conflicting,
+            is_stale=is_stale,
+            is_excluded=False,
+            exclusion_reasons=(),
+            protected_paths=(),
+            passing_checks=(),
+            failing_checks=(),
+            pending_checks=(),
+            unresolved_thread_count=0,
+            behind_by=pr.behind_by,
+            conflicting_files=pr.conflicting_files,
+            desired_labels=frozenset(draft_labels),
+            should_enable_auto_merge=False,
+            waiting_reasons=(),
+            review_decision="",
+            changes_requested_by=(),
+            has_blocking_review=False,
+            should_disable_auto_merge=False,
+            is_empty_diff=False,
+            should_direct_merge=False,
+            active_pending_checks=(),
+            missing_checks=(),
+            is_duplicate=False,
+            duplicate_info=None,
+            should_close=False,
+            close_reason=None,
+        )
     is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
+    # Preserve an explicit label unless a previous bot triage identifies its source.
+    manual_duplicate_label = (
+        LABEL_DUPLICATE_PR in pr.labels
+        and extract_recorded_canonical_pr_number(pr) is None
+    )
+    if manual_duplicate_label and duplicate_info is None:
+        duplicate_info = DuplicatePrInfo(canonical_pr_number=None, preserved_without_siblings=True)
     is_duplicate = duplicate_info is not None
+    should_close = bool(close_reason) and not pr.is_draft and not pr.in_merge_queue
+    effective_close_reason = close_reason if should_close else None
 
     exclusion_reasons: list[str] = []
     effective_policy_error = policy_error
@@ -1417,8 +2064,11 @@ def classify_pr(
         (SENSITIVE_PATH_GATE_CHECK,),
         pr.check_contexts,
     )
-    latest_gate_context = _latest_check_contexts_by_name(pr.check_contexts).get(
-        SENSITIVE_PATH_GATE_CHECK
+    latest_check_contexts = _latest_check_contexts_by_name(pr.check_contexts)
+    latest_gate_context = latest_check_contexts.get(SENSITIVE_PATH_GATE_CHECK)
+    has_skipped_required_check = any(
+        _is_skipped_check_run(latest_check_contexts.get(check_name))
+        for check_name in required_checks
     )
     sensitive_path_gate_passed = (
         bool(pr.head_ref_oid.strip())
@@ -1465,10 +2115,24 @@ def classify_pr(
         desired_labels.add(LABEL_STALE_BRANCH)
     if is_excluded:
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
-    if is_duplicate:
+    has_open_viable_canonical = (
+        duplicate_info is not None
+        and duplicate_info.canonical_pr_number is not None
+        and duplicate_info.canonical_is_viable
+    )
+    if is_duplicate and (
+        has_open_viable_canonical
+        or is_empty_diff
+        or manual_duplicate_label
+        or duplicate_info.preserved_without_siblings
+    ):
         desired_labels.add(LABEL_DUPLICATE_PR)
 
     waiting_reasons: list[str] = []
+    if should_close and effective_close_reason:
+        waiting_reasons.append(
+            f"Superseded PR scheduled for automatic closure: {effective_close_reason}"
+        )
     if is_duplicate and duplicate_info is not None:
         if duplicate_info.canonical_pr_number is not None:
             waiting_reasons.append(
@@ -1545,6 +2209,7 @@ def classify_pr(
         and not is_conflicting
         and not is_excluded
         and not is_duplicate
+        and not should_close
         and (not protected_paths or sensitive_path_gate_passed)
         and not is_empty_diff
         and mergeable == "MERGEABLE"
@@ -1554,10 +2219,12 @@ def classify_pr(
         and pr.unresolved_thread_count == 0
         and not has_blocking_review
         and not failing_checks
+        and not has_skipped_required_check
         and bool(pending_checks)
     )
     is_auto_merge_safe = (
         not is_duplicate
+        and not should_close
         and (
             (classification == "queue-eligible" and not pr.is_draft)
             or is_eager_auto_merge_eligible
@@ -1567,6 +2234,7 @@ def classify_pr(
     should_direct_merge = (
         not pr.is_draft
         and not is_duplicate
+        and not should_close
         and classification == "queue-eligible"
         and (not protected_paths or sensitive_path_gate_passed)
         and merge_state in ("CLEAN", "UNSTABLE")
@@ -1611,6 +2279,8 @@ def classify_pr(
         missing_checks=missing_checks,
         is_duplicate=is_duplicate,
         duplicate_info=duplicate_info,
+        should_close=should_close,
+        close_reason=effective_close_reason,
     )
 
 
@@ -1650,6 +2320,15 @@ def render_triage_comment(
             lines.append(
                 "Merge `origin/main` into your branch locally to inspect and resolve the conflicting files."
             )
+
+    if decision.should_close and decision.close_reason:
+        lines.append("")
+        lines.append("#### Superseded Pull Request Auto-Closed")
+        lines.append(
+            f"Closing this superseded pull request automatically: {decision.close_reason}. "
+            "Active `pull_request` workflow runs are cancelled to avoid wasted CI capacity; "
+            "reopen this PR if additional changes are still required."
+        )
 
     if decision.is_duplicate and decision.duplicate_info is not None:
         dup = decision.duplicate_info
@@ -1944,6 +2623,106 @@ def _is_branch_refresh_suppressed(
     return False
 
 
+def _last_branch_refresh_timestamp(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> datetime | None:
+    """Return the latest UTC timestamp of a prior bot branch refresh or rebase marker, or None."""
+    latest: datetime | None = None
+    for comment in pr.comments:
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        for match in _BRANCH_UPDATE_MARKER_RE.finditer(comment.body):
+            marker_ts_raw = match.group(2)
+            marker_ts = (
+                _parse_iso_timestamp(marker_ts_raw)
+                if marker_ts_raw
+                else _parse_iso_timestamp(comment.created_at)
+            )
+            if marker_ts is not None and (latest is None or marker_ts > latest):
+                latest = marker_ts
+        if _DEPENDABOT_REBASE_MARKER_RE.search(comment.body):
+            comment_ts = _parse_iso_timestamp(comment.created_at)
+            if comment_ts is not None and (latest is None or comment_ts > latest):
+                latest = comment_ts
+    return latest
+
+
+def is_zero_check_stalled_pr(
+    pr: PullRequestSnapshot,
+    decision: AuditDecision,
+    *,
+    now: datetime | None = None,
+    grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
+    recover_stalled: bool = False,
+    allow_auto_recover: bool = False,
+) -> bool:
+    """Return True if a PR has zero check contexts or only unrun/skipped required checks and qualifies for recovery."""
+    has_zero_check_contexts = (
+        len(pr.check_contexts) == 0
+        and pr.check_contexts_complete
+        and not _has_active_checks(pr.check_contexts)
+    )
+    has_only_unrun_required_checks = (
+        not pr.is_draft
+        and pr.check_contexts_complete
+        and not _has_active_checks(pr.check_contexts)
+        and not decision.passing_checks
+        and not decision.failing_checks
+        and not decision.active_pending_checks
+        and bool(decision.missing_checks)
+    )
+    if not (has_zero_check_contexts or has_only_unrun_required_checks):
+        return False
+    if not decision.is_stale and (pr.behind_by is None or pr.behind_by <= 0):
+        return False
+    if recover_stalled:
+        return True
+    if not allow_auto_recover:
+        return False
+    reference_ts = _parse_iso_timestamp(pr.head_commit_committed_at) or _parse_iso_timestamp(
+        pr.updated_at
+    )
+    if reference_ts is None:
+        return False
+    current_time = _normalize_utc_now(now)
+    grace = timedelta(minutes=max(0.0, grace_minutes))
+    return (current_time - reference_ts) >= grace
+
+
+def branch_refresh_priority_key(
+    pr: PullRequestSnapshot,
+    decision: AuditDecision,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+    is_zero_check_stalled: bool = False,
+) -> tuple[int, int, float, int]:
+    """Return a deterministic sort key ranking branch-refresh candidates by readiness tier and recency.
+
+    Tier order:
+      0 - Passing non-excluded PRs
+      1 - Zero-check stalled non-excluded PRs
+      2 - Failing non-excluded PRs
+      3 - auto-merge-excluded PRs
+
+    Within each tier, never-refreshed PRs come first, followed by oldest previous
+    refresh timestamp, with ascending PR number as a deterministic tie-breaker.
+    """
+    if decision.is_excluded:
+        tier = 3
+    elif is_zero_check_stalled:
+        tier = 1
+    elif decision.failing_checks:
+        tier = 2
+    else:
+        tier = 0
+    last_refresh = _last_branch_refresh_timestamp(pr, allowed_bot_logins=allowed_bot_logins)
+    if last_refresh is None:
+        return (tier, 0, 0.0, pr.number)
+    return (tier, 1, last_refresh.timestamp(), pr.number)
+
+
 def should_update_stale_branch(
     pr: PullRequestSnapshot,
     decision: AuditDecision,
@@ -1953,20 +2732,36 @@ def should_update_stale_branch(
     cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
     branch_update_client_configured: bool = True,
     recover_stalled: bool = False,
+    auto_recover_stalled: bool = False,
+    stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
 ) -> bool:
     """Return True if an open, non-draft, same-repo, MERGEABLE stale PR should be refreshed via update-branch."""
     if not branch_update_client_configured:
         return False
     if pr.is_draft or pr.is_cross_repository:
         return False
-    if decision.is_duplicate:
+    if decision.is_duplicate or decision.should_close:
         return False
-    is_zero_check_recovery = (
-        recover_stalled
-        and len(pr.check_contexts) == 0
-        and pr.check_contexts_complete
-        and not _has_active_checks(pr.check_contexts)
+    is_manual_zero_check_recovery = is_zero_check_stalled_pr(
+        pr,
+        decision,
+        now=now,
+        grace_minutes=stalled_grace_minutes,
+        recover_stalled=recover_stalled,
+        allow_auto_recover=False,
     )
+    is_auto_zero_check_recovery = (
+        not is_manual_zero_check_recovery
+        and is_zero_check_stalled_pr(
+            pr,
+            decision,
+            now=now,
+            grace_minutes=stalled_grace_minutes,
+            recover_stalled=False,
+            allow_auto_recover=auto_recover_stalled,
+        )
+    )
+    is_zero_check_recovery = is_manual_zero_check_recovery or is_auto_zero_check_recovery
     if is_zero_check_recovery:
         if not decision.is_stale and (pr.behind_by is None or pr.behind_by <= 0):
             return False
@@ -1996,7 +2791,7 @@ def should_update_stale_branch(
         pr,
         allowed_bot_logins=allowed_bot_logins,
         now=now,
-        cooldown_hours=0.0 if is_zero_check_recovery else cooldown_hours,
+        cooldown_hours=0.0 if is_manual_zero_check_recovery else cooldown_hours,
     )
 
 
@@ -2010,7 +2805,7 @@ def should_request_dependabot_rebase(
     use_update_branch: bool = False,
 ) -> bool:
     """Return True if a stale PR should be updated via update-branch or rebased via @dependabot rebase."""
-    if decision.is_duplicate:
+    if decision.is_duplicate or decision.should_close:
         return False
     if use_update_branch:
         return should_update_stale_branch(
@@ -2073,6 +2868,9 @@ def plan_actions(
     use_update_branch: bool = True,
     branch_update_client_configured: bool = True,
     recover_stalled: bool = False,
+    auto_recover_stalled: bool = False,
+    stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
+    local_conflict_check_clean: bool = False,
 ) -> AuditActionPlan:
     """Compute idempotent label, comment, auto-merge, direct-merge, and branch refresh mutations."""
     current_time = _normalize_utc_now(now)
@@ -2086,12 +2884,34 @@ def plan_actions(
     )
 
     current_labels = set(pr.labels)
+    preserve_unknown_merge_conflict = (
+        pr.mergeable.upper() in ("", "UNKNOWN")
+        and not local_conflict_check_clean
+        and LABEL_MERGE_CONFLICT in current_labels
+    )
+    if pr.is_draft:
+        desired_draft_labels = set(decision.desired_labels & DRAFT_MANAGED_LABELS)
+        if preserve_unknown_merge_conflict:
+            desired_draft_labels.add(LABEL_MERGE_CONFLICT)
+        labels_to_add = tuple(sorted(desired_draft_labels - current_labels))
+        labels_to_remove = tuple(
+            sorted((current_labels & DRAFT_MANAGED_LABELS) - desired_draft_labels)
+        )
+        return AuditActionPlan(
+            labels_to_add=labels_to_add,
+            labels_to_remove=labels_to_remove,
+        )
     managed_names = set(MANAGED_LABELS.keys())
 
-    labels_to_add = tuple(sorted(decision.desired_labels - current_labels))
-    labels_to_remove = tuple(
-        sorted((current_labels & managed_names) - decision.desired_labels)
-    )
+    if decision.should_close:
+        labels_to_add = ()
+        labels_to_remove = ()
+    else:
+        labels_to_add = tuple(sorted(decision.desired_labels - current_labels))
+        removable_labels = (current_labels & managed_names) - decision.desired_labels
+        if preserve_unknown_merge_conflict:
+            removable_labels.discard(LABEL_MERGE_CONFLICT)
+        labels_to_remove = tuple(sorted(removable_labels))
 
     existing_bot_comments = [
         c
@@ -2108,7 +2928,8 @@ def plan_actions(
         is not None
     )
     needs_triage_comment = (
-        decision.is_conflicting
+        decision.should_close
+        or decision.is_conflicting
         or decision.is_stale
         or decision.is_excluded
         or decision.is_empty_diff
@@ -2153,6 +2974,8 @@ def plan_actions(
             cooldown_hours=effective_cooldown_hours,
             branch_update_client_configured=branch_update_client_configured,
             recover_stalled=recover_stalled,
+            auto_recover_stalled=auto_recover_stalled,
+            stalled_grace_minutes=stalled_grace_minutes,
         ):
             request_branch_update = True
             branch_update_method = "update-branch"
@@ -2207,6 +3030,29 @@ def plan_actions(
         comment_action = base_comment_action
         comment_body = base_comment_body
 
+    is_explicitly_superseded = (
+        decision.is_duplicate
+        and decision.duplicate_info is not None
+        and decision.duplicate_info.explicitly_superseded
+        and not pr.in_merge_queue
+    )
+    has_duplicate_label_gate = (
+        LABEL_DUPLICATE_PR in decision.desired_labels
+        and not pr.in_merge_queue
+    )
+    cancel_workflow_runs = bool(pr.head_ref_oid) and (
+        decision.should_close
+        or (LABEL_DUPLICATE_PR in labels_to_add and not pr.in_merge_queue)
+        or is_explicitly_superseded
+        or (has_duplicate_label_gate and _has_active_checks(pr.check_contexts))
+        or (
+            pr.files_complete
+            and not pr.changed_files
+            and decision.is_duplicate
+            and _has_active_checks(pr.check_contexts)
+        )
+    )
+
     return AuditActionPlan(
         labels_to_add=labels_to_add,
         labels_to_remove=labels_to_remove,
@@ -2231,6 +3077,9 @@ def plan_actions(
         branch_update_marker=branch_update_marker,
         comment_action_without_branch_update=base_comment_action,
         comment_body_without_branch_update=base_comment_body,
+        close_pr=decision.should_close,
+        close_reason=decision.close_reason,
+        cancel_workflow_runs=cancel_workflow_runs,
     )
 
 
@@ -2299,6 +3148,19 @@ class GitHubClient:
         if isinstance(result, dict) and result.get("errors"):
             raise GitHubGraphQLError(result["errors"])
         return result.get("data") or {}
+
+    def verify_repository_access(self) -> dict[str, Any]:
+        """Read-only preflight; unknown or nonpositive write permission fails closed."""
+        result = self._request_json("GET", f"{self.api_base}/repos/{self.owner}/{self.name}")
+        if not isinstance(result, dict):
+            raise RuntimeError("Unexpected repository verification response.")
+        full_name = result.get("full_name")
+        if not isinstance(full_name, str) or full_name.casefold() != self.repo.casefold():
+            raise RuntimeError("Repository identity did not match the requested repository.")
+        permissions = result.get("permissions")
+        if not isinstance(permissions, dict) or permissions.get("push") is not True:
+            raise RuntimeError("Repository did not report explicit push/write permission.")
+        return result
 
     def _paginate_pr_connection(
         self,
@@ -2369,10 +3231,37 @@ class GitHubClient:
         except RuntimeError:
             return None
 
+    def fetch_workflow_runs_by_status(
+        self,
+        status: str,
+        *,
+        max_pages: int = 5,
+    ) -> list[dict[str, Any]]:
+        """Read-only paginated lookup of repository workflow runs for a given status."""
+        encoded_status = urllib.parse.quote(status, safe="")
+        runs: list[dict[str, Any]] = []
+        for page in range(1, max(1, max_pages) + 1):
+            url = (
+                f"{self.api_base}/repos/{self.repo}/actions/runs"
+                f"?status={encoded_status}&per_page=100&page={page}"
+            )
+            data = self._request_json("GET", url)
+            if not isinstance(data, dict):
+                break
+            page_runs = data.get("workflow_runs")
+            if not isinstance(page_runs, list) or not page_runs:
+                break
+            runs.extend(item for item in page_runs if isinstance(item, dict))
+            total_count = data.get("total_count")
+            if len(page_runs) < 100 or (isinstance(total_count, int) and len(runs) >= total_count):
+                break
+        return runs
+
     def fetch_open_pull_requests(
         self,
         base_branch: str,
         pr_number: int | None = None,
+        skip_compare: bool = False,
     ) -> list[PullRequestSnapshot]:
         snapshots: list[PullRequestSnapshot] = []
         candidates: list[DuplicatePrCandidate] = []
@@ -2391,18 +3280,71 @@ class GitHubClient:
             for node in pr_conn.get("nodes") or []:
                 if not isinstance(node, dict):
                     continue
-                if bool(node.get("isDraft")):
-                    continue
+                is_draft = bool(node.get("isDraft"))
                 number = int(node["number"])
+                title_text = str(node.get("title") or "")
+                if is_draft:
+                    if pr_number is not None and number != pr_number:
+                        continue
+                    pr_id = str(node["id"])
+                    head_oid = str(node.get("headRefOid") or "").strip()
+                    labels = tuple(
+                        str(lbl["name"])
+                        for lbl in ((node.get("labels") or {}).get("nodes") or [])
+                        if isinstance(lbl, dict) and lbl.get("name")
+                    )
+                    behind_by = (
+                        self.fetch_compare_behind_by(base_branch, head_oid)
+                        if head_oid
+                        else None
+                    )
+                    snapshots.append(
+                        PullRequestSnapshot(
+                            node_id=pr_id,
+                            number=number,
+                            title=title_text,
+                            url=str(node.get("url") or ""),
+                            is_draft=True,
+                            is_cross_repository=bool(node.get("isCrossRepository")),
+                            mergeable=str(node.get("mergeable") or "UNKNOWN"),
+                            merge_state_status=str(node.get("mergeStateStatus") or "UNKNOWN"),
+                            base_ref_name=str(node.get("baseRefName") or base_branch),
+                            base_ref_oid=str(node.get("baseRefOid") or ""),
+                            head_ref_name=str(node.get("headRefName") or ""),
+                            head_ref_oid=head_oid,
+                            auto_merge_enabled=node.get("autoMergeRequest") is not None,
+                            in_merge_queue=node.get("mergeQueueEntry") is not None,
+                            labels=labels,
+                            changed_files=(),
+                            files_complete=False,
+                            unresolved_thread_count=0,
+                            threads_complete=False,
+                            check_contexts=(),
+                            comments=(),
+                            behind_by=behind_by,
+                            review_decision="",
+                            latest_reviews=(),
+                            reviews_complete=False,
+                            check_contexts_complete=False,
+                            author_login=str((node.get("author") or {}).get("login") or ""),
+                            replaces_pr_number=None,
+                            updated_at=str(node.get("updatedAt") or ""),
+                            head_commit_committed_at="",
+                        )
+                    )
+                    continue
                 raw_files_conn = node.get("files") or {}
                 raw_file_nodes = raw_files_conn.get("nodes") or []
                 raw_files_complete = not bool(
                     (raw_files_conn.get("pageInfo") or {}).get("hasNextPage")
                 )
+                parsed_replaces = extract_replaces_pr_number(title_text)
+                if parsed_replaces == number:
+                    parsed_replaces = None
                 candidates.append(
                     DuplicatePrCandidate(
                         number=number,
-                        title=str(node.get("title") or ""),
+                        title=title_text,
                         base_ref_name=str(node.get("baseRefName") or base_branch),
                         is_draft=False,
                         in_merge_queue=node.get("mergeQueueEntry") is not None,
@@ -2414,6 +3356,8 @@ class GitHubClient:
                         files_complete=raw_files_complete,
                         mergeable=str(node.get("mergeable") or ""),
                         merge_state_status=str(node.get("mergeStateStatus") or ""),
+                        replaces_pr_number=parsed_replaces,
+                        is_cross_repository=node.get("isCrossRepository") is not False,
                     )
                 )
                 if pr_number is not None and number != pr_number:
@@ -2485,7 +3429,11 @@ class GitHubClient:
                     if isinstance(f, dict) and f.get("path")
                 )
 
-                behind_by = self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None
+                behind_by = (
+                    None
+                    if skip_compare
+                    else (self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None)
+                )
 
                 snapshots.append(
                     PullRequestSnapshot(
@@ -2516,6 +3464,9 @@ class GitHubClient:
                         reviews_complete=reviews_complete,
                         check_contexts_complete=check_contexts_complete,
                         author_login=str((node.get("author") or {}).get("login") or ""),
+                        replaces_pr_number=parsed_replaces,
+                        updated_at=str(node.get("updatedAt") or ""),
+                        head_commit_committed_at=str(latest_commit.get("committedDate") or ""),
                     )
                 )
 
@@ -2625,6 +3576,249 @@ class GitHubClient:
                 "expectedHeadOid": expected_head_oid,
             },
         )
+
+    def fetch_recent_merged_pull_requests(
+        self,
+        base_branch: str,
+        *,
+        max_pages: int = DEFAULT_MERGED_PR_LOOKUP_MAX_PAGES,
+    ) -> list[PullRequestMergeState] | None:
+        """Bounded GraphQL lookup for recently merged PRs targeting base_branch; returns None on failure/truncation."""
+        if not base_branch or max_pages <= 0:
+            return None
+        merged_prs: list[PullRequestMergeState] = []
+        cursor: str | None = None
+        pages = 0
+        while pages < max_pages:
+            try:
+                data = self.graphql(
+                    RECENT_MERGED_PRS_GRAPHQL_QUERY,
+                    {
+                        "owner": self.owner,
+                        "name": self.name,
+                        "baseRefName": base_branch,
+                        "cursor": cursor,
+                    },
+                )
+            except RuntimeError as exc:
+                print(
+                    f"[audit_open_prs] warning: failed to query recently merged PRs for base `{base_branch}`: {exc}",
+                    file=sys.stderr,
+                )
+                return None
+            if not isinstance(data, dict):
+                print(
+                    f"[audit_open_prs] warning: malformed GraphQL response querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            repo_node = data.get("repository")
+            pr_conn = repo_node.get("pullRequests") if isinstance(repo_node, dict) else None
+            if not isinstance(pr_conn, dict):
+                print(
+                    f"[audit_open_prs] warning: missing pullRequests connection querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            nodes = pr_conn.get("nodes")
+            if not isinstance(nodes, list):
+                print(
+                    f"[audit_open_prs] warning: missing nodes list querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            for node in nodes:
+                if not isinstance(node, dict) or node.get("number") is None:
+                    continue
+                number = int(node["number"])
+                if number <= 0 or not bool(node.get("merged")):
+                    continue
+                node_base = str(node.get("baseRefName") or "")
+                if node_base != base_branch:
+                    continue
+                title = str(node.get("title") or "")
+                parsed_replaces = extract_replaces_pr_number(title)
+                if parsed_replaces == number:
+                    parsed_replaces = None
+                merged_prs.append(
+                    PullRequestMergeState(
+                        number=number,
+                        state="MERGED",
+                        merged=True,
+                        base_ref_name=node_base,
+                        merged_at=str(node.get("mergedAt") or ""),
+                        title=title,
+                        replaces_pr_number=parsed_replaces,
+                    )
+                )
+            pages += 1
+            page_info = pr_conn.get("pageInfo")
+            if not isinstance(page_info, dict):
+                print(
+                    f"[audit_open_prs] warning: missing pageInfo querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            has_next = bool(page_info.get("hasNextPage"))
+            end_cursor = page_info.get("endCursor")
+            if not has_next:
+                break
+            if pages < max_pages:
+                if not end_cursor:
+                    print(
+                        f"[audit_open_prs] warning: truncated pagination (missing endCursor) querying recently merged PRs for `{base_branch}`; failing closed.",
+                        file=sys.stderr,
+                    )
+                    return None
+                cursor = str(end_cursor)
+        return merged_prs
+
+    def fetch_pull_request_merge_state(self, pr_number: int) -> PullRequestMergeState | None:
+        """Query GraphQL for a PR's merge state; return None on lookup failure (fail closed)."""
+        if pr_number <= 0:
+            return None
+        try:
+            data = self.graphql(
+                PR_MERGE_STATE_QUERY,
+                {
+                    "owner": self.owner,
+                    "name": self.name,
+                    "number": pr_number,
+                },
+            )
+        except RuntimeError as exc:
+            print(
+                f"[audit_open_prs] warning: failed to query merge state for PR #{pr_number}: {exc}",
+                file=sys.stderr,
+            )
+            return None
+        pr_node = (data.get("repository") or {}).get("pullRequest")
+        if not isinstance(pr_node, dict):
+            return None
+        return PullRequestMergeState(
+            number=int(pr_node.get("number") or pr_number),
+            state=str(pr_node.get("state") or "").upper(),
+            merged=bool(pr_node.get("merged")),
+            base_ref_name=str(pr_node.get("baseRefName") or ""),
+            merged_at=str(pr_node.get("mergedAt") or ""),
+        )
+
+    def fetch_pull_request_mergeability(
+        self,
+        pr_number: int,
+        *,
+        expected_head_oid: str = "",
+    ) -> tuple[str, str] | None:
+        """Re-query GraphQL for a single PR's mergeability; return None on error or head SHA drift."""
+        if pr_number <= 0:
+            return None
+        try:
+            data = self.graphql(
+                PR_MERGEABILITY_QUERY,
+                {
+                    "owner": self.owner,
+                    "name": self.name,
+                    "number": pr_number,
+                },
+            )
+        except RuntimeError as exc:
+            print(
+                f"[audit_open_prs] warning: failed to re-check mergeability for PR #{pr_number}: {exc}",
+                file=sys.stderr,
+            )
+            return None
+        pr_node = (data.get("repository") or {}).get("pullRequest")
+        if not isinstance(pr_node, dict):
+            return None
+        current_head_oid = str(pr_node.get("headRefOid") or "").strip()
+        if expected_head_oid and current_head_oid and current_head_oid != expected_head_oid:
+            return None
+        mergeable = str(pr_node.get("mergeable") or "UNKNOWN").upper()
+        merge_state_status = str(pr_node.get("mergeStateStatus") or "UNKNOWN").upper()
+        return (mergeable, merge_state_status)
+
+    def close_pull_request(self, pull_request_id: str) -> bool:
+        """Close a pull request via GraphQL closePullRequest mutation."""
+        try:
+            self.graphql(
+                CLOSE_PULL_REQUEST_MUTATION,
+                {"pullRequestId": pull_request_id},
+            )
+            return True
+        except RuntimeError as exc:
+            lowered = str(exc).lower()
+            if any(msg in lowered for msg in IGNORABLE_CLOSE_PR_ERRORS):
+                return False
+            raise
+
+    def list_active_pr_workflow_runs(self, head_sha: str) -> list[dict[str, Any]]:
+        """List queued or in-progress pull_request workflow runs for head_sha."""
+        cleaned_sha = str(head_sha or "").strip()
+        if not cleaned_sha:
+            return []
+        encoded_sha = urllib.parse.quote(cleaned_sha, safe="")
+        url = (
+            f"{self.api_base}/repos/{self.repo}/actions/runs"
+            f"?event=pull_request&head_sha={encoded_sha}&per_page=100"
+        )
+        data = self._request_json("GET", url) or {}
+        runs = data.get("workflow_runs") or []
+        active: list[dict[str, Any]] = []
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            event = str(run.get("event") or "").lower()
+            status = str(run.get("status") or "").lower()
+            if event == "pull_request" and status in _ACTIVE_WORKFLOW_RUN_STATUSES:
+                active.append(run)
+        return active
+
+    def cancel_active_pr_workflow_runs(self, pr_number: int, head_sha: str) -> list[int]:
+        """Cancel all queued/in-progress pull_request workflow runs for pr_number/head_sha."""
+        try:
+            active_runs = self.list_active_pr_workflow_runs(head_sha)
+        except RuntimeError as exc:
+            print(
+                f"[audit_open_prs] warning: failed to list workflow runs for PR #{pr_number}: {exc}",
+                file=sys.stderr,
+            )
+            return []
+        cancelled: list[int] = []
+        for run in active_runs:
+            # A SHA can be shared by multiple open PRs. Require an unambiguous
+            # association to this PR and exact head, including the REST response.
+            associated = run.get("pull_requests")
+            if (
+                run.get("head_sha") != head_sha
+                or not isinstance(associated, list)
+                or len(associated) != 1
+                or not isinstance(associated[0], dict)
+                or associated[0].get("number") != pr_number
+                or not isinstance(associated[0].get("head"), dict)
+                or associated[0]["head"].get("sha") != head_sha
+            ):
+                continue
+            run_id = run.get("id")
+            if not isinstance(run_id, int):
+                continue
+            try:
+                self._request_json(
+                    "POST",
+                    f"{self.api_base}/repos/{self.repo}/actions/runs/{run_id}/cancel",
+                )
+            except RuntimeError as exc:
+                status_code = _extract_http_status_code(exc)
+                if status_code in (403, 404, 409):
+                    print(
+                        f"[audit_open_prs] warning: failed to cancel workflow run {run_id} "
+                        f"for PR #{pr_number} (HTTP {status_code}): {exc}",
+                        file=sys.stderr,
+                    )
+                    continue
+                raise
+            else:
+                cancelled.append(run_id)
+        return cancelled
 
     def delete_branch(self, branch: str) -> bool:
         """Delete a non-protected branch via GitHub REST API.
@@ -2930,6 +4124,49 @@ def apply_actions(
             client.disable_auto_merge(pr.node_id)
         executed.append(f"{prefix}disable auto-merge")
 
+    if plan.cancel_workflow_runs and pr.head_ref_oid:
+        head_short = pr.head_ref_oid[:12]
+        if dry_run:
+            executed.append(
+                f"{prefix}cancel active pull_request workflow runs (head={head_short})"
+            )
+        else:
+            cancel_fn = getattr(client, "cancel_active_pr_workflow_runs", None)
+            if callable(cancel_fn):
+                try:
+                    cancelled_ids = cancel_fn(pr.number, pr.head_ref_oid) or []
+                except (RuntimeError, urllib.error.HTTPError) as exc:
+                    status_code = _extract_http_status_code(exc)
+                    if status_code in (403, 404, 409):
+                        print(
+                            f"[audit_open_prs] warning: failed to cancel workflow runs "
+                            f"on PR #{pr.number} (HTTP {status_code}): {exc}",
+                            file=sys.stderr,
+                        )
+                        executed.append(
+                            f"warning: failed to cancel workflow runs (HTTP {status_code})"
+                        )
+                    else:
+                        raise
+                else:
+                    if cancelled_ids:
+                        executed.append(
+                            f"{prefix}cancel workflow runs {list(cancelled_ids)}"
+                        )
+
+    if plan.close_pr:
+        reason_text = plan.close_reason or "superseded"
+        if dry_run:
+            executed.append(f"{prefix}close superseded PR ({reason_text})")
+        else:
+            close_fn = getattr(client, "close_pull_request", None)
+            if callable(close_fn):
+                closed = close_fn(pr.node_id)
+                if closed is not False:
+                    executed.append(f"{prefix}close superseded PR ({reason_text})")
+                else:
+                    executed.append(f"{prefix}skip close superseded PR (already closed)")
+
     if plan.enable_auto_merge:
         if not dry_run:
             try:
@@ -3005,8 +4242,14 @@ def audit_pull_requests(
     recover_stalled: bool = False,
     all_open_prs: Sequence[PullRequestSnapshot | DuplicatePrCandidate] | None = None,
     preserve_duplicate_state: bool = False,
+    close_superseded: bool = True,
+    max_unknown_mergeable_rechecks: int = DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS,
+    auto_recover_stalled_max: int = 0,
+    auto_recover_stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
+    audit_stats: dict[str, int] | None = None,
+    recent_merged_prs: Sequence[PullRequestMergeState] | None = None,
 ) -> list[dict[str, Any]]:
-    """Audit a sequence of open non-draft PRs deterministically."""
+    """Audit a sequence of open non-draft PRs deterministically using a two-pass fair refresh scheduler."""
     effective_max_updates = (
         max_branch_updates if max_branch_updates is not None else max_dependabot_rebases
     )
@@ -3015,6 +4258,10 @@ def audit_pull_requests(
         if branch_update_cooldown_hours is not None
         else dependabot_rebase_cooldown_hours
     )
+    effective_auto_recover_max = max(0, int(auto_recover_stalled_max))
+    effective_unknown_recheck_max = max(0, int(max_unknown_mergeable_rechecks))
+    allow_auto_recover_stalled = effective_auto_recover_max > 0 and not recover_stalled
+
     resolved_policy = sensitive_policy
     policy_error: str | None = None
     if resolved_policy is None:
@@ -3034,39 +4281,122 @@ def audit_pull_requests(
         except Exception as exc:
             policy_error = str(exc) or exc.__class__.__name__
 
-    results: list[dict[str, Any]] = []
     if branch_update_client is None and effective_max_updates > 0:
         print(
             "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
             "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
             file=sys.stderr,
         )
-    duplicate_pool: list[PullRequestSnapshot | DuplicatePrCandidate] = list(pull_requests)
+    duplicate_pool: list[PullRequestSnapshot | DuplicatePrCandidate] = [
+        pr for pr in pull_requests if not pr.is_draft
+    ]
     if all_open_prs:
-        duplicate_pool.extend(all_open_prs)
+        duplicate_pool.extend(
+            item for item in all_open_prs if not getattr(item, "is_draft", False)
+        )
     duplicate_map = detect_duplicate_prs(duplicate_pool)
 
-    rebases_triggered = 0
     git_unshallowed: bool | None = None
     prepared_base_shas: dict[str, str | None] = {}
+    merge_state_cache: dict[int, PullRequestMergeState | None] = {}
+    fetch_merge_state = getattr(client, "fetch_pull_request_merge_state", None)
+    fetch_mergeability = getattr(client, "fetch_pull_request_mergeability", None)
+    fetch_recent_merged = getattr(client, "fetch_recent_merged_pull_requests", None)
+
+    def lookup_merge_state(target_number: int) -> PullRequestMergeState | None:
+        if target_number in merge_state_cache:
+            return merge_state_cache[target_number]
+        if not callable(fetch_merge_state):
+            merge_state_cache[target_number] = None
+            return None
+        state = fetch_merge_state(target_number)
+        merge_state_cache[target_number] = state
+        return state
+
+    effective_preserve_duplicate = preserve_duplicate_state and not all_open_prs
+    inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]] = {}
+    if close_superseded and not effective_preserve_duplicate:
+        base_branches = sorted(
+            {pr.base_ref_name for pr in duplicate_pool if not pr.is_draft and pr.base_ref_name}
+        )
+        for base_branch in base_branches:
+            if recent_merged_prs is not None:
+                merged_for_base: Sequence[PullRequestMergeState] | None = recent_merged_prs
+            elif callable(fetch_recent_merged):
+                try:
+                    merged_for_base = fetch_recent_merged(base_branch)
+                except Exception as exc:
+                    print(
+                        f"[audit_open_prs] warning: failed to fetch recently merged PRs for `{base_branch}`: {exc}",
+                        file=sys.stderr,
+                    )
+                    merged_for_base = None
+            else:
+                merged_for_base = None
+            if merged_for_base is not None:
+                inbound_merged_by_base[base_branch] = build_inbound_merged_replacements(
+                    merged_for_base,
+                    base_branch=base_branch,
+                )
+
+    propagated_merged_map = (
+        propagate_merged_replacements(
+            duplicate_pool,
+            duplicate_map,
+            inbound_merged_by_base,
+            lookup_merge_state=lookup_merge_state,
+        )
+        if close_superseded and not effective_preserve_duplicate
+        else {}
+    )
+
+    def _prepare_git_base_sha(base_ref_name: str) -> tuple[bool, str | None]:
+        nonlocal git_unshallowed
+        if not repo_root:
+            return False, None
+        if git_unshallowed is None:
+            git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
+        if not git_unshallowed:
+            return False, None
+        normalized_base_ref = (base_ref_name or "").strip().removeprefix("refs/heads/")
+        if not normalized_base_ref:
+            return True, None
+        if normalized_base_ref not in prepared_base_shas:
+            prepared_base_shas[normalized_base_ref] = _resolve_base_sha_git(
+                repo_root=repo_root,
+                base_sha="",
+                base_ref=normalized_base_ref,
+                fetch_base_ref=True,
+                context=f"base ref {normalized_base_ref}",
+            )
+        return True, prepared_base_shas[normalized_base_ref]
+
+    # Pass 1: Enrich and classify all open PRs before allocating branch-refresh budget.
+    evaluated: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
+        if pr.is_draft:
+            decision = classify_pr(
+                enriched,
+                required_checks=required_checks,
+                stale_threshold=stale_threshold,
+                sensitive_policy=resolved_policy,
+                policy_error=policy_error,
+            )
+            evaluated.append(
+                {
+                    "pr": enriched,
+                    "duplicate_info": None,
+                    "close_reason": None,
+                    "decision": decision,
+                    "local_conflict_check_clean": False,
+                }
+            )
+            continue
         if repo_root and (pr.behind_by is None or pr.behind_by > 0):
-            if git_unshallowed is None:
-                git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
-            if git_unshallowed:
-                normalized_base_ref = (pr.base_ref_name or "").strip().removeprefix("refs/heads/")
-                resolved_base_sha: str | None = None
-                if normalized_base_ref:
-                    if normalized_base_ref not in prepared_base_shas:
-                        prepared_base_shas[normalized_base_ref] = _resolve_base_sha_git(
-                            repo_root=repo_root,
-                            base_sha="",
-                            base_ref=normalized_base_ref,
-                            fetch_base_ref=True,
-                            context=f"base ref {normalized_base_ref}",
-                        )
-                    resolved_base_sha = prepared_base_shas[normalized_base_ref]
+            git_ready, resolved_base_sha = _prepare_git_base_sha(pr.base_ref_name)
+            first_parent_behind: int | None = None
+            if git_ready:
                 first_parent_behind = count_first_parent_behind_by_git(
                     repo_root=repo_root,
                     base_sha=pr.base_ref_oid,
@@ -3077,27 +4407,55 @@ def audit_pull_requests(
                     resolved_base_sha=resolved_base_sha,
                     fetch_base_ref=False,
                 )
-                if first_parent_behind is not None:
+            if first_parent_behind is not None:
+                enriched = PullRequestSnapshot(
+                    **{**enriched.__dict__, "behind_by": first_parent_behind}
+                )
+            elif (
+                enriched.behind_by is None
+                and pr.head_ref_oid
+                and hasattr(client, "fetch_compare_behind_by")
+            ):
+                fallback_behind = client.fetch_compare_behind_by(
+                    pr.base_ref_name, pr.head_ref_oid
+                )
+                if fallback_behind is not None:
                     enriched = PullRequestSnapshot(
-                        **{**enriched.__dict__, "behind_by": first_parent_behind}
+                        **{**enriched.__dict__, "behind_by": fallback_behind}
                     )
 
+        local_conflict_check_clean = False
+        mergeable_upper = pr.mergeable.upper()
+        merge_state_upper = pr.merge_state_status.upper()
         if (
             repo_root
             and not enriched.conflicting_files
-            and (pr.mergeable.upper() == "CONFLICTING" or pr.merge_state_status.upper() == "DIRTY")
-        ):
-            conflict_files = detect_conflicting_files_git(
-                repo_root=repo_root,
-                base_sha=pr.base_ref_oid,
-                pr_number=pr.number,
-                head_sha=pr.head_ref_oid,
-                base_ref=pr.base_ref_name,
+            and (
+                mergeable_upper == "CONFLICTING"
+                or merge_state_upper == "DIRTY"
+                or mergeable_upper == "UNKNOWN"
             )
-            if conflict_files:
-                enriched = PullRequestSnapshot(
-                    **{**enriched.__dict__, "conflicting_files": conflict_files}
+        ):
+            git_ready, resolved_base_sha = _prepare_git_base_sha(pr.base_ref_name)
+            if git_ready:
+                conflict_files = detect_conflicting_files_git(
+                    repo_root=repo_root,
+                    base_sha=pr.base_ref_oid,
+                    pr_number=pr.number,
+                    head_sha=pr.head_ref_oid,
+                    base_ref=pr.base_ref_name,
+                    ensure_unshallow=False,
+                    resolved_base_sha=resolved_base_sha,
+                    fetch_base_ref=False,
+                    return_none_on_error=True,
                 )
+                if conflict_files is not None:
+                    if conflict_files:
+                        enriched = PullRequestSnapshot(
+                            **{**enriched.__dict__, "conflicting_files": conflict_files}
+                        )
+                    else:
+                        local_conflict_check_clean = True
 
         duplicate_info = duplicate_map.get(enriched.number)
         if (
@@ -3111,6 +4469,17 @@ def audit_pull_requests(
                 preserved_without_siblings=True,
             )
 
+        close_reason = evaluate_superseded_closure(
+            enriched,
+            duplicate_info,
+            lookup_merge_state,
+            close_superseded=close_superseded,
+            allowed_bot_logins=allowed_bot_logins,
+            preserve_duplicate_state=effective_preserve_duplicate,
+            inbound_merged_replacements=inbound_merged_by_base.get(enriched.base_ref_name),
+            propagated_merged_replacement=propagated_merged_map.get(enriched.number),
+        )
+
         decision = classify_pr(
             enriched,
             required_checks=required_checks,
@@ -3118,21 +4487,240 @@ def audit_pull_requests(
             sensitive_policy=resolved_policy,
             policy_error=policy_error,
             duplicate_info=duplicate_info,
+            close_reason=close_reason,
         )
-        use_update_branch = dependabot_rebase_client is None
+        evaluated.append(
+            {
+                "pr": enriched,
+                "duplicate_info": duplicate_info,
+                "close_reason": close_reason,
+                "decision": decision,
+                "local_conflict_check_clean": local_conflict_check_clean,
+            }
+        )
+
+    use_update_branch = dependabot_rebase_client is None
+
+    def _is_unknown_recheck_candidate(entry: dict[str, Any]) -> bool:
+        pr_item: PullRequestSnapshot = entry["pr"]
+        dec: AuditDecision = entry["decision"]
+        if pr_item.is_draft or pr_item.is_cross_repository:
+            return False
+        if dec.is_duplicate or dec.should_close or dec.is_conflicting:
+            return False
+        if pr_item.mergeable.upper() != "UNKNOWN" or pr_item.merge_state_status.upper() == "DIRTY":
+            return False
+        if (
+            _has_active_checks(pr_item.check_contexts)
+            or dec.active_pending_checks
+            or pr_item.in_merge_queue
+            or not pr_item.check_contexts_complete
+            or dec.should_direct_merge
+            or not pr_item.head_ref_oid
+        ):
+            return False
+        return True
+
+    # Pass 2a: Bounded read-only single-PR mergeability re-check for prioritized UNKNOWN PRs.
+    unknown_rechecked = 0
+    if (
+        effective_unknown_recheck_max > 0
+        and callable(fetch_mergeability)
+    ):
+        unknown_candidates = [entry for entry in evaluated if _is_unknown_recheck_candidate(entry)]
+        unknown_candidates.sort(
+            key=lambda entry: branch_refresh_priority_key(
+                entry["pr"],
+                entry["decision"],
+                allowed_bot_logins=allowed_bot_logins,
+                is_zero_check_stalled=is_zero_check_stalled_pr(
+                    entry["pr"],
+                    entry["decision"],
+                    now=now,
+                    grace_minutes=auto_recover_stalled_grace_minutes,
+                    recover_stalled=recover_stalled,
+                    allow_auto_recover=allow_auto_recover_stalled,
+                ),
+            )
+        )
+        for entry in unknown_candidates[:effective_unknown_recheck_max]:
+            pr_item = entry["pr"]
+            unknown_rechecked += 1
+            try:
+                rechecked = fetch_mergeability(
+                    pr_item.number,
+                    expected_head_oid=pr_item.head_ref_oid,
+                )
+            except TypeError:
+                rechecked = fetch_mergeability(pr_item.number)
+            except Exception as exc:
+                print(
+                    f"[audit_open_prs] warning: mergeability re-check failed for PR #{pr_item.number}: {exc}",
+                    file=sys.stderr,
+                )
+                rechecked = None
+            if (
+                isinstance(rechecked, tuple)
+                and len(rechecked) == 2
+                and str(rechecked[0] or "").upper() != "UNKNOWN"
+            ):
+                new_mergeable = str(rechecked[0]).upper()
+                new_merge_state = str(rechecked[1] or pr_item.merge_state_status).upper()
+                updated_pr = PullRequestSnapshot(
+                    **{
+                        **pr_item.__dict__,
+                        "mergeable": new_mergeable,
+                        "merge_state_status": new_merge_state,
+                    }
+                )
+                if (
+                    repo_root
+                    and not updated_pr.conflicting_files
+                    and (new_mergeable == "CONFLICTING" or new_merge_state == "DIRTY")
+                ):
+                    git_ready, resolved_base_sha = _prepare_git_base_sha(
+                        updated_pr.base_ref_name
+                    )
+                    if git_ready:
+                        conflict_files = detect_conflicting_files_git(
+                            repo_root=repo_root,
+                            base_sha=updated_pr.base_ref_oid,
+                            pr_number=updated_pr.number,
+                            head_sha=updated_pr.head_ref_oid,
+                            base_ref=updated_pr.base_ref_name,
+                            ensure_unshallow=False,
+                            resolved_base_sha=resolved_base_sha,
+                            fetch_base_ref=False,
+                            return_none_on_error=True,
+                        )
+                        if conflict_files:
+                            updated_pr = PullRequestSnapshot(
+                                **{**updated_pr.__dict__, "conflicting_files": conflict_files}
+                            )
+                            entry["local_conflict_check_clean"] = False
+                entry["pr"] = updated_pr
+                entry["decision"] = classify_pr(
+                    updated_pr,
+                    required_checks=required_checks,
+                    stale_threshold=stale_threshold,
+                    sensitive_policy=resolved_policy,
+                    policy_error=policy_error,
+                    duplicate_info=entry["duplicate_info"],
+                    close_reason=entry["close_reason"],
+                )
+
+    # Pass 2b: Identify refresh-eligible candidates and rank by readiness tier & recency fairness.
+    stale_skipped_missing_token = 0
+    stale_skipped_cap = 0
+    refresh_candidates: list[tuple[tuple[int, int, float, int], bool, dict[str, Any]]] = []
+    non_refresh_entries: list[dict[str, Any]] = []
+
+    for entry in evaluated:
+        pr_item = entry["pr"]
+        dec = entry["decision"]
+        is_manual_stalled = is_zero_check_stalled_pr(
+            pr_item,
+            dec,
+            now=now,
+            grace_minutes=auto_recover_stalled_grace_minutes,
+            recover_stalled=recover_stalled,
+            allow_auto_recover=False,
+        )
+        is_auto_stalled = not is_manual_stalled and is_zero_check_stalled_pr(
+            pr_item,
+            dec,
+            now=now,
+            grace_minutes=auto_recover_stalled_grace_minutes,
+            recover_stalled=False,
+            allow_auto_recover=allow_auto_recover_stalled,
+        )
+        is_stalled_any = is_manual_stalled or is_auto_stalled
+
+        dependabot_comment_eligible = (
+            not use_update_branch
+            and is_dependabot_author(pr_item.author_login)
+            and should_request_dependabot_rebase(
+                pr_item,
+                dec,
+                allowed_bot_logins=allowed_bot_logins,
+                now=now,
+                cooldown_hours=effective_cooldown_hours,
+                use_update_branch=False,
+            )
+        )
+        update_branch_eligible = should_update_stale_branch(
+            pr_item,
+            dec,
+            allowed_bot_logins=allowed_bot_logins,
+            now=now,
+            cooldown_hours=effective_cooldown_hours,
+            branch_update_client_configured=branch_update_client is not None,
+            recover_stalled=recover_stalled,
+            auto_recover_stalled=allow_auto_recover_stalled,
+            stalled_grace_minutes=auto_recover_stalled_grace_minutes,
+        )
+        if not dependabot_comment_eligible and not update_branch_eligible:
+            if branch_update_client is None and effective_max_updates > 0:
+                would_update = should_update_stale_branch(
+                    pr_item,
+                    dec,
+                    allowed_bot_logins=allowed_bot_logins,
+                    now=now,
+                    cooldown_hours=effective_cooldown_hours,
+                    branch_update_client_configured=True,
+                    recover_stalled=recover_stalled,
+                    auto_recover_stalled=allow_auto_recover_stalled,
+                    stalled_grace_minutes=auto_recover_stalled_grace_minutes,
+                )
+                would_update_if_resolved = (
+                    _is_unknown_recheck_candidate(entry)
+                    and (is_stalled_any or (dec.is_stale and not dec.pending_checks))
+                    and not _is_branch_refresh_suppressed(
+                        pr_item,
+                        allowed_bot_logins=allowed_bot_logins,
+                        now=now,
+                        cooldown_hours=0.0 if is_manual_stalled else effective_cooldown_hours,
+                    )
+                )
+                if would_update or would_update_if_resolved:
+                    stale_skipped_missing_token += 1
+            non_refresh_entries.append(entry)
+        else:
+            priority_key = branch_refresh_priority_key(
+                pr_item,
+                dec,
+                allowed_bot_logins=allowed_bot_logins,
+                is_zero_check_stalled=is_stalled_any,
+            )
+            refresh_candidates.append((priority_key, is_auto_stalled, entry))
+
+    refresh_candidates.sort(key=lambda item: item[0])
+
+    results: list[dict[str, Any]] = []
+    rebases_triggered = 0
+    auto_stalled_recovered = 0
+
+    def _process_entry(
+        entry: dict[str, Any],
+        *,
+        allow_refresh: bool,
+        allow_auto_recover_for_entry: bool,
+    ) -> tuple[dict[str, Any], bool]:
+        enriched: PullRequestSnapshot = entry["pr"]
+        decision: AuditDecision = entry["decision"]
         plan = plan_actions(
             enriched,
             decision,
             allowed_bot_logins=allowed_bot_logins,
-            allow_branch_update=(
-                effective_max_updates > 0
-                and rebases_triggered < effective_max_updates
-            ),
+            allow_branch_update=allow_refresh,
             now=now,
             branch_update_cooldown_hours=effective_cooldown_hours,
             use_update_branch=use_update_branch,
             branch_update_client_configured=branch_update_client is not None,
             recover_stalled=recover_stalled,
+            auto_recover_stalled=allow_auto_recover_for_entry,
+            stalled_grace_minutes=auto_recover_stalled_grace_minutes,
+            local_conflict_check_clean=bool(entry.get("local_conflict_check_clean", False)),
         )
         error_message: str | None = None
         try:
@@ -3184,8 +4772,6 @@ def audit_pull_requests(
                 f"{DEPENDABOT_REBASE_REJECTION_PHRASE}"
             )
             branch_update_applied = False
-        if branch_update_applied:
-            rebases_triggered += 1
         if direct_merge_skipped:
             auto_merge_action = "skip-merge"
         elif plan.direct_merge or direct_merge_executed:
@@ -3199,60 +4785,109 @@ def audit_pull_requests(
         else:
             auto_merge_action = "none"
 
-        results.append(
-            {
-                "number": enriched.number,
-                "title": enriched.title,
-                "classification": decision.classification,
-                "behind_by": decision.behind_by,
-                "desired_labels": sorted(decision.desired_labels),
-                "conflicting_files": list(decision.conflicting_files),
-                "protected_paths": list(decision.protected_paths),
-                "failing_checks": list(decision.failing_checks),
-                "pending_checks": list(decision.pending_checks),
-                "missing_checks": list(decision.missing_checks),
-                "unresolved_threads": decision.unresolved_thread_count,
-                "review_decision": decision.review_decision,
-                "changes_requested_by": list(decision.changes_requested_by),
-                "waiting_reasons": list(decision.waiting_reasons),
-                "auto_merge_action": auto_merge_action,
-                "enable_auto_merge": (
-                    plan.enable_auto_merge
-                    and not auto_merge_skipped
-                    and not direct_merge_executed
-                    and not direct_merge_skipped
-                    and error_message is None
-                ),
-                "disable_auto_merge": plan.disable_auto_merge,
-                "direct_merge": (
-                    (plan.direct_merge or direct_merge_executed)
-                    and not direct_merge_skipped
-                    and error_message is None
-                ),
-                "branch_updated": branch_update_applied,
-                "dependabot_rebase": (
-                    branch_update_applied and is_dependabot_author(enriched.author_login)
-                ),
-                "is_duplicate": decision.is_duplicate,
-                "duplicate_of": (
-                    decision.duplicate_info.canonical_pr_number
-                    if decision.duplicate_info is not None
-                    else None
-                ),
-                "duplicate_siblings": (
-                    list(decision.duplicate_info.sibling_pr_numbers)
-                    if decision.duplicate_info is not None
-                    else []
-                ),
-                "duplicate_reason": (
-                    format_duplicate_match_reason(decision.duplicate_info)
-                    if decision.duplicate_info is not None
-                    else None
-                ),
-                "actions": actions,
-                "error": error_message,
-            }
+        result_item = {
+            "number": enriched.number,
+            "title": enriched.title,
+            "is_draft": enriched.is_draft,
+            "head_ref_name": enriched.head_ref_name,
+            "classification": decision.classification,
+            "behind_by": decision.behind_by,
+            "desired_labels": sorted(decision.desired_labels),
+            "conflicting_files": list(decision.conflicting_files),
+            "protected_paths": list(decision.protected_paths),
+            "failing_checks": list(decision.failing_checks),
+            "pending_checks": list(decision.pending_checks),
+            "missing_checks": list(decision.missing_checks),
+            "unresolved_threads": decision.unresolved_thread_count,
+            "review_decision": decision.review_decision,
+            "changes_requested_by": list(decision.changes_requested_by),
+            "waiting_reasons": list(decision.waiting_reasons),
+            "auto_merge_action": auto_merge_action,
+            "enable_auto_merge": (
+                plan.enable_auto_merge
+                and not auto_merge_skipped
+                and not direct_merge_executed
+                and not direct_merge_skipped
+                and error_message is None
+            ),
+            "disable_auto_merge": plan.disable_auto_merge,
+            "direct_merge": (
+                (plan.direct_merge or direct_merge_executed)
+                and not direct_merge_skipped
+                and error_message is None
+            ),
+            "branch_updated": branch_update_applied,
+            "dependabot_rebase": (
+                branch_update_applied and is_dependabot_author(enriched.author_login)
+            ),
+            "is_duplicate": decision.is_duplicate,
+            "duplicate_of": (
+                decision.duplicate_info.canonical_pr_number
+                if decision.duplicate_info is not None
+                else None
+            ),
+            "duplicate_siblings": (
+                list(decision.duplicate_info.sibling_pr_numbers)
+                if decision.duplicate_info is not None
+                else []
+            ),
+            "duplicate_reason": (
+                format_duplicate_match_reason(decision.duplicate_info)
+                if decision.duplicate_info is not None
+                else None
+            ),
+            "should_close": decision.should_close,
+            "closed": (
+                plan.close_pr
+                and error_message is None
+                and any(
+                    action.startswith("close superseded PR")
+                    or action.startswith("[dry-run] close superseded PR")
+                    for action in actions
+                )
+            ),
+            "close_reason": decision.close_reason,
+            "actions": actions,
+            "error": error_message,
+        }
+        return result_item, branch_update_applied
+
+    for _priority_key, is_auto_stalled, entry in refresh_candidates:
+        under_total_cap = effective_max_updates > 0 and rebases_triggered < effective_max_updates
+        under_auto_stalled_cap = (
+            not is_auto_stalled or auto_stalled_recovered < effective_auto_recover_max
         )
+        allow_refresh = under_total_cap and under_auto_stalled_cap
+        if not allow_refresh:
+            stale_skipped_cap += 1
+        result_item, branch_update_applied = _process_entry(
+            entry,
+            allow_refresh=allow_refresh,
+            allow_auto_recover_for_entry=allow_refresh and is_auto_stalled,
+        )
+        if branch_update_applied:
+            rebases_triggered += 1
+            if is_auto_stalled:
+                auto_stalled_recovered += 1
+        results.append(result_item)
+
+    for entry in non_refresh_entries:
+        result_item, _ = _process_entry(
+            entry,
+            allow_refresh=False,
+            allow_auto_recover_for_entry=False,
+        )
+        results.append(result_item)
+
+    results.sort(key=lambda item: item["number"])
+
+    if audit_stats is not None:
+        audit_stats["branch_updates_triggered"] = rebases_triggered
+        audit_stats["stale_skipped_missing_token"] = stale_skipped_missing_token
+        audit_stats["stale_skipped_cap"] = stale_skipped_cap
+        audit_stats["unknown_mergeable_rechecked"] = unknown_rechecked
+        audit_stats["auto_stalled_recovered"] = auto_stalled_recovered
+
     return results
 
 
@@ -3261,75 +4896,378 @@ def _sanitize_markdown_cell(text: str) -> str:
     return " ".join(text.splitlines()).replace("|", "\\|").strip()
 
 
+def _format_token_source_label(
+    branch_update_token_configured: bool,
+    branch_update_token_source: str | None,
+) -> str:
+    if not branch_update_token_configured:
+        return "unset"
+    cleaned = str(branch_update_token_source or "").strip()
+    lowered = cleaned.lower()
+    if lowered in ("github-app", "app", "app-token", "github app", "github app installation token"):
+        return "GitHub App installation token"
+    if cleaned and lowered != "unset":
+        return cleaned
+    return "BRANCH_UPDATE_TOKEN"
+
+
+def _normalize_credential_slot_status(
+    raw_status: str | None,
+    *,
+    is_active: bool,
+) -> str:
+    if is_active:
+        return "active"
+    cleaned = str(raw_status or "").strip().lower()
+    if cleaned in ("active", "configured", "verification-failed", "unset"):
+        return cleaned
+    return "unset"
+
+
+def format_refresh_credential_readiness(
+    *,
+    branch_update_token_configured: bool,
+    branch_update_token_source: str | None = None,
+    stale_skipped_missing_token: int | None = None,
+    require_branch_update_token: bool = False,
+    app_credential_status: str | None = None,
+    branch_update_token_status: str | None = None,
+    pr_automation_token_status: str | None = None,
+) -> list[str]:
+    """Render a non-destructive refresh-credential readiness checklist for GITHUB_STEP_SUMMARY."""
+    cleaned_source = str(branch_update_token_source or "").strip().lower()
+    app_active = branch_update_token_configured and cleaned_source in (
+        "github-app",
+        "app",
+        "app-token",
+        "github app",
+        "github app installation token",
+    )
+    pat_active = branch_update_token_configured and (
+        cleaned_source == "branch_update_token" or (not app_active and cleaned_source != "pr_automation_token")
+    )
+    automation_active = branch_update_token_configured and cleaned_source == "pr_automation_token"
+
+    app_status = _normalize_credential_slot_status(app_credential_status, is_active=app_active)
+    pat_status = _normalize_credential_slot_status(branch_update_token_status, is_active=pat_active)
+    automation_status = _normalize_credential_slot_status(
+        pr_automation_token_status,
+        is_active=automation_active,
+    )
+    strict_mode_label = (
+        "enabled (`PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true`)"
+        if require_branch_update_token
+        else "disabled (non-blocking; `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false`)"
+    )
+
+    lines = [
+        "### Refresh Credential Readiness",
+        "",
+        "| Credential Slot | Priority | Status |",
+        "| --- | --- | --- |",
+        f"| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `{app_status}` |",
+        f"| `BRANCH_UPDATE_TOKEN` | 2 (Fine-grained PAT fallback) | `{pat_status}` |",
+        f"| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `{automation_status}` |",
+        "",
+        f"- **Strict token enforcement**: {strict_mode_label}",
+    ]
+    if stale_skipped_missing_token is not None:
+        lines.append(
+            f"- **Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **{stale_skipped_missing_token}**"
+        )
+    if not branch_update_token_configured:
+        lines.extend(
+            [
+                "- **Onboarding checklist (`docs/AUTO-PUBLISH.md`)**:",
+                "  1. Create or install a repository-scoped GitHub App with **Contents: Read and write** and **Pull requests: Read and write**.",
+                "  2. Configure repository variable/secret `PR_AUDIT_APP_ID` and repository secret `PR_AUDIT_APP_PRIVATE_KEY` (or PAT fallback `BRANCH_UPDATE_TOKEN` / `PR_AUTOMATION_TOKEN`).",
+                "  3. Run **Actions → PR Conflict & Merge Queue Audit → Run workflow** on `main` with `dry_run: true` to verify `--verify-refresh-token`.",
+                "  4. Optionally set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true` once verified.",
+            ]
+        )
+    lines.append("")
+    return lines
+
+
+def collect_dynamic_queue_telemetry(
+    client: Any,
+    *,
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+) -> DynamicQueueTelemetry | None:
+    """Collect read-only, fail-open Actions queue counts for ``dynamic/*`` workflows."""
+    if not hasattr(client, "fetch_workflow_runs_by_status"):
+        return None
+    threshold = max(0, int(warning_threshold))
+    try:
+        queued_runs = client.fetch_workflow_runs_by_status("queued")
+        in_progress_runs = client.fetch_workflow_runs_by_status("in_progress")
+    except Exception as exc:
+        print(
+            f"[audit_open_prs] warning: dynamic queue telemetry lookup failed (failing open): {exc}",
+            file=sys.stderr,
+        )
+        return DynamicQueueTelemetry(
+            total_queued=0,
+            dynamic_queued=0,
+            total_in_progress=0,
+            dynamic_in_progress=0,
+            warning_threshold=threshold,
+            error=str(exc),
+        )
+
+    dynamic_queued = 0
+    queued_by_path: dict[str, int] = {}
+    for run in queued_runs:
+        if not isinstance(run, dict):
+            continue
+        path = str(run.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_queued += 1
+            queued_by_path[path] = queued_by_path.get(path, 0) + 1
+
+    dynamic_in_progress = 0
+    for run in in_progress_runs:
+        if not isinstance(run, dict):
+            continue
+        path = str(run.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_in_progress += 1
+
+    return DynamicQueueTelemetry(
+        total_queued=len(queued_runs),
+        dynamic_queued=dynamic_queued,
+        total_in_progress=len(in_progress_runs),
+        dynamic_in_progress=dynamic_in_progress,
+        dynamic_queued_by_path=tuple(
+            sorted(queued_by_path.items(), key=lambda pair: (-pair[1], pair[0]))
+        ),
+        warning_threshold=threshold,
+    )
+
+
+def format_dynamic_queue_telemetry(telemetry: DynamicQueueTelemetry) -> list[str]:
+    """Render a read-only Actions dynamic-workflow queue-health section for GITHUB_STEP_SUMMARY."""
+    lines = ["### Actions Queue Health (`dynamic/*` Workflows)", ""]
+    if telemetry.error is not None:
+        lines.extend(
+            [
+                f"- **Status**: `unavailable (fail-open)` — {_sanitize_markdown_cell(telemetry.error)}",
+                "",
+            ]
+        )
+        return lines
+
+    status_label = "WARNING (queue saturated)" if telemetry.queue_saturated else "OK"
+    lines.extend(
+        [
+            f"- **Status**: `{status_label}` (warning threshold: `> {telemetry.warning_threshold}` queued `dynamic/*` runs)",
+            f"- **Queued runs**: **{telemetry.dynamic_queued}** `dynamic/*` of **{telemetry.total_queued}** total",
+            f"- **In-progress runs**: **{telemetry.dynamic_in_progress}** `dynamic/*` of **{telemetry.total_in_progress}** total",
+        ]
+    )
+    if telemetry.dynamic_queued_by_path:
+        breakdown = ", ".join(
+            f"`{_sanitize_markdown_cell(path)}`: {count}"
+            for path, count in telemetry.dynamic_queued_by_path
+        )
+        lines.append(f"- **Queued `dynamic/*` breakdown**: {breakdown}")
+    if telemetry.queue_saturated:
+        lines.extend(
+            [
+                "",
+                (
+                    f"> **WARNING**: **{telemetry.dynamic_queued}** queued `dynamic/*` workflow run(s) "
+                    f"exceed the saturation threshold (`{telemetry.warning_threshold}`). "
+                    f"Disable GitHub Default Setup toggles per `{CUTOVER_RUNBOOK_PATH}` and run "
+                    f"`{DRAIN_WORKFLOW_PATH}` (`workflow_dispatch`, dry-run first) to clear the backlog."
+                ),
+            ]
+        )
+    lines.append("")
+    return lines
+
+
 def format_step_summary(
     results: Sequence[dict[str, Any]],
     dry_run: bool,
     *,
     branch_update_token_configured: bool = True,
+    branch_update_token_source: str | None = None,
+    max_branch_updates: int | None = None,
+    stale_skipped_missing_token: int | None = None,
+    stale_skipped_cap: int | None = None,
+    unknown_mergeable_rechecked: int | None = None,
+    require_branch_update_token: bool = False,
+    app_credential_status: str | None = None,
+    branch_update_token_status: str | None = None,
+    pr_automation_token_status: str | None = None,
+    dynamic_queue_telemetry: DynamicQueueTelemetry | None = None,
 ) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
+    non_draft_results = [item for item in results if not item.get("is_draft")]
+    draft_results = [item for item in results if item.get("is_draft")]
     error_count = sum(1 for item in results if item.get("error"))
+    refreshes_triggered = sum(1 for item in non_draft_results if item.get("branch_updated"))
+    token_source_label = _format_token_source_label(
+        branch_update_token_configured,
+        branch_update_token_source,
+    )
+    budget_text = (
+        f"**{refreshes_triggered} / {max_branch_updates}**"
+        if max_branch_updates is not None
+        else f"**{refreshes_triggered}**"
+    )
     lines = [
         f"## PR Conflict & Merge Queue Audit ({mode})",
         "",
-        f"Audited **{len(results)}** open non-draft pull request(s).",
+        f"Audited **{len(non_draft_results)}** open non-draft pull request(s).",
         "",
+        f"- **Refresh token source**: `{token_source_label}`",
+        f"- **Branch refreshes triggered**: {budget_text}",
     ]
-    if not branch_update_token_configured:
+    if stale_skipped_missing_token is not None:
         lines.append(
-            "> **Warning**: `BRANCH_UPDATE_TOKEN` is unset; automated `update-branch` refreshes "
-            "were skipped (fail-closed guardrail to prevent `GITHUB_TOKEN` from suppressing "
-            "`pull_request` workflows)."
+            f"- **Stale PRs skipped (missing refresh credentials)**: **{stale_skipped_missing_token}**"
+        )
+    if stale_skipped_cap is not None:
+        lines.append(
+            f"- **Stale PRs skipped (per-run refresh cap)**: **{stale_skipped_cap}**"
+        )
+    if unknown_mergeable_rechecked:
+        lines.append(
+            f"- **`UNKNOWN` mergeability re-checked**: **{unknown_mergeable_rechecked}**"
+        )
+    lines.append("")
+    if not branch_update_token_configured:
+        skipped_clause = (
+            f" ({stale_skipped_missing_token} eligible stale PR(s) skipped)"
+            if stale_skipped_missing_token is not None
+            else ""
+        )
+        lines.append(
+            f"> **Warning**: `BRANCH_UPDATE_TOKEN` is unset; automated `update-branch` refreshes "
+            f"were skipped{skipped_clause} (fail-closed guardrail to prevent `GITHUB_TOKEN` from suppressing "
+            "`pull_request` workflows). Configure `PR_AUDIT_APP_ID` + `PR_AUDIT_APP_PRIVATE_KEY` "
+            "(recommended), `BRANCH_UPDATE_TOKEN`, or `PR_AUTOMATION_TOKEN` (see `docs/AUTO-PUBLISH.md`)."
         )
         lines.append("")
+    lines.extend(
+        format_refresh_credential_readiness(
+            branch_update_token_configured=branch_update_token_configured,
+            branch_update_token_source=branch_update_token_source,
+            stale_skipped_missing_token=stale_skipped_missing_token,
+            require_branch_update_token=require_branch_update_token,
+            app_credential_status=app_credential_status,
+            branch_update_token_status=branch_update_token_status,
+            pr_automation_token_status=pr_automation_token_status,
+        )
+    )
+    if dynamic_queue_telemetry is not None:
+        lines.extend(format_dynamic_queue_telemetry(dynamic_queue_telemetry))
     if error_count:
         lines.append(
             f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
         )
         lines.append("")
-    if not results:
+    if not non_draft_results:
         lines.append("No open non-draft pull requests found.")
-        return "\n".join(lines) + "\n"
-
-    lines.extend(
-        [
-            "| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |",
-            "| --- | --- | ---: | --- | --- | --- |",
+    else:
+        lines.extend(
+            [
+                "| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |",
+                "| --- | --- | ---: | --- | --- | --- |",
+            ]
+        )
+        for item in non_draft_results:
+            behind = "—" if item["behind_by"] is None else str(item["behind_by"])
+            auto_merge_raw = item.get("auto_merge_action", "none")
+            auto_merge = (
+                f"`{auto_merge_raw}`"
+                if auto_merge_raw in ("enable", "disable", "skip", "direct-merge", "skip-merge")
+                else "—"
+            )
+            labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
+            actions = (
+                "; ".join(_sanitize_markdown_cell(str(action)) for action in item["actions"])
+                or "no changes"
+            )
+            lines.append(
+                f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
+            )
+        duplicate_items = [item for item in non_draft_results if item.get("is_duplicate")]
+        if duplicate_items:
+            lines.extend(["", "### Duplicate Pull Requests", ""])
+            for item in duplicate_items:
+                canonical = item.get("duplicate_of")
+                reason = _sanitize_markdown_cell(str(item.get("duplicate_reason") or ""))
+                if canonical is not None:
+                    reason_suffix = f" ({reason})" if reason else ""
+                    lines.append(
+                        f"- PR #{item['number']} duplicates canonical PR #{canonical}{reason_suffix}"
+                    )
+                else:
+                    reason_suffix = f" ({reason})" if reason else ""
+                    lines.append(
+                        f"- PR #{item['number']} has a possible duplicate requiring review{reason_suffix}"
+                    )
+        closed_items = [item for item in non_draft_results if item.get("should_close")]
+        if closed_items:
+            heading = (
+                "### Superseded Pull Requests Flagged for Closure (Dry-Run)"
+                if dry_run
+                else "### Superseded Pull Requests Auto-Closed"
+            )
+            lines.extend(["", heading, ""])
+            for item in closed_items:
+                reason = _sanitize_markdown_cell(str(item.get("close_reason") or "superseded"))
+                lines.append(f"- PR #{item['number']}: {reason}")
+    if draft_results:
+        conflicting_drafts = [
+            item
+            for item in draft_results
+            if item.get("classification") == "conflicting"
+            or LABEL_MERGE_CONFLICT in (item.get("desired_labels") or ())
         ]
-    )
-    for item in results:
-        behind = "—" if item["behind_by"] is None else str(item["behind_by"])
-        auto_merge_raw = item.get("auto_merge_action", "none")
-        auto_merge = (
-            f"`{auto_merge_raw}`"
-            if auto_merge_raw in ("enable", "disable", "skip", "direct-merge", "skip-merge")
-            else "—"
+        stale_drafts = [
+            item
+            for item in draft_results
+            if LABEL_STALE_BRANCH in (item.get("desired_labels") or ())
+        ]
+        prefix_counts: dict[str, dict[str, int]] = {}
+        for item in draft_results:
+            head_ref = str(item.get("head_ref_name") or "").strip()
+            prefix = f"{head_ref.split('/', 1)[0]}/" if "/" in head_ref else "(no prefix)"
+            bucket = prefix_counts.setdefault(prefix, {"total": 0, "conflicting": 0, "stale": 0})
+            bucket["total"] += 1
+            desired = item.get("desired_labels") or ()
+            if item.get("classification") == "conflicting" or LABEL_MERGE_CONFLICT in desired:
+                bucket["conflicting"] += 1
+            if LABEL_STALE_BRANCH in desired:
+                bucket["stale"] += 1
+        lines.extend(
+            [
+                "",
+                "### Draft Pull Requests",
+                "",
+                f"- **Total open drafts**: **{len(draft_results)}**",
+                f"- **Conflicting drafts (`{LABEL_MERGE_CONFLICT}`)**: **{len(conflicting_drafts)}**",
+                f"- **Stale drafts (`{LABEL_STALE_BRANCH}`)**: **{len(stale_drafts)}**",
+                "",
+                "| Branch Prefix | Total Drafts | Conflicting | Stale |",
+                "| --- | ---: | ---: | ---: |",
+            ]
         )
-        labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
-        actions = (
-            "; ".join(_sanitize_markdown_cell(str(action)) for action in item["actions"])
-            or "no changes"
-        )
-        lines.append(
-            f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
-        )
-    duplicate_items = [item for item in results if item.get("is_duplicate")]
-    if duplicate_items:
-        lines.extend(["", "### Duplicate Pull Requests", ""])
-        for item in duplicate_items:
-            canonical = item.get("duplicate_of")
-            reason = _sanitize_markdown_cell(str(item.get("duplicate_reason") or ""))
-            if canonical is not None:
-                reason_suffix = f" ({reason})" if reason else ""
-                lines.append(
-                    f"- PR #{item['number']} duplicates canonical PR #{canonical}{reason_suffix}"
-                )
-            else:
-                reason_suffix = f" ({reason})" if reason else ""
-                lines.append(
-                    f"- PR #{item['number']} marked as `{LABEL_DUPLICATE_PR}`{reason_suffix}"
-                )
+        for prefix, counts in sorted(
+            prefix_counts.items(),
+            key=lambda pair: (-pair[1]["total"], pair[0]),
+        ):
+            lines.append(
+                f"| `{_sanitize_markdown_cell(prefix)}` | {counts['total']} | {counts['conflicting']} | {counts['stale']} |"
+            )
+        if conflicting_drafts:
+            pr_refs = ", ".join(f"#{item['number']}" for item in conflicting_drafts)
+            lines.extend(["", f"- **Conflicting draft PRs**: {pr_refs}"])
     return "\n".join(lines) + "\n"
 
 
@@ -3410,9 +5348,85 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--auto-recover-stalled-max",
+        type=int,
+        default=0,
+        help=(
+            "Maximum automatic zero-check stall recovery refreshes per run when a PR has zero "
+            "check contexts beyond the grace window (default: 0; scheduled runs pass 3)."
+        ),
+    )
+    parser.add_argument(
+        "--auto-recover-stalled-grace-minutes",
+        type=float,
+        default=DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
+        help=(
+            "Minimum age in minutes before a zero-check PR qualifies for automatic recovery "
+            f"(default: {DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES:g})."
+        ),
+    )
+    parser.add_argument(
+        "--max-unknown-mergeable-rechecks",
+        type=int,
+        default=DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS,
+        help=(
+            "Maximum single-PR mergeability re-checks per run for stale PRs reporting mergeable=UNKNOWN "
+            f"(default: {DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS}; 0 disables)."
+        ),
+    )
+    parser.add_argument(
+        "--branch-update-token-source",
+        default=None,
+        help="Optional label describing the active branch-update credential source for step summary reporting.",
+    )
+    parser.add_argument(
+        "--app-credential-status",
+        default=None,
+        help="Optional non-secret readiness status for PR_AUDIT_APP_ID/PR_AUDIT_APP_PRIVATE_KEY (configured|verification-failed|unset).",
+    )
+    parser.add_argument(
+        "--branch-update-token-status",
+        default=None,
+        help="Optional non-secret readiness status for BRANCH_UPDATE_TOKEN (configured|verification-failed|unset).",
+    )
+    parser.add_argument(
+        "--pr-automation-token-status",
+        default=None,
+        help="Optional non-secret readiness status for PR_AUTOMATION_TOKEN (configured|verification-failed|unset).",
+    )
+    parser.add_argument(
+        "--require-branch-update-token",
+        action="store_true",
+        help="Exit with status 1 after completing the audit if no non-GITHUB_TOKEN refresh credential is configured.",
+    )
+    parser.add_argument(
+        "--verify-refresh-token",
+        action="store_true",
+        help=(
+            "Verify that the resolved non-GITHUB_TOKEN branch-update credential authenticates "
+            "against the target repository without mutating pull requests, then exit."
+        ),
+    )
+    parser.add_argument(
+        "--no-close-superseded",
+        action="store_false",
+        dest="close_superseded",
+        default=True,
+        help="Disable automatic closure of provably superseded pull requests.",
+    )
+    parser.add_argument(
+        "--dynamic-queue-warning-threshold",
+        type=int,
+        default=DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+        help=(
+            "Warn in GITHUB_STEP_SUMMARY when queued dynamic/* workflow runs exceed this threshold "
+            f"(default: {DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD})."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Compute and log deterministic decisions without modifying labels, comments, or auto-merge.",
+        help="Compute and log deterministic decisions without modifying labels, comments, auto-merge, workflow runs, or PR state.",
     )
     parser.add_argument(
         "--json",
@@ -3425,8 +5439,78 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def resolve_branch_update_token(
+    environ: dict[str, str] | os._Environ[str],
+    *,
+    gh_token: str = "",
+    explicit_source: str | None = None,
+) -> tuple[str, str]:
+    """Resolve the non-GITHUB_TOKEN branch-update credential and source label (fail closed)."""
+    cleaned_gh = str(gh_token or "").strip()
+    cleaned_source = str(
+        explicit_source or environ.get("BRANCH_UPDATE_TOKEN_SOURCE") or ""
+    ).strip()
+
+    primary = (environ.get("BRANCH_UPDATE_TOKEN") or "").strip()
+    if primary:
+        if cleaned_gh and primary == cleaned_gh:
+            print(
+                "[audit_open_prs] warning: ignoring BRANCH_UPDATE_TOKEN because it matches GH_TOKEN/GITHUB_TOKEN (fail-closed guardrail).",
+                file=sys.stderr,
+            )
+        else:
+            source = (
+                cleaned_source
+                if cleaned_source and cleaned_source.lower() != "unset"
+                else "BRANCH_UPDATE_TOKEN"
+            )
+            return (primary, source)
+
+    fallback = (environ.get("PR_AUTOMATION_TOKEN") or "").strip()
+    if fallback:
+        if cleaned_gh and fallback == cleaned_gh:
+            print(
+                "[audit_open_prs] warning: ignoring PR_AUTOMATION_TOKEN because it matches GH_TOKEN/GITHUB_TOKEN (fail-closed guardrail).",
+                file=sys.stderr,
+            )
+        else:
+            return (fallback, "PR_AUTOMATION_TOKEN")
+
+    return ("", "unset")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.verify_refresh_token:
+        gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+        branch_update_token, branch_update_token_source = resolve_branch_update_token(
+            os.environ,
+            gh_token=gh_token,
+            explicit_source=args.branch_update_token_source,
+        )
+        if not branch_update_token:
+            print(
+                "audit_open_prs error: --verify-refresh-token found no valid non-GITHUB_TOKEN "
+                "refresh credential (configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY, "
+                "BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN).",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            GitHubClient(repo=args.repo, token=branch_update_token).verify_repository_access()
+        except Exception:
+            # Never include upstream response bodies or credentials in verification logs.
+            print(
+                "audit_open_prs error: unable to verify exact repository and explicit write permission.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[audit_open_prs] Verified refresh credential "
+            f"(source={branch_update_token_source}) against {args.repo}."
+        )
+        return 0
+
     raw_sensitive_paths = (
         Path(args.sensitive_paths)
         if args.sensitive_paths
@@ -3464,7 +5548,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if dependabot_rebase_token
         else None
     )
-    branch_update_token = (os.environ.get("BRANCH_UPDATE_TOKEN") or "").strip()
+    branch_update_token, branch_update_token_source = resolve_branch_update_token(
+        os.environ,
+        gh_token=token,
+        explicit_source=args.branch_update_token_source,
+    )
     branch_update_client = (
         GitHubClient(repo=args.repo, token=branch_update_token)
         if branch_update_token
@@ -3493,9 +5581,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     open_prs = client.fetch_open_pull_requests(
         base_branch=args.base_branch,
         pr_number=args.pr_number,
+        skip_compare=bool(args.repo_root),
     )
     sibling_candidates = getattr(client, "last_open_pr_candidates", None)
     allowed_bot_logins = (args.bot_login,) if args.bot_login else None
+    audit_stats: dict[str, int] = {}
     results = audit_pull_requests(
         client=client,
         pull_requests=open_prs,
@@ -3513,22 +5603,44 @@ def main(argv: Sequence[str] | None = None) -> int:
         recover_stalled=args.recover_stalled,
         all_open_prs=sibling_candidates or None,
         preserve_duplicate_state=(args.pr_number is not None and not sibling_candidates),
+        close_superseded=args.close_superseded,
+        max_unknown_mergeable_rechecks=args.max_unknown_mergeable_rechecks,
+        auto_recover_stalled_max=args.auto_recover_stalled_max,
+        auto_recover_stalled_grace_minutes=args.auto_recover_stalled_grace_minutes,
+        audit_stats=audit_stats,
     )
 
     if args.json:
         print(json.dumps(results, indent=2, sort_keys=True))
     else:
         mode = "dry-run" if args.dry_run else "live"
+        non_draft_count = sum(1 for item in results if not item.get("is_draft"))
+        draft_count = sum(1 for item in results if item.get("is_draft"))
+        draft_clause = f" and {draft_count} open draft PR(s)" if draft_count else ""
         print(
-            f"[audit_open_prs] Audited {len(results)} open non-draft PR(s) in {args.repo} "
-            f"(mode={mode}, merge_method={merge_method}, stale_threshold={args.stale_threshold})."
+            f"[audit_open_prs] Audited {non_draft_count} open non-draft PR(s){draft_clause} in {args.repo} "
+            f"(mode={mode}, merge_method={merge_method}, stale_threshold={args.stale_threshold}, "
+            f"refresh_token_source={branch_update_token_source})."
         )
         for item in results:
             actions_text = "; ".join(item["actions"]) if item["actions"] else "no changes"
+            draft_tag = " [draft]" if item.get("is_draft") else ""
             print(
-                f"  PR #{item['number']}: classification={item['classification']} "
+                f"  PR #{item['number']}{draft_tag}: classification={item['classification']} "
                 f"behind={item['behind_by']} labels={item['desired_labels']} actions=[{actions_text}]"
             )
+
+    dynamic_queue_telemetry = collect_dynamic_queue_telemetry(
+        client,
+        warning_threshold=args.dynamic_queue_warning_threshold,
+    )
+    if dynamic_queue_telemetry is not None and dynamic_queue_telemetry.queue_saturated:
+        print(
+            f"[audit_open_prs] WARNING: {dynamic_queue_telemetry.dynamic_queued} queued dynamic/* "
+            f"workflow run(s) exceed threshold {dynamic_queue_telemetry.warning_threshold} "
+            f"(see {CUTOVER_RUNBOOK_PATH} and {DRAIN_WORKFLOW_PATH}).",
+            file=sys.stderr,
+        )
 
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
@@ -3538,8 +5650,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                     results,
                     dry_run=args.dry_run,
                     branch_update_token_configured=branch_update_client is not None,
+                    branch_update_token_source=branch_update_token_source,
+                    max_branch_updates=args.max_branch_updates,
+                    stale_skipped_missing_token=audit_stats.get("stale_skipped_missing_token"),
+                    stale_skipped_cap=audit_stats.get("stale_skipped_cap"),
+                    unknown_mergeable_rechecked=audit_stats.get("unknown_mergeable_rechecked"),
+                    require_branch_update_token=args.require_branch_update_token,
+                    app_credential_status=args.app_credential_status,
+                    branch_update_token_status=args.branch_update_token_status,
+                    pr_automation_token_status=args.pr_automation_token_status,
+                    dynamic_queue_telemetry=dynamic_queue_telemetry,
                 )
             )
+
+    if args.require_branch_update_token and branch_update_client is None:
+        print(
+            "audit_open_prs error: --require-branch-update-token is enabled, "
+            "but no non-GITHUB_TOKEN branch-update credential is configured. "
+            "Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY (recommended), "
+            "BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN, or set repository variable "
+            "PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false to temporarily opt out "
+            "(see docs/AUTO-PUBLISH.md).",
+            file=sys.stderr,
+        )
+        return 1
 
     return 0
 

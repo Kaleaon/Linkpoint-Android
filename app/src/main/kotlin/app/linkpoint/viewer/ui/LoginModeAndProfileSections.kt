@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,24 +34,33 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 
 internal const val LOGIN_MODE_GRID = "grid"
 internal const val LOGIN_MODE_OFFLINE = "offline"
@@ -174,7 +183,7 @@ internal fun LoginOfflineWorldsSelector(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         for (world in Grid.OFFLINE_PRESETS) {
-            ThemedHudChip(
+            ThemedChip(
                 label = world.label,
                 stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
                 selected = world.key.equals(grid.key, ignoreCase = true),
@@ -188,7 +197,7 @@ internal fun LoginOfflineWorldsSelector(
         }
         for (world in offlineCustomWorlds) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedHudChip(
+                ThemedChip(
                     label = world.label,
                     stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
                     selected = world.key.equals(grid.key, ignoreCase = true),
@@ -277,7 +286,7 @@ internal fun ColumnScope.LoginSavedAccountsSection(
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExposedDropdownMenuBox(
+        ThemedExposedDropdownMenuBox(
             expanded = expanded,
             onExpandedChange = { if (!working) expanded = it },
             modifier = Modifier.weight(1f),
@@ -355,5 +364,84 @@ internal fun ColumnScope.LoginSavedAccountsSection(
                 Text(stringResource(R.string.shell_login_remove_profile))
             }
         }
+    }
+}
+
+@Composable
+internal fun LoginAddCustomGridAction(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resolvedLook = LocalLinkpointLook.current
+    val tileLabel = stringResource(R.string.shell_login_add_custom_tile)
+    val addCustomCd = stringResource(R.string.shell_login_add_custom_grid)
+    if (!resolvedLook.chipsEnabled) {
+        ThemedChip(
+            onClick = onClick,
+            label = {
+                Text(
+                    text = tileLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            selected = null,
+            enabled = enabled,
+            compactHairline = true,
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = addCustomCd
+                }
+                .testTag("login_add_custom_grid"),
+        )
+    } else {
+        ThemedHudChip(
+            label = tileLabel,
+            contentDescription = addCustomCd,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("login_add_custom_grid"),
+        )
+    }
+}
+
+@Composable
+internal fun LoginBrandLockup(
+    brandHeader: String,
+) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    AdaptiveCompactLeadingMediaRow(
+        horizontalSpacing = look.densityTokens.sectionSpacing,
+        leading = { LinkpointLogo(modifier = Modifier.size(78.dp)) },
+    ) {
+        val context = LocalContext.current
+        val appVersion = remember(context) { AppVersion.read(context) }
+        val typography = MaterialTheme.typography
+        val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
+        Text(
+            text = brandHeader,
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+            } else {
+                typography.headlineMedium
+            },
+            color = cs.primary,
+            modifier = Modifier.linkpointHeading(),
+        )
+        Text(
+            text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
+            style = if (isEditorialHeader) {
+                LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+            } else {
+                typography.labelMedium
+            },
+            color = cs.onSurfaceVariant,
+        )
     }
 }

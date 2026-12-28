@@ -160,7 +160,7 @@ class WorldMouseScrollRoutingRobolectricTest {
     @Test
     fun worldSurfaceViewOnGenericMotionEventRoutesMouseScrollToWorldInput() = runTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val am = ctx.getSystemService(AccessibilityManager::class.java)!!
         shadowOf(am).setEnabled(false)
         shadowOf(am).setTouchExplorationEnabled(false)
 

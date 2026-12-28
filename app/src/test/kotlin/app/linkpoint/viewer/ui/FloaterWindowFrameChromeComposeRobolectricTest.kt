@@ -5,24 +5,34 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -37,27 +47,46 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,9 +166,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
             activeExpanded.shape,
         )
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
@@ -152,9 +183,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val inactiveExpanded = requireNotNull(capturedChrome)
         assertEquals("SYS", inactiveExpanded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveExpandedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -166,12 +199,14 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val activeShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), activeShaded.shape)
         assertEquals("LCARS", activeShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val activeShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", activeShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(activeShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
@@ -184,9 +219,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveShaded = requireNotNull(capturedChrome)
         assertEquals(RoundedCornerShape(22.dp), inactiveShaded.shape)
         assertEquals("SYS", inactiveShaded.elbowBadge.label)
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+        val inactiveShadedBadge = composeRule.onNodeWithTag("floater_elbow_badge_chat")
             .assertIsDisplayed()
-            .assertTextEquals("SYS")
+            .fetchSemanticsNode()
+        assertEquals("SYS", inactiveShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(inactiveShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         // Interactive callbacks remain wired in shaded state
@@ -237,9 +274,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
 
         // Start in LCARS
-        val _ = composeRule.onNodeWithTag("floater_elbow_badge_radar")
+        val radarBadge = composeRule.onNodeWithTag("floater_elbow_badge_radar")
             .assertIsDisplayed()
-            .assertTextEquals("LCARS")
+            .fetchSemanticsNode()
+        assertEquals("LCARS", radarBadge.config.getOrNull(LcarsDecorativeLabelKey))
+        assertTrue(radarBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
 
         // Switch to Win95 (BEVEL frame & BEVEL 28dp action buttons, no elbow badge)
         composeRule.runOnIdle { activeLayout = LayoutPacks.WIN95 }
@@ -340,25 +379,450 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         val activeGlass = requireNotNull(capturedChrome)
         assertTrue("FRUTIGER_AERO floater must resolve glass chrome", activeGlass.isGlassChrome)
+        assertFalse("FRUTIGER_AERO floater must not show elbow bar", activeGlass.showElbowBar)
+        assertFalse("FRUTIGER_AERO floater must not show elbow badge", activeGlass.elbowBadge.visible)
         assertTrue("Active glass titlebar must be translucent", activeGlass.titleBarBackground.alpha < 1f)
         assertEquals(RoundedCornerShape(LayoutPacks.FRUTIGER_AERO.cornerLarge), activeGlass.shape)
         val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_aero_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_aero_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_aero_chat").assertDoesNotExist()
 
         // Inactive glass state remains translucent with distinct fill
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
         val inactiveGlass = requireNotNull(capturedChrome)
+        assertFalse("Inactive FRUTIGER_AERO floater must not show elbow bar", inactiveGlass.showElbowBar)
+        assertFalse("Inactive FRUTIGER_AERO floater must not show elbow badge", inactiveGlass.elbowBadge.visible)
         assertTrue("Inactive glass titlebar must be translucent", inactiveGlass.titleBarBackground.alpha < 1f)
         assertTrue(
             "Active and inactive glass titlebar backgrounds should distinguish focus",
             activeGlass.titleBarBackground != inactiveGlass.titleBarBackground,
         )
+        composeRule.onNodeWithTag("floater_elbow_badge_aero_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_aero_chat").assertDoesNotExist()
 
         // Opaque fallback when glass effects are disabled
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_aero_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_aero_chat").assertDoesNotExist()
+    }
+
+    @Test
+    fun orbitalHudFloaterRendersFrostedCapsuleCornersAcrossExpandedShadedAndGlassStates() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_chat",
+                            title = "Orbital Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeClicks++ },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = { closeClicks++ },
+                        ) {
+                            Text(text = "Orbital Body", modifier = Modifier.testTag("orbital_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expanded + glass enabled: 26dp capsule corners
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertTrue("ORBITAL_HUD floater must resolve glass chrome", activeExpanded.isGlassChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpanded.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Shaded + glass enabled: 14dp capsule corners and collapsed height
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertTrue(activeShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat")
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
+
+        // Shaded + glass disabled: opaque titlebar fallback clips cleanly inside 14dp capsule
+        composeRule.runOnIdle {
+            glassEnabled = false
+            isFocused = false
+        }
+        composeRule.waitForIdle()
+        val inactiveShadedOpaque = requireNotNull(capturedChrome)
+        assertTrue(inactiveShadedOpaque.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), inactiveShadedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+
+        // Expanded + glass disabled: opaque fallback with 26dp capsule corners
+        composeRule.runOnIdle {
+            isShaded = false
+            isFocused = true
+        }
+        composeRule.waitForIdle()
+        val activeExpandedOpaque = requireNotNull(capturedChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpandedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Interactive caption buttons remain wired
+        val _ = composeRule.onNodeWithTag("floater_shade_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_orbital_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun orbitalHudPreservesFrostedCapsuleChromeAndDesktopControlsOnLcarsTngAndDecoPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var paletteKey by mutableStateOf("lcars_tng")
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    capturedLook = look
+                    capturedChrome = look.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    val chromeState = ShellChromeState(
+                        title = "Orbital Test",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 2,500",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = layout,
+                        look = look,
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            clockText = "14:25",
+                            floaters = defaultDesktopFloaters(),
+                        ),
+                        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DesktopMenuBar(state = chromeState)
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            FloaterWindowFrame(
+                                panelId = "orbital_hijack_guard",
+                                title = "Orbital Chat",
+                                rect = LpRect(40, 40, 380, 300),
+                                viewport = LpViewport(1280, 800),
+                                stackIndex = 1,
+                                isFocused = isFocused,
+                                shaded = isShaded,
+                                canMinimise = true,
+                                canClose = true,
+                                onFocus = {},
+                                onRectChange = {},
+                                onToggleShade = {},
+                                onMinimise = {},
+                                onClose = {},
+                            ) {
+                                Text(
+                                    text = "Orbital Body",
+                                    modifier = Modifier.testTag("orbital_hijack_body_text"),
+                                )
+                            }
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                            )
+                        }
+                        DesktopTaskbar(state = chromeState)
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in listOf("lcars_tng", "deco")) {
+            composeRule.runOnIdle {
+                paletteKey = targetPalette
+                glassEnabled = true
+                isFocused = true
+                isShaded = false
+            }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertEquals(
+                "ORBITAL + $targetPalette must keep ORBITAL desktopAdaptation",
+                LayoutPacks.ORBITAL.desktopAdaptation,
+                look.desktopAdaptation,
+            )
+            assertEquals(DesktopHeaderStyle.GLASS, look.desktopAdaptation.windowChrome.headerStyle)
+
+            // Desktop menu bar, taskbar, and camera HUD resolve Orbital's capsule/pill shapes
+            val menuChrome = LookResolver.resolveDesktopMenuBarChrome(look.desktopAdaptation)
+            assertEquals(RoundedCornerShape(999.dp), menuChrome.controlShape)
+            assertEquals(RoundedCornerShape(20.dp), menuChrome.dropdownShape)
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(look.desktopAdaptation)
+            assertEquals(RoundedCornerShape(999.dp), taskbarChrome.buttonShape)
+            assertEquals(RoundedCornerShape(999.dp), taskbarChrome.quickChatShape)
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.ORBITAL),
+                flatOverlayChrome = look.flatOverlayChrome,
+                isChamfer = look.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(RoundedCornerShape(20.dp), hudChrome.panelShape)
+            assertEquals(RoundedCornerShape(999.dp), hudChrome.buttonShape)
+
+            // Expanded + glass enabled: 26dp capsule corners, no LCARS elbow bar/badge, no Art Deco override
+            val expandedGlass = requireNotNull(capturedChrome)
+            assertTrue("ORBITAL + $targetPalette must preserve glass chrome", expandedGlass.isGlassChrome)
+            assertFalse("ORBITAL + $targetPalette must not enable sweep desk", expandedGlass.isSweepDesk)
+            assertFalse("ORBITAL + $targetPalette must not enable geometric stepped", expandedGlass.isGeometricStepped)
+            assertFalse("ORBITAL + $targetPalette must not show elbow bar", expandedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(26.dp), expandedGlass.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Shaded + glass enabled: 14dp capsule corners
+            composeRule.runOnIdle { isShaded = true }
+            composeRule.waitForIdle()
+            val shadedGlass = requireNotNull(capturedChrome)
+            assertTrue(shadedGlass.isGlassChrome)
+            assertFalse(shadedGlass.isSweepDesk)
+            assertFalse(shadedGlass.isGeometricStepped)
+            assertFalse(shadedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(14.dp), shadedGlass.shape)
+            composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Shaded + glass disabled: opaque fallback retains 14dp capsule corners
+            composeRule.runOnIdle {
+                glassEnabled = false
+                isFocused = false
+            }
+            composeRule.waitForIdle()
+            val shadedOpaque = requireNotNull(capturedChrome)
+            assertTrue(shadedOpaque.isGlassChrome)
+            assertEquals(RoundedCornerShape(14.dp), shadedOpaque.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Expanded + glass disabled: opaque fallback retains 26dp capsule corners
+            composeRule.runOnIdle {
+                isShaded = false
+                isFocused = true
+            }
+            composeRule.waitForIdle()
+            val expandedOpaque = requireNotNull(capturedChrome)
+            assertTrue(expandedOpaque.isGlassChrome)
+            assertEquals(RoundedCornerShape(26.dp), expandedOpaque.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun polishedFloaterAndDesktopChromePreserveSoftGlassAgainstContrastingPalettes() {
+        var paletteKey by mutableStateOf("lcars_tng")
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            val palette = Palettes.byKey(paletteKey)
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    capturedLook = look
+                    capturedChrome = look.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    val chromeState = ShellChromeState(
+                        title = "Polished Test",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 2,500",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = layout,
+                        look = look,
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            clockText = "14:25",
+                            floaters = defaultDesktopFloaters(),
+                        ),
+                        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DesktopMenuBar(state = chromeState)
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            FloaterWindowFrame(
+                                panelId = "polished_hijack_guard",
+                                title = "Polished Chat",
+                                rect = LpRect(40, 40, 380, 300),
+                                viewport = LpViewport(1280, 800),
+                                stackIndex = 1,
+                                isFocused = isFocused,
+                                shaded = isShaded,
+                                canMinimise = true,
+                                canClose = true,
+                                onFocus = {},
+                                onRectChange = {},
+                                onToggleShade = {},
+                                onMinimise = {},
+                                onClose = {},
+                            ) {
+                                Text(
+                                    text = "Polished Body",
+                                    modifier = Modifier.testTag("polished_hijack_body_text"),
+                                )
+                            }
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                            )
+                        }
+                        DesktopTaskbar(state = chromeState)
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in listOf("lcars_tng", "deco", "ink", "metro")) {
+            composeRule.runOnIdle {
+                paletteKey = targetPalette
+                glassEnabled = true
+                isFocused = true
+                isShaded = false
+            }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertEquals(
+                "POLISHED + $targetPalette must keep POLISHED desktopAdaptation",
+                LayoutPacks.POLISHED.desktopAdaptation,
+                look.desktopAdaptation,
+            )
+            assertEquals(DesktopHeaderStyle.GLASS, look.desktopAdaptation.windowChrome.headerStyle)
+
+            val menuChrome = LookResolver.resolveDesktopMenuBarChrome(look.desktopAdaptation)
+            assertEquals(DesktopTextTransform.NONE, menuChrome.textTransform)
+            assertEquals(RoundedCornerShape(10.dp), menuChrome.controlShape)
+            assertEquals(RoundedCornerShape(16.dp), menuChrome.dropdownShape)
+            assertTrue(menuChrome.dropdownShadow.enabled && menuChrome.dropdownShadow.blurRadius > 0.dp)
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(look.desktopAdaptation)
+            assertEquals(RoundedCornerShape(12.dp), taskbarChrome.buttonShape)
+            assertEquals(RoundedCornerShape(12.dp), taskbarChrome.quickChatShape)
+
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.POLISHED),
+                flatOverlayChrome = look.flatOverlayChrome,
+                isChamfer = look.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(RoundedCornerShape(16.dp), hudChrome.panelShape)
+            assertEquals(RoundedCornerShape(10.dp), hudChrome.buttonShape)
+
+            // Expanded + glass enabled: 16dp soft-glass corners, no LCARS elbow bar/badge, no Art Deco override
+            val expandedGlass = requireNotNull(capturedChrome)
+            assertTrue("POLISHED + $targetPalette must preserve glass chrome", expandedGlass.isGlassChrome)
+            assertFalse("POLISHED + $targetPalette must not enable sweep desk", expandedGlass.isSweepDesk)
+            assertFalse("POLISHED + $targetPalette must not enable geometric stepped", expandedGlass.isGeometricStepped)
+            assertFalse("POLISHED + $targetPalette must not show elbow bar", expandedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(16.dp), expandedGlass.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_polished_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_polished_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_polished_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_polished_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_polished_hijack_guard").assertDoesNotExist()
+
+            // Shaded + glass enabled: 12.8dp corners (16.dp * 0.8f)
+            composeRule.runOnIdle { isShaded = true }
+            composeRule.waitForIdle()
+            val shadedGlass = requireNotNull(capturedChrome)
+            assertTrue(shadedGlass.isGlassChrome)
+            assertFalse(shadedGlass.isSweepDesk)
+            assertFalse(shadedGlass.isGeometricStepped)
+            assertFalse(shadedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(12.8.dp), shadedGlass.shape)
+            composeRule.onNodeWithTag("floater_body_polished_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_bar_polished_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_polished_hijack_guard").assertDoesNotExist()
+        }
     }
 
     @Test
@@ -438,6 +902,109 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, closeClicks)
     }
 
+    @Test
+    fun brutalistFloaterEnforcesSharpZeroRadiusZeroShadowAcrossAllPaletteCornerStyles() {
+        val palettesByStyle = listOf(
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.ROUNDED,
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.QUIET,
+        ).map { style ->
+            style to Palettes.ALL.first { it.desktopAdaptation?.windowChrome?.cornerStyle == style }
+        }
+
+        var activePalette by mutableStateOf(palettesByStyle.first().second)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "brutalist_cross_palette",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory body", modifier = Modifier.testTag("brutalist_cp_body"))
+                    }
+                }
+            }
+        }
+
+        for ((style, palette) in palettesByStyle) {
+            for (focused in listOf(true, false)) {
+                for (shaded in listOf(false, true)) {
+                    composeRule.runOnIdle {
+                        activePalette = palette
+                        isFocused = focused
+                        isShaded = shaded
+                    }
+                    composeRule.waitForIdle()
+
+                    val tag = "Brutalist/${palette.key} ($style) focused=$focused shaded=$shaded"
+                    val look = requireNotNull(capturedLook)
+                    val chrome = requireNotNull(capturedChrome)
+
+                    assertEquals("$tag desktopAdaptation cornerStyle", DesktopCornerStyle.SHARP, look.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals("$tag desktopAdaptation headerStyle", DesktopHeaderStyle.FLAT, look.desktopAdaptation.windowChrome.headerStyle)
+                    assertEquals("$tag desktopAdaptation panelRadius", 0.dp, look.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals("$tag desktopAdaptation controlRadius", 0.dp, look.desktopAdaptation.windowChrome.controlRadius)
+                    assertFalse("$tag desktopAdaptation window shadow disabled", look.desktopAdaptation.windowChrome.shadow.enabled)
+
+                    assertEquals("$tag floater cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag floater headerStyle", DesktopHeaderStyle.FLAT, chrome.headerStyle)
+                    assertEquals("$tag floater shape", RectangleShape, chrome.shape)
+                    assertEquals("$tag floater actionButtonShape", RectangleShape, chrome.actionButtonShape)
+                    assertEquals("$tag floater panelRadius", 0.dp, chrome.panelRadius)
+                    assertEquals("$tag floater controlRadius", 0.dp, chrome.controlRadius)
+                    assertEquals("$tag floater borderWidth", 1.dp, chrome.borderWidth)
+                    assertEquals("$tag floater titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                    assertEquals("$tag floater zero elevation", 0.dp, chrome.elevation)
+                    assertFalse("$tag floater shadow disabled", chrome.shadow.enabled)
+                    assertFalse("$tag floater elbowBadge hidden", chrome.elbowBadge.visible)
+
+                    val _ = composeRule.onNodeWithTag("desktop_floater_brutalist_cross_palette").assertIsDisplayed()
+                    if (shaded) {
+                        composeRule.onNodeWithTag("floater_body_brutalist_cross_palette").assertDoesNotExist()
+                    } else {
+                        val _ = composeRule.onNodeWithTag("floater_body_brutalist_cross_palette").assertIsDisplayed()
+                    }
+                    for (btnTag in listOf(
+                        "floater_shade_brutalist_cross_palette",
+                        "floater_minimise_brutalist_cross_palette",
+                        "floater_close_brutalist_cross_palette",
+                    )) {
+                        val _ = composeRule.onNodeWithTag(btnTag)
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                    }
+                }
+            }
+        }
+    }
+
     private fun collectModifierNames(root: SemanticsNode): List<String> {
         val result = mutableListOf<String>()
         val stack = ArrayDeque<SemanticsNode>()
@@ -446,6 +1013,20 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             val node = stack.removeFirst()
             node.layoutInfo.getModifierInfo().forEach { info ->
                 result += info.modifier.javaClass.simpleName
+            }
+            stack.addAll(node.children)
+        }
+        return result
+    }
+
+    private fun collectModifierStrings(root: SemanticsNode): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                result += info.modifier.javaClass.simpleName to info.modifier.toString()
             }
             stack.addAll(node.children)
         }
@@ -499,12 +1080,16 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(FloaterActionButtonStyle.TRAFFIC_LIGHT, activeExpanded.actionButtonStyle)
         assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerMedium), activeExpanded.shape)
 
-        val floaterModifiers = collectModifierNames(
+        val expandedPorcelainMods = collectModifierStrings(
             composeRule.onNodeWithTag("desktop_floater_chat").fetchSemanticsNode(),
+        ).filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+        assertTrue(
+            "Expected MAC_AQUA floater panel to apply macAquaPorcelainSurface, got $expandedPorcelainMods",
+            expandedPorcelainMods.isNotEmpty(),
         )
         assertTrue(
-            "Expected MAC_AQUA floater panel to apply macAquaPorcelainSurface, got $floaterModifiers",
-            "ThemedMacAquaPorcelainSurfaceElement" in floaterModifiers,
+            "Expanded MAC_AQUA porcelain surface must match cornerMedium (12.0.dp), got ${expandedPorcelainMods.first().second}",
+            expandedPorcelainMods.first().second.contains("cornerRadius=12.0.dp"),
         )
         val titlebarModifiers = collectModifierNames(
             composeRule.onNodeWithTag("floater_titlebar_chat").fetchSemanticsNode(),
@@ -565,6 +1150,17 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveShaded = requireNotNull(capturedChrome)
         assertTrue(inactiveShaded.isMacAquaChrome)
         assertEquals(RoundedCornerShape(LayoutPacks.MAC_AQUA.cornerSmall), inactiveShaded.shape)
+        val shadedPorcelainMods = collectModifierStrings(
+            composeRule.onNodeWithTag("desktop_floater_chat").fetchSemanticsNode(),
+        ).filter { it.first == "ThemedMacAquaPorcelainSurfaceElement" }
+        assertTrue(
+            "Shaded MAC_AQUA floater panel must apply macAquaPorcelainSurface",
+            shadedPorcelainMods.isNotEmpty(),
+        )
+        assertTrue(
+            "Shaded MAC_AQUA porcelain surface must match cornerSmall (8.0.dp) outer chrome.shape, got ${shadedPorcelainMods.first().second}",
+            shadedPorcelainMods.first().second.contains("cornerRadius=8.0.dp"),
+        )
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()
@@ -592,7 +1188,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var closeClicks = 0
 
         val palette = Palettes.byKey("navy")
-        val skeuoWc = (palette.desktopAdaptation ?: LayoutPacks.SKEUOMORPH.desktopAdaptation).windowChrome
+        val skeuoWc = LayoutPacks.SKEUOMORPH.desktopAdaptation.windowChrome
         composeRule.setContent {
             LinkpointTheme(
                 palette = palette,
@@ -664,7 +1260,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(RoundedCornerShape(skeuoWc.panelRadius * 0.8f), activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_skeuo_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_skeuo_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -763,8 +1359,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue(activeShaded.isBevelFrame)
         assertEquals(RectangleShape, activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_win95_radar").assertDoesNotExist()
+        val expectedWin95TitlebarHeight = maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight, 48.dp)
+        val _ = composeRule.onNodeWithTag("floater_titlebar_win95_radar")
+            .assertHeightIsEqualTo(expectedWin95TitlebarHeight)
         val _ = composeRule.onNodeWithTag("desktop_floater_win95_radar")
-            .assertHeightIsEqualTo(maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight))
+            .assertHeightIsEqualTo(expectedWin95TitlebarHeight + 8.dp)
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -884,7 +1483,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_aqua_traffic_lights_aqua_chat").assertIsDisplayed()
         composeRule.onNodeWithTag("floater_body_aqua_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_aqua_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -1006,10 +1605,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Open geometry popover and dismiss via Done button: only DRAWER_CLOSE (no BUTTON_TAP).
+        // Open geometry popover: plays DRAWER_OPEN without duplicate trigger cue, then Done emits only DRAWER_CLOSE.
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_done_geo_audio").performClick()
@@ -1017,10 +1617,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
 
-        // Reopen geometry popover and dismiss via Escape: single DRAWER_CLOSE.
+        // Reopen geometry popover (single DRAWER_OPEN) and dismiss via Escape (single DRAWER_CLOSE).
+        sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").performKeyInput {
@@ -1060,7 +1662,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Trigger Escape followed by Done while popover remains composed: DRAWER_CLOSE fires once.
+        // Trigger Escape followed by Done while popover remains composed: DRAWER_OPEN fired once on open and DRAWER_CLOSE fires once.
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_oneshot").performKeyInput {
             pressKey(Key.Escape)
         }
@@ -1068,7 +1670,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(1, dismissCalls)
-        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), sounds)
     }
 
     @Test
@@ -1134,10 +1736,91 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun artDecoFloaterOmitsDuplicateTitlebarStrokesAcrossExpandedShadedAndFocusStates() {
+        val decoPalette = Palettes.byKey("deco")
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedRootView: View? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                capturedRootView = LocalView.current
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "art_deco_states",
+                        title = "Chat",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = { isFocused = true },
+                        onRectChange = {},
+                        onToggleShade = { isShaded = !isShaded },
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Art Deco Body", modifier = Modifier.testTag("art_deco_states_body"))
+                    }
+                }
+            }
+        }
+
+        val rootView = requireNotNull(capturedRootView)
+        for ((focusedState, shadedState) in listOf(
+            true to false,
+            false to false,
+            true to true,
+            false to true,
+        )) {
+            composeRule.runOnIdle {
+                isFocused = focusedState
+                isShaded = shadedState
+            }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+            assertTrue(chrome.isGeometricStepped)
+            val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_states").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_art_deco_states").assertIsDisplayed()
+
+            if (shadedState) {
+                composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_body_art_deco_states").assertDoesNotExist()
+            } else {
+                val _ = composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("floater_body_art_deco_states").assertIsDisplayed()
+
+                // Expanded titlebar must not paint a duplicate 2dp bottom rule above ArtDecoRuleHeaderDivider.
+                val titlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_art_deco_states")
+                val midX = titlebarBitmap.width / 2
+                val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
+                assertEquals(
+                    "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
+                    chrome.titleBarBackground.toArgb(),
+                    bottomPx,
+                )
+            }
+        }
+    }
+
+    @Test
     fun pressFloaterRendersEditorialQuietChromeWithoutElbowBadgeAcrossAllFourStates() {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedLook: ResolvedLook? = null
         var shadeClicks = 0
         var minimiseClicks = 0
         var closeClicks = 0
@@ -1147,6 +1830,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.PRESS,
             ) {
+                capturedLook = LocalLinkpointLook.current
                 capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
                     isActive = isFocused,
                     isShaded = isShaded,
@@ -1177,7 +1861,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         val actionTags = listOf("floater_shade_press_notes", "floater_minimise_press_notes", "floater_close_press_notes")
 
-        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, shaded: Boolean) {
+        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, look: ResolvedLook, shaded: Boolean) {
             assertEquals(DesktopHeaderStyle.EDITORIAL, chrome.headerStyle)
             assertEquals(DesktopCornerStyle.QUIET, chrome.cornerStyle)
             assertFalse(chrome.isSweepDesk)
@@ -1187,12 +1871,40 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             assertEquals(3.dp, chrome.panelRadius)
             assertEquals(2.dp, chrome.controlRadius)
             assertEquals(1.dp, chrome.borderWidth)
+            assertEquals(26.dp, chrome.titleBarHeight)
+            assertEquals(0f, chrome.titleLetterSpacingEm, 0.0001f)
             assertEquals(RoundedCornerShape(if (shaded) 2.25.dp else 3.dp), chrome.shape)
             assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
             assertNotNull(chrome.border)
+            val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+            assertEquals(1f, chrome.headerAccentRuleColor.alpha, 0.0001f)
+            assertTrue(
+                "Primary editorial rule must meet WCAG AA Chrome (>= 3.0:1)",
+                ColorContrast.contrastRatio(chrome.headerAccentRuleColor, opaqueTitleBarBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(1f, chrome.headerSecondaryRuleColor.alpha, 0.0001f)
+            assertTrue(
+                "Secondary editorial rule must meet WCAG AA Chrome (>= 3.0:1)",
+                ColorContrast.contrastRatio(chrome.headerSecondaryRuleColor, opaqueTitleBarBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
             composeRule.onNodeWithTag("floater_elbow_badge_press_notes").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("desktop_floater_press_notes").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            val titleNode = composeRule.onNodeWithTag("floater_title_press_notes").assertIsDisplayed()
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected GetTextLayoutResult on floater title", getLayoutAction.action?.invoke(layoutResults) == true)
+            val titleLayout = layoutResults.single()
+            assertEquals(look.bodyFontFamily, titleLayout.layoutInput.style.fontFamily)
+            assertEquals(FontWeight.SemiBold, titleLayout.layoutInput.style.fontWeight)
+            assertEquals((-0.25f).sp, titleLayout.layoutInput.style.letterSpacing)
+            assertFalse("Press editorial floater title must not clip or overflow", titleLayout.hasVisualOverflow)
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val titlebarBounds = titlebarNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Press editorial floater title (${titleBounds.height}) must fit inside titlebar (${titlebarBounds.height})",
+                titleBounds.height <= titlebarBounds.height,
+            )
             for (tag in actionTags) {
                 val _ = composeRule.onNodeWithTag(tag)
                     .assertIsDisplayed()
@@ -1200,14 +1912,15 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             }
         }
 
+        val resolvedLook = requireNotNull(capturedLook)
         // State 1: Active + Expanded
-        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), resolvedLook, shaded = false)
         val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
 
         // State 2: Inactive + Expanded
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
-        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), resolvedLook, shaded = false)
         val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -1217,16 +1930,16 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val activeShaded = requireNotNull(capturedChrome)
-        assertPressEditorialInvariants(activeShaded, shaded = true)
+        assertPressEditorialInvariants(activeShaded, resolvedLook, shaded = true)
         composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_press_notes")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
         val inactiveShaded = requireNotNull(capturedChrome)
-        assertPressEditorialInvariants(inactiveShaded, shaded = true)
+        assertPressEditorialInvariants(inactiveShaded, resolvedLook, shaded = true)
         composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
 
         // Interactive caption controls remain wired in shaded state
@@ -1529,12 +2242,16 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         // Active + Expanded with glassEnabled = true
         val activeExpanded = requireNotNull(capturedChrome)
         assertTrue("LIQUID_GLASS floater must resolve isGlassChrome", activeExpanded.isGlassChrome)
+        assertFalse("LIQUID_GLASS floater must not show elbow bar", activeExpanded.showElbowBar)
+        assertFalse("LIQUID_GLASS floater must not show elbow badge", activeExpanded.elbowBadge.visible)
         assertEquals(DesktopHeaderStyle.GLASS, activeExpanded.headerStyle)
         assertEquals(RoundedCornerShape(22.dp), activeExpanded.shape)
         assertNotNull(activeExpanded.border)
         val _ = composeRule.onNodeWithTag("desktop_floater_lg_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_lg_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_lg_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_lg_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_lg_chat").assertDoesNotExist()
         for (tag in listOf("floater_shade_lg_chat", "floater_minimise_lg_chat", "floater_close_lg_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
@@ -1546,8 +2263,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val activeShaded = requireNotNull(capturedChrome)
         assertTrue(activeShaded.isGlassChrome)
+        assertFalse(activeShaded.showElbowBar)
+        assertFalse(activeShaded.elbowBadge.visible)
         assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_lg_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_badge_lg_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_lg_chat").assertDoesNotExist()
 
         // Switch to glassEnabled = false (opaque fallback) and unshade + unfocus
         composeRule.runOnIdle {
@@ -1558,10 +2279,14 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val opaqueInactive = requireNotNull(capturedChrome)
         assertTrue(opaqueInactive.isGlassChrome)
+        assertFalse(opaqueInactive.showElbowBar)
+        assertFalse(opaqueInactive.elbowBadge.visible)
         assertEquals(RoundedCornerShape(22.dp), opaqueInactive.shape)
         val _ = composeRule.onNodeWithTag("desktop_floater_lg_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_lg_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_lg_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_lg_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_lg_chat").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("floater_shade_lg_chat").performClick()
         val _ = composeRule.onNodeWithTag("floater_minimise_lg_chat").performClick()
@@ -1570,6 +2295,47 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, shadeClicks)
         assertEquals(1, minimiseClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun resolveFloaterSurfaceBorder_omitsDuplicateBorderForFrostedChromeAndRetainsOpaqueFallback() {
+        val capturedExpanded = mutableListOf<ResolvedFloaterChrome>()
+        val capturedShaded = mutableListOf<ResolvedFloaterChrome>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("liquid_glass"),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedExpanded += look.resolveFloaterChrome(isActive = true, isShaded = false)
+                capturedExpanded += look.resolveFloaterChrome(isActive = false, isShaded = false)
+                capturedShaded += look.resolveFloaterChrome(isActive = true, isShaded = true)
+                capturedShaded += look.resolveFloaterChrome(isActive = false, isShaded = true)
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (chrome in capturedExpanded + capturedShaded) {
+            assertNotNull("LIQUID_GLASS floater chrome should define a fallback border", chrome.border)
+            assertNull(
+                "Frosted chrome must omit duplicate outer BorderStroke so AGSL rim draws alone",
+                resolveFloaterSurfaceBorder(
+                    chrome = chrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = true,
+                ),
+            )
+            assertEquals(
+                "Opaque fallback (isFrostedChrome = false) must retain chrome.border",
+                chrome.border,
+                resolveFloaterSurfaceBorder(
+                    chrome = chrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = false,
+                ),
+            )
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -1676,6 +2442,62 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun compactFloaterOverflowShadeAndMinimiseEmitMatchingSemanticAudioCues() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var shaded by mutableStateOf(false)
+        var minimiseClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(40, 40, 216, 260),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = shaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shaded = !shaded },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("chat_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open overflow menu and click Shade -> SELECTION_TICK
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_overflow_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+
+        // Open overflow menu and click Minimise -> DRAWER_CLOSE
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, minimiseClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @Test
     fun lcarsFloaterAt360dpRendersAllFourCaptionButtonsInline() {
         composeRule.setContent {
             LinkpointTheme(
@@ -1717,6 +2539,1464 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun floaterWindowFrame_zeroesSurfaceShadowElevationAndRendersSingleOffsetSoftShadow() {
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 500.dp, height = 400.dp)
+                            .background(Color.White)
+                            .testTag("floater_shadow_backdrop"),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "chat",
+                            title = "Chat",
+                            rect = LpRect(80, 60, 260, 200),
+                            viewport = LpViewport(500, 400),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("chat_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chrome = requireNotNull(capturedChrome)
+        assertTrue(
+            "POLISHED active floater must preserve positive chrome.elevation token",
+            chrome.elevation > 0.dp,
+        )
+        assertTrue(
+            "POLISHED active floater must have an enabled soft shadow with positive offsetY",
+            chrome.shadow.enabled && chrome.shadow.blurRadius > 0.dp && chrome.shadow.offsetY > 0.dp,
+        )
+
+        // Verify the floater outer box and its ThemedSurface do not stack non-zero surface shadowElevation
+        val floaterNode = composeRule.onNodeWithTag("desktop_floater_chat", useUnmergedTree = true).fetchSemanticsNode()
+        val floaterAndSurfaceElevations = buildList {
+            addAll(extractModifierShadowElevations(floaterNode.layoutInfo.getModifierInfo().map { it.modifier }))
+            floaterNode.children.forEach { child ->
+                addAll(extractModifierShadowElevations(child.layoutInfo.getModifierInfo().map { it.modifier }))
+            }
+        }
+        assertTrue(
+            "FloaterWindowFrame must pass shadowElevation = 0.dp to ThemedSurface so desktopShadow is not doubled, got $floaterAndSurfaceElevations",
+            floaterAndSurfaceElevations.none { it > 0f },
+        )
+
+        // Verify rendered soft shadow is shifted downward below the floater (y=260..272) rather than symmetric above (y=48)
+        val bitmap = captureNodeBitmap(requireNotNull(hostView), "floater_shadow_backdrop")
+        val belowColor = Color(bitmap.getPixel(210, 266))
+        val aboveColor = Color(bitmap.getPixel(210, 54))
+        assertTrue(
+            "Floater offset soft shadow must darken pixels below bottom edge (y=266, $belowColor) more than above top edge (y=54, $aboveColor)",
+            belowColor.red < aboveColor.red - 0.05f,
+        )
+    }
+
+    @Test
+    fun macAquaFloaterRendersDistinctActiveInactivePinstripesAnd48dpTouchTargetsAtDefaultScale() {
+        var rootView: View? = null
+        var isFocused by mutableStateOf(true)
+        var activeChrome: ResolvedFloaterChrome? = null
+        var inactiveChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aqua_pinstripe"),
+                    layout = LayoutPacks.MAC_AQUA,
+                ) {
+                    val chrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = false,
+                    )
+                    if (isFocused) {
+                        activeChrome = chrome
+                    } else {
+                        inactiveChrome = chrome
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "aqua_focus",
+                            title = "Inventory",
+                            rect = LpRect(40, 40, 346, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                            titleBarExtraAction = {
+                                FloaterCaptionButton(
+                                    chrome = chrome,
+                                    icon = LinkpointIcons.Action.Add,
+                                    contentDescription = "New Inventory Window",
+                                    onClick = {},
+                                    modifier = Modifier.testTag("floater_inventory_new_window"),
+                                )
+                            },
+                        ) {
+                            Text(text = "Inventory body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 48dp vertical and horizontal touch targets at 1.0x font scale
+        for (tag in listOf(
+            "floater_close_aqua_focus",
+            "floater_minimise_aqua_focus",
+            "floater_shade_aqua_focus",
+            "floater_inventory_new_window",
+            "floater_geometry_aqua_focus",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Visible Inventory title at 346dp retains >= FLOATER_TITLE_MIN_RESERVATION_DP
+        val titleBounds = composeRule.onNodeWithTag("floater_title_aqua_focus")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Inventory title width >= ${FLOATER_TITLE_MIN_RESERVATION_DP}dp at 346dp, got ${titleBounds.width}",
+            titleBounds.width >= FLOATER_TITLE_MIN_RESERVATION_DP.dp,
+        )
+
+        // Extra action fits cleanly within titlebar vertical bounds without clipping
+        val titlebarBounds = composeRule.onNodeWithTag("floater_titlebar_aqua_focus")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val extraBounds = composeRule.onNodeWithTag("floater_inventory_new_window")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Extra action top (${extraBounds.top}) must not clip above titlebar (${titlebarBounds.top})",
+            extraBounds.top >= titlebarBounds.top - 1.dp,
+        )
+        assertTrue(
+            "Extra action bottom (${extraBounds.bottom}) must not clip below titlebar (${titlebarBounds.bottom})",
+            extraBounds.bottom <= titlebarBounds.bottom + 1.dp,
+        )
+
+        val activeBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_aqua_focus")
+        val titlebarModifiers = collectModifierNames(
+            composeRule.onNodeWithTag("floater_titlebar_aqua_focus").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Expected ThemedMacAquaPinstripeElement in titlebar modifiers, got $titlebarModifiers",
+            "ThemedMacAquaPinstripeElement" in titlebarModifiers,
+        )
+
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_aqua_focus")
+
+        assertTrue(
+            "Resolved active and inactive titleBarBackground tokens must differ",
+            requireNotNull(activeChrome).titleBarBackground != requireNotNull(inactiveChrome).titleBarBackground,
+        )
+
+        // Sample titlebar background pixels (top-right margin away from glyphs/orbs) to confirm distinct pinstripe shading
+        var differingPixels = 0
+        val sampleYEnd = minOf(activeBitmap.height, inactiveBitmap.height)
+        val sampleXStart = (minOf(activeBitmap.width, inactiveBitmap.width) * 0.45f).toInt()
+        val sampleXEnd = (minOf(activeBitmap.width, inactiveBitmap.width) * 0.65f).toInt()
+        for (y in 0 until sampleYEnd) {
+            for (x in sampleXStart until sampleXEnd) {
+                if (activeBitmap.getPixel(x, y) != inactiveBitmap.getPixel(x, y)) {
+                    differingPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected active and inactive Mac Aqua pinstripe titlebars to render distinct pixels, found $differingPixels differing pixels",
+            differingPixels > 0,
+        )
+    }
+
+    @Test
+    fun macAquaNarrowFloaterCollapsesCaptionActionsAndPreservesTitleWidth() {
+        var capturedChrome: ResolvedFloaterChrome? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aqua_pinstripe"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                val chrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                capturedChrome = chrome
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "narrow_aqua",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 260, 280),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                        titleBarExtraAction = {
+                            FloaterCaptionButton(
+                                chrome = chrome,
+                                icon = LinkpointIcons.Action.Add,
+                                contentDescription = "New Inventory Window",
+                                onClick = {},
+                                modifier = Modifier.testTag("floater_inventory_new_window"),
+                            )
+                        },
+                    ) {
+                        Text(text = "Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chrome = requireNotNull(capturedChrome)
+        assertTrue(
+            "Expected narrow Mac Aqua floater with extra action to collapse caption actions",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 260.dp,
+                chrome = chrome,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 48.dp,
+            ),
+        )
+        assertFalse(
+            "Expected 346dp Mac Aqua Inventory floater with compact 48dp extra action to keep inline controls",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = chrome,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 48.dp,
+            ),
+        )
+        assertFalse(
+            "Expected 240dp Mac Aqua floater with canClose=false and canMinimise=false to stay inline",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 240.dp,
+                chrome = chrome,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = true,
+                canMinimise = false,
+                canClose = false,
+                extraActionWidth = 0.dp,
+            ),
+        )
+
+        // Collapsed Mac Aqua floater keeps Close traffic light on the left, overflow on the right, and readable title
+        val _ = composeRule.onNodeWithTag("floater_close_narrow_aqua")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("floater_overflow_narrow_aqua")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_minimise_narrow_aqua").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_shade_narrow_aqua").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_geometry_narrow_aqua").assertDoesNotExist()
+
+        val titleBounds = composeRule.onNodeWithTag("floater_title_narrow_aqua")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapsed Mac Aqua title width >= ${FLOATER_TITLE_MIN_RESERVATION_DP}dp, got ${titleBounds.width}",
+            titleBounds.width >= FLOATER_TITLE_MIN_RESERVATION_DP.dp,
+        )
+    }
+
+    @Test
+    fun shouldCollapseFloaterCaptionActions_countsExtraActionWidthOnCanonical346dpInventoryFloater() {
+        val palette = Palettes.ALL.first()
+        val polishedLayout = LayoutPacks.byKey("polished")
+        val polishedLook = LookResolver.resolve(
+            layout = polishedLayout,
+            colorScheme = buildLinkpointColorScheme(palette, polishedLayout),
+            extra = buildLinkpointExtraColors(palette, polishedLayout),
+        )
+        val polishedChrome = polishedLook.resolveFloaterChrome(isActive = true, isShaded = false)
+
+        // Without extra action, 346dp fits 4 caption buttons (192dp) + 64dp title + padding/gaps.
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 0.dp,
+            ),
+        )
+
+        // With New Window extra action chip (~112dp), 346dp must collapse caption actions to preserve >= 64dp title.
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+
+        // Wide enough inventory floater (460dp) keeps all caption actions inline even with extra action.
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 460.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+
+        // Mac Aqua traffic-light floaters stay uncollapsed without extraAction, and collapse at 346dp with extraAction.
+        val aquaLayout = LayoutPacks.MAC_AQUA
+        val aquaLook = LookResolver.resolve(
+            layout = aquaLayout,
+            colorScheme = buildLinkpointColorScheme(palette, aquaLayout),
+            extra = buildLinkpointExtraColors(palette, aquaLayout),
+        )
+        val aquaChrome = aquaLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 0.dp,
+            ),
+        )
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun canonical346dpInventoryFloaterPreserves64dpTitleAndNewWindowChipInStandardAndMacAquaPacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.byKey("polished"))
+        var newWindowClicks = 0
+        var shaded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "inventory",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 346, 400),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = {},
+                        onClose = {},
+                        titleBarExtraAction = {
+                            ThemedHudChip(
+                                label = "New Window",
+                                icon = LinkpointIcons.Action.Add,
+                                onClick = { newWindowClicks++ },
+                                modifier = Modifier.testTag("floater_inventory_new_window"),
+                            )
+                        },
+                    ) {
+                        Text(text = "Inventory Body", modifier = Modifier.testTag("inventory_body_text"))
+                    }
+                }
+            }
+        }
+
+        for (layoutPack in listOf(LayoutPacks.byKey("polished"), LayoutPacks.MAC_AQUA)) {
+            composeRule.runOnIdle { activeLayout = layoutPack }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithTag("floater_title_inventory")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${layoutPack.key}: floater_title_inventory must be >= 64dp wide at 346dp (was ${titleBounds.width})",
+                titleBounds.width >= FLOATER_TITLE_MIN_RESERVATION_DP.dp,
+            )
+
+            val chipBounds = composeRule.onNodeWithTag("floater_inventory_new_window")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${layoutPack.key}: floater_inventory_new_window must have >= 48dp touch height (was ${chipBounds.height})",
+                chipBounds.height >= 47.5.dp,
+            )
+            val _ = composeRule.onNodeWithTag("floater_inventory_new_window").performClick()
+
+            for (tag in listOf("floater_overflow_inventory", "floater_close_inventory")) {
+                val btnBounds = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "${layoutPack.key}: $tag width must be >= 48dp (was ${btnBounds.width})",
+                    btnBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "${layoutPack.key}: $tag height must be >= 48dp (was ${btnBounds.height})",
+                    btnBounds.height >= 47.5.dp,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, newWindowClicks)
+    }
+
+    @Test
+    fun macAquaCaptionAndTrafficLightButtonsEnforce48dpTouchBoundsAcrossAllFontScales() {
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aqua_pinstripe"),
+                    layout = LayoutPacks.MAC_AQUA,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "aqua_targets",
+                            title = "Friends",
+                            rect = LpRect(40, 40, 340, 320),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Friends Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle { fontScale = scale }
+            composeRule.waitForIdle()
+            for (action in listOf("close", "minimise", "shade", "geometry")) {
+                val btnBounds = composeRule.onNodeWithTag("floater_${action}_aqua_targets")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Mac Aqua $action width must be >= 48dp at ${scale}x (was ${btnBounds.width})",
+                    btnBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "Mac Aqua $action height must be >= 48dp at ${scale}x (was ${btnBounds.height})",
+                    btnBounds.height >= 47.5.dp,
+                )
+            }
+            for (orbAction in listOf("close", "minimise", "shade")) {
+                val orbBounds = composeRule.onNodeWithTag("floater_${orbAction}_chrome_aqua_targets", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertEquals("Mac Aqua $orbAction orb width must remain 12dp at ${scale}x", 12f, orbBounds.width.value, 1f)
+                assertEquals("Mac Aqua $orbAction orb height must remain 12dp at ${scale}x", 12f, orbBounds.height.value, 1f)
+            }
+        }
+    }
+
+    @Test
+    fun all20NonLcarsLayoutsOmitElbowChromeWhenPairedWithLcarsAndNullAdaptationPalettes() {
+        val nonLcarsLayouts = LayoutPacks.ALL.filter { it.key != LayoutPacks.LCARS.key }
+        assertEquals(20, nonLcarsLayouts.size)
+
+        val inkBase = Palettes.byKey("ink")
+        val testPalettes = listOf(
+            Palettes.byKey("lcars"),
+            Palettes.byKey("lcars_blue"),
+            Palettes.byKey("lcars_tng"),
+            Palettes.byKey("lcars_picard"),
+            PaletteDef(
+                key = "custom_null_adaptation",
+                name = inkBase.name,
+                light = inkBase.light,
+                note = inkBase.note,
+                c = inkBase.c,
+                desktopAdaptation = null,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(nonLcarsLayouts.first())
+        var activePalette by mutableStateOf(testPalettes.first())
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "matrix_chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(40, 40, 400, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Matrix Body", modifier = Modifier.testTag("matrix_chat_body"))
+                    }
+                }
+            }
+        }
+
+        for (layout in nonLcarsLayouts) {
+            for (palette in testPalettes) {
+                composeRule.runOnIdle {
+                    activeLayout = layout
+                    activePalette = palette
+                }
+                composeRule.waitForIdle()
+
+                val chrome = requireNotNull(capturedChrome)
+                val tag = "${layout.key} x ${palette.key}"
+                assertFalse("$tag must not resolve isSweepDesk", chrome.isSweepDesk)
+                assertFalse("$tag must not enable showElbowBar", chrome.showElbowBar)
+                assertFalse("$tag must not enable elbowBadge.visible", chrome.elbowBadge.visible)
+                val _ = composeRule.onNodeWithTag("desktop_floater_matrix_chat").assertIsDisplayed()
+                composeRule.onNodeWithTag("floater_elbow_badge_matrix_chat").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_elbow_bar_matrix_chat").assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun cyberpunkFloaterIsolatesForeignPaletteChromeAcrossDecoAeroVaporwaveMetroPaperAndBauhaus() {
+        val layouts = listOf(
+            "LayoutPacks.CYBERPUNK" to LayoutPacks.CYBERPUNK,
+            "CanonicalLayoutPacks.CYBERPUNK" to CanonicalLayoutPacks.CYBERPUNK,
+        )
+        val paletteKeys = listOf("deco", "aero", "vaporwave", "metro", "paper", "bauhaus")
+
+        var activeLayout by mutableStateOf(layouts.first().second)
+        var activePalette by mutableStateOf(Palettes.byKey(paletteKeys.first()))
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedBaseTitleStyle: TextStyle? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                capturedBaseTitleStyle = MaterialTheme.typography.titleSmall
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "cyber_iso",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 400, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory Body", modifier = Modifier.testTag("cyber_iso_body"))
+                    }
+                }
+            }
+        }
+
+        for ((layoutName, layout) in layouts) {
+            for (paletteKey in paletteKeys) {
+                val palette = Palettes.byKey(paletteKey)
+                composeRule.runOnIdle {
+                    activeLayout = layout
+                    activePalette = palette
+                }
+                composeRule.waitForIdle()
+
+                val tag = "$layoutName x $paletteKey"
+                val look = requireNotNull(capturedLook)
+                val chrome = requireNotNull(capturedChrome)
+                val baseTitleStyle = requireNotNull(capturedBaseTitleStyle)
+
+                assertEquals("$tag must keep STANDARD headerStyle", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                assertEquals("$tag must keep SHARP cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                assertTrue("$tag must enable Cyberpunk corner ticks frame", chrome.isCyberpunkCornerTicksFrame)
+                assertFalse("$tag must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                assertFalse("$tag must not enable glass chrome", chrome.isGlassChrome)
+                assertFalse("$tag must not enable monospace title", chrome.useMonospaceTitle)
+                assertEquals("$tag titlebar background must be solid", 1f, chrome.titleBarBackground.alpha, 0f)
+                assertNotNull("$tag chrome.border must not be null", chrome.border)
+                assertNotNull(
+                    "$tag resolveFloaterSurfaceBorder must return non-null border",
+                    resolveFloaterSurfaceBorder(
+                        chrome = chrome,
+                        isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+                        isFrostedChrome = look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                        isGeometricSteppedChrome = chrome.isGeometricStepped && !chrome.isCyberpunkCornerTicksFrame,
+                    ),
+                )
+
+                val _ = composeRule.onNodeWithTag("desktop_floater_cyber_iso").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_iso").assertIsDisplayed()
+                composeRule.onNodeWithTag("floater_art_deco_frame_cyber_iso").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_art_deco_divider_cyber_iso").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_elbow_badge_cyber_iso").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_elbow_bar_cyber_iso").assertDoesNotExist()
+
+                val expectedTitle = if (look.uppercaseLabels) "Inventory".uppercase() else "Inventory"
+                val titleNode = composeRule.onNodeWithTag("floater_title_cyber_iso")
+                    .assertIsDisplayed()
+                    .assertTextEquals(expectedTitle)
+
+                val resolvedTitleStyle = resolveFloaterTitleTextStyle(
+                    chrome = chrome,
+                    look = look,
+                    baseStyle = baseTitleStyle,
+                )
+                assertEquals(
+                    "$tag title style must keep Cyberpunk fontFamily instead of editorial serif or terminal mono",
+                    baseTitleStyle.fontFamily,
+                    resolvedTitleStyle.fontFamily,
+                )
+                assertEquals(
+                    "$tag title style must keep Cyberpunk em tracking",
+                    chrome.titleLetterSpacingEm.em,
+                    resolvedTitleStyle.letterSpacing,
+                )
+                if (paletteKey == "paper") {
+                    assertTrue(
+                        "$tag must not use editorial -0.25sp tracking",
+                        resolvedTitleStyle.letterSpacing != (-0.25f).sp,
+                    )
+                    val layoutResults = mutableListOf<TextLayoutResult>()
+                    val _ = titleNode.fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult]
+                        .action
+                        ?.invoke(layoutResults)
+                    val renderedStyle = requireNotNull(layoutResults.firstOrNull()?.layoutInput?.style)
+                    assertEquals(
+                        "$tag rendered title fontFamily must match Cyberpunk title typography, not editorial serif",
+                        baseTitleStyle.fontFamily,
+                        renderedStyle.fontFamily,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun terminalBarPalettesOmitRedundantHorizontalDividerWhileStandardHeadersKeepIt() {
+        val terminalPaletteKeys = listOf("ink", "pipboy_green", "pipboy_amber", "vaporwave", "vaulttec")
+        var currentLayout by mutableStateOf(LayoutPacks.TERMINAL)
+        var currentPaletteKey by mutableStateOf(terminalPaletteKeys.first())
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentLayout,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "terminal_divider_check",
+                        title = "Console",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Terminal body", modifier = Modifier.testTag("terminal_divider_body"))
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in terminalPaletteKeys) {
+            composeRule.runOnIdle {
+                currentLayout = LayoutPacks.TERMINAL
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertEquals(
+                "$paletteKey must resolve TERMINAL_BAR headerStyle",
+                DesktopHeaderStyle.TERMINAL_BAR,
+                chrome.headerStyle,
+            )
+            val _ = composeRule.onNodeWithTag("floater_titlebar_terminal_divider_check").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_terminal_divider_check").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertDoesNotExist()
+        }
+
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.COMPACT
+            currentPaletteKey = "material_design_dark"
+        }
+        composeRule.waitForIdle()
+
+        val standardChrome = requireNotNull(capturedChrome)
+        assertEquals(DesktopHeaderStyle.STANDARD, standardChrome.headerStyle)
+        val _ = composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertIsDisplayed()
+    }
+
+    @Test
+    fun packOwnedDesktopAdaptationsBlockTerminalPromptAndArtDecoBleedAcrossStylizedPalettes() {
+        val layoutsToVerify = listOf(
+            LayoutPacks.WIN95,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.COMPACT,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.SKEUOMORPH,
+        )
+        val stylizedPalettes = listOf("vaporwave", "deco", "bauhaus", "paper", "aero", "lcars")
+        var activeLayout by mutableStateOf(layoutsToVerify.first())
+        var activePalette by mutableStateOf(Palettes.byKey(stylizedPalettes.first()))
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "pack_iso",
+                        title = "Radar",
+                        rect = LpRect(40, 40, 380, 280),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Body", modifier = Modifier.testTag("pack_iso_body"))
+                    }
+                }
+            }
+        }
+
+        for (layout in layoutsToVerify) {
+            for (paletteKey in stylizedPalettes) {
+                composeRule.runOnIdle {
+                    activeLayout = layout
+                    activePalette = Palettes.byKey(paletteKey)
+                }
+                composeRule.waitForIdle()
+                val look = requireNotNull(capturedLook)
+                val chrome = requireNotNull(capturedChrome)
+                val tag = "${layout.key} × $paletteKey"
+                assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
+                composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
+                val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val expectedTitle = if (layout.key == LayoutPacks.PIP_BOY.key) "> $baseTitle" else baseTitle
+                val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
+                    .assertIsDisplayed()
+                    .assertTextEquals(expectedTitle)
+            }
+        }
+
+        // Verify legitimate TERMINAL and RULE_RAIL floaters retain their own chrome
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.TERMINAL
+            activePalette = Palettes.byKey("ink")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
+            .assertIsDisplayed()
+            .assertTextEquals("> RADAR")
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.RULE_RAIL
+            activePalette = Palettes.byKey("deco")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun orbitalHudExpandedClears26dpCornerArcAt2xFontScaleAndAlignsTopRoundedFocusRing() {
+        var capturedExpandedChrome: ResolvedFloaterChrome? = null
+        var capturedShadedChrome: ResolvedFloaterChrome? = null
+        var shaded by mutableStateOf(false)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    rootView = LocalView.current
+                    val look = LocalLinkpointLook.current
+                    capturedExpandedChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                    capturedShadedChrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_corner_clearance",
+                            title = "Orbital Navigation",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = shaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shaded = !shaded },
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Orbital Body", modifier = Modifier.testTag("orbital_corner_body"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedChrome = requireNotNull(capturedExpandedChrome)
+        val shadedChrome = requireNotNull(capturedShadedChrome)
+        assertEquals(RoundedCornerShape(26.dp), expandedChrome.shape)
+        assertEquals(RoundedCornerShape(14.dp), shadedChrome.shape)
+        assertEquals(
+            RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            expandedChrome.titleBarFocusShape,
+        )
+        assertEquals(RoundedCornerShape(14.dp), shadedChrome.titleBarFocusShape)
+
+        val floaterBounds = composeRule.onNodeWithTag("desktop_floater_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titlebarBounds = composeRule.onNodeWithTag("floater_titlebar_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithTag("floater_title_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("floater_close_orbital_corner_clearance")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        // Titlebar outer contour (where linkpointDpadCapture draws) matches the full floater width before inner padding.
+        assertEquals(
+            "Titlebar focus contour left edge must align with floater outer edge",
+            floaterBounds.left.value,
+            titlebarBounds.left.value,
+            1.0f,
+        )
+        assertEquals(
+            "Titlebar focus contour right edge must align with floater outer edge",
+            floaterBounds.right.value,
+            titlebarBounds.right.value,
+            1.0f,
+        )
+
+        // At 2.0x font scale, titleSmall starts near y=4dp where the 26dp top-left arc chord inset is 12.14dp.
+        val titleStartInsetDp = (titleBounds.left - floaterBounds.left).value
+        assertTrue(
+            "Orbital HUD 2.0x title start inset (${titleStartInsetDp}dp) must clear 26dp corner chord (12.14dp) with >= 14dp padding",
+            titleStartInsetDp >= 14.0f,
+        )
+        val trailingEndInsetDp = (floaterBounds.right - closeBounds.right).value
+        assertTrue(
+            "Orbital HUD trailing caption button inset (${trailingEndInsetDp}dp) must exceed legacy 5dp padding",
+            trailingEndInsetDp >= 10.0f,
+        )
+
+        // Focus and capture the titlebar with Enter to verify the top-rounded focus/capture ring renders cleanly.
+        val unfocusedBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_orbital_corner_clearance")
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_corner_clearance")
+            .requestFocus()
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val capturedBitmap = captureNodeBitmap(requireNotNull(rootView), "floater_titlebar_orbital_corner_clearance")
+        var diffPixels = 0
+        val w = minOf(unfocusedBitmap.width, capturedBitmap.width)
+        val h = minOf(unfocusedBitmap.height, capturedBitmap.height)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (unfocusedBitmap.getPixel(x, y) != capturedBitmap.getPixel(x, y)) {
+                    diffPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Expected visible top-rounded D-pad capture ring pixels on Orbital HUD titlebar, got $diffPixels",
+            diffPixels > 20,
+        )
+
+        // Transition to shaded state and verify 14dp capsule corners and 48dp minimum height remain intact.
+        composeRule.runOnIdle { shaded = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_corner_clearance")
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_body_orbital_corner_clearance").assertDoesNotExist()
+    }
+
+    @Test
+    fun resolveFloaterSharpBevelFrameInset_matchesRetroBevelBandForWin95WinampAndZeroOtherwise() {
+        val palette = Palettes.byKey("win95_classic")
+        val cases = listOf(
+            Triple(LayoutPacks.WIN95, true, 4.dp),
+            Triple(LayoutPacks.WINAMP, true, 1.25.dp),
+            Triple(LayoutPacks.SKEUOMORPH, false, 0.dp),
+            Triple(LayoutPacks.MAC_AQUA, false, 0.dp),
+            Triple(LayoutPacks.POLISHED, false, 0.dp),
+        )
+        for ((layout, expectedSharp, expectedInset) in cases) {
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout),
+                extra = buildLinkpointExtraColors(palette, layout),
+            )
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+            assertEquals("${layout.key} isSharpBevel mismatch", expectedSharp, isSharpBevel)
+            assertEquals(
+                "${layout.key} sharp-bevel frame inset mismatch",
+                expectedInset,
+                resolveFloaterSharpBevelFrameInset(
+                    look = look,
+                    layout = layout,
+                    isSharpBevel = isSharpBevel,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun sharpBevelFloatersInsetTitlebarAndBodyWithoutStackedTitlebarBevelAcrossWin95AndWinamp() {
+        val packConfigs = listOf(
+            Triple(LayoutPacks.WIN95, "win95_classic", 4.dp),
+            Triple(LayoutPacks.WINAMP, "ink", 1.25.dp),
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "sharp_bevel_inset",
+                            title = "Radar",
+                            rect = LpRect(20, 20, 380, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("sharp_bevel_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val densityScale = 2f
+        for ((layout, paletteKey, expectedInset) in packConfigs) {
+            val insetPx = (expectedInset.value * densityScale).roundToInt()
+            for (focusedState in listOf(true, false)) {
+                for (shadedState in listOf(false, true)) {
+                    composeRule.runOnIdle {
+                        activeLayout = layout
+                        activePaletteKey = paletteKey
+                        isFocused = focusedState
+                        isShaded = shadedState
+                    }
+                    composeRule.waitForIdle()
+
+                    val label = "${layout.key}(focused=$focusedState, shaded=$shadedState)"
+                    val chrome = requireNotNull(capturedChrome)
+                    val outerBounds = composeRule.onNodeWithTag("desktop_floater_sharp_bevel_inset")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    val titlebarBounds = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_inset")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+
+                    assertEquals("$label titlebar left inset", expectedInset.value, (titlebarBounds.left - outerBounds.left).value, 0.25f)
+                    assertEquals("$label titlebar top inset", expectedInset.value, (titlebarBounds.top - outerBounds.top).value, 0.25f)
+                    assertEquals("$label titlebar right inset", expectedInset.value, (outerBounds.right - titlebarBounds.right).value, 0.25f)
+
+                    for (tag in listOf(
+                        "floater_shade_sharp_bevel_inset",
+                        "floater_minimise_sharp_bevel_inset",
+                        "floater_close_sharp_bevel_inset",
+                    )) {
+                        val _ = composeRule.onNodeWithTag(tag)
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                            .assertHeightIsAtLeast(48.dp)
+                    }
+
+                    if (!shadedState) {
+                        val bodyBounds = composeRule.onNodeWithTag("floater_body_sharp_bevel_inset")
+                            .assertIsDisplayed()
+                            .getUnclippedBoundsInRoot()
+                        assertEquals("$label body left inset", expectedInset.value, (bodyBounds.left - outerBounds.left).value, 0.25f)
+                        assertEquals("$label body right inset", expectedInset.value, (outerBounds.right - bodyBounds.right).value, 0.25f)
+                        assertEquals("$label body bottom inset", expectedInset.value, (outerBounds.bottom - bodyBounds.bottom).value, 0.25f)
+                    } else {
+                        composeRule.onNodeWithTag("floater_body_sharp_bevel_inset").assertDoesNotExist()
+                        assertEquals("$label shaded titlebar bottom inset", expectedInset.value, (outerBounds.bottom - titlebarBounds.bottom).value, 0.25f)
+                        val expectedTitlebarHeight = maxOf(chrome.titleBarHeight, 48.dp)
+                        assertEquals("$label shaded titlebar height", expectedTitlebarHeight.value, titlebarBounds.height.value, 0.25f)
+                        assertEquals(
+                            "$label shaded outer height",
+                            (expectedTitlebarHeight + expectedInset * 2).value,
+                            outerBounds.height.value,
+                            0.25f,
+                        )
+                    }
+
+                    val bitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_inset")
+                    val midX = bitmap.width / 2
+                    val sampleX = (bitmap.width * 0.35f).roundToInt()
+                    val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
+                    val titlebarMidY = insetPx + titlebarHeightPx / 2
+                    val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
+
+                    // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
+                    val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
+                    val outerBottomLum = pixelLuminance(bitmap.getPixel(midX, bitmap.height - 2))
+                    assertTrue(
+                        "$label outer 3D bevel top edge (lum=$outerTopLum) must be brighter than bottom edge (lum=$outerBottomLum)",
+                        outerTopLum > outerBottomLum,
+                    )
+
+                    // Titlebar interior edges immediately inside the outer bevel band must render flat
+                    // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
+                    val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
+                    val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
+                    val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
+                    assertEquals(
+                        "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
+                        expectedFlatTitlebarArgb,
+                        titlebarTopEdgePx,
+                    )
+                    assertEquals(
+                        "$label titlebar bottom edge must have no embossed inner bevel ridge",
+                        expectedFlatTitlebarArgb,
+                        titlebarBottomEdgePx,
+                    )
+                    assertEquals(
+                        "$label titlebar left edge inside outer bevel must be flat titleBarBackground",
+                        expectedFlatTitlebarArgb,
+                        titlebarLeftEdgePx,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun sharpBevelFloatersPreserveOuter3DBevelDuringMoveAndResizeDragsAcrossWin95AndWinamp() {
+        val packConfigs = listOf(
+            LayoutPacks.WIN95 to "win95_classic",
+            LayoutPacks.WINAMP to "ink",
+        )
+        var activeLayout by mutableStateOf(packConfigs.first().first)
+        var activePaletteKey by mutableStateOf(packConfigs.first().second)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 220))
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "sharp_bevel_drag",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { updated -> floaterRect = updated },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Drag Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((layout, paletteKey) in packConfigs) {
+            composeRule.runOnIdle {
+                activeLayout = layout
+                activePaletteKey = paletteKey
+                floaterRect = LpRect(40, 40, 380, 220)
+            }
+            composeRule.waitForIdle()
+
+            // Move drag: hold pointer down on titlebar and move past touch slop without releasing.
+            val _ = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_drag").performTouchInput {
+                down(center)
+                moveBy(Offset(64f, 0f))
+            }
+            composeRule.waitForIdle()
+
+            val moveDragBitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_drag")
+            val moveMidX = moveDragBitmap.width / 2
+            val moveMidY = moveDragBitmap.height / 2
+            val moveTopPx = moveDragBitmap.getPixel(moveMidX, 1)
+            val moveBottomPx = moveDragBitmap.getPixel(moveMidX, moveDragBitmap.height - 2)
+            val moveLeftPx = moveDragBitmap.getPixel(1, moveMidY)
+            val moveRightPx = moveDragBitmap.getPixel(moveDragBitmap.width - 2, moveMidY)
+            assertTrue(
+                "${layout.key} move drag must preserve raised 3D top/bottom bevel polarity (top=${pixelLuminance(moveTopPx)}, bottom=${pixelLuminance(moveBottomPx)})",
+                pixelLuminance(moveTopPx) > pixelLuminance(moveBottomPx) + 0.05,
+            )
+            assertTrue(
+                "${layout.key} move drag must preserve raised 3D left/right bevel polarity (left=${pixelLuminance(moveLeftPx)}, right=${pixelLuminance(moveRightPx)})",
+                pixelLuminance(moveLeftPx) > pixelLuminance(moveRightPx) + 0.05,
+            )
+            val _ = composeRule.onNodeWithTag("floater_titlebar_sharp_bevel_drag").performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            // Resize drag: hold pointer down on right perimeter resize handle and drag without releasing.
+            val _ = composeRule.onNodeWithTag("floater_resize_right_sharp_bevel_drag").performTouchInput {
+                down(center)
+                moveBy(Offset(64f, 0f))
+            }
+            composeRule.waitForIdle()
+
+            val resizeDragBitmap = captureNodeBitmap(rootView, "desktop_floater_sharp_bevel_drag")
+            val resizeMidX = resizeDragBitmap.width / 2
+            val resizeMidY = resizeDragBitmap.height / 2
+            val resizeTopPx = resizeDragBitmap.getPixel(resizeMidX, 1)
+            val resizeBottomPx = resizeDragBitmap.getPixel(resizeMidX, resizeDragBitmap.height - 2)
+            val resizeLeftPx = resizeDragBitmap.getPixel(1, resizeMidY)
+            val resizeRightPx = resizeDragBitmap.getPixel(resizeDragBitmap.width - 2, resizeMidY)
+            assertTrue(
+                "${layout.key} resize drag must preserve raised 3D top/bottom bevel polarity (top=${pixelLuminance(resizeTopPx)}, bottom=${pixelLuminance(resizeBottomPx)})",
+                pixelLuminance(resizeTopPx) > pixelLuminance(resizeBottomPx) + 0.05,
+            )
+            assertTrue(
+                "${layout.key} resize drag must preserve raised 3D left/right bevel polarity (left=${pixelLuminance(resizeLeftPx)}, right=${pixelLuminance(resizeRightPx)})",
+                pixelLuminance(resizeLeftPx) > pixelLuminance(resizeRightPx) + 0.05,
+            )
+            val _ = composeRule.onNodeWithTag("floater_resize_right_sharp_bevel_drag").performTouchInput { up() }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun sharpBevelFloaterAccountsForFrameInsetInCaptionCollapseAndPreservesSkeuomorphRoundedBevel() {
+        val palette = Palettes.byKey("win95_classic")
+        val win95Look = LookResolver.resolve(
+            layout = LayoutPacks.WIN95,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95),
+            extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
+        )
+        val win95Chrome = win95Look.resolveFloaterChrome(isActive = true, isShaded = false)
+        // Find the exact narrowest integer width that fits inline without the 8dp frame inset,
+        // and verify Win95 collapses to overflow because 4dp * 2 = 8dp is subtracted.
+        val boundaryWidth = (200..400).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = win95Chrome,
+                minTouchTarget = win95Look.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = win95Look.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        assertTrue(
+            "Subtracting 8dp sharp-bevel inset from boundary width ${boundaryWidth}dp must collapse caption actions",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = (boundaryWidth - 8).dp,
+                chrome = win95Chrome,
+                minTouchTarget = win95Look.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = win95Look.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(LayoutPacks.WIN95)
+        var activePaletteKey by mutableStateOf("win95_classic")
+        var floaterWidth by mutableStateOf(boundaryWidth)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "collapse_and_skeuo",
+                            title = "Inventory",
+                            rect = LpRect(20, 20, floaterWidth, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At boundaryWidth, Win95 collapses to overflow because of the 8dp frame inset.
+        val _ = composeRule.onNodeWithTag("floater_overflow_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_shade_collapse_and_skeuo").assertDoesNotExist()
+
+        // At boundaryWidth + 8dp, Win95 keeps all inline caption controls visible.
+        composeRule.runOnIdle { floaterWidth = boundaryWidth + 8 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_collapse_and_skeuo").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_shade_collapse_and_skeuo").assertIsDisplayed()
+
+        // SKEUOMORPH keeps 0dp sharp-bevel inset, flush titlebar bounds, and roundedTactileBevel shading.
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.SKEUOMORPH
+            activePaletteKey = "midcentury"
+            floaterWidth = 380
+            isShaded = false
+        }
+        composeRule.waitForIdle()
+        val skeuoOuterBounds = composeRule.onNodeWithTag("desktop_floater_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val skeuoTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_collapse_and_skeuo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("SKEUOMORPH titlebar must remain flush on left", 0f, (skeuoTitlebarBounds.left - skeuoOuterBounds.left).value, 0.25f)
+        assertEquals("SKEUOMORPH titlebar must remain flush on top", 0f, (skeuoTitlebarBounds.top - skeuoOuterBounds.top).value, 0.25f)
+        assertEquals("SKEUOMORPH titlebar must remain flush on right", 0f, (skeuoOuterBounds.right - skeuoTitlebarBounds.right).value, 0.25f)
+
+        val skeuoTitlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_collapse_and_skeuo")
+        val skeuoMidX = skeuoTitlebarBitmap.width / 2
+        val skeuoTopLum = pixelLuminance(skeuoTitlebarBitmap.getPixel(skeuoMidX, 2))
+        val skeuoBottomLum = pixelLuminance(skeuoTitlebarBitmap.getPixel(skeuoMidX, skeuoTitlebarBitmap.height - 3))
+        assertTrue(
+            "SKEUOMORPH roundedTactileBevel titlebar must remain raised (topLum=$skeuoTopLum > bottomLum=$skeuoBottomLum)",
+            skeuoTopLum > skeuoBottomLum,
+        )
+
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val skeuoShadedChrome = requireNotNull(capturedChrome)
+        val _ = composeRule.onNodeWithTag("desktop_floater_collapse_and_skeuo")
+            .assertHeightIsEqualTo(maxOf(skeuoShadedChrome.titleBarHeight, 48.dp))
+    }
+
+    private fun pixelLuminance(argb: Int): Double {
+        val r = android.graphics.Color.red(argb) / 255.0
+        val g = android.graphics.Color.green(argb) / 255.0
+        val b = android.graphics.Color.blue(argb) / 255.0
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

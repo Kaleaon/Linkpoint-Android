@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -26,6 +25,7 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -33,7 +33,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -107,10 +106,19 @@ internal fun GroupsRolesSubView(
         applyShellOverlayBottomPadding = true,
     ) {
         item(key = "roles_back_header") {
+            val look = LocalLinkpointLook.current
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (look.cardStackSpacing == 0.dp) {
+                            Modifier.padding(bottom = look.listSpacing)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onBackToGroups,
@@ -143,9 +151,17 @@ internal fun GroupsRolesSubView(
         }
         if (rolesPickerGroups.size > 1) {
             item(key = "roles_group_picker") {
+                val look = LocalLinkpointLook.current
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("roles_group_picker"),
                     horizontalSpacing = 6.dp,
                 ) {
@@ -156,7 +172,7 @@ internal fun GroupsRolesSubView(
                             label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("roles_group_chip_${g.id}"),
+                                .testTagForGroupId("roles_group_chip", g.id),
                         )
                     }
                 }
@@ -193,6 +209,8 @@ internal fun GroupsRolesSubView(
                             loadingTestTag = "group_roles_titles_loading",
                             errorTestTag = "group_roles_titles_error",
                             retryTestTag = "group_roles_titles_retry",
+                            skeletonCount = 1,
+                            skeletonMinHeight = 0.dp,
                         )
                     } else {
                         FlowRow(
@@ -201,7 +219,7 @@ internal fun GroupsRolesSubView(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             roleTitles.forEach { roleTitle ->
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = roleTitle.title.ifBlank { "—" },
                                     icon = Icons.Filled.Badge,
                                     selected = roleTitle.selected,
@@ -210,7 +228,7 @@ internal fun GroupsRolesSubView(
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
                                         }
                                     },
-                                    modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                    modifier = Modifier.testTagForRoleId("group_roles_title", roleTitle.roleId),
                                 )
                             }
                         }
@@ -241,11 +259,11 @@ internal fun GroupsRolesSubView(
                         role = ThemedSurfaceRole.CARD,
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                        borderColor = cs.outlineVariant,
+                        modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Row(
@@ -286,7 +304,7 @@ internal fun GroupsRolesSubView(
                                 powers = role.powers,
                                 modifier = Modifier
                                     .padding(top = 4.dp)
-                                    .testTag("group_role_powers_${role.roleId}"),
+                                    .testTagForRoleId("group_role_powers", role.roleId),
                             )
                         }
                     }

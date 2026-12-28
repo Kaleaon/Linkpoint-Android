@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,19 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,17 +26,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 internal const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
+
+/**
+ * Resolves the border for the desktop floater geometry popover from [look].
+ * Uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * `M3_EXPRESSIVE`) and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
+ * for non-tonal packs.
+ */
+internal fun resolveFloaterGeometryPopoverBorder(
+    look: ResolvedLook,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    look.panelBorder
+} else {
+    look.borderStroke(
+        color = look.controlBorder,
+        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+    )
+}
 
 /**
  * Pure step adjustment for desktop floating window geometry, clamping the resulting rectangle
@@ -58,6 +68,8 @@ internal fun stepDesktopFloaterRect(
     deltaYDp: Int = 0,
     deltaWidthDp: Int = 0,
     deltaHeightDp: Int = 0,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     val next = rect.copy(
         xDp = rect.xDp + deltaXDp,
@@ -65,7 +77,13 @@ internal fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    return LayoutPackStateController.enforceFloaterRect(next, viewport)
+    val isHeightResize = deltaHeightDp != 0
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = next,
+        viewport = viewport,
+        shaded = shaded && !isHeightResize,
+        headerHeightDp = headerHeightDp,
+    )
 }
 
 /**
@@ -81,30 +99,57 @@ internal fun buildFloaterMoveCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(moveLeftLabel) {
+    audioCustomAccessibilityAction(moveLeftLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveRightLabel) {
+    audioCustomAccessibilityAction(moveRightLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveUpLabel) {
+    audioCustomAccessibilityAction(moveUpLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(moveDownLabel) {
+    audioCustomAccessibilityAction(moveDownLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
@@ -123,30 +168,57 @@ internal fun buildFloaterResizeCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): List<CustomAccessibilityAction> = listOf(
-    CustomAccessibilityAction(widerLabel) {
+    audioCustomAccessibilityAction(widerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(narrowerLabel) {
+    audioCustomAccessibilityAction(narrowerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(tallerLabel) {
+    audioCustomAccessibilityAction(tallerLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
-    CustomAccessibilityAction(shorterLabel) {
+    audioCustomAccessibilityAction(shorterLabel, performUiAudio) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
@@ -171,23 +243,14 @@ internal fun DesktopWindowGeometryPopover(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    var dismissHandled by remember(panelId) { mutableStateOf(false) }
-
-    fun dismissWithAudio() {
-        if (dismissHandled) return
-        dismissHandled = true
-        currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        currentOnDismiss()
-    }
 
     val popoverTitle = stringResource(R.string.desktop_floater_geometry_popover_title, windowTitle)
     val moveSectionLabel = stringResource(R.string.desktop_floater_geometry_section_move)
@@ -217,15 +280,19 @@ internal fun DesktopWindowGeometryPopover(
             deltaYDp = deltaYDp,
             deltaWidthDp = deltaWidthDp,
             deltaHeightDp = deltaHeightDp,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
         )
         onRectChange(updated)
     }
 
-    Popup(
+    ThemedPopup(
         alignment = Alignment.TopEnd,
         offset = IntOffset(0, offsetYPx),
-        onDismissRequest = { dismissWithAudio() },
+        onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
+        autoEmitOpen = true,
+        lifecycleKey = panelId,
     ) {
         LaunchedEffect(panelId) {
             popoverFocusRequester.requestFocus()
@@ -235,23 +302,17 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
+            border = resolveFloaterGeometryPopoverBorder(look),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
-                        dismissWithAudio()
-                        true
-                    } else {
-                        false
-                    }
-                }
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -411,10 +472,10 @@ internal fun DesktopWindowGeometryPopover(
 
                 ThemedHorizontalDivider()
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -430,7 +491,7 @@ internal fun DesktopWindowGeometryPopover(
                         Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
-                        onClick = { dismissWithAudio() },
+                        onClick = { dismiss() },
                         variant = ThemedButtonVariant.PRIMARY,
                         playInteractionSound = false,
                         modifier = Modifier

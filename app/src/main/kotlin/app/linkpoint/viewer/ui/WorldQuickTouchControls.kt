@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
@@ -33,7 +34,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -98,7 +101,11 @@ internal fun ContextualFireButton(
         shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(look),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = look.borderStroke(cs.primary, width = 2.dp),
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            null
+        } else {
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth())
+        },
         tonalElevation = look.cardTonalElevation,
         shadowElevation = look.cardShadowElevation,
         modifier = modifier
@@ -106,7 +113,7 @@ internal fun ContextualFireButton(
             .testTag("world_fire_button"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -140,7 +147,8 @@ internal fun isFlyChipRlvaLocked(
 internal fun isStandUpButtonEnabled(
     isConnected: Boolean,
     rlvaCanUnsit: Boolean,
-): Boolean = isConnected && rlvaCanUnsit
+    inputEnabled: Boolean = true,
+): Boolean = isConnected && rlvaCanUnsit && inputEnabled
 
 internal fun isSitChipEnabled(
     isConnected: Boolean,
@@ -176,18 +184,7 @@ internal data class QuickTouchOutcome(
     val performHaptic: Boolean,
 )
 
-internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
-    if (obj.clickAction != ClickAction.TOUCH) return obj.clickAction
-    var cur = obj
-    var hops = 0
-    while (cur.parentId != 0L && hops++ < 8) {
-        val parent = scene.get(cur.parentId) ?: break
-        if (parent.isAvatar) break
-        if (parent.clickAction != ClickAction.TOUCH) return parent.clickAction
-        cur = parent
-    }
-    return obj.clickAction
-}
+internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = ClickAction.resolveEffective(obj, scene)
 
 internal fun dispatchQuickTouch(
     hit: PickHit,
@@ -213,7 +210,9 @@ internal fun dispatchQuickTouch(
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
-            val maxTouch = touchReach.maxDistanceMeters
+            val maxTouch = touchReach.maxDistanceMeters.takeIf {
+                touchReach.blockReason == RlvaTouchBlockReason.DISTANCE_EXCEEDED
+            }
             val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
                 UiText.StringResource(
                     R.string.world_screen_banner_touch_blocked_rlva,
@@ -278,6 +277,10 @@ internal fun dispatchQuickTouch(
 
                             sitReach.blockedBySitRestriction -> {
                                 UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            sitReach.blockedByUnsitRestriction -> {
+                                UiText.StringResource(R.string.world_action_stand_blocked_rlva)
                             }
 
                             else -> {

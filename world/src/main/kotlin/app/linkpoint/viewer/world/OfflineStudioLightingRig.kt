@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.util.Log
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.scene.FilamentCameraExposurePlan
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Camera
@@ -13,6 +14,7 @@ import com.google.android.filament.LightManager
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.Texture
+import com.google.android.filament.View
 import java.nio.ByteBuffer
 
 /**
@@ -49,21 +51,37 @@ internal class OfflineStudioLightingRig(
         scene: Scene?,
         materials: Materials?,
         preset: DressingRoomLightingPreset,
+        castKeyShadows: Boolean = false,
+        shadowMapSize: Int = DEFAULT_STUDIO_SHADOW_MAP_SIZE,
+        shadowFarMeters: Float = DEFAULT_STUDIO_SHADOW_FAR_METERS,
+        pointLightCenterX: Float = 0f,
+        pointLightCenterY: Float = 0f,
+        pointLightCenterZ: Float = DressingRoomCameraState.DEFAULT_TARGET_Z,
     ) {
         val sc = scene ?: return
         destroy(engine, sc)
 
         val em = EntityManager.get()
         keyLightEntity = em.create()
+        val keyShadowOptions = buildStudioKeyShadowOptions(
+            mapSize = shadowMapSize,
+            shadowFarMeters = shadowFarMeters,
+        )
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(preset.keyColor[0], preset.keyColor[1], preset.keyColor[2])
             .intensity(preset.keyIntensity)
             .direction(preset.keyDirection[0], preset.keyDirection[1], preset.keyDirection[2])
-            .castShadows(false)
+            .shadowOptions(keyShadowOptions)
+            .castShadows(castKeyShadows)
             .build(engine, keyLightEntity)
         sc.addEntity(keyLightEntity)
 
-        val rig = resolveStudioPointLightRig(preset)
+        val rig = resolveStudioPointLightRig(
+            preset = preset,
+            centerZ = pointLightCenterZ,
+            centerX = pointLightCenterX,
+            centerY = pointLightCenterY,
+        )
         fillLightEntity = em.create()
         LightManager.Builder(LightManager.Type.POINT)
             .position(rig.fillLight.position.x, rig.fillLight.position.y, rig.fillLight.position.z)
@@ -85,8 +103,9 @@ internal class OfflineStudioLightingRig(
         sc.addEntity(rimLightEntity)
 
         reflectionsCubemap = buildStudioReflectionsTexture(engine, preset)
+        val irradianceSh = computeStudioIrradianceSh(preset)
         val indirectBuilder = IndirectLight.Builder()
-            .irradiance(1, preset.ambientSh)
+            .irradiance(3, irradianceSh)
             .intensity(STUDIO_INDIRECT_LIGHT_INTENSITY)
             .let { builder ->
                 val cubemap = reflectionsCubemap
@@ -112,6 +131,80 @@ internal class OfflineStudioLightingRig(
                 ambient = preset.ambientSh,
             ),
         )
+    }
+
+    /**
+     * Updates key directional light shadow casting and single-cascade [LightManager.ShadowOptions]
+     * in-place without rebuilding the cubemap or skybox when render quality changes dynamically.
+     */
+    fun setKeyLightShadows(
+        engine: Engine,
+        enabled: Boolean,
+        shadowMapSize: Int = DEFAULT_STUDIO_SHADOW_MAP_SIZE,
+        shadowFarMeters: Float = DEFAULT_STUDIO_SHADOW_FAR_METERS,
+    ) {
+        val keyEntity = keyLightEntity
+        if (keyEntity == 0) return
+        val lm = engine.lightManager
+        val inst = lm.getInstance(keyEntity)
+        if (inst == 0) return
+        if (enabled) {
+            lm.setShadowOptions(
+                inst,
+                buildStudioKeyShadowOptions(
+                    mapSize = shadowMapSize,
+                    shadowFarMeters = shadowFarMeters,
+                ),
+            )
+        }
+        lm.setShadowCaster(inst, enabled)
+    }
+
+    /**
+     * Repositions [fillLightEntity] and [rimLightEntity] around `(centerX, centerY, centerZ)`
+     * in-place via [LightManager.setPosition] without rebuilding the reflections cubemap,
+     * indirect light, or skybox.
+     */
+    fun setPointLightCenter(
+        engine: Engine,
+        preset: DressingRoomLightingPreset,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+    ) {
+        if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite()) return
+        val fillEntity = fillLightEntity
+        val rimEntity = rimLightEntity
+        if (fillEntity == 0 && rimEntity == 0) return
+        val rig = resolveStudioPointLightRig(
+            preset = preset,
+            centerZ = centerZ,
+            centerX = centerX,
+            centerY = centerY,
+        )
+        val lm = engine.lightManager
+        if (fillEntity != 0) {
+            val fillInst = lm.getInstance(fillEntity)
+            if (fillInst != 0) {
+                lm.setPosition(
+                    fillInst,
+                    rig.fillLight.position.x,
+                    rig.fillLight.position.y,
+                    rig.fillLight.position.z,
+                )
+            }
+        }
+        if (rimEntity != 0) {
+            val rimInst = lm.getInstance(rimEntity)
+            if (rimInst != 0) {
+                lm.setPosition(
+                    rimInst,
+                    rig.rimLight.position.x,
+                    rig.rimLight.position.y,
+                    rig.rimLight.position.z,
+                )
+            }
+        }
     }
 
     private fun buildStudioReflectionsTexture(
@@ -268,4 +361,41 @@ fun resolveStudioCameraExposure(): FilamentCameraExposurePlan = FilamentRenderPo
 fun applyStudioCameraExposure(camera: Camera?) {
     val plan = resolveStudioCameraExposure()
     camera?.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+}
+
+/**
+ * Configures offline studio [View] shadowing and SSAO options.
+ *
+ * Always pins [View.ShadowType.PCF] so Filament never triggers PCSS/VSM shader variant compilation
+ * or blur passes, and keeps `ssctEnabled = false`.
+ */
+internal fun applyStudioViewShadowAndSsao(
+    view: View,
+    shadowsEnabled: Boolean,
+    ssaoEnabled: Boolean,
+    ssaoResolution: Float,
+    ssaoQuality: FilamentQualityLevel,
+) {
+    view.isShadowingEnabled = shadowsEnabled
+    view.shadowType = View.ShadowType.PCF
+    val ao = View.AmbientOcclusionOptions()
+    ao.enabled = ssaoEnabled
+    ao.ssctEnabled = false
+    if (ssaoEnabled) {
+        ao.resolution = ssaoResolution
+        ao.radius = 0.25f
+        ao.intensity = 1.0f
+        ao.bilateralThreshold = 0.05f
+        ao.quality = ssaoQuality.toStudioViewQualityLevel()
+        ao.upsampling = if (ssaoResolution < 1.0f) View.QualityLevel.HIGH else View.QualityLevel.LOW
+        ao.bentNormals = false
+    }
+    view.ambientOcclusionOptions = ao
+}
+
+private fun FilamentQualityLevel.toStudioViewQualityLevel(): View.QualityLevel = when (this) {
+    FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+    FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+    FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+    FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
 }

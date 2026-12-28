@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import kotlinx.coroutines.CompletableDeferred
@@ -62,6 +63,9 @@ class TierFilteredMaterialLoadingTest {
         assertFalse(RenderTierPolicy.MATERIAL_GOD_RAYS in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in prepared)
     }
 
@@ -104,6 +108,9 @@ class TierFilteredMaterialLoadingTest {
             assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, attached)
             assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, warmed)
             assertTrue("$tier must stage prim_mirror asynchronously", RenderTierPolicy.MATERIAL_PRIM_MIRROR in attached)
+            assertTrue("$tier must stage prim_lit_refract asynchronously", RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in attached)
+            assertTrue("$tier must stage avatar_skin_sss asynchronously", RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in attached)
+            assertTrue("$tier must stage avatar_skin_sss_mask asynchronously", RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in attached)
             assertTrue("$tier must stage water_lit asynchronously", RenderTierPolicy.MATERIAL_WATER_LIT in attached)
         }
     }
@@ -155,6 +162,9 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_GOD_RAYS,
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             RenderTierPolicy.MATERIAL_WATER_LIT,
         )) {
             assertFalse("$disabled must not be prepared after downgrade", disabled in prepared)
@@ -267,6 +277,17 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
                 RenderTierPolicy.MATERIAL_WATER_LIT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -408,20 +429,32 @@ class TierFilteredMaterialLoadingTest {
     }
 
     @Test
-    fun `attachOptionalMaterial forceSync routing covers mirror and all three deferred blend shaders`() {
-        for (resyncMaterial in listOf(
+    fun `attachOptionalMaterial forceSync routing covers mirror, extended PBR, and all three deferred blend shaders`() {
+        val expectedResync = setOf(
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
-        )) {
+        )
+        for (resyncMaterial in expectedResync) {
             assertTrue(
                 "$resyncMaterial must trigger forceSync on attach",
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(resyncMaterial),
             )
         }
         val nonResyncOptional = Materials.OPTIONAL_MATERIAL_NAMES.filterNot {
-            it == RenderTierPolicy.MATERIAL_PRIM_MIRROR
+            it in expectedResync
         }
         for (nonResyncMaterial in nonResyncOptional + listOf("unknown_material")) {
             assertFalse(
@@ -464,6 +497,17 @@ class TierFilteredMaterialLoadingTest {
         assertEquals(
             listOf(
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             ),
@@ -492,6 +536,264 @@ class TierFilteredMaterialLoadingTest {
         assertEquals(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
             Materials.selectLitBlendMaterialName(doubleSided = true, allowTwoPassBlend = twoPassAllowed),
+        )
+    }
+
+    @Test
+    fun `selectFilamentFaceShader routes transmissive lit faces to REFRACTIVE_LIT when allowed and falls back cleanly`() {
+        val opaqueAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+        )
+        val blendAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 0.5f,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+        )
+
+        assertTrue(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = false,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.CONSTRAINED,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = false,
+            ),
+        )
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = blendAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = blendAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = true,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = true,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `Materials STUDIO load profile omits world, environment, and particle bundles across tiers and destroy helper`() {
+        assertTrue(MaterialLoadProfile.WORLD.loadsWorldMaterials)
+        assertFalse(MaterialLoadProfile.STUDIO.loadsWorldMaterials)
+
+        val constrainedStudio = Materials.selectCoreStartupMaterialNames(
+            deviceTier = DeviceTier.CONSTRAINED,
+            loadProfile = MaterialLoadProfile.STUDIO,
+        )
+        assertEquals(
+            listOf(
+                "prim",
+                "prim_mask",
+                "prim_blend",
+                Materials.MATERIAL_PRIM_LIT_LOW,
+                Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+                "flat",
+            ),
+            constrainedStudio,
+        )
+        val excludedWorldNames = WORLD_ONLY_CORE_MATERIAL_NAMES + Materials.MATERIAL_TERRAIN_LOW
+        for (excluded in excludedWorldNames) {
+            assertFalse("CONSTRAINED STUDIO must omit $excluded", excluded in constrainedStudio)
+        }
+
+        val expectedStandardStudio = listOf(
+            "prim",
+            "prim_mask",
+            "prim_blend",
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+            Materials.MATERIAL_PRIM_LIT,
+            Materials.MATERIAL_PRIM_LIT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+            "flat",
+        )
+        assertEquals(
+            expectedStandardStudio,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD, MaterialLoadProfile.STUDIO),
+        )
+        assertEquals(
+            expectedStandardStudio,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END, MaterialLoadProfile.STUDIO),
+        )
+
+        // Default WORLD profile matches explicit WORLD profile and retains all 16 / 19 core bundles.
+        assertEquals(
+            Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED),
+            Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED, MaterialLoadProfile.WORLD),
+        )
+        assertEquals(16, Materials.selectCoreStartupMaterialNames(DeviceTier.CONSTRAINED, MaterialLoadProfile.WORLD).size)
+        assertEquals(
+            Materials.CORE_MATERIAL_NAMES,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.STANDARD, MaterialLoadProfile.WORLD),
+        )
+        assertEquals(
+            Materials.CORE_MATERIAL_NAMES,
+            Materials.selectCoreStartupMaterialNames(DeviceTier.HIGH_END, MaterialLoadProfile.WORLD),
+        )
+
+        // Destroy collection must only include the 6 loaded core handles under STUDIO.
+        val studioDestroyHandles = collectLoadedCoreMaterialsForDestroy(
+            prim = "prim",
+            primMask = "prim_mask",
+            primBlend = "prim_blend",
+            primLit = "prim_lit_low",
+            primLitMask = "prim_lit_mask_low",
+            flat = "flat",
+            worldMaterials = null,
+        )
+        assertEquals(
+            listOf("prim", "prim_mask", "prim_blend", "prim_lit_low", "prim_lit_mask_low", "flat"),
+            studioDestroyHandles,
+        )
+
+        val worldExtras = WORLD_ONLY_CORE_MATERIAL_NAMES.toList()
+        val worldDestroyHandles = collectLoadedCoreMaterialsForDestroy(
+            prim = "prim",
+            primMask = "prim_mask",
+            primBlend = "prim_blend",
+            primLit = "prim_lit",
+            primLitMask = "prim_lit_mask",
+            flat = "flat",
+            worldMaterials = worldExtras,
+        )
+        assertEquals(16, worldDestroyHandles.size)
+
+        // Accessing a world-only material under STUDIO fails with a clear IllegalStateException.
+        var failureMessage: String? = null
+        try {
+            val _ = requireWorldCoreMaterials<String>(
+                worldMaterials = null,
+                loadProfile = MaterialLoadProfile.STUDIO,
+                materialName = "terrain",
+            )
+        } catch (e: IllegalStateException) {
+            failureMessage = e.message
+        }
+        assertTrue(
+            "Expected IllegalStateException naming material and loadProfile, got: $failureMessage",
+            failureMessage != null && "terrain" in failureMessage && "STUDIO" in failureMessage,
         )
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,12 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,15 +26,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -60,14 +54,18 @@ import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -238,6 +236,43 @@ object ParcelAudioBarLogic {
 }
 
 /**
+ * Resolves the corner radius for [ParcelAudioBar]. Returns [LayoutPack.cornerLarge] when the bar
+ * floats as a World overlay beneath Liquid Glass chrome, and `0.dp` for docked or non-Liquid Glass
+ * surfaces so docked screens remain flush and rectangular.
+ */
+internal fun resolveParcelAudioBarCornerRadius(
+    floatingOverlay: Boolean,
+    layout: LayoutPack,
+): Dp = if (floatingOverlay && layout.navChrome == NavChrome.LIQUID_GLASS) {
+    layout.cornerLarge
+} else {
+    0.dp
+}
+
+/** Resolves the outer perimeter border for [ParcelAudioBar], omitting double borders when framed or frosted. */
+internal fun resolveParcelAudioBarSurfaceBorder(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    floatingOverlay: Boolean,
+    frostedActive: Boolean,
+): BorderStroke? = when {
+    frostedActive ||
+        look.toolPanelChrome.frameOwnsOuterBorder ||
+        look.retroControlBevel.enabled ||
+        LookResolver.isSharpBevel(layout) -> null
+
+    floatingOverlay -> look.viewportOverlayBorder
+
+    else -> look.panelBorder
+}
+
+/** Omits the bottom divider when [ParcelAudioBar] floats as a rounded pill. */
+internal fun shouldShowParcelAudioBarBottomDivider(
+    floatingOverlay: Boolean,
+    barCornerRadius: Dp,
+): Boolean = !(floatingOverlay && barCornerRadius > 0.dp)
+
+/**
  * Persistent, pack-tokenized parcel music bar mounted in the authenticated shell chrome.
  *
  * Wired directly to [ViewerHost.parcelAudio] and [ViewerHost.audioSettings] so playback, mute,
@@ -249,6 +284,7 @@ fun ParcelAudioBar(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     compactOverride: Boolean? = null,
+    floatingOverlay: Boolean = false,
 ) {
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -283,8 +319,9 @@ fun ParcelAudioBar(
         },
         beatHapticsEnabled = beatHapticsEnabled,
         onToggleBeatHaptics = {
-            host.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
+            host.haptics.setMusicBeatHapticsEnabled(!beatHapticsEnabled)
         },
+        floatingOverlay = floatingOverlay,
         modifier = modifier,
     )
 }
@@ -306,6 +343,7 @@ fun ParcelAudioBarContent(
     packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(LocalLinkpointLayout.current.key),
     beatHapticsEnabled: Boolean = false,
     onToggleBeatHaptics: (() -> Unit)? = null,
+    floatingOverlay: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -357,7 +395,7 @@ fun ParcelAudioBarContent(
     val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)
     val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(audioState)
     val primaryIcon: ImageVector = when (primaryAction) {
-        ParcelAudioPrimaryAction.PAUSE -> Icons.Filled.Pause
+        ParcelAudioPrimaryAction.PAUSE -> LinkpointIcons.Media.Pause
 
         ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
 
@@ -410,10 +448,6 @@ fun ParcelAudioBarContent(
 
     val volumePercent = ParcelAudioBarLogic.volumePercent(audioSettings.musicVolume)
     val volumeLabel = stringResource(R.string.parcel_audio_volume_label)
-    val hapticTracker = remember { SliderHapticTracker(initialValue = audioSettings.musicVolume, valueRange = 0f..1f, steps = 0) }
-    SideEffect {
-        hapticTracker.sync(audioSettings.musicVolume, 0f..1f, 0)
-    }
 
     val baseContainerColor = cs.surfaceContainerLow
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
@@ -432,8 +466,18 @@ fun ParcelAudioBarContent(
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val barCornerRadius = resolveParcelAudioBarCornerRadius(
+        floatingOverlay = floatingOverlay,
+        layout = layout,
+    )
+    val barShape: Shape = if (barCornerRadius > 0.dp) RoundedCornerShape(barCornerRadius) else RectangleShape
     val surfaceTreatmentModifier = when {
-        isSharpBevel -> Modifier.bevel3DFrame(
+        look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
+            look = look,
+            polarity = RetroBevelPolarity.RAISED,
+        )
+
+        isSharpBevel -> Modifier.bevel3DFrame( // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
             sunken = false,
             doubleBevel = false,
         )
@@ -452,6 +496,7 @@ fun ParcelAudioBarContent(
             highlight = aeroGlossColors.highlight,
             cornerRadius = 0.dp,
             glassEnabled = true,
+            drawRim = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
@@ -494,146 +539,105 @@ fun ParcelAudioBarContent(
             tint = frostedBarSpec.surface.effectiveTint,
             accent = cs.primary,
             highlight = highlightColor,
-            cornerRadius = 0.dp,
+            cornerRadius = barCornerRadius,
             isLight = frostedBarSpec.surface.isLight,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
             glassEnabled = true,
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
-        look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
-            val edgePx = ruleWidth.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = 0.16f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
-        }
-
-        else -> Modifier
+        else -> Modifier.rememberChromeSurfaceFrame(
+            pack = layout,
+            colorScheme = cs,
+            containerColor = baseContainerColor,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            includeCyberpunkCornerTicks = true,
+        )
     }
+
+    val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
+        look = look,
+        layout = layout,
+        floatingOverlay = floatingOverlay,
+        frostedActive = frostedBarSpec != null,
+    )
 
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceTreatmentModifier)
+            .then(if (barCornerRadius > 0.dp) Modifier.clip(barShape) else Modifier)
             .testTag("parcel_audio_bar"),
-        shape = RectangleShape,
+        shape = barShape,
         containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        border = surfaceBorder,
+        useDefaultBorder = false,
         tonalElevation = barTonalElevation,
         shadowElevation = barElevation,
+        applySurfaceTreatment = false,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minRowHeight)
-                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-            ) {
-                if (!compact) {
-                    Icon(
-                        imageVector = Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = if (badge == ParcelAudioBadge.LIVE) {
-                            frostedBarSpec?.liveIconColor ?: cs.primary
-                        } else {
-                            frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = frostedBarSpec?.titleColor ?: cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_audio_bar_title"),
-                )
-                ThemedStatusBadge(
-                    label = badgeLabel,
-                    tone = badgeTone,
-                    modifier = Modifier.testTag("parcel_audio_bar_badge"),
-                )
-                ParcelAudioBarActionButton(
-                    icon = primaryIcon,
-                    contentDescriptionText = primaryContentDescription,
-                    stateDescriptionText = badgeLabel,
-                    enabled = primaryEnabled,
-                    emphasized = primaryAction == ParcelAudioPrimaryAction.RETRY ||
-                        primaryAction == ParcelAudioPrimaryAction.ALLOW_METERED ||
-                        badge == ParcelAudioBadge.LIVE,
-                    isError = primaryAction == ParcelAudioPrimaryAction.RETRY,
-                    borderWidth = ruleWidth,
-                    minTouchTarget = minTouchTarget,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                        onPrimaryAction()
-                    },
-                    modifier = Modifier.testTag("parcel_audio_bar_primary_button"),
-                )
-                if (!compact) {
-                    if (onToggleBeatHaptics != null) {
-                        ParcelAudioBeatHapticsToggleButton(
-                            enabled = beatHapticsEnabled,
-                            contentDescriptionText = beatHapticsContentDescription,
-                            stateDescriptionText = beatHapticsStateDescription,
-                            borderWidth = ruleWidth,
-                            minTouchTarget = minTouchTarget,
-                            onToggle = {
-                                LinkpointHaptics.performToggle(view, !beatHapticsEnabled, hapticsEnabled)
-                                onToggleBeatHaptics()
-                                LinkpointUiAudio.performToggle(performUiAudio, !beatHapticsEnabled)
-                            },
-                            modifier = Modifier.testTag("parcel_audio_bar_beat_haptics_button"),
-                        )
-                    }
-                    ParcelAudioMuteToggleButton(
-                        muted = musicMuted,
-                        contentDescriptionText = muteContentDescription,
-                        stateDescriptionText = muteStateDescription,
-                        borderWidth = ruleWidth,
-                        minTouchTarget = minTouchTarget,
-                        onToggle = {
-                            LinkpointHaptics.performToggle(view, musicMuted, hapticsEnabled)
-                            onToggleMusicMute()
-                            LinkpointUiAudio.performToggle(performUiAudio, musicMuted)
-                        },
-                        modifier = Modifier.testTag("parcel_audio_bar_mute_button"),
-                    )
-                }
-                ParcelAudioBarActionButton(
-                    icon = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescriptionText = expandContentDescription,
-                    stateDescriptionText = expandStateDescription,
-                    enabled = true,
-                    emphasized = false,
-                    isError = false,
-                    borderWidth = ruleWidth,
-                    minTouchTarget = minTouchTarget,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                        expanded = !expanded
-                    },
-                    modifier = Modifier.testTag("parcel_audio_bar_expand_toggle"),
-                )
-            }
-
-            if (expanded) {
+        FrostedBackdropScope(
+            active = frostedBarSpec != null,
+            containerTint = baseContainerColor,
+            rawContentColor = frostedBarSpec?.titleColor ?: cs.onSurface,
+            glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
+            refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = horizontalPadding, end = horizontalPadding + 4.dp, bottom = verticalPadding),
+                        .heightIn(min = minRowHeight)
+                        .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                 ) {
-                    if (compact) {
+                    if (!compact) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.AudioStream,
+                            contentDescription = null,
+                            tint = if (badge == ParcelAudioBadge.LIVE) {
+                                frostedBarSpec?.liveIconColor ?: cs.primary
+                            } else {
+                                frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = frostedBarSpec?.titleColor ?: cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_audio_bar_title"),
+                    )
+                    ThemedStatusBadge(
+                        label = badgeLabel,
+                        tone = badgeTone,
+                        modifier = Modifier.testTag("parcel_audio_bar_badge"),
+                    )
+                    ParcelAudioBarActionButton(
+                        icon = primaryIcon,
+                        contentDescriptionText = primaryContentDescription,
+                        stateDescriptionText = badgeLabel,
+                        enabled = primaryEnabled,
+                        emphasized = primaryAction == ParcelAudioPrimaryAction.RETRY ||
+                            primaryAction == ParcelAudioPrimaryAction.ALLOW_METERED ||
+                            badge == ParcelAudioBadge.LIVE,
+                        isError = primaryAction == ParcelAudioPrimaryAction.RETRY,
+                        borderWidth = ruleWidth,
+                        minTouchTarget = minTouchTarget,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            onPrimaryAction()
+                        },
+                        modifier = Modifier.testTag("parcel_audio_bar_primary_button"),
+                    )
+                    if (!compact) {
                         if (onToggleBeatHaptics != null) {
                             ParcelAudioBeatHapticsToggleButton(
                                 enabled = beatHapticsEnabled,
@@ -663,64 +667,134 @@ fun ParcelAudioBarContent(
                             modifier = Modifier.testTag("parcel_audio_bar_mute_button"),
                         )
                     }
-                    SkinSlider(
-                        value = audioSettings.musicVolume.coerceIn(0f, 1f),
-                        onValueChange = { next ->
-                            if (hapticTracker.onUserValueChange(next, 0f..1f, 0)) {
-                                performHaptic(HapticEffect.SLIDER_STEP)
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            onVolumeChange(next)
+                    ParcelAudioBarActionButton(
+                        icon = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                        contentDescriptionText = expandContentDescription,
+                        stateDescriptionText = expandStateDescription,
+                        enabled = true,
+                        emphasized = false,
+                        isError = false,
+                        borderWidth = ruleWidth,
+                        minTouchTarget = minTouchTarget,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            expanded = !expanded
                         },
-                        valueRange = 0f..1f,
+                        modifier = Modifier.testTag("parcel_audio_bar_expand_toggle"),
+                    )
+                }
+
+                if (expanded) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = minTouchTarget)
-                            .semantics {
-                                contentDescription = volumeLabel
-                                stateDescription = "$volumePercent%"
+                            .fillMaxWidth()
+                            .padding(
+                                start = horizontalPadding,
+                                end = horizontalPadding + LocalLinkpointDensity.current.microSpacing,
+                                bottom = verticalPadding,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                    ) {
+                        if (compact) {
+                            if (onToggleBeatHaptics != null) {
+                                ParcelAudioBeatHapticsToggleButton(
+                                    enabled = beatHapticsEnabled,
+                                    contentDescriptionText = beatHapticsContentDescription,
+                                    stateDescriptionText = beatHapticsStateDescription,
+                                    borderWidth = ruleWidth,
+                                    minTouchTarget = minTouchTarget,
+                                    onToggle = {
+                                        LinkpointHaptics.performToggle(view, !beatHapticsEnabled, hapticsEnabled)
+                                        onToggleBeatHaptics()
+                                        LinkpointUiAudio.performToggle(performUiAudio, !beatHapticsEnabled)
+                                    },
+                                    modifier = Modifier.testTag("parcel_audio_bar_beat_haptics_button"),
+                                )
                             }
-                            .testTag("parcel_audio_bar_volume_slider"),
-                    )
-                    Text(
-                        text = "$volumePercent%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (audioSettings.effectiveMusicOn) {
-                            frostedBarSpec?.titleColor ?: cs.onSurface
-                        } else {
-                            frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
-                        },
-                        modifier = Modifier.testTag("parcel_audio_bar_volume_percent"),
+                            ParcelAudioMuteToggleButton(
+                                muted = musicMuted,
+                                contentDescriptionText = muteContentDescription,
+                                stateDescriptionText = muteStateDescription,
+                                borderWidth = ruleWidth,
+                                minTouchTarget = minTouchTarget,
+                                onToggle = {
+                                    LinkpointHaptics.performToggle(view, musicMuted, hapticsEnabled)
+                                    onToggleMusicMute()
+                                    LinkpointUiAudio.performToggle(performUiAudio, musicMuted)
+                                },
+                                modifier = Modifier.testTag("parcel_audio_bar_mute_button"),
+                            )
+                        }
+                        ThemedSlider(
+                            value = audioSettings.musicVolume.coerceIn(0f, 1f),
+                            onValueChange = onVolumeChange,
+                            valueRange = 0f..1f,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = minTouchTarget)
+                                .semantics {
+                                    contentDescription = volumeLabel
+                                    stateDescription = "$volumePercent%"
+                                }
+                                .testTag("parcel_audio_bar_volume_slider"),
+                        )
+                        Text(
+                            text = "$volumePercent%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (audioSettings.effectiveMusicOn) {
+                                frostedBarSpec?.titleColor ?: cs.onSurface
+                            } else {
+                                frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("parcel_audio_bar_volume_percent"),
+                        )
+                    }
+                }
+
+                if (alertText != null) {
+                    val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
+                    val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
+                    ThemedSurface(
+                        containerColor = alertContainerColor,
+                        shape = look.badgeShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("parcel_audio_bar_alert"),
+                    ) {
+                        Text(
+                            text = alertText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = alertContentColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = horizontalPadding + 2.dp, vertical = verticalPadding + 2.dp),
+                        )
+                    }
+                }
+
+                if (shouldShowParcelAudioBarBottomDivider(floatingOverlay = floatingOverlay, barCornerRadius = barCornerRadius)) {
+                    ThemedHorizontalDivider(
+                        thickness = ruleWidth,
+                        modifier = Modifier.testTag("parcel_audio_bar_divider"),
                     )
                 }
             }
-
-            if (alertText != null) {
-                val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
-                val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
-                ThemedSurface(
-                    containerColor = alertContainerColor,
-                    shape = look.badgeShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("parcel_audio_bar_alert"),
-                ) {
-                    Text(
-                        text = alertText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = alertContentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = horizontalPadding + 2.dp, vertical = verticalPadding + 2.dp),
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider(thickness = ruleWidth)
         }
     }
+}
+
+internal fun resolveParcelAudioControlBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+    borderWidth: Dp,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+    null
+} else {
+    look.borderStroke(color = borderColor, width = borderWidth)
 }
 
 @Composable
@@ -737,7 +811,8 @@ private fun ParcelAudioBarActionButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = LocalLinkpointLook.current.buttonShape
+    val look = LocalLinkpointLook.current
+    val shape = look.buttonShape
     val containerColor: Color = when {
         !enabled -> cs.surfaceContainer
         isError -> cs.errorContainer
@@ -757,6 +832,8 @@ private fun ParcelAudioBarActionButton(
         else -> cs.onSurface
     }
 
+    val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
             modifier = modifier
@@ -765,10 +842,16 @@ private fun ParcelAudioBarActionButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
-                .alpha(if (enabled) 1f else 0.5f)
+                .themedEnabledState(enabled)
                 .clip(shape)
                 .background(containerColor, shape)
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
+                .then(
+                    if (resolvedBorder != null) {
+                        Modifier.themedBorder(border = resolvedBorder, shape = shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .audioClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -842,7 +925,7 @@ private fun ParcelAudioBeatHapticsToggleButton(
     val cs = MaterialTheme.colorScheme
     ParcelAudioToggleButton(
         checked = enabled,
-        icon = Icons.Filled.Vibration,
+        icon = LinkpointIcons.Media.AudioEqualizer,
         containerColor = if (enabled) cs.primaryContainer else cs.surfaceContainerHigh,
         borderColor = if (enabled) cs.primary else cs.outlineVariant,
         iconTint = if (enabled) cs.onPrimaryContainer else cs.onSurfaceVariant,
@@ -869,7 +952,9 @@ private fun ParcelAudioToggleButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = LocalLinkpointLook.current.buttonShape
+    val look = LocalLinkpointLook.current
+    val shape = look.buttonShape
+    val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -881,7 +966,13 @@ private fun ParcelAudioToggleButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(containerColor, shape)
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = borderWidth), shape = shape)
+                .then(
+                    if (resolvedBorder != null) {
+                        Modifier.themedBorder(border = resolvedBorder, shape = shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .audioToggleable(
                     value = checked,
                     role = Role.Switch,

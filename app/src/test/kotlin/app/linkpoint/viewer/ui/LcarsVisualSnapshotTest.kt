@@ -18,16 +18,18 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -42,8 +44,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -62,7 +62,9 @@ import java.util.TimeZone
  * Shared specification for dedicated LCARS Roborazzi visual snapshots enforced by
  * [CatalogVisualSnapshotCompletenessTest].
  */
-object LcarsVisualSnapshotSpec {
+object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "LcarsVisualSnapshotTest"
+
     const val SNAPSHOT_PHONE_TNG_SHELL = "lcars_phone_360dp_tng_shell.png"
     const val SNAPSHOT_PHONE_CLASSIC_SHELL = "lcars_phone_360dp_classic_shell.png"
     const val SNAPSHOT_PHONE_BLUE_SHELL = "lcars_phone_360dp_blue_shell.png"
@@ -79,6 +81,8 @@ object LcarsVisualSnapshotSpec {
     const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE = "lcars_tablet_1024dp_tng_desktop_workspace.png"
     const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER = "lcars_phone_360dp_tng_login_header.png"
     const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150 = "lcars_phone_360dp_tng_shell_font_scale_150.png"
+    const val SNAPSHOT_PHONE_TNG_SHELL_RTL = "lcars_phone_360dp_tng_shell_rtl.png"
+    const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL = "lcars_phone_360dp_tng_login_header_rtl.png"
     const val SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL = "lcars_phone_landscape_640dp_tng_shell.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
@@ -95,8 +99,15 @@ object LcarsVisualSnapshotSpec {
         SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER,
         SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150,
+        SNAPSHOT_PHONE_TNG_SHELL_RTL,
+        SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL,
         SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL,
     )
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = REQUIRED_SNAPSHOTS
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("lcars_")
 }
 
 /**
@@ -172,9 +183,12 @@ class LcarsVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(
+        val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
             filePath = snapshotOutputPath(fileName),
-            roborazziOptions = SNAPSHOT_OPTIONS,
         )
     }
 
@@ -182,11 +196,13 @@ class LcarsVisualSnapshotTest {
     private fun LcarsDeterministicFixture(
         palette: PaletteDef,
         fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalLayoutDirection provides layoutDirection,
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
@@ -205,11 +221,16 @@ class LcarsVisualSnapshotTest {
         viewportWidthDp: Dp? = null,
         selectedDestination: NavDestination = NavDestination.CHAT,
         fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         title: String = "Local Chat",
         subtitle: String = "Sector 001 · 128,128",
         content: @Composable () -> Unit,
     ) {
-        LcarsDeterministicFixture(palette = palette, fontScale = fontScale) {
+        LcarsDeterministicFixture(
+            palette = palette,
+            fontScale = fontScale,
+            layoutDirection = layoutDirection,
+        ) {
             val state = ShellChromeState(
                 title = title,
                 subtitle = subtitle,
@@ -294,6 +315,7 @@ class LcarsVisualSnapshotTest {
                 onCycleShadowDetail = {},
                 onToggleBatterySaver = {},
                 modifier = Modifier.align(Alignment.BottomCenter),
+                telemetryVerbosity = TelemetryVerbosity.ADVANCED,
             )
         }
     }
@@ -610,6 +632,45 @@ class LcarsVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngShellRtl() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG RTL",
+                    subtitle = "Mirrored Split Frame",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_SHELL_RTL)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLcarsTngLoginHeaderRtl() {
+        val host = seedOnlineHost()
+        host.setLayout(lcarsPack.key)
+        host.setPalette(lcarsTngPalette.key)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDeterministicFixture(
+                palette = lcarsTngPalette,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL)
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun compactLandscape640dpLcarsTngShell() {
         val host = seedOnlineHost()
@@ -629,13 +690,5 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL)
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

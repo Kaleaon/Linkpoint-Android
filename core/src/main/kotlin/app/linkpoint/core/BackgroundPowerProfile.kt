@@ -40,6 +40,9 @@ data class BackgroundPowerProfile(
         /** Idle `AgentUpdate` interval (ms) while foregrounded. */
         const val FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS: Long = 1_000L
 
+        /** Idle `AgentUpdate` interval (ms) while foregrounded in Pocket 3D-Off mode. */
+        const val POCKET_IDLE_AGENT_UPDATE_INTERVAL_MS: Long = 5_000L
+
         /**
          * Paused `AgentUpdate` interval (ms) while backgrounded: exceeds LTE/5G RRC inactivity
          * timers (typically 5–11s) so the cellular radio can enter idle dormancy, while staying
@@ -77,6 +80,23 @@ data class BackgroundPowerProfile(
             circuitPingSilenceMs = FOREGROUND_CIRCUIT_PING_SILENCE_MS,
         )
 
+        /**
+         * Foreground Pocket 3D-Off profile: reduced simulator bandwidth and clamped `AgentUpdate.Far`
+         * without sending `AgentPause`, keeping chat, radar, voice, and parcel audio responsive.
+         */
+        val POCKET_MODE = BackgroundPowerProfile(
+            isBackgroundPaused = false,
+            throttleBps = Messages.BACKGROUND_THROTTLE,
+            maxFarMeters = BACKGROUND_MAX_FAR_METERS,
+            avatarPrefetchEnabled = false,
+            aoStandCycleEnabled = false,
+            spatialAudioTickEnabled = true,
+            backgroundVoiceSpatialTickMs = BACKGROUND_VOICE_SPATIAL_TICK_MS,
+            idleAgentUpdateIntervalMs = POCKET_IDLE_AGENT_UPDATE_INTERVAL_MS,
+            watchdogIntervalMs = FOREGROUND_WATCHDOG_INTERVAL_MS,
+            circuitPingSilenceMs = FOREGROUND_CIRCUIT_PING_SILENCE_MS,
+        )
+
         /** Low-power background-paused profile: throttled bandwidth, clamped draw distance, prefetch/audio/AO suspended. */
         val BACKGROUND_PAUSED = BackgroundPowerProfile(
             isBackgroundPaused = true,
@@ -92,6 +112,19 @@ data class BackgroundPowerProfile(
         )
 
         /** Resolve the canonical [BackgroundPowerProfile] for a given [agentPaused] state. */
-        fun forPausedState(agentPaused: Boolean): BackgroundPowerProfile = if (agentPaused) BACKGROUND_PAUSED else FOREGROUND
+        fun forPausedState(agentPaused: Boolean): BackgroundPowerProfile = forState(agentPaused = agentPaused, pocketModeEnabled = false)
+
+        /**
+         * Resolve the canonical [BackgroundPowerProfile] combining OS background pause state and
+         * foreground Pocket 3D-Off mode.
+         */
+        fun forState(
+            agentPaused: Boolean,
+            pocketModeEnabled: Boolean,
+        ): BackgroundPowerProfile = when {
+            agentPaused -> BACKGROUND_PAUSED
+            pocketModeEnabled -> POCKET_MODE
+            else -> FOREGROUND
+        }
     }
 }

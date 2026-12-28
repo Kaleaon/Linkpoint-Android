@@ -376,4 +376,315 @@ class GriefGuardCoordinatorTest {
         assertFalse(coordinator.isSessionExempt(djEmitter))
         assertTrue(coordinator.state.value.incidents.isEmpty())
     }
+
+    @Test
+    fun revokeSessionExemptClearsExemptionAndAllowsReQuarantine() {
+        var nowMs = 40_000L
+        val emitterId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            regionNameProvider = { "Event Arena" },
+        )
+
+        // Quarantine emitter via sustained particle flood.
+        assertNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400))
+        nowMs += 1_200L
+        assertNotNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 320, maxParticles = 400))
+        assertTrue(store.state.value.isTemporary(emitterId))
+
+        // Manual removal marks target session-exempt and marks incident restored.
+        assertTrue(store.remove(emitterId))
+        coordinator.markSessionExempt(emitterId)
+        assertTrue(coordinator.isSessionExempt(emitterId))
+        assertTrue(emitterId in coordinator.state.value.sessionExemptIds)
+        assertTrue(coordinator.state.value.incidents.first().restored)
+
+        // Revoking the exemption removes it from exemptIds, clears restored, and returns false on repeat.
+        assertTrue(coordinator.revokeSessionExempt(emitterId))
+        assertFalse(coordinator.isSessionExempt(emitterId))
+        assertFalse(emitterId in coordinator.state.value.sessionExemptIds)
+        assertFalse(coordinator.state.value.incidents.first().restored)
+        assertFalse(coordinator.revokeSessionExempt(emitterId))
+
+        // Continued abusive emission can now be quarantined again during the same session.
+        nowMs += 500L
+        assertNull(coordinator.recordParticleEmission(emitterId, null, spriteCount = 340, maxParticles = 400))
+        nowMs += 1_200L
+        val reQuarantined = coordinator.recordParticleEmission(emitterId, null, spriteCount = 340, maxParticles = 400)
+        assertNotNull(reQuarantined)
+        assertTrue(store.state.value.isTemporary(emitterId))
+    }
+
+    @Test
+    fun communicationFloodQuarantinesAcrossChannelsAndDropsSubsequentEventsSilently() {
+        var nowMs = 50_000L
+        val selfId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            selfAvatarIdProvider = { selfId },
+            regionNameProvider = { "Sandbox Island" },
+        )
+
+        val dialogObj = UUID.randomUUID()
+        val dialogOwner = UUID.randomUUID()
+        repeat(9) {
+            nowMs += 100L
+            val d = coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+                sourceId = dialogObj,
+                ownerId = dialogOwner,
+                sourceName = "Vendor Bot #4",
+                ownerName = "Griefer Resident",
+                isObject = true,
+            )
+            assertFalse(d.blocked)
+            assertNull(d.incident)
+        }
+
+        // 10th event within 2 seconds triggers quarantine.
+        nowMs += 100L
+        val triggered = coordinator.recordCommunicationEvent(
+            channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+            sourceId = dialogObj,
+            ownerId = dialogOwner,
+            sourceName = "Vendor Bot #4",
+            ownerName = "Griefer Resident",
+            isObject = true,
+        )
+        assertTrue(triggered.blocked)
+        val triggeredIncident = triggered.incident
+        assertNotNull(triggeredIncident)
+        assertEquals(GriefGuardAnomalyKind.SCRIPT_DIALOG_FLOOD, triggeredIncident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.EventFlood(
+                eventCount = 10,
+                windowSeconds = 2L,
+                channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+            ),
+            triggeredIncident.detail,
+        )
+        assertTrue(store.state.value.isTemporary(dialogObj))
+
+        // Subsequent events from already-quarantined object are dropped silently with no duplicate incident.
+        nowMs += 50L
+        val followUp = coordinator.recordCommunicationEvent(
+            channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+            sourceId = dialogObj,
+            ownerId = dialogOwner,
+            sourceName = "Vendor Bot #4",
+            isObject = true,
+        )
+        assertTrue(followUp.blocked)
+        assertNull(followUp.incident)
+        assertEquals(1, coordinator.state.value.incidents.size)
+
+        // Restore unblocks and exempts the object for the rest of the session.
+        assertTrue(coordinator.restoreIncident(dialogObj))
+        assertFalse(coordinator.isQuarantined(dialogObj))
+        assertTrue(coordinator.isSessionExempt(dialogObj))
+        repeat(12) {
+            nowMs += 50L
+            val afterRestore = coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+                sourceId = dialogObj,
+                ownerId = dialogOwner,
+                sourceName = "Vendor Bot #4",
+                isObject = true,
+            )
+            assertFalse(afterRestore.blocked)
+        }
+    }
+
+    @Test
+    fun newlineFloodQuarantinesAboveCapAndRespectsExactBoundary() {
+        var nowMs = 60_000L
+        val selfId = UUID.randomUUID()
+        val spammerId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            selfAvatarIdProvider = { selfId },
+            regionNameProvider = { "Welcome Hub" },
+        )
+
+        // Exactly 70 newlines is allowed (default cap = 70).
+        val exactCapMessage = "\n".repeat(70)
+        val okDecision = coordinator.recordCommunicationEvent(
+            channel = GriefGuardSpamChannel.CHAT,
+            sourceId = spammerId,
+            sourceName = "Spammer Alt",
+            isObject = false,
+            messageText = exactCapMessage,
+        )
+        assertFalse(okDecision.blocked)
+        assertNull(okDecision.incident)
+
+        // 71 newlines exceeds cap -> immediate quarantine with NEWLINE_FLOOD.
+        nowMs += 100L
+        val bombDecision = coordinator.recordCommunicationEvent(
+            channel = GriefGuardSpamChannel.CHAT,
+            sourceId = spammerId,
+            sourceName = "Spammer Alt",
+            isObject = false,
+            messageText = "\n".repeat(71),
+        )
+        assertTrue(bombDecision.blocked)
+        val bombIncident = bombDecision.incident
+        assertNotNull(bombIncident)
+        assertEquals(GriefGuardAnomalyKind.NEWLINE_FLOOD, bombIncident!!.reason)
+        assertEquals(
+            GriefGuardIncidentDetail.NewlineFlood(newlineCount = 71, channel = GriefGuardSpamChannel.CHAT),
+            bombIncident.detail,
+        )
+        assertEquals(AssetBlacklistType.AVATAR, bombIncident.targetType)
+        assertTrue(store.state.value.isTemporary(spammerId))
+    }
+
+    @Test
+    fun communicationAntiSpamExemptsSystemLindenSelfWornHudAndOwnObjectsUnlessOptedIn() {
+        var nowMs = 70_000L
+        val selfId = UUID.randomUUID()
+        val lindenId = UUID.randomUUID()
+        val hudId = UUID.randomUUID()
+        val ownObjId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            selfAvatarIdProvider = { selfId },
+        )
+
+        val bomb = "\n".repeat(120)
+
+        // System message, Linden, self avatar, worn HUD, and own object are exempt by default.
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = UUID.randomUUID(),
+                isSystemMessage = true,
+                messageText = bomb,
+            ).blocked,
+        )
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = lindenId,
+                sourceName = "Governor Linden",
+                isLinden = true,
+                messageText = bomb,
+            ).blocked,
+        )
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = selfId,
+                sourceName = "Self Resident",
+                messageText = bomb,
+            ).blocked,
+        )
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+                sourceId = hudId,
+                ownerId = selfId,
+                isObject = true,
+                isWornHud = true,
+                messageText = bomb,
+            ).blocked,
+        )
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = ownObjId,
+                ownerId = selfId,
+                isObject = true,
+                isWornHud = false,
+                messageText = bomb,
+            ).blocked,
+        )
+        assertTrue(coordinator.state.value.incidents.isEmpty())
+
+        // Enabling includeOwnObjects (FSUseAntiSpamMine) enforces anti-spam on non-HUD own objects,
+        // while still exempting worn HUDs.
+        coordinator.updateAntiSpamConfig(
+            coordinator.antiSpamConfig.copy(includeOwnObjects = true),
+        )
+        nowMs += 100L
+        assertFalse(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = hudId,
+                ownerId = selfId,
+                isObject = true,
+                isWornHud = true,
+                messageText = bomb,
+            ).blocked,
+        )
+        val ownObjBlocked = coordinator.recordCommunicationEvent(
+            channel = GriefGuardSpamChannel.CHAT,
+            sourceId = ownObjId,
+            ownerId = selfId,
+            sourceName = "Own Noisy Object",
+            isObject = true,
+            isWornHud = false,
+            messageText = bomb,
+        )
+        assertTrue(ownObjBlocked.blocked)
+        assertNotNull(ownObjBlocked.incident)
+    }
+
+    @Test
+    fun unblockAllTemporaryClearsSessionSpamQuarantinesAndPreservesPermanentPromotions() {
+        var nowMs = 80_000L
+        val tempSpammer = UUID.randomUUID()
+        val permSpammer = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+        )
+
+        val bomb = "\n".repeat(90)
+        assertTrue(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.IM,
+                sourceId = tempSpammer,
+                sourceName = "Temp Spammer",
+                messageText = bomb,
+            ).blocked,
+        )
+        nowMs += 50L
+        assertTrue(
+            coordinator.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.IM,
+                sourceId = permSpammer,
+                sourceName = "Perm Spammer",
+                messageText = bomb,
+            ).blocked,
+        )
+        // Promote permSpammer to permanent.
+        val _ = store.addPermanent(
+            AssetBlacklistEntry(
+                id = permSpammer,
+                name = "Perm Spammer",
+                type = AssetBlacklistType.AVATAR,
+                regionName = "—",
+                timestampMs = nowMs,
+            ),
+        )
+        coordinator.markPromotedPermanent(permSpammer)
+
+        val unblocked = coordinator.unblockAllTemporary()
+        assertEquals(1, unblocked)
+        assertFalse(coordinator.isQuarantined(tempSpammer))
+        assertFalse(store.isBlacklisted(tempSpammer))
+        assertTrue(coordinator.isQuarantined(permSpammer))
+        assertTrue(store.state.value.isPermanent(permSpammer))
+        assertEquals(0, coordinator.state.value.activeIncidentCount)
+    }
 }

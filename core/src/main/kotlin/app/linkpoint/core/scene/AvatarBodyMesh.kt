@@ -35,6 +35,13 @@ object AvatarBodyMesh {
         AvatarTextureSlots.EYES_BAKED,
     )
 
+    /**
+     * Returns `true` when [faceIndex] is deformed by [ClassicVertexMorphWeights]
+     * ([FACE_HEAD_LOWER], [FACE_HEAD_UPPER], [FACE_EYES]), and `false` for unmorphed torso/leg
+     * faces ([FACE_UPPER], [FACE_LOWER]) that can be shared across all classic avatars.
+     */
+    fun isMorphableFaceIndex(faceIndex: Int): Boolean = faceIndex == FACE_HEAD_LOWER || faceIndex == FACE_HEAD_UPPER || faceIndex == FACE_EYES
+
     private val SKIN_JOINT_NAMES: List<String> = AvatarRig.JOINTS.map { it.name }
 
     /** Bind-pose skin matching [AvatarRig.REST_POSITIONS]: identity bindShape + inverse-bind translations. */
@@ -44,6 +51,20 @@ object AvatarBodyMesh {
             floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, -p.x, -p.y, -p.z, 1f)
         }
         LlMesh.MeshSkin(SKIN_JOINT_NAMES, identity, invBind, null, null)
+    }
+
+    /**
+     * Single-primitive, unskinned, unmorphed low-poly humanoid silhouette mesh matching
+     * [AvatarRig] bind-pose proportions and vertical bounds (`-SOLE_TO_PELVIS` to
+     * `REST_HEIGHT - SOLE_TO_PELVIS`), shared by instanced JellyDoll avatars.
+     */
+    val JELLYDOLL_SILHOUETTE_FACE: MeshFace by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildJellyDollSilhouetteFace()
+    }
+
+    /** Single-element list wrapper around [JELLYDOLL_SILHOUETTE_FACE] for renderer upload helpers. */
+    val JELLYDOLL_SILHOUETTE_FACES: List<MeshFace> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(JELLYDOLL_SILHOUETTE_FACE)
     }
 
     /** The five bind-pose system avatar faces (`HEAD_LOWER`, `HEAD_UPPER`, `UPPER`, `LOWER`, `EYES`). */
@@ -77,6 +98,118 @@ object AvatarBodyMesh {
     /** [JOINT_BOUNDS] remapped into [COMPACTED_MESH]'s compacted bone palette indices. */
     val COMPACTED_JOINT_BOUNDS: MeshSkinner.JointBounds by lazy(LazyThreadSafetyMode.PUBLICATION) {
         MeshSkinner.remapJointBounds(JOINT_BOUNDS, COMPACTED_MESH.activeJointIndices)
+    }
+
+    /**
+     * Precomputed static GPU morph target payload for one [ClassicVertexMorphWeights] slider,
+     * aligned vertex-for-vertex with the consolidated [COMPACTED_MESH] vertex buffer.
+     */
+    class MorphTargetData(
+        val targetIndex: Int,
+        val name: String,
+        /** Position displacement deltas (`totalVertices * 3` floats) added to neutral positions. */
+        val positionDeltas: FloatArray,
+        /** Target tangent-frame quaternions (`totalVertices * 4` SNORM16 shorts) at weight `1.0`. */
+        val morphedTangents: ShortArray,
+    )
+
+    /**
+     * Consolidated 7-target morph table aligned to [COMPACTED_MESH], shared across all GPU-skinned
+     * Filament classic avatars via one `MorphTargetBuffer`.
+     */
+    class MorphTargetTable(
+        val totalVertices: Int,
+        val faceVertexOffsets: IntArray,
+        val faceVertexCounts: IntArray,
+        val targets: List<MorphTargetData>,
+    ) {
+        val targetCount: Int get() = targets.size
+    }
+
+    /**
+     * Precomputed static morph target position deltas and morphed tangent-frame quaternions for all
+     * 7 weights in [ClassicVertexMorphWeights], aligned to [COMPACTED_MESH].
+     *
+     * `FACE_UPPER` and `FACE_LOWER` carry strictly zero position deltas and neutral tangent frames
+     * across all 7 targets.
+     */
+    val MORPH_TARGETS: MorphTargetTable by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildMorphTargetTable()
+    }
+
+    private fun buildMorphTargetTable(): MorphTargetTable {
+        val baseCompactedFaces = COMPACTED_MESH.faces
+        val baseBindFaces = FACES
+        val faceCount = baseCompactedFaces.size
+        val faceVertexOffsets = IntArray(faceCount)
+        val faceVertexCounts = IntArray(faceCount)
+        var totalVertices = 0
+        for (i in 0 until faceCount) {
+            faceVertexOffsets[i] = totalVertices
+            val count = baseCompactedFaces[i].vertexCount
+            faceVertexCounts[i] = count
+            totalVertices += count
+        }
+
+        val neutralFaceTangents = Array(faceCount) { i ->
+            ShortArray(faceVertexCounts[i] * 4).also { out ->
+                MeshTangentFrames.packFaceTangentsShort4Into(baseCompactedFaces[i], out)
+            }
+        }
+
+        val targetSpecs = listOf(
+            Triple(ClassicVertexMorphWeights.TARGET_EYELASH_LENGTH, "eyelashLength", ClassicVertexMorphWeights(eyelashLength = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EYE_POP, "eyePop", ClassicVertexMorphWeights(eyePop = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EAR_ANGLE, "earAngle", ClassicVertexMorphWeights(earAngle = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_ATTACHED_EARLOBES, "attachedEarlobes", ClassicVertexMorphWeights(attachedEarlobes = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_CHIN_CLEFT, "chinCleft", ClassicVertexMorphWeights(chinCleft = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_JOWLS, "jowls", ClassicVertexMorphWeights(jowls = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_UPPER_CHIN_CLEFT, "upperChinCleft", ClassicVertexMorphWeights(upperChinCleft = 1f)),
+        )
+
+        val targets = targetSpecs.map { (targetIndex, name, unitWeights) ->
+            val morphedFaces = bindFacesFor(unitWeights)
+            val positionDeltas = FloatArray(totalVertices * 3)
+            val morphedTangents = ShortArray(totalVertices * 4)
+            for (faceIdx in 0 until faceCount) {
+                val baseVert = faceVertexOffsets[faceIdx]
+                val vCount = faceVertexCounts[faceIdx]
+                val morphedFace = morphedFaces[faceIdx]
+                val baseFace = baseCompactedFaces[faceIdx]
+                if (!isMorphableFaceIndex(faceIdx) || morphedFace === baseBindFaces[faceIdx]) {
+                    neutralFaceTangents[faceIdx].copyInto(
+                        destination = morphedTangents,
+                        destinationOffset = baseVert * 4,
+                    )
+                } else {
+                    val basePos = baseFace.positions
+                    val morphPos = morphedFace.positions
+                    val dstPosBase = baseVert * 3
+                    val floatCount = vCount * 3
+                    for (k in 0 until floatCount) {
+                        positionDeltas[dstPosBase + k] = morphPos[k] - basePos[k]
+                    }
+                    MeshTangentFrames.packFaceTangentsShort4Into(
+                        face = morphedFace,
+                        out = morphedTangents,
+                        outOffset = baseVert * 4,
+                    )
+                }
+            }
+            MorphTargetData(
+                targetIndex = targetIndex,
+                name = name,
+                positionDeltas = positionDeltas,
+                morphedTangents = morphedTangents,
+            )
+        }
+
+        return MorphTargetTable(
+            totalVertices = totalVertices,
+            faceVertexOffsets = faceVertexOffsets,
+            faceVertexCounts = faceVertexCounts,
+            targets = targets,
+        )
     }
 
     /**
@@ -357,6 +490,21 @@ object AvatarBodyMesh {
         fun quad(a: Int, b: Int, c: Int, d: Int) {
             tri(a, b, c)
             tri(a, c, d)
+        }
+
+        fun buildUnskinned(): MeshFace {
+            val pArr = pos.toFloatArray()
+            val iArr = idx.toIntArray()
+            val nArr = computeSmoothNormals(pArr, iArr, eps = 1e-8f)
+            return MeshFace(
+                faceIndex = faceIndex,
+                positions = pArr,
+                normals = nArr,
+                uvs = uvs.toFloatArray(),
+                indices = iArr,
+                skinJoints = null,
+                skinWeights = null,
+            )
         }
 
         fun build(normalsOverride: FloatArray? = null): MeshFace {
@@ -1242,5 +1390,57 @@ object AvatarBodyMesh {
             face = b.build(),
             eyePopDeltas = eyePopDeltaList.toFloatArray(),
         )
+    }
+
+    // ---- Static single-primitive JellyDoll silhouette mesh --------------------------------------
+
+    private fun buildJellyDollSilhouetteFace(): MeshFace {
+        val b = Builder(faceIndex = 0)
+        val soleZ = -AvatarRig.SOLE_TO_PELVIS
+        val crownZ = AvatarRig.REST_HEIGHT - AvatarRig.SOLE_TO_PELVIS
+        val uvMap: (Float, Float) -> Pair<Float, Float> = { theta, v ->
+            val u = (0.5f + (theta / (2.0 * PI).toFloat())).coerceIn(0f, 1f)
+            u to v.coerceIn(0f, 1f)
+        }
+
+        // Torso + neck + head in one low-poly vertical loft aligned to AvatarRig bind-pose Z bounds.
+        val bodyRings = listOf(
+            Ring(0.008f, 0f, -0.090f, 0.095f, 0.140f, 0.45f, 0, 1f),
+            Ring(0.008f, 0f, 0.000f, 0.108f, 0.160f, 0.50f, 0, 1f),
+            Ring(0.004f, 0f, 0.140f, 0.092f, 0.130f, 0.58f, 0, 1f),
+            Ring(0.002f, 0f, 0.340f, 0.118f, 0.172f, 0.68f, 0, 1f),
+            Ring(-0.006f, 0f, 0.450f, 0.100f, 0.195f, 0.74f, 0, 1f),
+            Ring(-0.008f, 0f, 0.510f, 0.056f, 0.056f, 0.78f, 0, 1f),
+            Ring(-0.004f, 0f, 0.585f, 0.052f, 0.052f, 0.82f, 0, 1f),
+            Ring(0.014f, 0f, 0.625f, 0.078f, 0.068f, 0.86f, 0, 1f),
+            Ring(0.015f, 0f, 0.705f, 0.095f, 0.080f, 0.92f, 0, 1f),
+            Ring(0.006f, 0f, 0.775f, 0.078f, 0.068f, 0.97f, 0, 1f),
+            Ring(0.000f, 0f, crownZ, 0.024f, 0.022f, 1.00f, 0, 1f),
+        )
+        loftZ(b, bodyRings, segs = 8, capBottom = true, capTop = true, uvMap = uvMap)
+
+        // Standing left (+Y) and right (-Y) legs anchored at z = -AvatarRig.SOLE_TO_PELVIS.
+        for (side in floatArrayOf(1f, -1f)) {
+            val legRings = listOf(
+                Ring(0.045f, side * 0.082f, soleZ, 0.075f, 0.042f, 0.00f, 0, 1f),
+                Ring(0.005f, side * 0.082f, -1.000f, 0.042f, 0.038f, 0.06f, 0, 1f),
+                Ring(0.008f, side * 0.082f, -0.740f, 0.058f, 0.055f, 0.18f, 0, 1f),
+                Ring(0.024f, side * 0.082f, -0.530f, 0.058f, 0.055f, 0.28f, 0, 1f),
+                Ring(0.026f, side * 0.104f, -0.280f, 0.078f, 0.074f, 0.38f, 0, 1f),
+                Ring(0.020f, side * 0.116f, -0.050f, 0.085f, 0.082f, 0.46f, 0, 1f),
+            )
+            loftZ(b, legRings, segs = 6, capBottom = true, capTop = true, uvMap = uvMap)
+
+            // Relaxed standing arms along the sides of the torso.
+            val armRings = listOf(
+                Ring(0.015f, side * 0.245f, -0.080f, 0.032f, 0.024f, 0.44f, 0, 1f),
+                Ring(0.005f, side * 0.238f, 0.040f, 0.032f, 0.030f, 0.52f, 0, 1f),
+                Ring(-0.012f, side * 0.222f, 0.220f, 0.044f, 0.042f, 0.62f, 0, 1f),
+                Ring(-0.016f, side * 0.178f, 0.444f, 0.056f, 0.056f, 0.74f, 0, 1f),
+            )
+            loftZ(b, armRings, segs = 6, capBottom = true, capTop = true, uvMap = uvMap)
+        }
+
+        return b.buildUnskinned()
     }
 }

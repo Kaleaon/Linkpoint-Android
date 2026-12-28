@@ -36,9 +36,21 @@ internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean = isCompleted
 
 internal class NoCapabilityException(message: String) : IOException(message)
 
+/**
+ * Build a capability asset URL for [queryParam]=[id], replacing any stale
+ * same-name query parameter already present in the capability URL instead of
+ * appending a duplicate the simulator might resolve to the stale value.
+ * Other query parameters and any fragment are preserved.
+ */
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
-    val sep = if (capabilityUrl.contains('?')) '&' else '?'
-    return "$capabilityUrl$sep$queryParam=$id"
+    val fragment = capabilityUrl.substringAfter('#', "")
+    val base = capabilityUrl.substringBefore('#')
+    val path = base.substringBefore('?')
+    val kept = base.substringAfter('?', "")
+        .split('&')
+        .filter { it.isNotEmpty() && it.substringBefore('=') != queryParam }
+    val query = (kept + "$queryParam=$id").joinToString("&")
+    return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
 }
 
 /**
@@ -50,6 +62,8 @@ internal class AssetTelemetryCounters(
 ) {
     private val ramHits = AtomicLong(0L)
     private val diskHits = AtomicLong(0L)
+    private val rawRamHits = AtomicLong(0L)
+    private val rawDiskHits = AtomicLong(0L)
     private val misses = AtomicLong(0L)
     private val coalescedJoins = AtomicLong(0L)
     private val httpErrors = AtomicLong(0L)
@@ -62,22 +76,28 @@ internal class AssetTelemetryCounters(
     private val httpFetchTotalMicros = AtomicLong(0L)
     private val httpFetchMaxMicros = AtomicLong(0L)
     private val httpFetchLastMicros = AtomicLong(0L)
+    private val httpBytesIn = AtomicLong(0L)
 
-    /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate. */
+    /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate and bandwidth. */
     private val windowLock = Any()
     private val bucketEpochSec = LongArray(HTTP_ERROR_WINDOW_BUCKETS) { Long.MIN_VALUE }
     private val bucketHttpAttempts = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
     private val bucketHttpErrors = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+    private val bucketHttpBytesIn = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+    private var firstHttpBytesAtMs: Long = Long.MIN_VALUE
 
     val ramHitCount: Long get() = ramHits.get()
     val diskHitCount: Long get() = diskHits.get()
-    val totalCacheHits: Long get() = ramHits.get() + diskHits.get()
+    val rawRamHitCount: Long get() = rawRamHits.get()
+    val rawDiskHitCount: Long get() = rawDiskHits.get()
+    val totalCacheHits: Long get() = ramHits.get() + diskHits.get() + rawRamHits.get() + rawDiskHits.get()
     val missCount: Long get() = misses.get()
     val coalescedJoinCount: Long get() = coalescedJoins.get()
+    val httpBytesInCount: Long get() = httpBytesIn.get()
 
     val overallCacheHitRate: Float?
         get() {
-            val hits = ramHits.get() + diskHits.get()
+            val hits = totalCacheHits
             val total = hits + misses.get()
             return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
@@ -88,6 +108,14 @@ internal class AssetTelemetryCounters(
 
     fun recordDiskHit() {
         val _ = diskHits.incrementAndGet()
+    }
+
+    fun recordRawRamHit() {
+        val _ = rawRamHits.incrementAndGet()
+    }
+
+    fun recordRawDiskHit() {
+        val _ = rawDiskHits.incrementAndGet()
     }
 
     fun recordMiss() {
@@ -122,8 +150,13 @@ internal class AssetTelemetryCounters(
         }
     }
 
-    fun recordHttpFetchNanos(elapsedNanos: Long, nowMs: Long = clockMs()) {
+    fun recordHttpFetchNanos(
+        elapsedNanos: Long,
+        responseBytes: Long = 0L,
+        nowMs: Long = clockMs(),
+    ) {
         val micros = (elapsedNanos.coerceAtLeast(0L) / 1_000L)
+        val clampedBytes = responseBytes.coerceAtLeast(0L)
         val _ = httpFetchCount.incrementAndGet()
         val _ = httpFetchTotalMicros.addAndGet(micros)
         httpFetchLastMicros.set(micros)
@@ -131,12 +164,17 @@ internal class AssetTelemetryCounters(
         while (micros > prev && !httpFetchMaxMicros.compareAndSet(prev, micros)) {
             prev = httpFetchMaxMicros.get()
         }
-        recordWindowSample(nowMs, attempts = 1L)
+        if (clampedBytes > 0L) {
+            val _ = httpBytesIn.addAndGet(clampedBytes)
+        }
+        recordWindowSample(nowMs, attempts = 1L, bytesIn = clampedBytes)
     }
 
     fun reset() {
         ramHits.set(0L)
         diskHits.set(0L)
+        rawRamHits.set(0L)
+        rawDiskHits.set(0L)
         misses.set(0L)
         coalescedJoins.set(0L)
         httpErrors.set(0L)
@@ -149,26 +187,39 @@ internal class AssetTelemetryCounters(
         httpFetchTotalMicros.set(0L)
         httpFetchMaxMicros.set(0L)
         httpFetchLastMicros.set(0L)
+        httpBytesIn.set(0L)
         synchronized(windowLock) {
+            firstHttpBytesAtMs = Long.MIN_VALUE
             for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
                 bucketEpochSec[i] = Long.MIN_VALUE
                 bucketHttpAttempts[i] = 0L
                 bucketHttpErrors[i] = 0L
+                bucketHttpBytesIn[i] = 0L
             }
         }
     }
 
-    private fun recordWindowSample(nowMs: Long, attempts: Long = 0L, errors: Long = 0L) {
+    private fun recordWindowSample(
+        nowMs: Long,
+        attempts: Long = 0L,
+        errors: Long = 0L,
+        bytesIn: Long = 0L,
+    ) {
         val sec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
         val idx = Math.floorMod(sec, HTTP_ERROR_WINDOW_BUCKETS)
         synchronized(windowLock) {
+            if (bytesIn > 0L && firstHttpBytesAtMs == Long.MIN_VALUE) {
+                firstHttpBytesAtMs = nowMs
+            }
             if (bucketEpochSec[idx] != sec) {
                 bucketEpochSec[idx] = sec
                 bucketHttpAttempts[idx] = 0L
                 bucketHttpErrors[idx] = 0L
+                bucketHttpBytesIn[idx] = 0L
             }
             if (attempts > 0L) bucketHttpAttempts[idx] += attempts
             if (errors > 0L) bucketHttpErrors[idx] += errors
+            if (bytesIn > 0L) bucketHttpBytesIn[idx] += bytesIn
         }
     }
 
@@ -180,6 +231,8 @@ internal class AssetTelemetryCounters(
         val currentSec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
         var winAttempts = 0L
         var winErrors = 0L
+        var winBytesIn = 0L
+        val windowDurationSec: Float
         synchronized(windowLock) {
             for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
                 val epoch = bucketEpochSec[i]
@@ -188,8 +241,17 @@ internal class AssetTelemetryCounters(
                     if (age in 0L until HTTP_ERROR_WINDOW_BUCKETS.toLong()) {
                         winAttempts += bucketHttpAttempts[i]
                         winErrors += bucketHttpErrors[i]
+                        winBytesIn += bucketHttpBytesIn[i]
                     }
                 }
+            }
+            windowDurationSec = if (firstHttpBytesAtMs == Long.MIN_VALUE) {
+                0f
+            } else {
+                val elapsedMs = (nowMs - firstHttpBytesAtMs)
+                    .coerceAtLeast(HTTP_ERROR_BUCKET_MS)
+                    .coerceAtMost(HTTP_ERROR_WINDOW_BUCKETS.toLong() * HTTP_ERROR_BUCKET_MS)
+                elapsedMs / 1_000f
             }
         }
         val winErrRate = when {
@@ -197,9 +259,16 @@ internal class AssetTelemetryCounters(
             winErrors > 0L -> 1f
             else -> 0f
         }
+        val httpInKbps = if (windowDurationSec > 0f && winBytesIn > 0L) {
+            ((winBytesIn * 8.0) / 1_000.0 / windowDurationSec.toDouble()).toFloat()
+        } else {
+            0f
+        }
         return AssetFetcherTelemetry(
             ramHits = ramHits.get(),
             diskHits = diskHits.get(),
+            rawRamHits = rawRamHits.get(),
+            rawDiskHits = rawDiskHits.get(),
             misses = misses.get(),
             coalescedJoins = coalescedJoins.get(),
             httpErrors = httpErrors.get(),
@@ -216,6 +285,8 @@ internal class AssetTelemetryCounters(
             httpFetchAvgMs = fetchAvgMs,
             httpFetchMaxMs = httpFetchMaxMicros.get() / 1_000f,
             httpFetchLastMs = httpFetchLastMicros.get() / 1_000f,
+            httpBytesIn = httpBytesIn.get(),
+            httpInKbps = httpInKbps,
         )
     }
 
@@ -285,6 +356,21 @@ internal class CapabilityAssetCache<T>(
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
+    @Volatile
+    private var _downloadsPaused: Boolean = false
+
+    /** True while new HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /**
+     * Pause or resume new HTTP downloads without modifying capability URLs or writing failure
+     * tombstones. Already-cached RAM entries remain accessible while paused.
+     */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
+
     val maxConcurrent: Int
         get() = gate.maxPermits
 
@@ -298,6 +384,9 @@ internal class CapabilityAssetCache<T>(
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
+    private val requestLock = Any()
+    private var refreshEpoch = 0L
+    private val refreshBarriers = HashMap<UUID, CompletableDeferred<Unit>>()
     private val failureStateCeiling: Int = maxFailureEntries.coerceAtLeast(1)
     private val failures = BoundedFailureCache<UUID>(failureStateCeiling)
     private val transientFailures = object : LinkedHashMap<UUID, TransientFailureState>(32, 0.75f, true) {
@@ -331,6 +420,8 @@ internal class CapabilityAssetCache<T>(
     }
 
     fun peek(id: UUID): T? {
+        // The null UUID names no asset; never serve a poisoned entry for it.
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
         val value = cache[id]?.completedValueOrNull() ?: return null
         if (maxCachedBytes < Long.MAX_VALUE) {
             synchronized(lruLock) { val _ = lruBytes[id] }
@@ -338,11 +429,18 @@ internal class CapabilityAssetCache<T>(
         return value
     }
 
-    fun failure(id: UUID): Throwable? = cache[id]?.completedFailureOrNull() ?: failures.get(id)
+    fun failure(id: UUID): Throwable? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+        null
+    } else {
+        cache[id]?.completedFailureOrNull() ?: failures.get(id)
+    }
 
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()
         for ((id, deferred) in cache.entries) {
+            // The null UUID names no asset; never serve a poisoned
+            // entry for it in the bulk snapshot either.
+            if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) continue
             val value = deferred.completedValueOrNull()
             if (value != null) result[id] = value
         }
@@ -350,30 +448,110 @@ internal class CapabilityAssetCache<T>(
     }
 
     /**
-     * Drop the RAM entry and any disk-cached raw bytes for [id]. Called when
-     * decoding cached/downloaded bytes fails: poisoned bytes must not be
-     * served again on the next request (official viewer deletes the cache
-     * entry and retries the network).
+     * Drop the RAM entry, failure/cooldown state, and any disk-cached raw bytes for [id].
+     * Called when decoding cached/downloaded bytes fails or when refreshing an entity's materials.
      */
     fun evict(id: UUID, expectedDirGeneration: Long? = null) {
-        val d = cache[id]
-        if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
+        val _ = evict(listOf(id), expectedDirGeneration = expectedDirGeneration)
+    }
+
+    /**
+     * Drop RAM entries, in-flight downloads, failure/cooldown tombstones, and any disk-cached
+     * raw bytes for [ids] so subsequent requests re-fetch fresh bytes from the network.
+     *
+     * Bumps [completionVersion] once when any RAM or failure state was removed.
+     * Returns the number of unique IDs that had RAM, in-flight, or failure state evicted.
+     */
+    fun evict(ids: Collection<UUID>, expectedDirGeneration: Long? = null): Int {
+        if (ids.isEmpty()) return 0
+        val unique = ids.toSet()
+        val barrier = CompletableDeferred<Unit>()
+        val previousBarriers = ArrayList<CompletableDeferred<Unit>>()
+        val jobsToCancel = ArrayList<Deferred<*>>()
+        val dc = diskCache?.takeIf { it.enabled }
+        val targetDirGen = expectedDirGeneration ?: dc?.dirGeneration()
+        val refreshGeneration = generation.get()
+        var evictedCount = 0
+        fun clearMetadata(id: UUID, expectedGeneration: Long? = null): Boolean = synchronized(lruLock) {
+            if (expectedGeneration != null && generation.get() != expectedGeneration) return@synchronized false
+            val bytes = lruBytes.remove(id)
+            if (bytes != null) totalCachedBytes = (totalCachedBytes - bytes).coerceAtLeast(0L)
+            val hadFailure = failures.contains(id)
+            failures.remove(id)
+            val hadTransient = transientFailures.remove(id) != null
+            bytes != null || hadFailure || hadTransient
+        }
+
+        // Publish the barrier before making the entry absent. Requests can be
+        // created immediately but must not inspect raw disk data until it settles.
+        synchronized(requestLock) {
+            refreshEpoch++
+            for (id in unique) {
+                refreshBarriers.put(id, barrier)?.let { previous ->
+                    val _ = previousBarriers.add(previous)
+                }
+                val d = cache.remove(id)
+                if (d != null && !d.isCompleted) {
+                    val _ = jobsToCancel.add(d)
+                }
+                val removedMetadata = clearMetadata(id)
+                if (d != null || removedMetadata) evictedCount++
+            }
+        }
+        for (job in jobsToCancel) job.cancel()
+        if (evictedCount > 0) bumpCompletionVersion()
+        val refresh = scope.launch(ioDispatcher) {
+            for (previous in previousBarriers) previous.await()
+            for (job in jobsToCancel) job.join()
+            // Cancelled requests may already have reached their non-suspending
+            // metadata updates. Clear again, but never clear the next grid's data.
+            for (id in unique) {
+                val _ = clearMetadata(id, expectedGeneration = refreshGeneration)
+            }
+            if (dc != null) {
+                val _ = dc.removeKeys(
+                    unique.map { "${cacheKeyPrefix}_$it" },
+                    expectedDirGeneration = targetDirGen,
+                )
+            }
+        }
+        refresh.invokeOnCompletion { cause ->
+            synchronized(requestLock) {
+                for (id in unique) {
+                    val _ = refreshBarriers.remove(id, barrier)
+                }
+            }
+            if (cause == null) {
+                val _ = barrier.complete(Unit)
+            } else {
+                val _ = barrier.completeExceptionally(cause)
+            }
+        }
+        return evictedCount
+    }
+
+    /**
+     * Invalidate any cached entry, in-flight request, failure tombstone, or disk cache entry for [id]
+     * so subsequent fetches reload fresh bytes from the simulator.
+     */
+    fun invalidate(id: UUID, expectedDirGeneration: Long? = null) {
+        val existing = cache.remove(id)
+        if (existing != null) {
+            if (!existing.isCompleted) existing.cancel()
             bumpCompletionVersion()
         }
         synchronized(lruLock) {
             lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
+            failures.remove(id)
+            val _ = transientFailures.remove(id)
         }
         val dc = diskCache?.takeIf { it.enabled } ?: return
         val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
-        // DiskByteCache.removeKeys is a bounded file delete; run it off the
-        // caller's thread via the cache scope so render/decode paths never stall.
-        scope.launch(ioDispatcher) {
-            val _ = runCatching {
-                dc.removeKeys(
-                    listOf("${cacheKeyPrefix}_$id"),
-                    expectedDirGeneration = targetDirGen,
-                )
-            }
+        val _ = runCatching {
+            dc.removeKeys(
+                listOf("${cacheKeyPrefix}_$id"),
+                expectedDirGeneration = targetDirGen,
+            )
         }
     }
 
@@ -502,6 +680,13 @@ internal class CapabilityAssetCache<T>(
         highPriority: Boolean = false,
         forceRetry: Boolean = false,
     ): RequestOutcome<T>? {
+        // The null UUID names no asset (fetchAssetText already fails closed
+        // on it): never fetch, cache, or record a failure for it, so a
+        // poisoned null-id entry can neither be created nor served.
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
+        val (requestRefreshEpoch, refreshBarrier) = synchronized(requestLock) {
+            refreshEpoch to refreshBarriers[id]
+        }
         cache[id]?.let { existing ->
             if (existing.isCancelled) {
                 val _ = cache.remove(id, existing)
@@ -528,13 +713,16 @@ internal class CapabilityAssetCache<T>(
                 }
             }
         }
-        failures.get(id)?.let { err ->
-            if (!canRetryFailure(id, err, forceRetry)) {
-                return RequestOutcome(CompletableDeferred(Result.failure(err)))
+        if (refreshBarrier == null) {
+            failures.get(id)?.let { err ->
+                if (!canRetryFailure(id, err, forceRetry)) {
+                    return RequestOutcome(CompletableDeferred(Result.failure(err)))
+                }
             }
         }
+        if (_downloadsPaused) return null
         val cacheKey = "${cacheKeyPrefix}_$id"
-        val cap = capability()
+        val cap = capability()?.takeIf { it.isNotBlank() }
         if (cap == null && diskCache?.enabled != true) return null
         val reqGen = generation.get()
         val activeGate = if (highPriority) priorityGate else gate
@@ -544,12 +732,17 @@ internal class CapabilityAssetCache<T>(
                 throw CancellationException("CapabilityAssetCache reset for grid switch")
             }
             runCatching {
+                refreshBarrier?.await()
                 suspend fun downloadBody(): Pair<ByteArray, Long?> {
                     telemetry.recordMiss()
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
-                    val activeCap = cap ?: capability()
+                    if (_downloadsPaused) {
+                        val _ = cache.remove(id, job)
+                        throw CancellationException("Asset download paused")
+                    }
+                    val activeCap = cap ?: capability()?.takeIf { it.isNotBlank() }
                     if (activeCap == null) {
                         val _ = cache.remove(id, job)
                         throw NoCapabilityException("No capability for $label $id")
@@ -569,8 +762,11 @@ internal class CapabilityAssetCache<T>(
                                 headers,
                                 timeoutMs,
                                 maxResponseBytes = responseLimit,
-                            ).also {
-                                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                            ).also { response ->
+                                telemetry.recordHttpFetchNanos(
+                                    elapsedNanos = System.nanoTime() - httpStartNs,
+                                    responseBytes = response.body.size.toLong(),
+                                )
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -610,7 +806,7 @@ internal class CapabilityAssetCache<T>(
                 }
 
                 var readDirGen: Long? = null
-                val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
+                val diskBytes = diskCache?.takeIf { it.enabled && refreshBarrier == null }?.let { dc ->
                     readDirGen = dc.dirGeneration()
                     withContext(ioDispatcher) { dc.get(cacheKey) }
                 }
@@ -637,7 +833,7 @@ internal class CapabilityAssetCache<T>(
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
-                        if (cap == null && capability() == null) throw decodeError
+                        if (cap == null && capability().isNullOrBlank()) throw decodeError
                         val (downloaded, expectedDirGen) = downloadBody()
                         val fresh = decodeBody(downloaded)
                         if (generation.get() != reqGen) {
@@ -691,7 +887,17 @@ internal class CapabilityAssetCache<T>(
                 val _ = cache.remove(id, job)
             }
         }
-        val prior = cache.putIfAbsent(id, job)
+        val (superseded, prior) = synchronized(requestLock) {
+            if (refreshEpoch != requestRefreshEpoch) {
+                true to null
+            } else {
+                false to cache.putIfAbsent(id, job)
+            }
+        }
+        if (superseded) {
+            job.cancel()
+            return requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry)
+        }
         if (prior != null) {
             job.cancel()
             prior.start()
@@ -706,7 +912,7 @@ internal class CapabilityAssetCache<T>(
         job.invokeOnCompletion { cause ->
             if (cause != null) {
                 val _ = cache.remove(id, job)
-            } else if (generation.get() == reqGen && job.isCompletedSuccess()) {
+            } else if (generation.get() == reqGen) {
                 bumpCompletionVersion()
             }
         }

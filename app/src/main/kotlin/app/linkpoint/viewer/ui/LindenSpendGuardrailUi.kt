@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +52,9 @@ import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -104,11 +105,11 @@ internal fun SpendGuardrailBanner(
         border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f)),
         modifier = modifier
             .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { liveRegion = LiveRegionMode.Assertive }
             .testTag(bannerTestTag),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -219,7 +220,7 @@ internal fun SpendGuardrailBanner(
                         color = contentColor,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     ThemedSwitch(
                         checked = acknowledged,
                         onCheckedChange = null,
@@ -461,7 +462,7 @@ internal fun TransactionLedgerCard(
         else -> lp.info
     }
     val badgeIcon = when {
-        isFailed -> Icons.Filled.ErrorOutline
+        isFailed -> LinkpointIcons.Status.ErrorOutline
         notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
         notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
         else -> LinkpointIcons.Status.Info
@@ -528,9 +529,9 @@ internal fun TransactionLedgerCard(
     ThemedCard(
         accentBarColor = accentColor,
         contentPadding = PaddingValues(
-            start = if (look.cardAccentBarWidth > 0.dp) 10.dp else 12.dp,
-            end = 12.dp,
-            top = 10.dp,
+            start = if (look.cardAccentBarWidth > 0.dp) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
+            end = LocalLinkpointDensity.current.screenPadding,
+            top = LocalLinkpointDensity.current.rowVerticalPadding,
             bottom = 4.dp,
         ),
         modifier = modifier
@@ -541,75 +542,107 @@ internal fun TransactionLedgerCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(look.tileShape)
-                        .background(accentColor.copy(alpha = 0.14f))
-                        .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = badgeIcon,
-                        contentDescription = badgeContentDescription,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = counterpartyName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = signedAmount,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = look.monoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
-                    )
-                    if (notice.amount > 0) {
-                        val approxUsd = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.approximateUsd(notice.amount),
-                            decimals = 2,
-                            locale = currentLocale,
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val effectiveFontScale = currentEffectiveFontScale()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackAmountBlock = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = effectiveFontScale,
+                    compactWidthThreshold = 360.dp,
+                    compactFontScaleThreshold = 1.5f,
+                )
+                val leadingAndMeta: @Composable RowScope.() -> Unit = {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(look.tileShape)
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .testTag("transactions_notice_badge_${badgeTagSuffix}_${notice.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = badgeContentDescription,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp),
                         )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
                         Text(
-                            text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            text = counterpartyName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
                         )
+                        Text(
+                            text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                val amountBlock: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
+                    Column(
+                        horizontalAlignment = horizontalAlignment,
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = signedAmount,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
+                        )
+                        if (notice.amount > 0) {
+                            val approxUsd = LocaleFormatters.formatDecimal(
+                                TransactionsLogic.approximateUsd(notice.amount),
+                                decimals = 2,
+                                locale = currentLocale,
+                            )
+                            Text(
+                                text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
+                            )
+                        }
+                    }
+                }
+
+                if (stackAmountBlock) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = leadingAndMeta,
+                        )
+                        amountBlock(Alignment.Start)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        leadingAndMeta()
+                        amountBlock(Alignment.End)
                     }
                 }
             }
@@ -626,10 +659,11 @@ internal fun TransactionLedgerCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            Row(
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onViewReceipt,
@@ -705,7 +739,7 @@ internal fun TransactionsInsightsSection(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
@@ -728,7 +762,7 @@ internal fun TransactionsInsightsSection(
                     text = stringResource(R.string.transactions_insights_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -751,12 +785,12 @@ internal fun TransactionsInsightsSection(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         )
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -931,7 +965,7 @@ internal fun TransactionsInsightsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("transactions_clear_history_button"),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.transactions_clear_history))
                         }

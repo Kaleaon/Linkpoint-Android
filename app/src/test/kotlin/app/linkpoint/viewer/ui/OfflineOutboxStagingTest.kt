@@ -90,4 +90,100 @@ class OfflineOutboxStagingTest {
         assertEquals("Draft 1", file1.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
         assertEquals("Draft 2", file2.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
     }
+
+    @Test
+    fun stageOfflineOutboxBuildRejectsWhenFreeSpaceIsInsufficientLeavingNoPartialFiles() {
+        val filesDir = tempFolder.newFolder("files-low-space")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-low-space", projectName = "Low Space"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+
+        var caught: OfflineOutboxBuildStagingException? = null
+        try {
+            val _ = stageOfflineOutboxBuild(
+                filesDir = filesDir,
+                accountScope = "agni_alice",
+                project = project,
+                minFreeSpaceBytes = 16L * 1024L * 1024L,
+                freeSpaceProvider = { 4L * 1024L * 1024L },
+            )
+        } catch (e: OfflineOutboxBuildStagingException) {
+            caught = e
+        }
+
+        assertEquals(OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE, caught?.reason)
+        val outboxRoot = File(filesDir, "offline_outbox")
+        assertFalse(outboxRoot.exists())
+    }
+
+    @Test
+    fun stageOfflineOutboxBuildRejectsWhenTierQuotaIsExceededLeavingNoTmpOrPartialPfs() {
+        val filesDir = tempFolder.newFolder("files-quota-exceeded")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-quota", projectName = "Over Quota"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+
+        var caught: OfflineOutboxBuildStagingException? = null
+        try {
+            val _ = stageOfflineOutboxBuild(
+                filesDir = filesDir,
+                accountScope = "agni_alice",
+                project = project,
+                maxTotalBytes = 64L,
+                minFreeSpaceBytes = 0L,
+                freeSpaceProvider = { 1024L * 1024L * 1024L },
+            )
+        } catch (e: OfflineOutboxBuildStagingException) {
+            caught = e
+        }
+
+        assertEquals(OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED, caught?.reason)
+        val outboxRoot = File(filesDir, "offline_outbox")
+        val leftoverFiles = outboxRoot.walkTopDown().filter { it.isFile }.toList()
+        assertTrue("No .tmp or partial .pfs files should remain after quota rejection", leftoverFiles.isEmpty())
+    }
+
+    @Test
+    fun prepareBoundedOfflineOutboxArchiveWriterEnforcesQuotaInsideStageAndEnqueueStudioBuild() {
+        val filesDir = tempFolder.newFolder("files-unified-quota")
+        val outboxRoot = File(filesDir, "offline_outbox")
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = app.linkpoint.viewer.data.OfflineOutboxStore(
+            rootDir = outboxRoot,
+            keyProvider = { key },
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-unified", projectName = "Unified Build"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+
+        val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
+            filesDir = filesDir,
+            project = project,
+            outboxStore = store,
+            maxTotalBytes = 64L * 1024L,
+            minFreeSpaceBytes = 0L,
+            freeSpaceProvider = { 1024L * 1024L * 1024L },
+        )
+        val okRes = store.stageAndEnqueueStudioBuild(
+            accountScope = "agni_alice",
+            projectId = project.manifest.projectId,
+            projectName = project.manifest.projectName,
+            writeArchive = writeArchive,
+        )
+        assertTrue(okRes is app.linkpoint.viewer.data.OfflineOutboxResult.Ok)
+        val item = (okRes as app.linkpoint.viewer.data.OfflineOutboxResult.Ok).value
+        val payload = item.payload as app.linkpoint.viewer.data.OfflineOutboxPayload.DeferredStudioBuildSync
+        val stagedFile = File(payload.pfsFilePath)
+        assertTrue(stagedFile.isFile)
+        assertEquals("Unified Build", stagedFile.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+    }
 }

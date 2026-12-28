@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -16,6 +18,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -36,41 +42,58 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.AutoReplaceSettingsDialogHost
 import app.linkpoint.viewer.ui.AutoReplaceSettingsScreen
 import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.GridSplashPanel
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.NotecardReaderBottomSheet
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
+import app.linkpoint.viewer.ui.OfflineDressingRoomSheet
+import app.linkpoint.viewer.ui.OfflineHubAccountOption
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
 import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldModalToolSheet
+import app.linkpoint.viewer.ui.safeAreaChromePadding
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ThemedBottomSheet] (`DEFAULT`,
@@ -220,7 +243,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
                         playTransitionSound = false,
                         modifier = Modifier.testTag("test_stateful_dialog"),
                     ) {
-                        var count by rememberSaveable { mutableStateOf(0) }
+                        var count by rememberSaveable { mutableIntStateOf(0) }
                         ThemedButton(
                             onClick = { count++ },
                             modifier = Modifier.testTag("increment_dialog_state"),
@@ -298,12 +321,12 @@ class HingeSafeModalFrameComposeRobolectricTest {
             DevicePostureKind.BOOK,
         )
 
-        // BOOK + CREATIVE_STUDIO
+        // BOOK + CREATIVE_STUDIO (600..839dp renders as CENTERED_MODAL clamped to safe pane)
         composeRule.runOnUiThread { archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO }
         composeRule.waitForIdle()
         assertDisjointFromHinge(
             "ThemedBottomSheet CREATIVE_STUDIO BOOK",
-            composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot(),
+            composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot(),
             density,
             bookHinge,
             DevicePostureKind.BOOK,
@@ -428,7 +451,7 @@ class HingeSafeModalFrameComposeRobolectricTest {
             hingeBoundsPx = bookHinge,
             isSeparating = true,
         )
-        var mode by mutableStateOf(0)
+        var mode by mutableIntStateOf(0)
         lateinit var density: Density
 
         composeRule.setContent {
@@ -479,10 +502,10 @@ class HingeSafeModalFrameComposeRobolectricTest {
         val notecardBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("NotecardReaderBottomSheet 600dp BOOK", notecardBounds, density, bookHinge, DevicePostureKind.BOOK)
 
-        // AppearanceBottomSheet (CREATIVE_STUDIO)
+        // AppearanceBottomSheet (CREATIVE_STUDIO -> CENTERED_MODAL at 600dp)
         composeRule.runOnUiThread { mode = 1 }
         composeRule.waitForIdle()
-        val appearanceBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        val appearanceBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("AppearanceBottomSheet 600dp BOOK", appearanceBounds, density, bookHinge, DevicePostureKind.BOOK)
 
         // WorldModalToolSheet (WORLD_HUD_DRAWER -> TRAILING_SIDE_SHEET at 600dp)
@@ -1099,5 +1122,1519 @@ class HingeSafeModalFrameComposeRobolectricTest {
             relocatedHeightDp >= 180.dp,
         )
         val _ = composeRule.onNodeWithTag("sheet_ime_text_input").assertTextContains("Initial draft")
+    }
+
+    private fun assertFullWindowScrim(
+        label: String,
+        scrimBoundsDp: DpRect,
+        expectedWidthDp: Dp,
+        expectedHeightDp: Dp,
+    ) {
+        assertTrue(
+            "$label scrim left (${scrimBoundsDp.left}) must start at window leading edge",
+            scrimBoundsDp.left <= 1.dp,
+        )
+        assertTrue(
+            "$label scrim top (${scrimBoundsDp.top}) must start at window top edge",
+            scrimBoundsDp.top <= 1.dp,
+        )
+        assertTrue(
+            "$label scrim width (${scrimBoundsDp.width}) must cover full window ($expectedWidthDp)",
+            scrimBoundsDp.width >= expectedWidthDp - 2.dp,
+        )
+        assertTrue(
+            "$label scrim height (${scrimBoundsDp.height}) must cover full window ($expectedHeightDp)",
+            scrimBoundsDp.height >= expectedHeightDp - 2.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun accessibleModalOverlayHostRelocatesAboveHingeOnImeAndKeepsFullWindowScrim() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AccessibleModalOverlayHost(
+                        paneTitle = "Tabletop Drawer Overlay",
+                        onDismiss = {},
+                        overlayTestTag = "accessible_overlay_ime_root",
+                        scrimTestTag = "accessible_overlay_ime_scrim",
+                        playTransitionSound = false,
+                    ) { _, _ ->
+                        dialogView = LocalView.current
+                        observedMetrics = LocalHingeSafeModalPaneMetrics.current
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth(0.88f)
+                                .testTag("accessible_overlay_ime_panel"),
+                        ) {
+                            var query by rememberSaveable { mutableStateOf("Search places") }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .testTag("accessible_overlay_ime_input"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AccessibleModalOverlayHost TABLETOP (IME closed)",
+            initialBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertFullWindowScrim(
+            "AccessibleModalOverlayHost TABLETOP (IME closed)",
+            composeRule.onNodeWithTag("accessible_overlay_ime_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 600.dp,
+            expectedHeightDp = 800.dp,
+        )
+
+        val view = checkNotNull(dialogView) { "Expected AccessibleModalOverlayHost dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val relocatedBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        val relocatedBottomPx = with(density) { relocatedBounds.bottom.toPx() }
+        val relocatedHeightDp = relocatedBounds.height
+        assertTrue(
+            "AccessibleModalOverlayHost panel must relocate above hinge top (${tabletopHinge.top}, got bottom=$relocatedBottomPx)",
+            relocatedBottomPx <= tabletopHinge.top + 1f,
+        )
+        assertTrue(
+            "Relocated AccessibleModalOverlayHost panel must retain usable height (got $relocatedHeightDp)",
+            relocatedHeightDp >= 180.dp,
+        )
+        assertTrue(
+            "LocalHingeSafeModalPaneMetrics should report relocation above hinge",
+            observedMetrics?.isRelocatedAboveHinge == true,
+        )
+        assertFullWindowScrim(
+            "AccessibleModalOverlayHost TABLETOP (IME open)",
+            composeRule.onNodeWithTag("accessible_overlay_ime_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 600.dp,
+            expectedHeightDp = 800.dp,
+        )
+        val _ = composeRule.onNodeWithTag("accessible_overlay_ime_input").assertTextContains("Search places")
+
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("accessible_overlay_ime_panel").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AccessibleModalOverlayHost TABLETOP (IME closed again)",
+            returnedBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertFalse(
+            "LocalHingeSafeModalPaneMetrics should clear relocation flag once IME closes",
+            observedMetrics?.isRelocatedAboveHinge == true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun autoReplaceSettingsDialogHostAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    AutoReplaceSettingsDialogHost(
+                        host = app.host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookSurfaceBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AutoReplaceSettingsDialogHost BOOK",
+            bookSurfaceBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        val bookPaneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "AutoReplaceSettingsDialogHost BOOK pane must stay constrained to trailing half-pane (width=${bookPaneBounds.width})",
+            bookPaneBounds.width <= 360.dp,
+        )
+        assertFullWindowScrim(
+            "AutoReplaceSettingsDialogHost BOOK",
+            composeRule.onNodeWithTag("auto_replace_settings_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopSurfaceBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "AutoReplaceSettingsDialogHost TABLETOP",
+            tabletopSurfaceBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        val tabletopPaneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "AutoReplaceSettingsDialogHost TABLETOP pane must stay constrained to lower half-pane (height=${tabletopPaneBounds.height})",
+            tabletopPaneBounds.height <= 450.dp,
+        )
+        assertFullWindowScrim(
+            "AutoReplaceSettingsDialogHost TABLETOP",
+            composeRule.onNodeWithTag("auto_replace_settings_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun offlineDressingRoomSheetAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val account = OfflineHubAccountOption(
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Test Resident",
+            canonicalScope = "agni:test resident",
+            legacyAccountKey = "test resident",
+        )
+        val entry = OfflineOutfitEntry(
+            folderId = UUID.fromString("00000000-0000-0000-0000-000000000042"),
+            name = "Evening Gala",
+            itemCount = 4,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    OfflineDressingRoomSheet(
+                        host = app.host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Evening Gala",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookSurfaceBounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "OfflineDressingRoomSheet BOOK",
+            bookSurfaceBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        val bookPaneBounds = composeRule.onNodeWithTag("hinge_safe_offline_dressing_room_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "OfflineDressingRoomSheet BOOK pane must stay constrained to trailing half-pane (width=${bookPaneBounds.width})",
+            bookPaneBounds.width <= 360.dp,
+        )
+        assertFullWindowScrim(
+            "OfflineDressingRoomSheet BOOK",
+            composeRule.onNodeWithTag("offline_dressing_room_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopSurfaceBounds = composeRule.onNodeWithTag("offline_dressing_room_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "OfflineDressingRoomSheet TABLETOP",
+            tabletopSurfaceBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        val tabletopPaneBounds = composeRule.onNodeWithTag("hinge_safe_offline_dressing_room_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "OfflineDressingRoomSheet TABLETOP pane must stay constrained to lower half-pane (height=${tabletopPaneBounds.height})",
+            tabletopPaneBounds.height <= 450.dp,
+        )
+        assertFullWindowScrim(
+            "OfflineDressingRoomSheet TABLETOP",
+            composeRule.onNodeWithTag("offline_dressing_room_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun gridSplashWebDialogAvoidsHingeWithFullWindowScrimInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    GridSplashPanel(
+                        host = app.host,
+                        grid = Grid.AGNI,
+                        selectedDestination = null,
+                        onSelectDestination = {},
+                        onClearDestination = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_splash_open_button").performClick()
+        composeRule.waitForIdle()
+
+        val bookDialogBounds = composeRule.onNodeWithTag("grid_splash_web_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "GridSplashPanel web dialog BOOK",
+            bookDialogBounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "GridSplashPanel web dialog BOOK width must clamp to constrained half-pane (width=${bookDialogBounds.width})",
+            bookDialogBounds.width <= 350.dp,
+        )
+        assertFullWindowScrim(
+            "GridSplashPanel web dialog BOOK",
+            composeRule.onNodeWithTag("grid_splash_web_dialog_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val tabletopDialogBounds = composeRule.onNodeWithTag("grid_splash_web_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "GridSplashPanel web dialog TABLETOP",
+            tabletopDialogBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "GridSplashPanel web dialog TABLETOP height must clamp to constrained lower half-pane (height=${tabletopDialogBounds.height})",
+            tabletopDialogBounds.height <= 440.dp,
+        )
+        assertFullWindowScrim(
+            "GridSplashPanel web dialog TABLETOP",
+            composeRule.onNodeWithTag("grid_splash_web_dialog_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedModalDialogDefaultPropertiesClearsVerticalHingeInBookPosture() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedModalDialog(
+                        onDismissRequest = {},
+                        paneTitle = "Default properties modal",
+                        playTransitionSound = false,
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("default_props_modal_content"),
+                        ) {
+                            Text("Default properties body")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag("default_props_modal_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "ThemedModalDialog default properties BOOK",
+            bounds,
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun nestedHingeSafeModalFrameReusesAncestorMetricsWithoutDoubleOffsetInBookAndTabletop() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = bookHinge,
+                isSeparating = true,
+            ),
+        )
+        lateinit var density: Density
+        var outerMetrics: HingeSafeModalPaneMetrics? = null
+        var innerMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    HingeSafeModalFrame(
+                        paneContentAlignment = Alignment.Center,
+                        fillWindowWhenUnconstrained = true,
+                        scrimColor = Color.Black.copy(alpha = 0.5f),
+                        scrimTestTag = "outer_nested_guard_scrim",
+                        paneTestTag = "outer_nested_guard_pane",
+                    ) { outer ->
+                        outerMetrics = outer
+                        HingeSafeModalFrame(
+                            paneContentAlignment = Alignment.Center,
+                            fillWindowWhenUnconstrained = false,
+                            scrimColor = Color.Red.copy(alpha = 0.5f),
+                            onScrimClick = {},
+                            paneTestTag = "inner_nested_guard_pane",
+                        ) { inner ->
+                            innerMetrics = inner
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("nested_guard_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val bookOuter = checkNotNull(outerMetrics)
+        val bookInner = checkNotNull(innerMetrics)
+        assertNotNull(bookOuter)
+        assertTrue("Inner HingeSafeModalFrame must preserve isConstrained == true in BOOK", bookInner.isConstrained)
+        assertEquals(bookOuter.paneWidthDp, bookInner.paneWidthDp)
+        assertEquals(bookOuter.paneHeightDp, bookInner.paneHeightDp)
+        val bookOuterPaneBounds = composeRule.onNodeWithTag("outer_nested_guard_pane").getUnclippedBoundsInRoot()
+        val bookNestedBounds = composeRule.onNodeWithTag("nested_guard_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("Nested HingeSafeModalFrame BOOK", bookNestedBounds, density, bookHinge, DevicePostureKind.BOOK)
+        assertTrue(
+            "Nested frame must not double-offset in BOOK (outerLeft=${bookOuterPaneBounds.left}, innerLeft=${bookNestedBounds.left})",
+            kotlin.math.abs((bookNestedBounds.left - bookOuterPaneBounds.left).value) <= 1f,
+        )
+        assertFullWindowScrim(
+            "Nested HingeSafeModalFrame BOOK",
+            composeRule.onNodeWithTag("outer_nested_guard_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = tabletopHinge,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val tabletopOuter = checkNotNull(outerMetrics)
+        val tabletopInner = checkNotNull(innerMetrics)
+        assertTrue("Inner HingeSafeModalFrame must preserve isConstrained == true in TABLETOP", tabletopInner.isConstrained)
+        assertEquals(tabletopOuter.paneWidthDp, tabletopInner.paneWidthDp)
+        assertEquals(tabletopOuter.paneHeightDp, tabletopInner.paneHeightDp)
+        val tabletopOuterPaneBounds = composeRule.onNodeWithTag("outer_nested_guard_pane").getUnclippedBoundsInRoot()
+        val tabletopNestedBounds = composeRule.onNodeWithTag("nested_guard_content").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge(
+            "Nested HingeSafeModalFrame TABLETOP",
+            tabletopNestedBounds,
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+        assertTrue(
+            "Nested frame must not double-offset in TABLETOP (outerTop=${tabletopOuterPaneBounds.top}, innerTop=${tabletopNestedBounds.top})",
+            kotlin.math.abs((tabletopNestedBounds.top - tabletopOuterPaneBounds.top).value) <= 1f,
+        )
+        assertFullWindowScrim(
+            "Nested HingeSafeModalFrame TABLETOP",
+            composeRule.onNodeWithTag("outer_nested_guard_scrim").getUnclippedBoundsInRoot(),
+            expectedWidthDp = 720.dp,
+            expectedHeightDp = 900.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun systemDialogSheetHostStaysClearOfVerticalHingeInBookPostureOnIme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val alert = NotificationRecord(
+            id = "hinge-book-ime-alert-1",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Book Posture Region Notice",
+            body = "Simulator notice verifying vertical hinge clearance in BOOK posture when the soft keyboard opens.",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                SystemDialogSheetHost(
+                                    host = app.host,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isZen = false,
+                                    renderPaymentModal = {},
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val closedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME closed)",
+                closedBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val imeHeightPx = with(density) { 300.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            val imeBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME open)",
+                imeBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+            val imeHeightDp = imeBounds.bottom - imeBounds.top
+            assertTrue(
+                "SystemDialogSheetHost in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+                imeHeightDp >= 120.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedDialogStaysClearOfVerticalHingeInBookPostureOnImeAndPreservesTextAndFocus() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        val focusRequester = FocusRequester()
+        var textFieldFocused by mutableStateOf(false)
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedDialog(
+                        title = "Book Script Prompt",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        modifier = Modifier.testTag("test_ime_book_dialog"),
+                    ) {
+                        dialogView = LocalView.current
+                        var draft by rememberSaveable { mutableStateOf("") }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { textFieldFocused = it.isFocused }
+                                .testTag("dialog_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        composeRule.runOnUiThread { focusRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_book_ime_text_input").performTextInput("llWhisper(0, \"book\")")
+        composeRule.waitForIdle()
+        assertTrue("Text field should be focused before keyboard open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        val view = checkNotNull(dialogView) { "Expected dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedDialog in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        assertTrue("Text field must retain focus after BOOK IME open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed again)", returnedBounds, density, bookHinge, DevicePostureKind.BOOK)
+        assertTrue("Text field must retain focus after closing keyboard", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetStaysClearOfVerticalHingeInBookPostureOnImeAndKeepsUsableHeight() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var sheetDialogView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Book Input Sheet",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        playTransitionSound = false,
+                    ) {
+                        sheetDialogView = LocalView.current
+                        var value by rememberSaveable { mutableStateOf("Book draft") }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .testTag("sheet_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        val view = checkNotNull(sheetDialogView) { "Expected bottom sheet dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 300.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedBottomSheet in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        val _ = composeRule.onNodeWithTag("sheet_book_ime_text_input").assertTextContains("Book draft")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopLowerPaneConsumesHingeFacingTopInsetsWhilePreservingOuterEdges() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "tabletop_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("tabletop_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 48.dp.roundToPx() }
+        val navBottomPx = with(density) { 36.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 16.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("Tabletop lower pane must report consumedTopInsetPx > 0", metrics.consumedTopInsetPx > 0)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("tabletop_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("tabletop_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing top inset must be consumed in TABLETOP lower pane",
+            with(density) { paneBounds.top.toPx() },
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer left cutout inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer right cutout inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookLtrTrailingPaneConsumesPhysicalLeftHingeInsetsWhilePreservingOuterEdges() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "book_ltr_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("book_ltr_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 32.dp.roundToPx() }
+        val navBottomPx = with(density) { 24.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 28.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("BOOK LTR trailing pane must report consumedLeftInsetPx > 0", metrics.consumedLeftInsetPx > 0)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("book_ltr_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("book_ltr_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing physical left inset must be consumed in BOOK LTR",
+            with(density) { paneBounds.left.toPx() },
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer physical right cutout inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer top status bar inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookRtlTrailingPaneConsumesPhysicalRightHingeInsetsWhilePreservingOuterEdges() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "book_rtl_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("book_rtl_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 32.dp.roundToPx() }
+        val navBottomPx = with(density) { 24.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 28.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("BOOK RTL trailing pane must report consumedRightInsetPx > 0", metrics.consumedRightInsetPx > 0)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("book_rtl_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("book_rtl_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing physical right inset must be consumed in BOOK RTL",
+            with(density) { paneBounds.right.toPx() },
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer physical left cutout inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer top status bar inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun flatPosturePreservesAllFourSafeAreaChromeInsets() {
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "flat_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("flat_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 48.dp.roundToPx() }
+        val navBottomPx = with(density) { 36.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 16.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertFalse(metrics.hasConsumedInsets)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("flat_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("flat_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+    }
+
+    private class DynamicWindowInfo(
+        override val containerSize: IntSize,
+    ) : WindowInfo {
+        override val isWindowFocused: Boolean = true
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetPreservesStateDraftAndScrollAcrossLivePostureTransitions() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+        var observedScrollOffset = -1
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Persona Editor",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        scrollableBody = false,
+                        playTransitionSound = false,
+                    ) {
+                        var count by remember { mutableIntStateOf(0) }
+                        var draft by remember { mutableStateOf("") }
+                        val listScrollState = rememberScrollState()
+                        val scope = rememberCoroutineScope()
+                        observedScrollOffset = listScrollState.value
+
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("sheet_increment_state"),
+                        ) {
+                            Text("SheetCount=$count")
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val _ = scope.launch { listScrollState.scrollTo(120) }
+                            },
+                            modifier = Modifier.testTag("sheet_scroll_down"),
+                        ) {
+                            Text("ScrollDown")
+                        }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sheet_posture_draft_input"),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .verticalScroll(listScrollState)
+                                .testTag("sheet_posture_scroll_list"),
+                        ) {
+                            repeat(20) { index ->
+                                Text(
+                                    text = "Persona Field $index",
+                                    modifier = Modifier.height(36.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // FLAT (Material 3 ModalBottomSheet): mutate non-saveable remember counter, draft, and scroll offset
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sheet_increment_state").performClick()
+        val _ = composeRule.onNodeWithTag("sheet_scroll_down").performClick()
+        composeRule.onNodeWithTag("sheet_posture_draft_input").performTextInput("Unsaved persona")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Initial scroll offset should be 120", 120, observedScrollOffset)
+
+        // FLAT -> BOOK LTR (ModalBottomSheet -> hinge-safe ThemedModalDialog)
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive FLAT -> BOOK LTR", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet BOOK LTR",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK LTR -> BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive BOOK LTR -> BOOK RTL", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet BOOK RTL",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+            LayoutDirection.Rtl,
+        )
+
+        // BOOK RTL -> TABLETOP
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive BOOK -> TABLETOP", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet TABLETOP",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+
+        // TABLETOP -> FLAT (hinge-safe ThemedModalDialog -> Material 3 ModalBottomSheet)
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive TABLETOP -> FLAT", 120, observedScrollOffset)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetPreservesStateDraftAndScrollAcrossWidthAndCompactHeightBreakpoints() {
+        var windowSizeDp by mutableStateOf(500.dp to 800.dp)
+        var observedScrollOffset = -1
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val containerSizePx = with(density) {
+                IntSize(
+                    width = windowSizeDp.first.roundToPx(),
+                    height = windowSizeDp.second.roundToPx(),
+                )
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowInfo provides DynamicWindowInfo(containerSizePx),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Adaptive Reader",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                        scrollableBody = false,
+                        playTransitionSound = false,
+                    ) {
+                        var count by remember { mutableIntStateOf(0) }
+                        var query by remember { mutableStateOf("") }
+                        val bodyScrollState = rememberScrollState()
+                        val scope = rememberCoroutineScope()
+                        observedScrollOffset = bodyScrollState.value
+
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("breakpoint_increment_state"),
+                        ) {
+                            Text("BreakpointCount=$count")
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val _ = scope.launch { bodyScrollState.scrollTo(96) }
+                            },
+                            modifier = Modifier.testTag("breakpoint_scroll_down"),
+                        ) {
+                            Text("ScrollList")
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("breakpoint_query_input"),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                                .verticalScroll(bodyScrollState),
+                        ) {
+                            repeat(16) { index ->
+                                Text(
+                                    text = "Result $index",
+                                    modifier = Modifier.height(32.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // < 600dp -> BOTTOM_SHEET (ModalBottomSheet)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_increment_state").performClick()
+        val _ = composeRule.onNodeWithTag("breakpoint_scroll_down").performClick()
+        composeRule.onNodeWithTag("breakpoint_query_input").performTextInput("teleport")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals(96, observedScrollOffset)
+
+        // 600..1023dp -> TRAILING_SIDE_SHEET (ThemedModalDialog)
+        composeRule.runOnUiThread { windowSizeDp = 720.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive <600dp -> 600..1023dp", 96, observedScrollOffset)
+
+        // >= 1024dp -> CENTERED_MODAL (unified ThemedModalDialog)
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive 600..1023dp -> >=1024dp", 96, observedScrollOffset)
+
+        // Compact height (< 480dp) -> BOTTOM_SHEET (ModalBottomSheet)
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive >=1024dp -> compact-height", 96, observedScrollOffset)
+
+        // Back to >= 1024dp normal height -> CENTERED_MODAL
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive compact-height -> >=1024dp", 96, observedScrollOffset)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun themedBottomSheetCreativeStudioWithoutTitlePreservesStateAndScrollWhenReadingMeasureToggles() {
+        val measurePack = LayoutPacks.ALL.first { it.look.measure != null }
+        val bookHinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 1200)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var observedTwoColumn: Boolean? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = measurePack,
+                ) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        paneTitleText = "Creative Studio Preview",
+                        scrollableBody = true,
+                        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                        playTransitionSound = false,
+                    ) {
+                        observedTwoColumn = LocalAdaptiveSheetSpec.current.twoColumn
+                        var count by remember { mutableIntStateOf(0) }
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("creative_increment_state"),
+                        ) {
+                            Text("CreativeCount=$count")
+                        }
+                        repeat(30) { index ->
+                            Text(
+                                text = "Preview Control $index",
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("creative_item_$index"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // FLAT at 840dp: CREATIVE_STUDIO has twoColumn = true -> applyReadingMeasure = false (maxMeasure == null)
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=true in FLAT 840dp", true, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
+
+        // Scroll ThemedBottomSheet's own hoisted bodyScrollState down to item 25
+        val _ = composeRule.onNodeWithTag("creative_item_25").performScrollTo()
+        composeRule.waitForIdle()
+        val item25TopBefore = composeRule.onNodeWithTag("creative_item_25").getUnclippedBoundsInRoot().top
+        val item0TopBefore = composeRule.onNodeWithTag("creative_item_0").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Expected item 0 to be scrolled above viewport before toggle (item0Top=$item0TopBefore, item25Top=$item25TopBefore)",
+            item0TopBefore < 0.dp,
+        )
+
+        // BOOK posture narrows safe pane to 350dp (< 600dp): twoColumn flips false -> applyReadingMeasure flips true (maxMeasure = 520dp)
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=false in BOOK narrow pane", false, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_item_25").assertIsDisplayed()
+        val item0TopInBook = composeRule.onNodeWithTag("creative_item_0").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Hoisted bodyScrollState must not reset when applyReadingMeasure toggles true (item0Top=$item0TopInBook)",
+            item0TopInBook < 0.dp,
+        )
+
+        // Scroll back to top and verify non-saveable remember counter survived
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
+
+        // Scroll down again and return to FLAT (twoColumn flips true -> applyReadingMeasure flips false)
+        val _ = composeRule.onNodeWithTag("creative_item_25").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=true back in FLAT", true, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_item_25").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
     }
 }

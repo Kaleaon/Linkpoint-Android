@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
+import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import java.util.UUID
 
 /** Rendered object record maintained by [GlesWorldRenderer] for draw-list emission and diagnostics. */
@@ -30,6 +31,7 @@ internal class GlesDrawnObject(
     val faces: List<GlesMeshBuffer>,
     val apps: List<FaceAppearance?>,
     val ownsFaces: Boolean = false,
+    val ownedFaces: BooleanArray? = null,
     val isRiggedAttachment: Boolean = false,
     val isAnimesh: Boolean = false,
     val animeshRootLocalId: Long? = null,
@@ -57,6 +59,9 @@ internal class GlesDrawnObject(
     var worldCenterRot: Quat = Quat.IDENTITY
     var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
     var worldHalfExtents: Vec3 = localHalfExtents
+    var posedCullRadius: Float = 0f
+    val localPosedCenter = FloatArray(3)
+    var hasLocalPosedCenter: Boolean = false
     var appliedPoseRevision: Long = -1L
     var appliedVertexMorphRevision: Long = 0L
     var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
@@ -78,21 +83,28 @@ internal class GlesDrawnObject(
     val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
+    var hiddenByOcclusion: Boolean = false
+    var occludedFramesRetained: Int = 0
+    var needsFlexiResync: Boolean = false
+
+    fun ownsFace(index: Int): Boolean = SplitAvatarBodyOwnership.ownsFace(index, ownsFaces, ownedFaces)
+
+    val hasOwnedFaces: Boolean =
+        SplitAvatarBodyOwnership.hasOwnedFaces(faces.size, ownsFaces, ownedFaces)
 
     val ownedGeometryBytes: Long =
-        if (!ownsFaces) {
-            0L
-        } else {
-            var total = 0L
-            for (i in faces.indices) {
-                total += faces[i].estimatedGpuBytes()
-            }
-            total
-        }
+        SplitAvatarBodyOwnership.computeOwnedGeometryBytes(
+            faces = faces,
+            ownsFaces = ownsFaces,
+            ownedFaces = ownedFaces,
+            estimatedBytesOf = { it.estimatedGpuBytes() },
+        )
 
     fun destroy() {
-        if (ownsFaces) {
-            for (f in faces) f.destroy()
+        for (i in faces.indices) {
+            if (ownsFace(i)) {
+                faces[i].destroy()
+            }
         }
     }
 }
@@ -314,78 +326,10 @@ internal class GlesPostPassTelemetrySnapshot {
 }
 
 /**
- * Reusable, zero-allocation GPU memory breakdown populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
+ * Source-compatible alias for the shared [app.linkpoint.viewer.world.shared.GpuMemoryBreakdown]
+ * populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
  */
-internal class GlesGpuMemoryBreakdown {
-    var textureBytes: Long = 0L
-        private set
-    var geometryBytes: Long = 0L
-        private set
-    var passBufferBytes: Long = 0L
-        private set
-
-    val totalBytes: Long
-        get() = textureBytes + geometryBytes + passBufferBytes
-
-    fun update(
-        textureBytes: Long,
-        geometryBytes: Long,
-        passBufferBytes: Long,
-    ): GlesGpuMemoryBreakdown {
-        this.textureBytes = textureBytes.coerceAtLeast(0L)
-        this.geometryBytes = geometryBytes.coerceAtLeast(0L)
-        this.passBufferBytes = passBufferBytes.coerceAtLeast(0L)
-        return this
-    }
-
-    companion object {
-        /**
-         * Pure-Kotlin aggregation helper summing all live GLES GPU memory owners without
-         * allocating or including transient CPU scratch pools.
-         */
-        fun populate(
-            out: GlesGpuMemoryBreakdown,
-            cachedTextureBytes: Long,
-            mediaTextureBytes: Long,
-            legacyBumpTextureBytes: Long,
-            skyIblTextureBytes: Long = 0L,
-            splitSpecularTextureBytes: Long = 0L,
-            sharedGeometryCacheBytes: Long,
-            ownedDrawnGeometryBytes: Long,
-            environmentGeometryBytes: Long,
-            waterPrimGeometryBytes: Long,
-            parcelOverlayGeometryBytes: Long,
-            hudGeometryBytes: Long,
-            postPassGeometryBytes: Long,
-            shadowTargetBytes: Long,
-            postTargetBytes: Long,
-            waterReflectionTargetBytes: Long,
-            localProbeTargetBytes: Long = 0L,
-            planarMirrorTargetBytes: Long = 0L,
-        ): GlesGpuMemoryBreakdown = out.update(
-            textureBytes =
-            cachedTextureBytes.coerceAtLeast(0L) +
-                mediaTextureBytes.coerceAtLeast(0L) +
-                legacyBumpTextureBytes.coerceAtLeast(0L) +
-                skyIblTextureBytes.coerceAtLeast(0L) +
-                splitSpecularTextureBytes.coerceAtLeast(0L),
-            geometryBytes =
-            sharedGeometryCacheBytes.coerceAtLeast(0L) +
-                ownedDrawnGeometryBytes.coerceAtLeast(0L) +
-                environmentGeometryBytes.coerceAtLeast(0L) +
-                waterPrimGeometryBytes.coerceAtLeast(0L) +
-                parcelOverlayGeometryBytes.coerceAtLeast(0L) +
-                hudGeometryBytes.coerceAtLeast(0L) +
-                postPassGeometryBytes.coerceAtLeast(0L),
-            passBufferBytes =
-            shadowTargetBytes.coerceAtLeast(0L) +
-                postTargetBytes.coerceAtLeast(0L) +
-                waterReflectionTargetBytes.coerceAtLeast(0L) +
-                localProbeTargetBytes.coerceAtLeast(0L) +
-                planarMirrorTargetBytes.coerceAtLeast(0L),
-        )
-    }
-}
+internal typealias GlesGpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 
 /**
  * Incremental tracker for unshared GPU face buffers owned by [GlesDrawnObject] entries where
@@ -470,7 +414,7 @@ internal object GlesSceneDiagnostics {
         culler: FrustumCuller?,
         selfLocalId: Long?,
         lodFactor: Float,
-        textures: GlesTextureCache,
+        textures: GlesTextureCache?,
         textureFetcher: TextureFetcher,
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
@@ -485,7 +429,7 @@ internal object GlesSceneDiagnostics {
         lodFactor = lodFactor,
         waterHiddenLocalIds = waterHiddenLocalIds,
         peekResidentTexture = { id ->
-            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+            textures?.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
         },
         textureFetcher = textureFetcher,
         meshes = meshes,
@@ -504,7 +448,7 @@ internal object GlesSceneDiagnostics {
         culler: FrustumCuller?,
         selfLocalId: Long?,
         lodFactor: Float,
-        textures: GlesTextureCache,
+        textures: GlesTextureCache?,
         textureFetcher: TextureFetcher,
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
@@ -547,7 +491,7 @@ internal object GlesSceneDiagnostics {
         waterHiddenLocalIds = waterHiddenLocalIds,
         isJellyDolled = avatarTracker::isJellyDolled,
         peekResidentTexture = { id ->
-            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+            textures?.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
         },
         textureFetcher = textureFetcher,
         meshes = meshes,
@@ -560,8 +504,8 @@ internal object GlesSceneDiagnostics {
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
         thermalGovernor = thermalGovernor,
-        gpuTextureEvictions = textures.gpuTextureEvictions,
-        gpuTextureEvictedBytes = textures.gpuTextureEvictedBytes,
+        gpuTextureEvictions = textures?.gpuTextureEvictions ?: 0L,
+        gpuTextureEvictedBytes = textures?.gpuTextureEvictedBytes ?: 0L,
     )
 
     fun projectVirtualWorldNodes(

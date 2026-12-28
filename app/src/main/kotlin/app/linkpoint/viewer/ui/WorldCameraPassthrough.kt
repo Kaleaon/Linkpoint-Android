@@ -2,11 +2,15 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Size
 import android.view.SurfaceView
 import android.view.ViewGroup
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,12 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.SnapshotCapture
-import kotlinx.coroutines.CancellationException
 import java.util.concurrent.Executor
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal interface PassthroughCameraProvider {
     fun hasCamera(cameraSelector: CameraSelector): Boolean
@@ -43,39 +46,56 @@ internal fun interface PassthroughCameraProviderLoader {
     )
 }
 
+internal val PASSTHROUGH_PREVIEW_TARGET_CONSTRAINED = Size(1280, 720)
+internal val PASSTHROUGH_PREVIEW_TARGET_STANDARD = Size(1920, 1080)
+
+internal fun resolvePassthroughPreviewTargetSize(deviceTier: DeviceTier): Size = when (deviceTier) {
+    DeviceTier.CONSTRAINED -> PASSTHROUGH_PREVIEW_TARGET_CONSTRAINED
+    DeviceTier.STANDARD, DeviceTier.HIGH_END -> PASSTHROUGH_PREVIEW_TARGET_STANDARD
+}
+
+internal fun createPassthroughPreviewResolutionSelector(deviceTier: DeviceTier): ResolutionSelector = ResolutionSelector.Builder()
+    .setResolutionStrategy(
+        ResolutionStrategy(
+            resolvePassthroughPreviewTargetSize(deviceTier),
+            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+        ),
+    )
+    .build()
+
 internal typealias PassthroughCameraSessionBinder = (
     previewView: PreviewView,
     lens: CameraPassthroughLens,
     lifecycleOwner: LifecycleOwner,
+    deviceTier: DeviceTier,
     onCameraError: (String?) -> Unit,
 ) -> () -> Unit
 
-private class ProcessPassthroughCameraProvider(
-    private val delegate: ProcessCameraProvider,
-) : PassthroughCameraProvider {
-    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
+private fun PassthroughCameraProviderLoader.toCameraXProviderLoader(): CameraXProviderLoader = CameraXProviderLoader { context, executor, onReady ->
+    load(context, executor) { getProvider ->
+        onReady {
+            val delegate = getProvider()
+            object : CameraXProvider {
+                override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
 
-    override fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-    ) {
-        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
+                override fun bindToLifecycle(
+                    lifecycleOwner: LifecycleOwner,
+                    cameraSelector: CameraSelector,
+                    vararg useCases: UseCase,
+                ): Camera? {
+                    val preview = useCases.filterIsInstance<Preview>().single()
+                    delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
+                    return null
+                }
+
+                override fun unbind(vararg useCases: UseCase) {
+                    useCases.filterIsInstance<Preview>().forEach(delegate::unbind)
+                }
+
+                override fun unbindAll() = Unit
+            }
+        }
     }
-
-    override fun unbind(preview: Preview) {
-        delegate.unbind(preview)
-    }
-}
-
-private val defaultPassthroughCameraProviderLoader = PassthroughCameraProviderLoader { ctx, executor, onReady ->
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            onReady { ProcessPassthroughCameraProvider(providerFuture.get()) }
-        },
-        executor,
-    )
 }
 
 internal fun defaultPassthroughCameraSessionBinder(
@@ -83,66 +103,41 @@ internal fun defaultPassthroughCameraSessionBinder(
     lens: CameraPassthroughLens,
     lifecycleOwner: LifecycleOwner,
     onCameraError: (String?) -> Unit,
-    providerLoader: PassthroughCameraProviderLoader = defaultPassthroughCameraProviderLoader,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    providerLoader: PassthroughCameraProviderLoader? = null,
     mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
 ): () -> Unit {
     val ctx = previewView.context
-    val disposed = AtomicBoolean(false)
-    var resolvedProvider: PassthroughCameraProvider? = null
-    var boundPreview: Preview? = null
-
-    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
-        if (disposed.get()) return@load
-        runCatching {
-            val provider = getProvider()
-            if (disposed.get()) return@runCatching
-            val preview = Preview.Builder().build().apply {
-                surfaceProvider = previewView.surfaceProvider
-            }
-            val preferred = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
-            val fallback = if (lens == CameraPassthroughLens.FRONT) {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            } else {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            }
-            val selector = if (provider.hasCamera(preferred)) preferred else fallback
-            provider.bindToLifecycle(lifecycleOwner, selector, preview)
-            if (disposed.get()) {
-                val _ = runCatching { provider.unbind(preview) }
-                return@runCatching
-            }
-            resolvedProvider = provider
-            boundPreview = preview
-            onCameraError(null)
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-            if (!disposed.get()) {
-                onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
-            }
-        }
-    }
-
-    return {
-        if (disposed.compareAndSet(false, true)) {
-            val providerToUnbind = resolvedProvider
-            val previewToUnbind = boundPreview
-            resolvedProvider = null
-            boundPreview = null
-            if (providerToUnbind != null && previewToUnbind != null) {
-                val _ = runCatching { providerToUnbind.unbind(previewToUnbind) }
-            }
-        }
-    }
+    val resolvedLoader = providerLoader?.toCameraXProviderLoader() ?: defaultCameraXProviderLoader
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = lens == CameraPassthroughLens.FRONT,
+        unbindPolicy = CameraXUnbindPolicy.SELECTIVE,
+        fallbackPolicy = CameraXLensFallbackPolicy.UNCHECKED_FALLBACK,
+        providerLoader = resolvedLoader,
+        mainExecutor = mainExecutorProvider(ctx),
+        buildUseCases = { _ ->
+            val preview = Preview.Builder()
+                .setResolutionSelector(createPassthroughPreviewResolutionSelector(deviceTier))
+                .build()
+                .apply {
+                    surfaceProvider = previewView.surfaceProvider
+                }
+            listOf(preview)
+        },
+        onBound = { onCameraError(null) },
+        onError = { err ->
+            onCameraError(err.message ?: ctx.getString(R.string.world_phototools_passthrough_camera_error))
+        },
+    )
 }
 
 private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinder = {
         previewView,
         activeLens,
         owner,
+        deviceTier,
         onError,
     ->
     defaultPassthroughCameraSessionBinder(
@@ -150,6 +145,7 @@ private val DefaultPassthroughCameraSessionBinder: PassthroughCameraSessionBinde
         lens = activeLens,
         lifecycleOwner = owner,
         onCameraError = onError,
+        deviceTier = deviceTier,
     )
 }
 
@@ -160,6 +156,7 @@ internal fun CameraPassthroughPreviewLayer(
     onPreviewViewChanged: (PreviewView?) -> Unit,
     onCameraError: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
     cameraSessionBinder: PassthroughCameraSessionBinder = DefaultPassthroughCameraSessionBinder,
 ) {
     val currentOnPreviewViewChanged by rememberUpdatedState(onPreviewViewChanged)
@@ -178,7 +175,7 @@ internal fun CameraPassthroughPreviewLayer(
         }
     }
 
-    DisposableEffect(activePreviewView, lens, lifecycleOwner, cameraSessionBinder) {
+    DisposableEffect(activePreviewView, lens, lifecycleOwner, deviceTier, cameraSessionBinder) {
         if (activePreviewView == null) {
             onDispose {}
         } else {
@@ -186,6 +183,7 @@ internal fun CameraPassthroughPreviewLayer(
                 activePreviewView,
                 lens,
                 lifecycleOwner,
+                deviceTier,
                 { err -> currentOnCameraError(err) },
             )
             onDispose {
@@ -231,15 +229,21 @@ internal fun findDescendantSurfaceView(viewGroup: ViewGroup): SurfaceView? {
  */
 internal suspend fun capturePassthroughPreviewBitmap(
     previewView: PreviewView,
-    captureSurface: suspend (SurfaceView) -> Bitmap? = { surfaceView ->
-        SnapshotCapture.captureSurfaceBitmap(surfaceView)
+    maxLongEdgePx: Int = 0,
+    captureSurface: suspend (SurfaceView, Int) -> Bitmap? = { surfaceView, maxEdge ->
+        SnapshotCapture.captureSurfaceBitmap(
+            surfaceView = surfaceView,
+            maxLongEdgePx = maxEdge,
+        )
     },
     fallbackTextureBitmap: (PreviewView) -> Bitmap? = { it.bitmap },
 ): Bitmap? {
     val surfaceView = findDescendantSurfaceView(previewView)
     return if (surfaceView != null) {
-        captureSurface(surfaceView)
+        captureSurface(surfaceView, maxLongEdgePx)
     } else {
-        fallbackTextureBitmap(previewView)
+        fallbackTextureBitmap(previewView)?.let { bmp ->
+            SnapshotCapture.scaleBitmapToMaxLongEdge(bmp, maxLongEdgePx)
+        }
     }
 }

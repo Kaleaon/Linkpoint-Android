@@ -27,43 +27,12 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
         target.pluginManager.apply("linkpoint.robolectric-test-limiter")
+        target.pluginManager.apply("linkpoint.verification-dependencies")
+        target.pluginManager.apply("linkpoint.git-hooks")
+        target.pluginManager.apply("linkpoint.spotless")
         target.pluginManager.apply("com.android.library")
 
-        val hasLocalTestSuites =
-            target.rootProject.layout.projectDirectory
-                .dir("app/src/test")
-                .asFile
-                .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-contracts/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("world/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-data/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("media-audio/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("core/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("mockgrid")
-                    .asFile
-                    .isDirectory
-        val isImportBuild =
-            target.providers
-                .gradleProperty("linkpoint.importBuild")
-                .orNull
-                ?.toBoolean() == true ||
-                !hasLocalTestSuites
+        val isImportBuild = isImportBuild(target)
         val hasModuleTestSources =
             !isImportBuild &&
                 target.layout.projectDirectory
@@ -73,9 +42,9 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
         val camelModuleName = toCamelCase(target.name)
 
-        val prepareSharedRobolectricDependencies =
+        val sharedRobolectricDependencies =
             if (hasModuleTestSources) {
-                findSharedRobolectricDependenciesTask(target)
+                createSharedRobolectricDependenciesConfiguration(target)
             } else {
                 null
             }
@@ -87,10 +56,21 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 moduleProp = "linkpoint.${camelModuleName}TestMaxParallelForks",
                 globalProp = "linkpoint.maxTestForks",
             )
+        val configuredTestForkEvery =
+            resolveConfiguredTestForkEvery(
+                providers = target.providers,
+                moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
+                defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+            )
         val unitTestTimeoutMinutes =
             resolveConfiguredUnitTestTimeoutMinutes(
                 providers = target.providers,
                 defaultMinutes = 10L,
+            )
+        val unitTestMethodTimeoutSeconds =
+            resolveConfiguredUnitTestMethodTimeoutSeconds(
+                providers = target.providers,
+                defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
             )
         val testMaxHeapSize =
             target.providers
@@ -128,25 +108,26 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 unitTests.all { test ->
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
-                    test.forkEvery = 300
                     test.timeout.set(Duration.ofMinutes(unitTestTimeoutMinutes))
+                    configureUnitTestMethodTimeoutWatchdog(
+                        test = test,
+                        thresholdSeconds = unitTestMethodTimeoutSeconds,
+                    )
                     configureAdaptiveMaxParallelForks(
                         test,
                         configuredMaxParallelForks,
                         defaultMaxForksCap,
                     )
-                    test.jvmArgs(
-                        "-XX:MaxMetaspaceSize=1024m",
-                        "-XX:+UseG1GC",
-                        "-XX:SoftRefLRUPolicyMSPerMB=50",
+                    configureTestWorkerIsolation(
+                        test = test,
+                        forkEvery = configuredTestForkEvery,
+                        maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
                     )
-                    prepareSharedRobolectricDependencies?.let { robolectricTask ->
-                        test.dependsOn(robolectricTask)
-                        test.jvmArgumentProviders.add(
-                            RobolectricOfflineArgProvider(
-                                robolectricTask.map { it.destinationDir },
-                            ),
-                        )
+                    sharedRobolectricDependencies?.let { robolectricDeps ->
+                        val _ =
+                            test.jvmArgumentProviders.add(
+                                RobolectricOfflineArgProvider(robolectricDeps),
+                            )
                     }
                     test.testLogging { logging ->
                         logging.events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

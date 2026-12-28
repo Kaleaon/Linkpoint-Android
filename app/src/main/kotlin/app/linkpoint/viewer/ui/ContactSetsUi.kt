@@ -5,11 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,10 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +70,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -83,10 +82,10 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -97,9 +96,20 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
+
+/**
+ * Parses a string-stored identity id, treating the nil UUID as no identity.
+ * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
+ * member it sits invisibly in the selected set (no friend row can deselect it)
+ * and is saved back on every edit, and as a paused-thread id it can resolve to
+ * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
+ */
+internal fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
 
 /**
  * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
@@ -192,12 +202,12 @@ internal fun ContactSetFilterBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("contact_sets_filter_bar"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "all") {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_all),
                 checked = selectedSetId == null,
                 onClick = { onSelectSet(null) },
@@ -227,7 +237,7 @@ internal fun ContactSetFilterBar(
                     .testTag("contact_sets_filter_${set.id}"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -257,7 +267,7 @@ internal fun ContactSetFilterBar(
             }
         }
         item(key = "manage") {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_manage),
                 icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenManager,
@@ -286,7 +296,7 @@ internal fun ContactSetBatchActionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("contact_set_batch_bar"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
@@ -336,7 +346,7 @@ internal fun ContactSetBatchActionBar(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_contact_sets_conference),
                         icon = LinkpointIcons.Avatar.NearbyGroup,
                         active = true,
@@ -344,9 +354,9 @@ internal fun ContactSetBatchActionBar(
                         onClick = onStartConference,
                         modifier = Modifier.testTag("contact_set_batch_conference_btn"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_contact_sets_teleport_set),
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && onlineRecipients.isNotEmpty(),
                         onClick = onRequestBatchTeleport,
                         modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
@@ -708,6 +718,7 @@ internal fun ContactSetsManagerSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
@@ -772,7 +783,7 @@ internal fun ContactSetsManagerContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
             .testTag("contact_sets_manager_content"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -806,15 +817,28 @@ internal fun ContactSetsManagerContent(
                         text = stringResource(R.string.social_contact_sets_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     )
                 } else {
+                    val look = LocalLinkpointLook.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val rowHorizontalPadding = if (
+                        resolveThemedCardContentPadding(look, null).calculateStartPadding(layoutDirection) == 0.dp
+                    ) {
+                        0.dp
+                    } else {
+                        look.densityTokens.controlHorizontalPadding
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("contact_sets_manager_list"),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
                             val swatch = Color(set.colorArgb)
@@ -825,6 +849,7 @@ internal fun ContactSetsManagerContent(
                                 contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem owns its internal row padding
                             ) {
                                 SafeListItem(
+                                    horizontalPadding = rowHorizontalPadding,
                                     leadingContent = {
                                         Box(
                                             modifier = Modifier
@@ -973,7 +998,8 @@ internal fun ContactSetsManagerContent(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        val swatchShape = LocalLinkpointLook.current.swatchShape
+                        val look = LocalLinkpointLook.current
+                        val swatchShape = look.swatchShape
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
                             val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
@@ -1002,7 +1028,7 @@ internal fun ContactSetsManagerContent(
                                             if (isPicked) {
                                                 Modifier.themedBorder(
                                                     color = cs.onSurface,
-                                                    width = 2.5.dp,
+                                                    width = look.emphasisBorderWidth(2.5.dp),
                                                     shape = swatchShape,
                                                 )
                                             } else {
@@ -1036,9 +1062,9 @@ internal fun ContactSetsManagerContent(
                         onCheckedChange = { sortByOnline = it },
                         modifier = Modifier.testTag("contact_set_sort_online_switch"),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                    ThemedFlowActionRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                     ) {
                         ThemedButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1071,7 +1097,7 @@ internal fun ContactSetsManagerContent(
                 val targetSet = sets.firstOrNull { it.id == currentMode.set.id } ?: currentMode.set
                 var selectedIds by remember(targetSet.id) {
                     mutableStateOf(
-                        targetSet.memberIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet(),
+                        targetSet.memberIds.mapNotNull(::storedIdentityUuid).toSet(),
                     )
                 }
                 Row(
@@ -1124,7 +1150,7 @@ internal fun ContactSetsManagerContent(
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        imageVector = if (isMember) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                         contentDescription = null,
                                         tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
                                     )
@@ -1146,14 +1172,14 @@ internal fun ContactSetsManagerContent(
                                     ) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
-                                    .testTag("contact_set_member_toggle_${friend.id}"),
+                                    .testTagForPersonId("contact_set_member_toggle", friend.id),
                             )
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1219,9 +1245,10 @@ internal fun FriendAliasAndSetsSection(
                 .fillMaxWidth()
                 .testTag("friend_alias_input"),
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 enabled = aliasChanged,
@@ -1257,7 +1284,7 @@ internal fun FriendAliasAndSetsSection(
         ) {
             for (set in allSets) {
                 val isMember = set.id in memberSetIds
-                ThemedHudChip(
+                ThemedChip(
                     label = set.name,
                     accent = Color(set.colorArgb),
                     checked = isMember,
@@ -1265,7 +1292,7 @@ internal fun FriendAliasAndSetsSection(
                     modifier = Modifier.testTag("friend_set_chip_${set.id}"),
                 )
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_contact_sets_manage),
                 icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenSetsManager,
@@ -1366,7 +1393,7 @@ internal fun AvatarMarkColorPickerStrip(
                             .clip(swatchShape)
                             .background(swatchColor)
                             .themedBorder(
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant,
                                 width = if (isSelected) 2.dp else 1.dp,
                                 shape = swatchShape,
                             ),
@@ -1384,7 +1411,7 @@ internal fun AvatarMarkColorPickerStrip(
                 }
             }
             val clearLabel = stringResource(R.string.world_minimap_mark_clear)
-            ThemedHudChip(
+            ThemedChip(
                 label = clearLabel,
                 onClick = onClearColor,
                 enabled = selectedColor != null,
@@ -1490,7 +1517,6 @@ internal fun FriendsTeleportRallyOverlays(
 /**
  * Compact live status card displayed in [FriendsScreen] while a batch teleport rally is active.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TeleportRallyStatusCard(
     rally: TeleportRallyState,
@@ -1511,9 +1537,9 @@ internal fun TeleportRallyStatusCard(
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("teleport_rally_status_card"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1525,7 +1551,7 @@ internal fun TeleportRallyStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Place,
+                    imageVector = LinkpointIcons.World.LocationPlace,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -1609,20 +1635,20 @@ internal fun TeleportRallyStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_details),
-                    icon = Icons.Filled.ExpandMore,
+                    icon = LinkpointIcons.Nav.ExpandMore,
                     onClick = onExpandDetails,
                     modifier = Modifier.testTag("teleport_rally_details_btn"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_resend),
                     icon = LinkpointIcons.Action.Refresh,
                     enabled = isConnected && pendingIds.isNotEmpty(),
                     onClick = onResendPending,
                     modifier = Modifier.testTag("teleport_rally_resend_btn"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rally_action_conference),
                     icon = LinkpointIcons.Avatar.NearbyGroup,
                     enabled = canConference,
@@ -1652,6 +1678,7 @@ internal fun TeleportRallyDetailSheet(
         onDismissRequest = onCloseSheet,
         paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         TeleportRallyDetailContent(
@@ -1669,7 +1696,6 @@ internal fun TeleportRallyDetailSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TeleportRallyDetailContent(
     rally: TeleportRallyState,
@@ -1703,7 +1729,7 @@ internal fun TeleportRallyDetailContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
@@ -1733,59 +1759,68 @@ internal fun TeleportRallyDetailContent(
             }
         }
 
-        if (rally.hostRegionName.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        if (rally.inviteMessage.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_resend),
-                icon = LinkpointIcons.Action.Refresh,
-                enabled = isConnected && pendingIds.isNotEmpty(),
-                onClick = onResendPending,
-                modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_conference),
-                icon = LinkpointIcons.Avatar.NearbyGroup,
-                enabled = canConference,
-                onClick = onStartConference,
-                modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_dismiss),
-                icon = LinkpointIcons.Action.Close,
-                onClick = onDismissRally,
-                modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
-            )
-        }
-
-        ThemedHorizontalDivider()
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    phoneMinHeight = 72.dp,
+                    useWeightOnBottomSheet = true,
+                )
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
+            if (rally.hostRegionName.isNotBlank()) {
+                item(key = "rally_region_label") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (rally.inviteMessage.isNotBlank()) {
+                item(key = "rally_invite_message") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item(key = "rally_action_bar") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    ThemedChip(
+                        label = stringResource(R.string.social_rally_action_resend),
+                        icon = LinkpointIcons.Action.Refresh,
+                        enabled = isConnected && pendingIds.isNotEmpty(),
+                        onClick = onResendPending,
+                        modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.social_rally_action_conference),
+                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                        enabled = canConference,
+                        onClick = onStartConference,
+                        modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.social_rally_action_dismiss),
+                        icon = LinkpointIcons.Action.Close,
+                        onClick = onDismissRally,
+                        modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
+                    )
+                }
+            }
+            item(key = "rally_header_divider") {
+                ThemedHorizontalDivider()
+            }
             groupedSections.forEach { (status, members) ->
                 item(key = "header_${status.name}") {
                     Text(
@@ -1803,7 +1838,7 @@ internal fun TeleportRallyDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .testTag("teleport_rally_member_${member.agentId}"),
+                            .testTagForPersonId("teleport_rally_member", member.agentId),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                     ) {
@@ -1871,11 +1906,15 @@ internal fun ConferenceSelectionActionBar(
     barTestTag: String,
     buttonTestTag: String,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+    feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
+    onDismissFeedback: () -> Unit = {},
+    feedbackTestTag: String? = null,
     onTeleport: (() -> Unit)? = null,
     teleportEnabled: Boolean = false,
     teleportButtonTestTag: String? = null,
 ) {
-    val canStart = selectedCount >= 2
+    val canStart = isConnected && selectedCount >= 2
     val startLabel = if (selectedCount > 0) {
         stringResource(R.string.social_conference_start_count, selectedCount)
     } else {
@@ -1894,11 +1933,20 @@ internal fun ConferenceSelectionActionBar(
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag(barTestTag),
     ) {
+        LinkpointInlineStatusBanner(
+            feedback = feedback,
+            onDismiss = onDismissFeedback,
+            testTag = feedbackTestTag,
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
+        )
         ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -1921,7 +1969,7 @@ internal fun ConferenceSelectionActionBar(
                     },
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LocationPlace,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

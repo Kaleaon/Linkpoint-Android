@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -15,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,12 +35,12 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class AsyncMaterialPreloadAndStagedInitTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+    @After
+    fun tearDown() {
+        MobileMaterialCompiler.resetForTests()
     }
+
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun sampleMatSource(name: String): String = """
         material {
@@ -55,9 +57,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 19 core and 8 optional materials without overlap`() {
+    fun `material catalog partitions 19 core and 19 optional materials without overlap`() {
         assertEquals(19, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(8, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(19, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertEquals(
@@ -79,6 +81,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "avatar_silhouette",
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
                 RenderTierPolicy.MATERIAL_WATER_LIT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
@@ -447,10 +460,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
     @Test
     fun `source contracts enforce async WorldScreen init, deferred GPU setup, and staged GLES init`() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val weatherRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WeatherRenderer.kt")
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val weatherRenderer = loadPackage("world", "app.linkpoint.viewer.world", "WeatherRenderer")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         // WorldScreen uses async LaunchedEffect(renderEngineBackend) instead of synchronous remember(renderEngineBackend).
         assertFalse(
@@ -492,12 +505,12 @@ class AsyncMaterialPreloadAndStagedInitTest {
         // WorldRenderer defers stereo RefractionPass instances until stereo preview is active.
         assertTrue(
             "WorldRenderer must declare nullable stereo refraction passes",
-            worldRenderer.contains("private var refractionPassLeft: RefractionPass? = null") &&
-                worldRenderer.contains("private var refractionPassRight: RefractionPass? = null"),
+            worldRenderer.contains("internal var refractionPassLeft: RefractionPass? = null") &&
+                worldRenderer.contains("internal var refractionPassRight: RefractionPass? = null"),
         )
         assertTrue(
             "WorldRenderer must lazily create stereo refraction passes in ensureStereoRefractionPasses()",
-            worldRenderer.contains("private fun ensureStereoRefractionPasses()"),
+            worldRenderer.contains("internal fun ensureStereoRefractionPasses()"),
         )
 
         // GlesWorldRenderer compiles only core shaders in ensureGlInitialized().
@@ -576,6 +589,12 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "water_lit",
                 "clouds",
                 "prim_mirror",
+                "avatar_skin_sss",
+                "avatar_skin_sss_mask",
+                "prim_lit_ext",
+                "prim_lit_ext_mask",
+                "prim_lit_ext_blend",
+                "prim_lit_ext_blend_2pass",
             ),
             MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
         )
@@ -922,17 +941,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
     @Test
     fun `source contracts verify core and optional shader variant warmup wiring and disposal safety`() {
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val worldScreenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Materials must define warmCoreVariants helper",
             materialsSrc.contains("fun warmCoreVariants("),
         )
         assertTrue(
-            "Materials must call Material.compile with CompilerPriorityQueue.HIGH",
-            materialsSrc.contains("material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)"),
+            "Materials must call Material.compile with the selected CompilerPriorityQueue",
+            materialsSrc.contains("material.compile(priorityQueue, mask, handler, callback)"),
         )
         assertTrue(
             "Materials.destroy must cancel pending warmup callbacks",

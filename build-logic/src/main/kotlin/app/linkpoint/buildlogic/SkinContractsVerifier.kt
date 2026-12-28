@@ -206,7 +206,8 @@ object SkinContractsVerifier {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun loadUpstreamSkinContractsJson(
+    internal fun loadUpstreamDesignJson(
+        repoRelativePath: String,
         sourceCommit: String,
         upstreamDesignRepoDir: File?,
         verifyUpstreamRemote: Boolean,
@@ -217,6 +218,32 @@ object SkinContractsVerifier {
                 errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
                 return null
             }
+            val ancestorProcess =
+                try {
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "merge-base",
+                        "--is-ancestor",
+                        sourceCommit,
+                        "HEAD",
+                    ).redirectErrorStream(true)
+                        .start()
+                } catch (e: Exception) {
+                    errors += "failed to verify git ancestry in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
+                    return null
+                }
+            val ancestorOutput = ancestorProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val ancestorExit = ancestorProcess.waitFor()
+            if (ancestorExit != 0) {
+                errors +=
+                    "upstream linkpoint-design commit '$sourceCommit' is not reachable from HEAD in " +
+                    "'${upstreamDesignRepoDir.path}' (git merge-base --is-ancestor exit $ancestorExit" +
+                    "${if (ancestorOutput.isNotBlank()) ": ${ancestorOutput.trim()}" else ""}). " +
+                    "Ensure sourceCommit is merged into linkpoint-design main before syncing Android."
+                return null
+            }
             val process =
                 try {
                     ProcessBuilder(
@@ -224,7 +251,7 @@ object SkinContractsVerifier {
                         "-C",
                         upstreamDesignRepoDir.absolutePath,
                         "show",
-                        "$sourceCommit:docs/skin-contracts.v1.json",
+                        "$sourceCommit:$repoRelativePath",
                     ).redirectErrorStream(false)
                         .start()
                 } catch (e: Exception) {
@@ -236,25 +263,25 @@ object SkinContractsVerifier {
             val exitCode = process.waitFor()
             if (exitCode != 0) {
                 errors +=
-                    "upstream linkpoint-design commit '$sourceCommit' does not contain docs/skin-contracts.v1.json " +
+                    "upstream linkpoint-design commit '$sourceCommit' does not contain $repoRelativePath " +
                     "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
-                    "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                    "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
                 return null
             }
             return try {
                 JsonSlurper().parseText(stdout) as? Map<String, Any?>
             } catch (e: Exception) {
-                errors += "failed to parse upstream docs/skin-contracts.v1.json at commit '$sourceCommit': ${e.message}"
+                errors += "failed to parse upstream $repoRelativePath at commit '$sourceCommit': ${e.message}"
                 null
             }
         }
         if (verifyUpstreamRemote) {
-            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/docs/skin-contracts.v1.json"
+            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/$repoRelativePath"
             val connection =
                 try {
                     URI(url).toURL().openConnection() as HttpURLConnection
                 } catch (e: Exception) {
-                    errors += "failed to open upstream skin-contracts URL '$url': ${e.message}"
+                    errors += "failed to open upstream design URL '$url': ${e.message}"
                     return null
                 }
             connection.requestMethod = "GET"
@@ -264,7 +291,7 @@ object SkinContractsVerifier {
                 try {
                     connection.responseCode
                 } catch (e: Exception) {
-                    errors += "failed to fetch upstream skin-contracts at '$url': ${e.message}"
+                    errors += "failed to fetch upstream design contract at '$url': ${e.message}"
                     connection.disconnect()
                     return null
                 }
@@ -274,8 +301,8 @@ object SkinContractsVerifier {
                         connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     } else {
                         errors +=
-                            "upstream skin-contracts fetch failed with HTTP $statusCode for '$url'. " +
-                            "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                            "upstream design contract fetch failed with HTTP $statusCode for '$url'. " +
+                            "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
                         null
                     }
                 } finally {
@@ -285,12 +312,26 @@ object SkinContractsVerifier {
             return try {
                 JsonSlurper().parseText(body) as? Map<String, Any?>
             } catch (e: Exception) {
-                errors += "failed to parse upstream docs/skin-contracts.v1.json from '$url': ${e.message}"
+                errors += "failed to parse upstream $repoRelativePath from '$url': ${e.message}"
                 null
             }
         }
         return null
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun loadUpstreamSkinContractsJson(
+        sourceCommit: String,
+        upstreamDesignRepoDir: File?,
+        verifyUpstreamRemote: Boolean,
+        errors: MutableList<String>,
+    ): Map<String, Any?>? = loadUpstreamDesignJson(
+        repoRelativePath = "docs/skin-contracts.v1.json",
+        sourceCommit = sourceCommit,
+        upstreamDesignRepoDir = upstreamDesignRepoDir,
+        verifyUpstreamRemote = verifyUpstreamRemote,
+        errors = errors,
+    )
 
     @Suppress("UNCHECKED_CAST")
     fun verify(

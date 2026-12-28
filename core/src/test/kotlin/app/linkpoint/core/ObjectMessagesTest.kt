@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
@@ -100,6 +101,110 @@ class ObjectMessagesTest {
         assertEquals(2, r.u8())
         assertEquals(7L, r.u32())
         assertEquals(8L, r.u32())
+        assertEquals(0, r.remaining)
+    }
+
+    @Test fun rezRestoreToWorldWireLayoutMatchesLow425Unencoded() {
+        val itemId = UUID.fromString("aaaaaaaa-1111-4222-8333-444444444444")
+        val folderId = UUID.fromString("bbbbbbbb-1111-4222-8333-444444444444")
+        val assetId = UUID.fromString("cccccccc-1111-4222-8333-444444444444")
+        val itemGroupId = UUID.fromString("dddddddd-1111-4222-8333-444444444444")
+        val creatorId = UUID.fromString("eeeeeeee-1111-4222-8333-444444444444")
+        val ownerId = UUID.fromString("ffffffff-1111-4222-8333-444444444444")
+        val lastOwnerId = UUID.fromString("12121212-1111-4222-8333-444444444444")
+        val txId = UUID.fromString("34343434-1111-4222-8333-444444444444")
+        val baseMask = 0x7FFFFFFFL
+        val ownerMask = 0x0008E000L
+        val groupMask = 0x00004000L
+        val everyoneMask = 0x00000000L
+        val nextOwnerMask = 0x00082000L
+        val flags = 0x00000002
+        val saleType = 2
+        val salePrice = 150
+        val creationDate = 1712345678
+        val name = "Skybridge Courtyard Gazebo"
+        val description = "Auto-returned build"
+
+        val out = Messages.rezRestoreToWorld(
+            agentId = agent,
+            sessionId = session,
+            itemId = itemId,
+            folderId = folderId,
+            assetId = assetId,
+            invType = 6,
+            assetType = 6,
+            name = name,
+            description = description,
+            itemGroupId = itemGroupId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = lastOwnerId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            groupMask = groupMask,
+            everyoneMask = everyoneMask,
+            nextOwnerMask = nextOwnerMask,
+            groupOwned = true,
+            flags = flags,
+            saleType = saleType,
+            salePrice = salePrice,
+            creationDate = creationDate,
+            transactionId = txId,
+        )
+
+        // Msg.RezRestoreToWorld = low(425) = 0xFFFF01A9, reliable, unencoded (zeroCoded = false)
+        assertEquals(Msg.RezRestoreToWorld, out.id)
+        assertEquals(0xFFFF0000.toInt() or 425, out.id)
+        assertTrue(out.reliable)
+        assertFalse("RezRestoreToWorld is Unencoded in message_template.msg", out.zeroCoded)
+
+        val expectedCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = creatorId,
+            ownerId = ownerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = 6,
+            invType = 6,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+
+        val r = WireReader(out.body)
+        // AgentData: AgentID + SessionID only (no GroupID, no RezData)
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
+        // InventoryData: 21 fields in exact message_template.msg order
+        assertEquals(itemId, r.uuid()) // 1. ItemID
+        assertEquals(folderId, r.uuid()) // 2. FolderID
+        assertEquals(creatorId, r.uuid()) // 3. CreatorID
+        assertEquals(ownerId, r.uuid()) // 4. OwnerID
+        assertEquals(itemGroupId, r.uuid()) // 5. GroupID
+        assertEquals(baseMask, r.u32()) // 6. BaseMask
+        assertEquals(ownerMask, r.u32()) // 7. OwnerMask
+        assertEquals(groupMask, r.u32()) // 8. GroupMask
+        assertEquals(everyoneMask, r.u32()) // 9. EveryoneMask
+        assertEquals(nextOwnerMask, r.u32()) // 10. NextOwnerMask
+        assertTrue(r.bool()) // 11. GroupOwned
+        assertEquals(txId, r.uuid()) // 12. TransactionID
+        assertEquals(6, r.u8()) // 13. Type
+        assertEquals(6, r.u8()) // 14. InvType
+        assertEquals(flags.toLong(), r.u32()) // 15. Flags
+        assertEquals(saleType, r.u8()) // 16. SaleType
+        assertEquals(salePrice, r.s32()) // 17. SalePrice
+        assertEquals(name, r.str1()) // 18. Name
+        assertEquals(description, r.str1()) // 19. Description
+        assertEquals(creationDate, r.s32()) // 20. CreationDate
+        assertEquals(expectedCrc, r.u32()) // 21. CRC
         assertEquals(0, r.remaining)
     }
 }

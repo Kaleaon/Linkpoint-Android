@@ -391,6 +391,8 @@ data class AutomationContextSnapshot(
     val onlineFriendNames: Set<String> = emptySet(),
     val nearbyContactSetIds: Set<String> = emptySet(),
     val onlineContactSetIds: Set<String> = emptySet(),
+    val nearbyContactSetMemberIds: Map<String, Set<String>> = emptyMap(),
+    val onlineContactSetMemberIds: Map<String, Set<String>> = emptyMap(),
     val localMinuteOfDay: Int? = null,
     val localDayOfWeek: Int? = null,
 )

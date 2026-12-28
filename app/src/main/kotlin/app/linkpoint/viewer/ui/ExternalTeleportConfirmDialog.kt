@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -92,6 +96,18 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     var savedToRecent by remember(dest) { mutableStateOf(false) }
     var copyingToSuitcase by remember(dest) { mutableStateOf(false) }
     var suitcaseCopyNotice by remember(dest) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(dest, isCrossGridHop, isConnected) {
+        if (isCrossGridHop && isConnected) {
+            try {
+                val _ = host.session.prefetchUnresolvedCurrentOutfitLinksAsync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Unresolved links remain classified as UNRESOLVED_LINK in hopAudit.
+            }
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.shell_root_teleport_to_slurl),
@@ -153,22 +169,40 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 copyingToSuitcase = copyingToSuitcase,
                 suitcaseCopyNotice = suitcaseCopyNotice,
                 onCopyEligibleToSuitcase = {
-                    val suitcaseId = hopAudit.suitcaseFolderId ?: return@HypergridHopWarningCard
                     val eligible = hopAudit.eligibleForSuitcaseCopy
-                    if (eligible.isEmpty() || copyingToSuitcase) return@HypergridHopWarningCard
+                    if (hopAudit.suitcaseFolderId == null || eligible.isEmpty() || copyingToSuitcase) {
+                        return@HypergridHopWarningCard
+                    }
                     copyingToSuitcase = true
                     suitcaseCopyNotice = null
                     scope.launch {
-                        var copiedCount = 0
                         try {
-                            for (finding in eligible) {
-                                val _ = host.session.copyInventoryItemAsync(finding.resolvedItem.id, suitcaseId)
-                                copiedCount++
-                            }
-                            suitcaseCopyNotice = ctx.getString(
-                                R.string.hypergrid_hop_copied_notice,
-                                LocaleFormatters.formatInteger(copiedCount),
+                            val result = host.session.remediateCurrentOutfitForHypergridAsync(
+                                targetGridHost = hopAudit.targetGridHost,
                             )
+                            val unremediated = result.totalUnremediatedCount
+                            suitcaseCopyNotice = when {
+                                result.remediatedCount > 0 && unremediated > 0 ->
+                                    ctx.getString(
+                                        R.string.hypergrid_hop_remediation_partial_notice,
+                                        LocaleFormatters.formatInteger(result.remediatedCount),
+                                        LocaleFormatters.formatInteger(unremediated),
+                                    )
+
+                                result.remediatedCount > 0 ->
+                                    ctx.getString(
+                                        R.string.hypergrid_hop_copied_notice,
+                                        LocaleFormatters.formatInteger(result.remediatedCount),
+                                    )
+
+                                unremediated > 0 ->
+                                    ctx.getString(
+                                        R.string.hypergrid_hop_remediation_failed_notice,
+                                        LocaleFormatters.formatInteger(unremediated),
+                                    )
+
+                                else -> null
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -183,6 +217,15 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                     }
                 },
             )
+        } else {
+            suitcaseCopyNotice?.let { notice ->
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("hypergrid_copy_to_suitcase_notice"),
+                )
+            }
         }
         if (!isConnected) {
             Text(
@@ -199,52 +242,38 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    host.dismissPendingTeleport()
-                    host.openLocationOnMap(dest)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_open_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(R.string.shell_root_teleport_open_map),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    host.saveLandmarkDestination(dest)
-                    savedToRecent = true
-                },
-                enabled = !savedToRecent,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_save_recent"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(
+        AdaptiveCardActionBar(
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.shell_root_teleport_open_map),
+                    onClick = {
+                        host.dismissPendingTeleport()
+                        host.openLocationOnMap(dest)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    testTag = "external_teleport_open_map",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(
                         if (savedToRecent) {
                             R.string.shell_root_teleport_saved_recent
                         } else {
                             R.string.shell_root_teleport_save_recent
                         },
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+                    onClick = {
+                        host.saveLandmarkDestination(dest)
+                        savedToRecent = true
+                    },
+                    enabled = !savedToRecent,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    testTag = "external_teleport_save_recent",
+                ),
+            ),
+        )
     }
 }
 
@@ -297,6 +326,9 @@ internal fun HypergridHopWarningCard(
             )
             for (finding in visibleFindings) {
                 val issueLabel = when {
+                    HypergridAuditIssue.UNRESOLVED_LINK in finding.issues ->
+                        stringResource(R.string.hypergrid_hop_issue_unresolved_link)
+
                     HypergridAuditIssue.OUTSIDE_SUITCASE in finding.issues &&
                         HypergridAuditIssue.MISSING_EXPORT_PERMISSION in finding.issues ->
                         stringResource(R.string.hypergrid_hop_issue_both)

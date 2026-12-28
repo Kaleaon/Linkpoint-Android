@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +37,8 @@ import app.linkpoint.core.model.RegionRestartAlertParser
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -155,8 +153,8 @@ internal fun RegionRestartCountdownBadge(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 12.dp,
-                vertical = if (compact) 6.dp else 8.dp,
+                horizontal = if (compact) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
+                vertical = if (compact) 6.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -237,7 +235,7 @@ internal fun RegionRestartLandmarkPicker(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -247,7 +245,7 @@ internal fun RegionRestartLandmarkPicker(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Place,
+                            imageVector = LinkpointIcons.World.LocationPlace,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -261,7 +259,7 @@ internal fun RegionRestartLandmarkPicker(
                         )
                     }
                     Icon(
-                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -290,7 +288,7 @@ internal fun RegionRestartLandmarkPicker(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Place,
+                                imageVector = LinkpointIcons.World.LocationPlace,
                                 contentDescription = null,
                                 tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),

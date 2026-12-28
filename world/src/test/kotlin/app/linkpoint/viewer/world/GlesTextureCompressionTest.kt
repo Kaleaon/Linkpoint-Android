@@ -634,6 +634,7 @@ class GlesTextureCompressionTest {
         var texImageError: Int = GLES20.GL_NO_ERROR
         var texImageErrorOnLevel: Int? = null
         var generateMipmapError: Int = GLES20.GL_NO_ERROR
+        var compressedUploadError: Int = GLES20.GL_NO_ERROR
         private var pendingError: Int = GLES20.GL_NO_ERROR
 
         override fun glGenTexture(): Int = nextHandle++
@@ -685,7 +686,11 @@ class GlesTextureCompressionTest {
             border: Int,
             imageSize: Int,
             data: ByteBuffer,
-        ) = Unit
+        ) {
+            if (compressedUploadError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                pendingError = compressedUploadError
+            }
+        }
 
         override fun glGenerateMipmap(target: Int) {
             if (generateMipmapError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
@@ -841,6 +846,45 @@ class GlesTextureCompressionTest {
             assertTrue(cache.isTopDownGlId(302))
             assertEquals(302, cache.peekResident(rg8Id, usage = TextureUsage.TANGENT_NORMAL)?.glId)
             assertNull(pool.peekTexture(rg8Id))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun compressedUploadFailureDoesNotPublishTextureAndCanRetry() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val pool = SharedRenderResourcePool()
+            val glOps = FakeGlesTextureGlOps(nextHandle = 401)
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                compressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                    alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+                ),
+                blockCompressor = null,
+                glOps = glOps,
+            )
+            val textureId = UUID.randomUUID()
+            val _ = pool.putTexture(textureId, makeCompressedTextureData(16, 16, TexturePixelFormat.ETC2_EAC_RGBA8, hasAlpha = true))
+            glOps.compressedUploadError = GLES20.GL_OUT_OF_MEMORY
+
+            assertNull(cache.get(textureId))
+            assertEquals(listOf(401), glOps.deletedIds)
+            assertFalse(cache.isTopDownGlId(401))
+            assertNull(cache.peekResident(textureId))
+            assertEquals(0L, cache.textureBytesUsed)
+            assertEquals(0, glOps.boundTextureId)
+            assertNotNull("Failed compressed upload must preserve the CPU payload", pool.peekTexture(textureId))
+
+            glOps.compressedUploadError = GLES20.GL_NO_ERROR
+            assertEquals(402, cache.get(textureId)?.glId)
+            assertEquals(402, cache.peekResident(textureId)?.glId)
+            assertNull(pool.peekTexture(textureId))
         } finally {
             scope.cancel()
         }

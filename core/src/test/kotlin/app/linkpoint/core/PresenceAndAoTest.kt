@@ -1413,4 +1413,270 @@ class PresenceAndAoTest {
         assertEquals(41L, worldSources[1].simObject?.localId)
         assertNull(worldSources[2].simObject)
     }
+
+    @Test
+    fun `ClientAoController suppresses duplicate starts during grace window, confirms active clip, and restarts on external removal`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(AoSlot.STAND to listOf(stand)),
+            standCycleSeconds = 60,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(
+            random = Random(1),
+            startGraceWindowMs = 1_500L,
+            retryBaseBackoffMs = 1_000L,
+            maxRestartRetries = 3,
+        )
+
+        // Initial start emitted as pending.
+        val (uStart, rStart) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 1_000L,
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertEquals(listOf(stand.assetId to true), uStart)
+        assertEquals(stand.assetId, rStart.playingAssetId)
+
+        // Within grace window (elapsed 1_499 ms): simulator has not confirmed yet -> zero duplicate packets.
+        val (uGrace, rGrace) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 2_499L,
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertTrue("Pending start within grace window must not emit duplicate start packets", uGrace.isEmpty())
+        assertEquals(stand.assetId, rGrace.playingAssetId)
+
+        // Simulator confirms stand clip is active -> promoted to confirmed, zero packets.
+        val (uConfirmed, rConfirmed) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 2_500L,
+            simulatorActiveAnimations = setOf(stand.assetId),
+        )
+        assertTrue(uConfirmed.isEmpty())
+        assertEquals(stand.assetId, rConfirmed.playingAssetId)
+
+        // External script stops the confirmed clip -> single immediate restart packet, no redundant stop packet.
+        val (uRestart, rRestart) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 3_000L,
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertEquals(listOf(stand.assetId to true), uRestart)
+        assertEquals(stand.assetId, rRestart.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController recovers expired pending start and caps repeated external stops with exponential backoff`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val walk = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Walk 1")
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.WALK to listOf(walk),
+            ),
+            standCycleSeconds = 60,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(
+            random = Random(2),
+            startGraceWindowMs = 1_500L,
+            retryBaseBackoffMs = 1_000L,
+            maxRestartRetries = 3,
+        )
+
+        // Initial start at t=1_000.
+        val (u0, _) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(stand.assetId to true), u0)
+
+        // Grace window expires unacknowledged at t=2_500 -> stop #1 -> immediate restart (retry 1).
+        val (uRetry1, rRetry1) = controller.evaluate(profile, AoLocomotionState(), nowMs = 2_500L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(stand.assetId to true), uRetry1)
+        assertEquals(stand.assetId, rRetry1.playingAssetId)
+
+        // Confirmed at t=2_700, then fighting script stops it at t=3_000 -> stop #2 -> 1_000 ms backoff, playingAssetId cleared immediately.
+        assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 2_700L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty())
+        val (uStop2, rStop2) = controller.evaluate(profile, AoLocomotionState(), nowMs = 3_000L, simulatorActiveAnimations = emptySet())
+        assertTrue("Second consecutive stop must back off instead of immediately restarting", uStop2.isEmpty())
+        assertNull("AoRuntimeState.playingAssetId must clear immediately when stopped", rStop2.playingAssetId)
+        assertNull(rStop2.playingName)
+
+        // Still inside 1_000 ms backoff at t=3_999 -> silent.
+        assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 3_999L, simulatorActiveAnimations = emptySet()).first.isEmpty())
+
+        // Backoff elapses at t=4_000 -> retry 2 emitted.
+        val (uRetry2, rRetry2) = controller.evaluate(profile, AoLocomotionState(), nowMs = 4_000L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(stand.assetId to true), uRetry2)
+        assertEquals(stand.assetId, rRetry2.playingAssetId)
+
+        // Confirmed at t=4_200, then stopped again at t=4_500 -> stop #3 -> 2_000 ms exponential backoff.
+        assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 4_200L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty())
+        val (uStop3, rStop3) = controller.evaluate(profile, AoLocomotionState(), nowMs = 4_500L, simulatorActiveAnimations = emptySet())
+        assertTrue(uStop3.isEmpty())
+        assertNull(rStop3.playingAssetId)
+
+        // Still in 2_000 ms backoff at t=6_499 -> silent; at t=6_500 -> retry 3 emitted.
+        assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 6_499L, simulatorActiveAnimations = emptySet()).first.isEmpty())
+        val (uRetry3, rRetry3) = controller.evaluate(profile, AoLocomotionState(), nowMs = 6_500L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(stand.assetId to true), uRetry3)
+        assertEquals(stand.assetId, rRetry3.playingAssetId)
+
+        // Confirmed at t=6_700, then stopped a 4th time at t=7_000 -> retry limit exceeded -> paused indefinitely.
+        assertTrue(controller.evaluate(profile, AoLocomotionState(), nowMs = 6_700L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty())
+        val (uStop4, rStop4) = controller.evaluate(profile, AoLocomotionState(), nowMs = 7_000L, simulatorActiveAnimations = emptySet())
+        assertTrue(uStop4.isEmpty())
+        assertNull(rStop4.playingAssetId)
+
+        // Even far in the future, auto-restart stays paused for this slot & clip.
+        val (uPaused, rPaused) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000_000L, simulatorActiveAnimations = emptySet())
+        assertTrue("Retry-exhausted clip must stay paused until slot/region/profile changes", uPaused.isEmpty())
+        assertNull(rPaused.playingAssetId)
+
+        // Changing locomotion slot resets retry state and allows clean playback again.
+        val (uWalk, rWalk) = controller.evaluate(profile, AoLocomotionState(forward = 1), nowMs = 1_001_000L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(walk.assetId to true), uWalk)
+        assertEquals(walk.assetId, rWalk.playingAssetId)
+
+        val (uStandAgain, rStandAgain) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_002_000L, simulatorActiveAnimations = emptySet())
+        assertEquals(listOf(walk.assetId to false, stand.assetId to true), uStandAgain)
+        assertEquals(stand.assetId, rStandAgain.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController preserves Animation Explorer single-stop suppression on reactive updates until slot or explicit trigger`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val walk = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Walk 1")
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.WALK to listOf(walk),
+            ),
+            standCycleSeconds = 60,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(random = Random(3))
+
+        // Start & confirm stand.
+        assertEquals(
+            listOf(stand.assetId to true),
+            controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L, simulatorActiveAnimations = emptySet()).first,
+        )
+        assertTrue(
+            controller.evaluate(profile, AoLocomotionState(), nowMs = 1_200L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty(),
+        )
+
+        // Animation Explorer single stop clears tracked asset and records manual suppression.
+        assertTrue(controller.clearPlayingAsset(stand.assetId))
+        assertNull(controller.currentPlayingAssetId())
+
+        // Reactive simulator confirmation omitting standId must NOT immediately restart it.
+        val (uEcho, rEcho) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 1_500L,
+            simulatorActiveAnimations = emptySet(),
+            allowManualStopRestart = false,
+        )
+        assertTrue("Manual stop suppression must keep reactive evaluation quiet", uEcho.isEmpty())
+        assertNull(rEcho.playingAssetId)
+
+        // Explicit evaluate (allowManualStopRestart = true) clears suppression and resumes.
+        val (uExplicit, rExplicit) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 2_000L,
+            simulatorActiveAnimations = emptySet(),
+            allowManualStopRestart = true,
+        )
+        assertEquals(listOf(stand.assetId to true), uExplicit)
+        assertEquals(stand.assetId, rExplicit.playingAssetId)
+
+        // Manual stop again, then locomotion slot change clears suppression even on reactive updates.
+        assertTrue(controller.clearPlayingAsset(stand.assetId))
+        val (uWalk, rWalk) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(forward = 1),
+            nowMs = 2_500L,
+            simulatorActiveAnimations = emptySet(),
+            allowManualStopRestart = false,
+        )
+        assertEquals(listOf(walk.assetId to true), uWalk)
+        assertEquals(walk.assetId, rWalk.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController evaluates yield rules before simulator reconciliation restarts`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val sit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Sit 1")
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.SIT to listOf(sit),
+            ),
+            standCycleSeconds = 60,
+            yieldToHudAo = true,
+            mouselookStandDisable = true,
+            sitOverrideMode = AoSitOverrideMode.SMART,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(random = Random(4))
+
+        // Start & confirm stand.
+        assertEquals(
+            listOf(stand.assetId to true),
+            controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L, simulatorActiveAnimations = emptySet()).first,
+        )
+        assertTrue(
+            controller.evaluate(profile, AoLocomotionState(), nowMs = 1_200L, simulatorActiveAnimations = setOf(stand.assetId)).first.isEmpty(),
+        )
+
+        // HUD AO conflict with absent simulator stand -> yields cleanly instead of restarting.
+        val (uHud, rHud) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(),
+            nowMs = 1_500L,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "Scripted HUD AO",
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertEquals(listOf(stand.assetId to false), uHud)
+        assertTrue(rHud.yieldedToHudAo)
+        assertNull(rHud.playingAssetId)
+
+        // Mouselook stand disable with absent simulator stand -> yields cleanly instead of restarting.
+        val (uMl, rMl) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(isMouselook = true),
+            nowMs = 2_000L,
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertTrue(uMl.isEmpty())
+        assertTrue(rMl.mouselookSuppressed)
+        assertNull(rMl.playingAssetId)
+
+        // Smart Sit with active world furniture source -> yields cleanly instead of restarting.
+        val (uSit, rSit) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 2_500L,
+            worldAnimationSourceActive = true,
+            worldAnimationSourceName = "Lounge Chair",
+            simulatorActiveAnimations = emptySet(),
+        )
+        assertTrue(uSit.isEmpty())
+        assertTrue(rSit.yieldedToFurnitureSit)
+        assertNull(rSit.playingAssetId)
+    }
 }

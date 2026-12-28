@@ -1,7 +1,15 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.scene.FilamentLightSpec
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.MAX_POINT_SHADOWS
 import app.linkpoint.core.scene.MAX_SPOT_SHADOWS
+import app.linkpoint.core.scene.POINT_SHADOW_DETAIL_MIN
+import app.linkpoint.core.scene.POINT_SHADOW_HYSTERESIS_FACTOR
+import app.linkpoint.core.scene.POINT_SHADOW_MAP_SIZE_MAX
+import app.linkpoint.core.scene.POINT_SHADOW_MAP_SIZE_MIN
+import app.linkpoint.core.scene.POINT_SHADOW_MAX_DISTANCE_METERS
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_DETAIL_MIN
 import app.linkpoint.core.scene.SPOT_SHADOW_HYSTERESIS_FACTOR
@@ -9,8 +17,13 @@ import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_DEFAULT
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MAX
 import app.linkpoint.core.scene.SPOT_SHADOW_MAP_SIZE_MIN
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.pointShadowPriority
+import app.linkpoint.core.scene.resolveMaxPointShadowLights
+import app.linkpoint.core.scene.resolvePointShadowContactShadows
+import app.linkpoint.core.scene.resolvePointShadowMapSize
 import app.linkpoint.core.scene.resolveSpotShadowContactShadows
 import app.linkpoint.core.scene.resolveSpotShadowMapSize
+import app.linkpoint.core.scene.selectPointShadowLights
 import app.linkpoint.core.scene.selectSpotShadowLights
 import app.linkpoint.core.scene.spotShadowPriority
 import org.junit.Assert.*
@@ -50,13 +63,18 @@ class SpotShadowTest {
         projectionTexture = texId,
     )
 
-    private fun point(localId: Long, position: Vec3, radius: Float = 20f) = FilamentLightSpec(
+    private fun point(
+        localId: Long,
+        position: Vec3,
+        radius: Float = 20f,
+        intensityCandela: Float = 10f,
+    ) = FilamentLightSpec(
         localId = localId,
         isSpot = false,
         position = position,
         direction = null,
         colorR = 1f, colorG = 1f, colorB = 1f,
-        intensityCandela = 10f,
+        intensityCandela = intensityCandela,
         falloff = radius * 1.5f,
         radius = radius,
         spotInner = 0f, spotOuter = 0f,
@@ -401,5 +419,297 @@ class SpotShadowTest {
                 }
             }
         }
+    }
+
+    // ---- point-light shadow tier, detail, and power/thermal gating ----
+
+    @Test fun pointShadowBudgetEnforcesTierDetailGovernorAndPowerGates() {
+        assertEquals(2, MAX_POINT_SHADOWS)
+        assertEquals(2, POINT_SHADOW_DETAIL_MIN)
+        assertEquals(0, RenderTierPolicy.CONSTRAINED.maxPointLightShadows)
+        assertEquals(1, RenderTierPolicy.STANDARD.maxPointLightShadows)
+        assertEquals(2, RenderTierPolicy.HIGH_END.maxPointLightShadows)
+
+        // CONSTRAINED never allows point shadows regardless of shadowDetail.
+        for (detail in 0..3) {
+            assertEquals(
+                0,
+                resolveMaxPointShadowLights(
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    shadowDetail = detail,
+                ),
+            )
+        }
+
+        // STANDARD allows 0 below detail 2, and 1 at detail >= 2.
+        assertEquals(0, resolveMaxPointShadowLights(DeviceTier.STANDARD, shadowDetail = 0))
+        assertEquals(0, resolveMaxPointShadowLights(DeviceTier.STANDARD, shadowDetail = 1))
+        assertEquals(1, resolveMaxPointShadowLights(DeviceTier.STANDARD, shadowDetail = 2))
+        assertEquals(1, resolveMaxPointShadowLights(DeviceTier.STANDARD, shadowDetail = 3))
+
+        // HIGH_END allows 0 below detail 2, 1 at detail 2, and 2 at detail >= 3.
+        assertEquals(0, resolveMaxPointShadowLights(DeviceTier.HIGH_END, shadowDetail = 0))
+        assertEquals(0, resolveMaxPointShadowLights(DeviceTier.HIGH_END, shadowDetail = 1))
+        assertEquals(1, resolveMaxPointShadowLights(DeviceTier.HIGH_END, shadowDetail = 2))
+        assertEquals(2, resolveMaxPointShadowLights(DeviceTier.HIGH_END, shadowDetail = 3))
+
+        // Governor BALANCED / CONSERVE (allowSpotShadows = false) disables point shadows immediately.
+        assertEquals(
+            0,
+            resolveMaxPointShadowLights(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                allowSpotShadows = false,
+            ),
+        )
+
+        // Power, GPU overload, thermal throttling, and conserve policy flags all disable point shadows.
+        val constrainedPolicies = listOf(
+            FilamentPowerLoadPolicy(batterySaverEnabled = true),
+            FilamentPowerLoadPolicy(gpuOverloaded = true),
+            FilamentPowerLoadPolicy(thermalThrottling = true),
+            FilamentPowerLoadPolicy(conserveMode = true),
+        )
+        for (policy in constrainedPolicies) {
+            assertFalse(policy.allowPointLightShadows)
+            assertEquals(
+                0,
+                resolveMaxPointShadowLights(
+                    deviceTier = DeviceTier.HIGH_END,
+                    shadowDetail = 3,
+                    powerPolicy = policy,
+                ),
+            )
+        }
+    }
+
+    // ---- point-light shadow map size (always 256 or 512, never 1024) ----
+
+    @Test fun pointShadowMapSizeReturnsOnly256Or512AcrossAllInputs() {
+        assertEquals(256, POINT_SHADOW_MAP_SIZE_MIN)
+        assertEquals(512, POINT_SHADOW_MAP_SIZE_MAX)
+
+        // STANDARD always uses 256px face maps.
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.5f,
+            ),
+        )
+        // HIGH_END uses 256px at shadowDetail == 2 and scales 512px at shadowDetail >= 3.
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 2,
+                shadowResolutionScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            512,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 0.5f,
+            ),
+        )
+        // Overload, Battery Saver, and thermal throttling force 256px.
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                gpuOverloaded = true,
+            ),
+        )
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                batterySaverEnabled = true,
+            ),
+        )
+        assertEquals(
+            256,
+            resolvePointShadowMapSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                thermalThrottling = true,
+            ),
+        )
+
+        val scales = listOf(
+            Float.NaN,
+            Float.NEGATIVE_INFINITY,
+            Float.POSITIVE_INFINITY,
+            -2f,
+            0f,
+            0.25f,
+            0.5f,
+            0.75f,
+            1.0f,
+            1.5f,
+            4.0f,
+        )
+        for (tier in DeviceTier.entries) {
+            for (detail in 0..3) {
+                for (scale in scales) {
+                    for (overload in listOf(false, true)) {
+                        for (battery in listOf(false, true)) {
+                            for (thermal in listOf(false, true)) {
+                                val size = resolvePointShadowMapSize(
+                                    deviceTier = tier,
+                                    shadowDetail = detail,
+                                    shadowResolutionScale = scale,
+                                    gpuOverloaded = overload,
+                                    batterySaverEnabled = battery,
+                                    thermalThrottling = thermal,
+                                )
+                                assertTrue(
+                                    "Point shadow mapSize must be 256 or 512, got $size",
+                                    size == 256 || size == 512,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun pointShadowContactShadowsRespectsTierPowerAndThermalGating() {
+        assertTrue(
+            resolvePointShadowContactShadows(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            resolvePointShadowContactShadows(
+                shadowDetail = 3,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(resolvePointShadowContactShadows(shadowDetail = 1, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(resolvePointShadowContactShadows(shadowDetail = 3, deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(resolvePointShadowContactShadows(shadowDetail = 3, gpuOverloaded = true, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(resolvePointShadowContactShadows(shadowDetail = 3, batterySaverEnabled = true, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(resolvePointShadowContactShadows(shadowDetail = 3, thermalThrottling = true, deviceTier = DeviceTier.HIGH_END))
+    }
+
+    // ---- point-light shadow priority, distance cutoff, and hysteresis ----
+
+    @Test fun pointShadowPriorityRanksByProminenceIntensityForwardWeightAndCutoff() {
+        // Spotlights never score for point-light shadow slots.
+        assertEquals(0f, pointShadowPriority(spot(1, Vec3(0f, 0f, -5f)), cam, camAt), 0f)
+
+        // Zero or non-finite radius/intensity scores 0.
+        assertEquals(0f, pointShadowPriority(point(1, Vec3(0f, 0f, -5f), radius = 0f), cam, camAt), 0f)
+        assertEquals(0f, pointShadowPriority(point(1, Vec3(0f, 0f, -5f), intensityCandela = 0f), cam, camAt), 0f)
+        assertEquals(0f, pointShadowPriority(point(1, Vec3(0f, 0f, -5f), intensityCandela = Float.NaN), cam, camAt), 0f)
+
+        // Beyond max distance cutoff scores 0 and is excluded even when capacity is available.
+        val distant = point(1, Vec3(0f, 0f, -(POINT_SHADOW_MAX_DISTANCE_METERS + 1f)), radius = 20f, intensityCandela = 500f)
+        assertEquals(0f, pointShadowPriority(distant, cam, camAt), 0f)
+        assertTrue(selectPointShadowLights(listOf(distant), cam, camAt, maxPointShadows = 2).isEmpty())
+
+        // Closer beats farther at equal radius, intensity, and direction.
+        val near = point(1, Vec3(0f, 0f, -6f), radius = 8f, intensityCandela = 20f)
+        val far = point(2, Vec3(0f, 0f, -18f), radius = 8f, intensityCandela = 20f)
+        assertTrue(pointShadowPriority(near, cam, camAt) > pointShadowPriority(far, cam, camAt))
+
+        // Brighter beats dimmer at equal position and radius.
+        val bright = point(3, Vec3(0f, 0f, -10f), radius = 8f, intensityCandela = 100f)
+        val dim = point(4, Vec3(0f, 0f, -10f), radius = 8f, intensityCandela = 10f)
+        assertTrue(pointShadowPriority(bright, cam, camAt) > pointShadowPriority(dim, cam, camAt))
+
+        // In front of camera (−Z) beats behind camera (+Z) at equal distance, radius, and intensity.
+        val ahead = point(5, Vec3(0f, 0f, -10f), radius = 8f, intensityCandela = 20f)
+        val behind = point(6, Vec3(0f, 0f, 10f), radius = 8f, intensityCandela = 20f)
+        assertTrue(pointShadowPriority(ahead, cam, camAt) > pointShadowPriority(behind, cam, camAt))
+        assertEquals(setOf(5L), selectPointShadowLights(listOf(behind, ahead), cam, camAt, maxPointShadows = 1))
+
+        // Camera sitting directly on the point light remains finite and positive.
+        val onCam = pointShadowPriority(point(7, cam, radius = 8f, intensityCandela = 20f), cam, camAt)
+        assertTrue(onCam.isFinite() && onCam > 0f)
+    }
+
+    @Test fun selectPointShadowLightsEnforcesCapsExcludesSpotsAndAppliesHysteresis() {
+        assertEquals(1.25f, POINT_SHADOW_HYSTERESIS_FACTOR, 0f)
+
+        val closeSpot = spot(1, Vec3(0f, 0f, -2f), radius = 15f)
+        val p1 = point(10, Vec3(0f, 0f, -5f), radius = 8f, intensityCandela = 20f)
+        val p2 = point(11, Vec3(0f, 0f, -10f), radius = 8f, intensityCandela = 20f)
+        val p3 = point(12, Vec3(0f, 0f, -15f), radius = 8f, intensityCandela = 20f)
+
+        // Cap 0 returns empty; cap > MAX_POINT_SHADOWS is hard-clamped to 2; spots never win.
+        assertTrue(selectPointShadowLights(listOf(closeSpot, p1, p2, p3), cam, camAt, maxPointShadows = 0).isEmpty())
+        assertEquals(setOf(10L), selectPointShadowLights(listOf(closeSpot, p1, p2, p3), cam, camAt, maxPointShadows = 1))
+        assertEquals(setOf(10L, 11L), selectPointShadowLights(listOf(closeSpot, p1, p2, p3), cam, camAt, maxPointShadows = 2))
+        assertEquals(setOf(10L, 11L), selectPointShadowLights(listOf(closeSpot, p1, p2, p3), cam, camAt, maxPointShadows = 5))
+
+        // Stronger 1.25x hysteresis retains active incumbent within band and yields above threshold.
+        val incumbent = point(20, Vec3(0f, 0f, -10f), radius = 8f, intensityCandela = 20f)
+        val mildChallenger = point(21, Vec3(0f, 0f, -9.2f), radius = 8f, intensityCandela = 20f)
+        val strongChallenger = point(22, Vec3(0f, 0f, -8.0f), radius = 8f, intensityCandela = 20f)
+
+        val incPriority = pointShadowPriority(incumbent, cam, camAt)
+        val mildPriority = pointShadowPriority(mildChallenger, cam, camAt)
+        val strongPriority = pointShadowPriority(strongChallenger, cam, camAt)
+        assertTrue(mildPriority > incPriority)
+        assertTrue(mildPriority < incPriority * POINT_SHADOW_HYSTERESIS_FACTOR)
+        assertTrue(strongPriority > incPriority * POINT_SHADOW_HYSTERESIS_FACTOR)
+
+        // Without previousWinners, mild challenger wins.
+        assertEquals(
+            setOf(21L),
+            selectPointShadowLights(listOf(incumbent, mildChallenger), cam, camAt, maxPointShadows = 1),
+        )
+        // With incumbent in previousWinners, incumbent holds slot against mild challenger.
+        assertEquals(
+            setOf(20L),
+            selectPointShadowLights(
+                listOf(incumbent, mildChallenger),
+                cam,
+                camAt,
+                maxPointShadows = 1,
+                previousWinners = setOf(20L),
+            ),
+        )
+        // Strong challenger overcomes 1.25x hysteresis.
+        assertEquals(
+            setOf(22L),
+            selectPointShadowLights(
+                listOf(incumbent, strongChallenger),
+                cam,
+                camAt,
+                maxPointShadows = 1,
+                previousWinners = setOf(20L),
+            ),
+        )
+
+        // Out-of-range incumbent is still dropped even with previousWinners.
+        val outOfRangeIncumbent = point(30, Vec3(0f, 0f, -(POINT_SHADOW_MAX_DISTANCE_METERS + 5f)), radius = 20f)
+        assertEquals(
+            setOf(10L),
+            selectPointShadowLights(
+                listOf(outOfRangeIncumbent, p1),
+                cam,
+                camAt,
+                maxPointShadows = 2,
+                previousWinners = setOf(30L),
+            ),
+        )
     }
 }

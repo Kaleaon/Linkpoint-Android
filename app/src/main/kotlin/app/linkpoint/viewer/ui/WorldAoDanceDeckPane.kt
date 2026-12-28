@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -47,8 +46,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
@@ -249,6 +248,7 @@ internal fun AoDanceDeckPane(
                         } else {
                             ThemedButtonVariant.PRIMARY
                         },
+                        checked = danceDeck.isPlaying,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("ao_dance_play_pause_button"),
@@ -415,7 +415,7 @@ internal fun AoDanceDeckPane(
                             DanceSyncParticipantPill(participant = participant)
                         }
                         if (syncedDance.role == DanceSyncRole.HOST) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.world_ao_dance_sync_invite_nearby),
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 onClick = onOpenInviteNearby,
@@ -442,7 +442,7 @@ internal fun AoDanceDeckPane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_ao_dance_add_chip),
                 icon = LinkpointIcons.Action.Add,
                 onClick = onAddDance,
@@ -478,7 +478,7 @@ internal fun AoDanceDeckPane(
                             .fillMaxWidth()
                             .testTag("ao_dance_row_${dance.assetId}"),
                     ) {
-                        Row(
+                        AdaptiveCompactEntityHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -486,23 +486,27 @@ internal fun AoDanceDeckPane(
                                     role = Role.Button,
                                     onClickLabel = stringResource(R.string.world_ao_play_anim_cd, dance.name),
                                 ) { onPlayDanceNow(dance.assetId) }
-                                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = tokens.listSpacing, end = 2.dp, top = 4.dp, bottom = 4.dp)
                                 .testTag("ao_dance_play_${dance.assetId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Media.Play,
-                                contentDescription = null,
-                                tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            horizontalSpacing = tokens.compactSpacing,
+                            verticalSpacing = 2.dp,
+                            leading = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Media.Play,
+                                    contentDescription = null,
+                                    tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
+                                )
+                            },
+                            title = {
                                 Text(
                                     text = dance.name,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ao_dance_title_${dance.assetId}"),
                                 )
                                 val statusLabel = when {
                                     isPlaying -> stringResource(R.string.world_world_ao_playing_now)
@@ -519,65 +523,67 @@ internal fun AoDanceDeckPane(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColor,
                                 )
-                            }
-                            ThemedIconButton(
-                                onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_dance_preview_${dance.assetId}"),
-                            ) {
-                                Icon(
-                                    imageVector = if (isPreviewing) {
-                                        LinkpointIcons.Action.VisibilityOff
-                                    } else {
-                                        LinkpointIcons.Action.VisibilityOn
-                                    },
-                                    contentDescription = if (isPreviewing) {
-                                        stringResource(R.string.world_ao_stop_preview_anim_cd, dance.name)
-                                    } else {
-                                        stringResource(R.string.world_ao_preview_anim_cd, dance.name)
-                                    },
-                                    tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
-                                )
-                            }
-                            if (danceDeck.queue.size > 1) {
+                            },
+                            trailing = {
                                 ThemedIconButton(
-                                    onClick = { onMoveDance(index, index - 1) },
-                                    enabled = index > 0,
+                                    onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_move_up_${dance.assetId}"),
+                                        .testTag("ao_dance_preview_${dance.assetId}"),
                                 ) {
                                     Icon(
-                                        imageVector = LinkpointIcons.Nav.ChevronUp,
-                                        contentDescription = stringResource(R.string.world_ao_move_up_cd, dance.name),
+                                        imageVector = if (isPreviewing) {
+                                            LinkpointIcons.Action.VisibilityOff
+                                        } else {
+                                            LinkpointIcons.Action.VisibilityOn
+                                        },
+                                        contentDescription = if (isPreviewing) {
+                                            stringResource(R.string.world_ao_stop_preview_anim_cd, dance.name)
+                                        } else {
+                                            stringResource(R.string.world_ao_preview_anim_cd, dance.name)
+                                        },
+                                        tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
                                     )
+                                }
+                                if (danceDeck.queue.size > 1) {
+                                    ThemedIconButton(
+                                        onClick = { onMoveDance(index, index - 1) },
+                                        enabled = index > 0,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("ao_dance_move_up_${dance.assetId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronUp,
+                                            contentDescription = stringResource(R.string.world_ao_move_up_cd, dance.name),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = { onMoveDance(index, index + 1) },
+                                        enabled = index < danceDeck.queue.lastIndex,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("ao_dance_move_down_${dance.assetId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                                            contentDescription = stringResource(R.string.world_ao_move_down_cd, dance.name),
+                                        )
+                                    }
                                 }
                                 ThemedIconButton(
-                                    onClick = { onMoveDance(index, index + 1) },
-                                    enabled = index < danceDeck.queue.lastIndex,
+                                    onClick = { onRemoveDance(dance.assetId) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_move_down_${dance.assetId}"),
+                                        .testTag("ao_dance_remove_${dance.assetId}"),
                                 ) {
                                     Icon(
-                                        imageVector = LinkpointIcons.Nav.ChevronDown,
-                                        contentDescription = stringResource(R.string.world_ao_move_down_cd, dance.name),
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.world_ao_dance_remove_cd, dance.name),
                                     )
                                 }
-                            }
-                            ThemedIconButton(
-                                onClick = { onRemoveDance(dance.assetId) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_dance_remove_${dance.assetId}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.world_ao_dance_remove_cd, dance.name),
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -596,23 +602,18 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
         modifier = Modifier.testTag("ao_dance_participant_${participant.agentId}"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(if (participant.isHost) cs.primaryContainer else cs.secondaryContainer),
-            ) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (participant.isHost) cs.onPrimaryContainer else cs.onSecondaryContainer,
-                )
-            }
+            ThemedInitialsBadge(
+                text = initial,
+                baseSize = 20.dp,
+                containerColor = if (participant.isHost) cs.primaryContainer else cs.secondaryContainer,
+                contentColor = if (participant.isHost) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                shape = MaterialTheme.shapes.extraSmall,
+                textStyle = MaterialTheme.typography.labelSmall,
+            )
             Text(
                 text = participant.displayName,
                 style = MaterialTheme.typography.labelMedium,

@@ -45,13 +45,16 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
@@ -83,6 +86,7 @@ internal fun WorldWornHudSheet(
     onToggleLoupeMode: () -> Unit = {},
     onToggleMacroRecordMode: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onWorldWornHudSheetComposed()
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
@@ -107,6 +111,9 @@ internal fun WorldWornHudSheet(
     val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canTouchHud(null)
     }
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canRez()
+    }
     val rlvaRestrictionNotice = when {
         !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
         rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
@@ -117,8 +124,8 @@ internal fun WorldWornHudSheet(
     } else {
         null
     }
-    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
+    val hudSelfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSelfAttachmentRevision) {
         wornHuds.associate { option ->
             option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
                 scene = host.session.scene,
@@ -226,13 +233,14 @@ internal fun WorldWornHudSheet(
         sheetState = hudSheetState,
         playTransitionSound = true,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
         ) {
             WornHudPanel(
                 wornHuds = wornHuds,
@@ -293,8 +301,19 @@ internal fun WorldWornHudSheet(
                     }
                 },
                 onDeleteMacro = { macroId ->
+                    val deletedLabel = (
+                        hudTapMacros.firstOrNull { it.id == macroId }
+                            ?: host.hudTapMacros.value.firstOrNull { it.id == macroId }
+                        )?.label
                     if (host.deleteHudTapMacro(macroId)) {
                         performHaptic(HapticEffect.CONFIRM)
+                        if (!deletedLabel.isNullOrBlank()) {
+                            hudPanelStatusMessage = ctx.getString(
+                                R.string.world_hud_macro_deleted_status,
+                                LocaleFormatters.isolateBidi(deletedLabel),
+                            )
+                            hudPanelStatusIsError = false
+                        }
                     }
                 },
                 onShowAll = {
@@ -398,8 +417,9 @@ internal fun WorldWornHudSheet(
                 canDropHud = { option ->
                     host.session.scene.get(option.localId)?.isTemporaryOnRez != true
                 },
+                rlvaAllowsRez = rlvaAllowsRez,
                 onDropHud = { option ->
-                    if (!canMutateAttachments) return@WornHudPanel
+                    if (!canMutateAttachments || !rlvaAllowsRez) return@WornHudPanel
                     val result = host.session.dropWornObjectResult(
                         localId = option.localId,
                         attachmentPointName = option.pointName,
@@ -457,10 +477,10 @@ internal fun WorldToolsTeleportHistoryPanel(
         embeddedInSheet = true,
         modifier = modifier.testTag("world_tools_teleport_history_panel"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = onBack,
@@ -516,7 +536,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
@@ -556,7 +576,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             ThemedButton(
                                 onClick = { onTeleport(entry) },
                                 enabled = canTeleport,
@@ -572,6 +592,6 @@ internal fun WorldToolsTeleportHistoryPanel(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
     }
 }

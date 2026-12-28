@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,9 +39,11 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -49,11 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import java.text.NumberFormat
-
-internal enum class LslEditorTab {
-    SOURCE,
-    PREPROCESSED,
-}
+import java.util.Locale
 
 @Composable
 internal fun LslPreprocessorOptionsControl(
@@ -195,7 +194,7 @@ internal fun LslPreprocessorSummaryStrip(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .testTag("lsl_preprocessor_summary_strip"),
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +373,7 @@ internal fun LslPreprocessedPreviewPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(previewVScroll)
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     Text(
                         text = lineNumbersText,
@@ -384,7 +383,7 @@ internal fun LslPreprocessedPreviewPane(
                         ),
                         modifier = Modifier
                             .width(44.dp)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     )
                     Box(
                         modifier = Modifier
@@ -395,7 +394,7 @@ internal fun LslPreprocessedPreviewPane(
                     SelectionContainer(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing),
                     ) {
                         Text(
                             text = highlighted,
@@ -413,7 +412,7 @@ internal fun LslPreprocessedPreviewPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainerLow)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                 .testTag("lsl_preprocessed_status_bar"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -447,8 +446,9 @@ internal fun LslPreprocessedPreviewPane(
                     )
 
                     else -> {
-                        val sizeKb = formatKiB(result.outputBytes)
-                        val maxKb = formatKiB(result.maxOutputBytes)
+                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+                        val sizeKb = formatKiB(result.outputBytes, locale = activeLocale)
+                        val maxKb = formatKiB(result.maxOutputBytes, locale = activeLocale)
                         Triple(
                             LinkpointIcons.Status.Confirm,
                             cs.secondary,
@@ -480,15 +480,18 @@ internal fun LslPreprocessedPreviewPane(
                 color = cs.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding),
             )
         }
     }
 }
 
-private fun formatKiB(bytes: Int): String {
+internal fun formatKiB(
+    bytes: Int,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
     val kib = bytes / 1024.0
-    val formatter = NumberFormat.getNumberInstance().apply {
+    val formatter = NumberFormat.getNumberInstance(locale).apply {
         maximumFractionDigits = 1
         minimumFractionDigits = if (bytes % 1024 == 0) 0 else 1
     }

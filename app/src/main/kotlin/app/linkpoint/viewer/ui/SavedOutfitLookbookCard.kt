@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,12 +16,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
@@ -39,6 +39,109 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
+
+internal fun formatSavedOutfitItemSummary(
+    inv: app.linkpoint.core.model.InventoryState,
+    items: List<InventoryItem>?,
+    maxItems: Int = 5,
+): String? {
+    if (items.isNullOrEmpty() || maxItems <= 0) return null
+    val names =
+        items
+            .asSequence()
+            .map { item -> inv.resolveItem(item).name.ifBlank { item.name }.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(maxItems)
+            .toList()
+    return if (names.isEmpty()) null else names.joinToString(", ")
+}
+
+@Composable
+internal fun OutfitsSavedLookbookCardItem(
+    host: ViewerHost,
+    outfitsSnapshot: OutfitsInventorySnapshot,
+    folder: app.linkpoint.core.model.InventoryFolder,
+    isActiveOutfit: Boolean,
+    isPinned: Boolean,
+    isExpanded: Boolean,
+    isLoadingContents: Boolean,
+    isFailedContents: Boolean,
+    onRetryLoadContents: () -> Unit,
+    isOutfitSwapBusy: Boolean,
+    isThisOutfitBusy: Boolean,
+    thumbnailRevision: Long,
+    isConnected: Boolean,
+    onWearItem: (InventoryItem, Boolean) -> Unit,
+    onTakeOffOrDetachItem: (InventoryItem) -> Unit,
+    onRemoveItemFromOutfit: (InventoryItem) -> Unit,
+    onToggleExpand: () -> Unit,
+    onTogglePin: () -> Unit,
+    onRefreshThumbnail: () -> Unit,
+    onWear: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: () -> Unit,
+    onRename: () -> Unit,
+    onEditTags: () -> Unit,
+    tags: List<OutfitTag>,
+    modifier: Modifier = Modifier,
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
+    onDelete: () -> Unit,
+    onFindOriginalItem: (InventoryItem) -> Unit,
+    onEditWearableItem: (WornWearable) -> Unit,
+    compactMode: Boolean,
+    folderPathSubtitle: String? = null,
+) {
+    val wornWearables = if (isExpanded) {
+        host.session.wornWearables.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val wornAttachmentIds = if (isExpanded) {
+        host.session.wornAttachmentIds.collectAsStateWithLifecycle().value
+    } else {
+        emptySet()
+    }
+    val invSnapshot = remember(outfitsSnapshot) { host.session.inventory.value }
+    SavedOutfitLookbookCard(
+        host = host,
+        inv = invSnapshot,
+        folder = folder,
+        isActiveOutfit = isActiveOutfit,
+        isPinned = isPinned,
+        isExpanded = isExpanded,
+        isLoadingContents = isLoadingContents,
+        isFailedContents = isFailedContents,
+        onRetryLoadContents = onRetryLoadContents,
+        isOutfitSwapBusy = isOutfitSwapBusy,
+        isThisOutfitBusy = isThisOutfitBusy,
+        thumbnailRevision = thumbnailRevision,
+        wornWearables = wornWearables,
+        wornAttachmentIds = wornAttachmentIds,
+        isConnected = isConnected,
+        onWearItem = onWearItem,
+        onTakeOffOrDetachItem = onTakeOffOrDetachItem,
+        onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+        onToggleExpand = onToggleExpand,
+        onTogglePin = onTogglePin,
+        onRefreshThumbnail = onRefreshThumbnail,
+        onWear = onWear,
+        onAdd = onAdd,
+        onRemove = onRemove,
+        onRename = onRename,
+        onEditTags = onEditTags,
+        tags = tags,
+        dominantColors = dominantColors,
+        targetColorArgb = targetColorArgb,
+        onDelete = onDelete,
+        onFindOriginalItem = onFindOriginalItem,
+        onEditWearableItem = onEditWearableItem,
+        compactMode = compactMode,
+        folderPathSubtitle = folderPathSubtitle,
+        modifier = modifier,
+    )
+}
 
 @Composable
 internal fun SavedOutfitLookbookCard(
@@ -60,6 +163,8 @@ internal fun SavedOutfitLookbookCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     tags: List<OutfitTag> = emptyList(),
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
     onEditTags: (() -> Unit)? = null,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
@@ -74,21 +179,28 @@ internal fun SavedOutfitLookbookCard(
     compactMode: Boolean = false,
     isFailedContents: Boolean = false,
     onRetryLoadContents: (() -> Unit)? = null,
+    folderPathSubtitle: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val itemCount =
+    val loadedItems =
         remember(inv, folder.id) {
             if (folder.id in inv.loaded) {
                 inv.items[folder.id]
                     .orEmpty()
-                    .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                    .filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
             } else {
                 null
             }
         }
+    val itemCount = loadedItems?.size
+    val itemSummary =
+        remember(inv, loadedItems) {
+            formatSavedOutfitItemSummary(inv = inv, items = loadedItems)
+        }
+    val look = LocalLinkpointLook.current
     ThemedCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
-        border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
+        border = if (isActiveOutfit) look.borderStroke(cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {
@@ -106,6 +218,7 @@ internal fun SavedOutfitLookbookCard(
                 onTogglePin = onTogglePin,
                 pinButtonTestTag = "outfit_pin_${folder.id}",
                 activeBadgeTestTag = "outfit_active_badge_${folder.id}",
+                invSnapshot = inv,
             )
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),
@@ -132,21 +245,64 @@ internal fun SavedOutfitLookbookCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isActiveOutfit) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isActiveOutfit) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!folderPathSubtitle.isNullOrBlank()) {
+                            Text(
+                                text = folderPathSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("outfit_folder_path_${folder.id}"),
+                            )
+                        }
+                        if (itemCount != null) {
+                            val countText = pluralStringResource(
+                                R.plurals.world_outfit_lookbook_item_count,
+                                itemCount,
+                                itemCount,
+                            )
+                            val metadataText = if (itemSummary != null) {
+                                stringResource(
+                                    R.string.world_outfit_lookbook_metadata_with_summary,
+                                    countText,
+                                    itemSummary,
+                                )
+                            } else {
+                                countText
+                            }
+                            Text(
+                                text = metadataText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("outfit_metadata_${folder.id}"),
+                            )
+                        }
+                    }
                     Icon(
-                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        imageVector = if (isExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("outfit_palette_${folder.id}"),
+                )
                 OutfitTagBadgesRow(
                     tags = tags,
                     modifier = Modifier.testTag("outfit_tags_${folder.id}"),
@@ -172,7 +328,6 @@ internal fun SavedOutfitLookbookCard(
                 }
                 val editTagsLabel = stringResource(R.string.outfits_action_edit_tags)
                 val refreshThumbLabel = stringResource(R.string.outfits_action_refresh_thumbnail)
-                val renameLabel = stringResource(R.string.outfits_action_rename)
                 val deleteLabel = stringResource(R.string.settings_outfits_appearance_delete_2)
                 OutfitFolderActionBar(
                     entityName = folder.name,
@@ -182,9 +337,12 @@ internal fun SavedOutfitLookbookCard(
                     } else {
                         OutfitFolderActionBarLayout.INLINE_CHIPS
                     },
+                    isActiveOutfit = isActiveOutfit,
                     wearTestTag = "outfit_wear_${folder.id}",
                     addTestTag = "outfit_add_${folder.id}",
                     removeTestTag = "outfit_remove_${folder.id}",
+                    onRename = onRename,
+                    renameTestTag = "outfit_rename_${folder.id}",
                     overflowButtonTestTag = "outfit_more_${folder.id}",
                     onWear = onWear,
                     onAdd = onAdd,
@@ -206,15 +364,6 @@ internal fun SavedOutfitLookbookCard(
                                 icon = LinkpointIcons.Media.Camera,
                                 testTag = "outfit_refresh_thumb_${folder.id}",
                                 onClick = onRefreshThumbnail,
-                            ),
-                        )
-                        add(
-                            OutfitFolderOverflowAction(
-                                label = renameLabel,
-                                icon = LinkpointIcons.Action.Edit,
-                                testTag = "outfit_rename_${folder.id}",
-                                enabled = isConnected && !isOutfitSwapBusy,
-                                onClick = onRename,
                             ),
                         )
                         add(

@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -118,6 +120,17 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         assertEquals(skeuoLook.controlBorder, skeuoStyle.borderColor)
         assertEquals(skeuoLook.controlBorderWidth, skeuoStyle.borderWidthDp)
         assertEquals(skeuoLook.cardContentColor, skeuoStyle.textColor)
+
+        val m3Scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Scheme, m3Extra)
+        val m3Style = resolveViewportHoverTooltipFrameStyle(LayoutPacks.M3_EXPRESSIVE, m3Look, m3Scheme)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, m3Style.cornerStyle)
+        assertEquals(m3Scheme.hudOverlaySurface(m3Look), m3Style.fillColor)
+        assertEquals(m3Scheme.surfaceContainerHigh.copy(alpha = 1f), m3Style.fillColor.copy(alpha = 1f))
+        assertEquals(Color.Transparent, m3Style.borderColor)
+        assertEquals(0.dp, m3Style.borderWidthDp)
+        assertEquals(m3Scheme.onSurface, m3Style.textColor)
     }
 
     @Test
@@ -210,7 +223,7 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
             assertEquals("${palette.key}: callout must use look.panelSurface under CYBERPUNK", look.panelSurface, chrome.containerColor)
             assertEquals("${palette.key}: callout must use look.panelBorder under CYBERPUNK", look.panelBorder, chrome.border)
-            val borderColor = (chrome.border.brush as? SolidColor)?.value
+            val borderColor = (chrome.border?.brush as? SolidColor)?.value
             assertNotNull("${palette.key}: panelBorder must be a SolidColor", borderColor)
             val opaqueSurface = chrome.containerColor.copy(alpha = 1f)
             val contrast = ColorContrast.contrastRatio(borderColor!!, opaqueSurface)
@@ -227,6 +240,15 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val lcarsLook = LookResolver.resolve(LayoutPacks.LCARS, lcarsCs, lcarsExtra)
         val lcarsChrome = resolveMinimapResidentCalloutChrome(LayoutPacks.LCARS, lcarsLook, lcarsCs)
         assertEquals(lcarsLook.borderStroke(color = lcarsCs.hudOverlayBorderColor(lcarsLook, minAlpha = 0.65f)), lcarsChrome.border)
+
+        // Verify CardStyle.TONAL (M3_EXPRESSIVE) omits the callout border and uses surfaceContainerHigh.
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        val m3Chrome = resolveMinimapResidentCalloutChrome(LayoutPacks.M3_EXPRESSIVE, m3Look, m3Cs)
+        assertEquals(m3Cs.hudOverlaySurface(m3Look), m3Chrome.containerColor)
+        assertEquals(m3Cs.surfaceContainerHigh.copy(alpha = 1f), m3Chrome.containerColor.copy(alpha = 1f))
+        assertNull("M3_EXPRESSIVE minimap callout must omit border under CardStyle.TONAL", m3Chrome.border)
     }
 
     @Test
@@ -434,13 +456,14 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
     @Test
     fun projectedLookAtFrameStyleAdaptsToPacksAndMeetsWcagAaChromeContrastAcrossAllPalettes() {
-        val packs = listOf(
+        val expectedCornerStyles = mapOf(
             LayoutPacks.CYBERPUNK to HudOverlayCornerStyle.CHAMFER,
             LayoutPacks.STARGATE to HudOverlayCornerStyle.CHAMFER,
             LayoutPacks.METRO to HudOverlayCornerStyle.SHARP,
             LayoutPacks.POLISHED to HudOverlayCornerStyle.ROUNDED,
         )
-        for ((pack, expectedCornerStyle) in packs) {
+        for (pack in LayoutPacks.ALL) {
+            val expectedCornerStyle = expectedCornerStyles[pack]
             for (palette in Palettes.ALL) {
                 val cs = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
@@ -451,27 +474,33 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
                     colorScheme = cs,
                     extraColors = extra,
                 )
-                assertEquals(
-                    "${palette.key}/${pack.key}: unexpected LookAt corner style",
-                    expectedCornerStyle,
-                    style.cornerStyle,
-                )
-                if (expectedCornerStyle == HudOverlayCornerStyle.CHAMFER) {
-                    assertTrue(
-                        "${palette.key}/${pack.key}: chamferCutDp must be >= 4.dp",
-                        style.chamferCutDp >= 4.dp,
+                if (expectedCornerStyle != null) {
+                    assertEquals(
+                        "${palette.key}/${pack.key}: unexpected LookAt corner style",
+                        expectedCornerStyle,
+                        style.cornerStyle,
                     )
-                } else {
-                    assertEquals(0.dp, style.chamferCutDp)
+                    if (expectedCornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                        assertTrue(
+                            "${palette.key}/${pack.key}: chamferCutDp must be >= 4.dp",
+                            style.chamferCutDp >= 4.dp,
+                        )
+                    } else {
+                        assertEquals(0.dp, style.chamferCutDp)
+                    }
                 }
-                val contrast = ColorContrast.contrastRatio(
-                    style.borderColor,
-                    style.fillColor.copy(alpha = 1f),
+                val backdrops = listOf(
+                    "opaque" to style.fillColor.copy(alpha = 1f),
+                    "over-black" to ColorContrast.compositeOver(style.fillColor, ColorContrast.BLACK),
+                    "over-white" to ColorContrast.compositeOver(style.fillColor, ColorContrast.WHITE),
                 )
-                assertTrue(
-                    "${palette.key}/${pack.key}: LookAt border contrast $contrast < ${ColorContrast.WCAG_AA_CHROME}",
-                    contrast >= ColorContrast.WCAG_AA_CHROME,
-                )
+                for ((backdropName, bg) in backdrops) {
+                    val contrast = ColorContrast.contrastRatio(style.borderColor, bg)
+                    assertTrue(
+                        "${palette.key}/${pack.key} ($backdropName): LookAt border contrast $contrast < ${ColorContrast.WCAG_AA_CHROME}",
+                        contrast >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }
@@ -698,6 +727,385 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+    }
+
+    @Test
+    fun cyberpunkHudOverlaysUpgradeBorderWidthAndFloorsUnderHighContrastOverride() {
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 202L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "High Contrast Resident",
+                    secondaryText = "3.2 m",
+                    screenX = 200f,
+                    screenY = 220f,
+                    distanceMeters = 3.2f,
+                    arcScore = 42_000,
+                    complexitySeverity = AvatarComplexitySeverity.NEAR_LIMIT,
+                    isJellyDoll = false,
+                ),
+            ),
+        )
+        var highContrast by mutableStateOf(false)
+        var observedHudBorderWidth = 0.dp
+        var observedHighContrast = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = highContrast,
+            ) {
+                val look = app.linkpoint.viewer.theme.LocalLinkpointLook.current
+                observedHudBorderWidth = look.hudOverlayBorderWidth
+                observedHighContrast = look.highContrast
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Standard mode must keep highContrast = false", observedHighContrast)
+        assertEquals("Standard Cyberpunk HUD overlay border must remain 1.5.dp", 1.5.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertTrue("High-contrast override must set look.highContrast = true", observedHighContrast)
+        assertEquals("High-contrast Cyberpunk HUD overlay border must thicken to 2.dp", 2.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+    }
+
+    @Test
+    fun cyberpunkProjectedOverlaysEnforceOpaqueFillsAndHighContrastFloorsAcrossAll64Palettes() {
+        val sampleArgbInputs = listOf(
+            "black" to 0xFF000000.toInt(),
+            "white" to 0xFFFFFFFF.toInt(),
+            "mid-gray" to 0xFF808080.toInt(),
+            "neon-cyan" to 0xFF00F0FF.toInt(),
+            "neon-magenta" to 0xFFFF00C8.toInt(),
+            "amber" to 0xFFFFB000.toInt(),
+            "deep-blue" to 0xFF1020A0.toInt(),
+        )
+        val translucentHoverArgb = 0x55808080
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val hcLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra, highContrast = true)
+            assertTrue("${palette.key}: highContrast must be true", hcLook.highContrast)
+            assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, hcLook.chromeFloor, 0.001)
+            assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, hcLook.textFloor, 0.001)
+
+            // LookAt frame style: opaque fill + 4.5:1 chrome border + 7.0:1 resident name text.
+            val lookAtStyle = resolveProjectedLookAtFrameStyle(
+                layout = LayoutPacks.CYBERPUNK,
+                look = hcLook,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            assertEquals(HudOverlayCornerStyle.CHAMFER, lookAtStyle.cornerStyle)
+            assertEquals(
+                "${palette.key}: High Contrast LookAt fill must be opaque",
+                1f,
+                lookAtStyle.fillColor.alpha,
+                0.001f,
+            )
+            val lookAtBorderRatio = ColorContrast.contrastRatio(lookAtStyle.borderColor, lookAtStyle.fillColor)
+            assertTrue(
+                "${palette.key}: High Contrast LookAt border contrast $lookAtBorderRatio < ${hcLook.chromeFloor}",
+                lookAtBorderRatio >= hcLook.chromeFloor,
+            )
+
+            val lookAtNameCache = ProjectedOverlayTextColorCache(
+                fillColor = lookAtStyle.fillColor,
+                minRatio = hcLook.textFloor,
+            )
+            for ((label, argb) in sampleArgbInputs) {
+                val resolvedName = resolveProjectedLookAtNameColor(
+                    colorArgb = argb,
+                    fillColor = lookAtStyle.fillColor,
+                    minRatio = hcLook.textFloor,
+                )
+                assertEquals(
+                    "${palette.key}/$label: cached LookAt name color must match direct resolver",
+                    resolvedName,
+                    lookAtNameCache.resolve(argb),
+                )
+                val nameRatio = ColorContrast.contrastRatio(resolvedName, lookAtStyle.fillColor)
+                assertTrue(
+                    "${palette.key}/$label: High Contrast LookAt name contrast $nameRatio < ${hcLook.textFloor}",
+                    nameRatio >= hcLook.textFloor,
+                )
+            }
+
+            // World label frame style: opaque fills + 4.5:1 chrome border.
+            val worldStyle = resolveProjectedWorldLabelFrameStyle(
+                layout = LayoutPacks.CYBERPUNK,
+                look = hcLook,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            assertEquals(HudOverlayCornerStyle.CHAMFER, worldStyle.cornerStyle)
+            assertEquals(
+                "${palette.key}: High Contrast nameplate fill must be opaque",
+                1f,
+                worldStyle.nameplateFill.alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key}: High Contrast hover fill must be opaque",
+                1f,
+                worldStyle.hoverFill.alpha,
+                0.001f,
+            )
+            val worldBorderNpRatio = ColorContrast.contrastRatio(worldStyle.borderColor, worldStyle.nameplateFill)
+            assertTrue(
+                "${palette.key}: High Contrast world label border vs nameplate $worldBorderNpRatio < ${hcLook.chromeFloor}",
+                worldBorderNpRatio >= hcLook.chromeFloor,
+            )
+            val worldBorderHvRatio = ColorContrast.contrastRatio(worldStyle.borderColor, worldStyle.hoverFill)
+            assertTrue(
+                "${palette.key}: High Contrast world label border vs hover $worldBorderHvRatio < ${hcLook.chromeFloor}",
+                worldBorderHvRatio >= hcLook.chromeFloor,
+            )
+
+            // Nameplate primary and secondary text meet 7.0:1.
+            val npTitle = resolveNameplateTextColor(
+                rawColor = cs.onSurface,
+                pillFill = worldStyle.nameplateFill,
+                minRatio = hcLook.textFloor,
+            )
+            val npTitleRatio = ColorContrast.contrastRatio(npTitle, worldStyle.nameplateFill)
+            assertTrue(
+                "${palette.key}: High Contrast nameplate title contrast $npTitleRatio < ${hcLook.textFloor}",
+                npTitleRatio >= hcLook.textFloor,
+            )
+            val npDist = resolveNameplateTextColor(
+                rawColor = cs.onSurfaceVariant,
+                pillFill = worldStyle.nameplateFill,
+                minRatio = hcLook.textFloor,
+            )
+            val npDistRatio = ColorContrast.contrastRatio(npDist, worldStyle.nameplateFill)
+            assertTrue(
+                "${palette.key}: High Contrast nameplate distance contrast $npDistRatio < ${hcLook.textFloor}",
+                npDistRatio >= hcLook.textFloor,
+            )
+
+            // Hover text (including translucent inputs) meets 7.0:1 while zero-alpha stays hidden.
+            val hoverCache = HoverTextColorCache(
+                pillFill = worldStyle.hoverFill,
+                minRatio = hcLook.textFloor,
+            )
+            assertEquals(Color.Transparent, hoverCache.resolve(0x00FFFFFF))
+            for ((label, argb) in sampleArgbInputs + ("translucent-gray" to translucentHoverArgb)) {
+                val resolvedHover = resolveHoverTextColor(
+                    textColorArgb = argb,
+                    pillFill = worldStyle.hoverFill,
+                    minRatio = hcLook.textFloor,
+                )
+                assertEquals(
+                    "${palette.key}/$label: cached hover color must match direct resolver",
+                    resolvedHover,
+                    hoverCache.resolve(argb),
+                )
+                val composited = compositeOver(resolvedHover, worldStyle.hoverFill)
+                val hoverRatio = ColorContrast.contrastRatio(composited, worldStyle.hoverFill)
+                assertTrue(
+                    "${palette.key}/$label: High Contrast hover text contrast $hoverRatio < ${hcLook.textFloor}",
+                    hoverRatio >= hcLook.textFloor,
+                )
+            }
+
+            // Chat and voice bubbles: opaque fills, 4.5:1 chrome borders, 7.0:1 text.
+            val bubbleChrome = resolveProjectedBubbleChromeColors(
+                frameStyle = worldStyle,
+                colorScheme = cs,
+                extraColors = extra,
+                look = hcLook,
+                clampedBubbleOpacity = 0.78f,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${palette.key}: High Contrast chat bubble fill must be opaque",
+                1f,
+                bubbleChrome.chatBubbleBaseFill.alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key}: High Contrast voice bubble fill must be opaque",
+                1f,
+                bubbleChrome.voiceBubbleBaseFill.alpha,
+                0.001f,
+            )
+            val chatBorderRatio = ColorContrast.contrastRatio(
+                bubbleChrome.chatBubbleBorderBaseColor,
+                bubbleChrome.chatBubbleBaseFill,
+            )
+            assertTrue(
+                "${palette.key}: High Contrast chat border contrast $chatBorderRatio < ${hcLook.chromeFloor}",
+                chatBorderRatio >= hcLook.chromeFloor,
+            )
+            val voiceLiveBorderRatio = ColorContrast.contrastRatio(
+                bubbleChrome.voiceBubbleLiveBorderColor,
+                bubbleChrome.voiceBubbleBaseFill,
+            )
+            assertTrue(
+                "${palette.key}: High Contrast voice live border contrast $voiceLiveBorderRatio < ${hcLook.chromeFloor}",
+                voiceLiveBorderRatio >= hcLook.chromeFloor,
+            )
+            val voiceRecentBorderRatio = ColorContrast.contrastRatio(
+                bubbleChrome.voiceBubbleRecentBorderColor,
+                bubbleChrome.voiceBubbleBaseFill,
+            )
+            assertTrue(
+                "${palette.key}: High Contrast voice recent border contrast $voiceRecentBorderRatio < ${hcLook.chromeFloor}",
+                voiceRecentBorderRatio >= hcLook.chromeFloor,
+            )
+            val chatTextRatio = ColorContrast.contrastRatio(
+                bubbleChrome.chatBubbleTextColor,
+                bubbleChrome.chatBubbleBaseFill,
+            )
+            assertTrue(
+                "${palette.key}: High Contrast chat bubble text contrast $chatTextRatio < ${hcLook.textFloor}",
+                chatTextRatio >= hcLook.textFloor,
+            )
+            val voiceTextRatio = ColorContrast.contrastRatio(
+                bubbleChrome.voiceBubbleTextColor,
+                bubbleChrome.voiceBubbleBaseFill,
+            )
+            assertTrue(
+                "${palette.key}: High Contrast voice bubble text contrast $voiceTextRatio < ${hcLook.textFloor}",
+                voiceTextRatio >= hcLook.textFloor,
+            )
+        }
+    }
+
+    @Test
+    fun standardCyberpunkProjectedOverlaysPreserveTranslucencyAndEnforceLookAtNameAaContrastAcrossAll64Palettes() {
+        val residentArgbs = listOf(
+            "black" to 0xFF000000.toInt(),
+            "white" to 0xFFFFFFFF.toInt(),
+            "mid-gray" to 0xFF777777.toInt(),
+            "saturated-red" to 0xFFFF0000.toInt(),
+            "saturated-green" to 0xFF00FF00.toInt(),
+            "saturated-blue" to 0xFF0000FF.toInt(),
+            "neon-cyan" to 0xFF00F0FF.toInt(),
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra, highContrast = false)
+
+            val lookAtStyle = resolveProjectedLookAtFrameStyle(
+                layout = LayoutPacks.CYBERPUNK,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${palette.key}: standard LookAt pill alpha must preserve LOOKAT_PILL_ALPHA",
+                LOOKAT_PILL_ALPHA,
+                lookAtStyle.fillColor.alpha,
+                0.001f,
+            )
+
+            val worldStyle = resolveProjectedWorldLabelFrameStyle(
+                layout = LayoutPacks.CYBERPUNK,
+                look = look,
+                colorScheme = cs,
+                extraColors = extra,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "${palette.key}: standard nameplate pill alpha must preserve NAMEPLATE_PILL_ALPHA",
+                NAMEPLATE_PILL_ALPHA,
+                worldStyle.nameplateFill.alpha,
+                0.001f,
+            )
+            assertEquals(
+                "${palette.key}: standard hover pill alpha must preserve HOVER_TEXT_PILL_ALPHA",
+                HOVER_TEXT_PILL_ALPHA,
+                worldStyle.hoverFill.alpha,
+                0.001f,
+            )
+
+            for ((label, argb) in residentArgbs) {
+                val resolvedName = resolveProjectedLookAtNameColor(
+                    colorArgb = argb,
+                    fillColor = lookAtStyle.fillColor,
+                    minRatio = look.textFloor,
+                )
+                for (backdrop in listOf(Color.Black, Color.White)) {
+                    val srgbBg = compositeOver(lookAtStyle.fillColor, backdrop)
+                    val srgbRatio = ColorContrast.contrastRatio(resolvedName, srgbBg)
+                    assertTrue(
+                        "${palette.key}/$label: standard LookAt name contrast $srgbRatio < ${ColorContrast.WCAG_AA_TEXT} (sRGB)",
+                        srgbRatio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val canonicalBg = ColorContrast.compositeOver(lookAtStyle.fillColor, backdrop)
+                    val canonicalRatio = ColorContrast.contrastRatio(resolvedName, canonicalBg)
+                    assertTrue(
+                        "${palette.key}/$label: standard LookAt name contrast $canonicalRatio < ${ColorContrast.WCAG_AA_TEXT} (canonical)",
+                        canonicalRatio >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun projectedLookAtCrosshairOverlayRendersUnderCyberpunkHighContrastOverride() {
+        val crosshairsFlow = MutableStateFlow(
+            listOf(
+                ProjectedLookAtCrosshair(
+                    sourceId = UUID.fromString("33333333-4444-5555-6666-777777777777"),
+                    displayName = "High Contrast LookAt",
+                    colorArgb = 0xFF101010.toInt(),
+                    screenX = 210f,
+                    screenY = 260f,
+                    sourceScreenX = 110f,
+                    sourceScreenY = 170f,
+                    distanceMeters = 5.0f,
+                ),
+            ),
+        )
+        var highContrast by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedLookAtCrosshairOverlay(
+                        crosshairsFlow = crosshairsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        showLines = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertExists()
+
+        composeRule.runOnUiThread { highContrast = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertExists()
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {

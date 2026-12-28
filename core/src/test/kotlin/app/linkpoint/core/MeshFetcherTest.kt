@@ -3,8 +3,14 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MAX_TES
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -104,8 +110,58 @@ class MeshFetcherTest {
                 HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
+    }
+
+    @Test fun nullUuidMeshFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val nullId = UUID(0L, 0L)
+            assertNull(f.request(nullId))
+            assertNull(f.request(nullId, forceRetry = true))
+            assertNull(f.peek(nullId))
+            assertNull(f.peekCached(nullId))
+            assertNull(f.peekNonBlocking(nullId))
+            assertNull(f.peekTriangleCount(nullId))
+            assertNull(f.peekFaceCount(nullId))
+            assertFalse(f.peekIsHeadRigged(nullId))
+            assertNull(f.failure(nullId))
+            assertEquals("no HTTP fetch for the null UUID", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                assertNull("sentinel $sentinel must not start a download", f.request(sentinel))
+                assertNull(f.request(sentinel, forceRetry = true))
+                assertNull(f.peek(sentinel))
+                assertNull(f.peekCached(sentinel))
+                assertNull(f.peekNonBlocking(sentinel))
+                assertNull(f.peekTriangleCount(sentinel))
+                assertNull(f.peekFaceCount(sentinel))
+                assertFalse(f.peekIsHeadRigged(sentinel))
+                assertNull(f.failure(sentinel))
+            }
+            assertEquals("no HTTP fetch for a sentinel texture id", 0, gets[0])
+            assertTrue("snapshot must not serve a sentinel mesh", f.loadedMeshes().isEmpty())
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun requestDecodesHighestByDefault() = runBlocking {
@@ -151,7 +207,7 @@ class MeshFetcherTest {
     }
 
     @Test fun failedDownloadReportsFailure() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
@@ -172,6 +228,97 @@ class MeshFetcherTest {
             assertNotNull(decoded)
             assertEquals("lowest_lod", decoded!!.lod)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun trimDetachesTrackedMeshBeforeDeferredCompletionWithoutCancellingCaller() = runBlocking {
+        val (f, scope) = fetcher()
+        val tracked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val observer = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            f.decodeCompletionRevision.first { it > 0L }
+            tracked.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            val pending = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue("Decode reached the metadata publication edge", tracked.await(10, TimeUnit.SECONDS))
+            assertFalse("Decoded job has not returned to its caller", pending.isCompleted)
+            assertEquals(1, f.decodedCacheEntryCount)
+
+            f.trimMemory()
+            assertEquals(0, f.decodedCacheEntryCount)
+            assertEquals(0L, f.decodedCacheBytes)
+            assertEquals("Trim must detach the tracked owner even before Deferred completion", 0, f.decodedMapEntryCount)
+
+            release.countDown()
+            assertTrue(withTimeout(10_000) { pending.await().isSuccess })
+            assertNull(f.peekCached(id, "high_lod"))
+            assertEquals(0, f.decodedMapEntryCount)
+        } finally {
+            release.countDown()
+            observer.cancelAndJoin()
+            scope.cancel()
+        }
+    }
+
+    @Test fun trimPreservesTrueInFlightDecodeAndItsAccountingOnCompletion() = runBlocking {
+        val (f, scope) = fetcher()
+        val decoding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        f.meshDecoder = { bytes, lod, maxInflated ->
+            decoding.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+            app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+        }
+        try {
+            val pending = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue(decoding.await(10, TimeUnit.SECONDS))
+            assertEquals(0, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+
+            f.trimMemory()
+            assertSame("Trim must preserve coalescing for a genuinely in-flight decode", pending, f.request(id, "high_lod"))
+            release.countDown()
+            assertTrue(withTimeout(10_000) { pending.await().isSuccess })
+            assertEquals(1, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+            assertTrue(f.decodedCacheBytes > 0L)
+        } finally {
+            release.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test fun concurrentDecodeCapEvictsTrackedPendingOwnerButPreservesAwaiters() = runBlocking {
+        val (f, scope) = fetcher()
+        f.updateCacheLimits(maxRawCacheBytes = f.maxRawCacheBytes, maxDecodedEntries = 1)
+        val tracked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val observer = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            f.decodeCompletionRevision.first { it > 0L }
+            tracked.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            val first = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue(tracked.await(10, TimeUnit.SECONDS))
+            assertFalse(first.isCompleted)
+            val secondId = UUID(0L, 43L)
+            val second = requireNotNull(f.request(secondId, "high_lod"))
+            assertTrue(withTimeout(10_000) { second.await().isSuccess })
+            assertEquals(1, f.decodedCacheEntryCount)
+            assertEquals("Eviction must not leave the earlier tracked job in the cache map", 1, f.decodedMapEntryCount)
+
+            release.countDown()
+            assertTrue(withTimeout(10_000) { first.await().isSuccess })
+            assertNull(f.peekCached(id, "high_lod"))
+            assertNotNull(f.peekCached(secondId, "high_lod"))
+            assertEquals(1, f.decodedMapEntryCount)
+        } finally {
+            release.countDown()
+            observer.cancelAndJoin()
             scope.cancel()
         }
     }
@@ -209,7 +356,7 @@ class MeshFetcherTest {
         val http = FakeHttp { url, _ ->
             if (url.contains("mesh_id=")) HttpResponse(200, asset) else HttpResponse(404, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val probeFetcher = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
             val sampleMesh = probeFetcher.request(id)!!.await().getOrThrow()
@@ -387,7 +534,7 @@ class MeshFetcherTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
         try {
             assertFalse("Before decode, peekIsHeadRigged must return false without downloading", f.peekIsHeadRigged(headId))
@@ -453,7 +600,7 @@ class MeshFetcherTest {
 
     @Test fun requestBeforeCapabilityArrivesWithDiskCacheEnabledDoesNotPoisonMesh() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-fetcher-cap-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val asset = twoLodAsset()
             val gets = intArrayOf(0)
@@ -518,7 +665,7 @@ class MeshFetcherTest {
 
     @Test fun telemetrySnapshotTracksRamHitsDiskHitsMissesHttpErrorsAndDecodeLatency() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-fetcher-telemetry-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val asset = twoLodAsset()
             val errorId = UUID(0xE0E0E0E0L, 99L)
@@ -577,7 +724,7 @@ class MeshFetcherTest {
         val id2 = UUID.randomUUID()
         val asset = twoLodAsset()
         val http = FakeHttp { _, _ -> HttpResponse(200, asset) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // maxDecodedEntries = 1 evicts id1 from decoded when id2 is decoded, while downloads keeps raw bytes.
             val f = MeshFetcher(
@@ -1112,6 +1259,37 @@ class MeshFetcherTest {
     }
 
     @Test
+    fun pocketPauseAfterHeaderStopsNewRangeRequestsAndResumesWithoutFailureTombstone(): Unit = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue(fixture.lowestStart > 4095)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            lateinit var fetcher: MeshFetcher
+            val http = RangeAwareMeshHttp { _, headers, _ ->
+                if (headers["Range"] == "bytes=0-4095") {
+                    fetcher.setSceneFetchPaused(true)
+                }
+                serveRange206(fixture.asset, headers)
+            }
+            fetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val request = fetcher.request(id, preferredLod = "lowest_lod")!!
+            assertTrue(runCatching { request.await() }.exceptionOrNull() is CancellationException)
+            assertEquals("Only the already-started header request may complete", 1, http.gets.size)
+            assertNull("Intentional pause must not record a failure tombstone", fetcher.failure(id))
+            assertNull(fetcher.request(id, preferredLod = "lowest_lod"))
+
+            fetcher.setSceneFetchPaused(false)
+            val mesh = fetcher.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", mesh.lod)
+            assertEquals(2, http.gets.size)
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets.last().headers["Range"])
+            assertEquals("http://sim.test/GetMesh2?mesh_id=$id", http.gets.last().url)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun rangeStreamingCombinesContiguousLodAndSkinAndHandlesLargeHeader() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-range-skin-large-hdr-test").toFile()
         val fixture = largeMultiLodFixture(includeSkin = true, extraHeaderPaddingEntries = 24)
@@ -1359,6 +1537,110 @@ class MeshFetcherTest {
             assertEquals("Expected 1 header GET + 1 lowest_lod GET + 1 high_lod GET", 3, http.gets.size)
         } finally {
             val _ = releaseHeader.complete(Unit)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun faceSlotCountAndFaceSlotCountOfHandleEmptyDenseSparseNegativeAndMaxTesEdgeCases() {
+        fun faceAt(index: Int) = MeshFace(
+            faceIndex = index,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+
+        // Empty lists
+        assertEquals(0, LlMesh.faceSlotCount(emptyList()))
+        assertEquals(0, LlMesh.faceSlotCountOf(emptyList<Int>()) { it })
+
+        // Dense lists
+        assertEquals(3, LlMesh.faceSlotCount(listOf(faceAt(0), faceAt(1), faceAt(2))))
+        assertEquals(3, LlMesh.faceSlotCountOf(listOf(0, 1, 2)) { it })
+
+        // Sparse lists (omitted NoGeometry slots)
+        assertEquals(4, LlMesh.faceSlotCount(listOf(faceAt(0), faceAt(3))))
+        assertEquals(5, LlMesh.faceSlotCount(listOf(faceAt(4))))
+        assertEquals(6, LlMesh.faceSlotCountOf(listOf(2, 5)) { it })
+
+        // Negative faceIndex falls back to faces.size (bounded by MAX_TES)
+        assertEquals(1, LlMesh.faceSlotCount(listOf(faceAt(-1))))
+        assertEquals(2, LlMesh.faceSlotCount(listOf(faceAt(-3), faceAt(-1))))
+        assertEquals(5, LlMesh.faceSlotCount(listOf(faceAt(-1), faceAt(4))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCountOf(List(MAX_TES + 5) { -1 }) { it })
+
+        // Boundary and above-MAX_TES indices clamp to MAX_TES without Int overflow
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(MAX_TES - 1))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(MAX_TES))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(100))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCount(listOf(faceAt(Int.MAX_VALUE))))
+        assertEquals(MAX_TES, LlMesh.faceSlotCountOf(listOf(0, Int.MAX_VALUE)) { it })
+    }
+
+    @Test
+    fun peekFaceCountReturnsMaterialSlotSpanForSparseAndEdgeCaseMeshes() = runBlocking {
+        // Build a real .llmesh asset with 4 submesh slots:
+        // slot 0 = NoGeometry, slot 1 = triangle, slot 2 = NoGeometry, slot 3 = triangle.
+        val verts = intArrayOf(0, 0, 0, 65535, 0, 0, 0, 65535, 0)
+        val normals = intArrayOf(32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535)
+        val uvs = intArrayOf(0, 0, 65535, 0, 0, 65535)
+        val tris = intArrayOf(0, 1, 2)
+        val sparseBlock = deflate(
+            MeshB().arr(4)
+                .map(1).key("NoGeometry").raw('1'.code).endMap()
+                .map(5)
+                .key("Position").bin(u16s(*verts))
+                .key("Normal").bin(u16s(*normals))
+                .key("TexCoord0").bin(u16s(*uvs))
+                .key("TriangleList").bin(u16s(*tris))
+                .key("PositionDomain").map(2)
+                .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+                .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+                .endMap().endMap()
+                .map(1).key("NoGeometry").raw('1'.code).endMap()
+                .map(5)
+                .key("Position").bin(u16s(*verts))
+                .key("Normal").bin(u16s(*normals))
+                .key("TexCoord0").bin(u16s(*uvs))
+                .key("TriangleList").bin(u16s(*tris))
+                .key("PositionDomain").map(2)
+                .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+                .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+                .endMap().endMap()
+                .endArr().bytes(),
+        )
+        val header = MeshB().map(1)
+            .key("high_lod").map(2).key("offset").int(0).key("size").int(sparseBlock.size).endMap()
+            .endMap().bytes()
+        val sparseAsset = header + sparseBlock
+
+        val (f, scope) = fetcher(asset = sparseAsset)
+        try {
+            val decoded = f.request(id)!!.await().getOrThrow()
+            assertEquals("NoGeometry submeshes are skipped", 2, decoded.faces.size)
+            assertEquals(listOf(1, 3), decoded.faces.map { it.faceIndex })
+            assertEquals("peekFaceCount must return slot span (max faceIndex + 1)", 4, f.peekFaceCount(id))
+
+            // Verify recordDecodedMesh handles empty, negative-index, and above-MAX_TES meshes.
+            fun faceAt(index: Int) = MeshFace(
+                faceIndex = index,
+                positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+                normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2),
+            )
+            val emptyId = UUID(0L, 100L)
+            val negativeId = UUID(0L, 101L)
+            val overflowId = UUID(0L, 102L)
+            f.recordDecodedMeshForTest(emptyId, LlMesh.Decoded("high_lod", emptyList(), hasSkin = false))
+            f.recordDecodedMeshForTest(negativeId, LlMesh.Decoded("high_lod", listOf(faceAt(-2), faceAt(-1)), hasSkin = false))
+            f.recordDecodedMeshForTest(overflowId, LlMesh.Decoded("high_lod", listOf(faceAt(Int.MAX_VALUE)), hasSkin = false))
+
+            assertEquals(0, f.peekFaceCount(emptyId))
+            assertEquals(2, f.peekFaceCount(negativeId))
+            assertEquals(MAX_TES, f.peekFaceCount(overflowId))
+        } finally {
             scope.cancel()
         }
     }

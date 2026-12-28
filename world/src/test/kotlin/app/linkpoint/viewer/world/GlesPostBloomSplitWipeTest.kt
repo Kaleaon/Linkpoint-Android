@@ -464,4 +464,134 @@ class GlesPostBloomSplitWipeTest {
             )
         }
     }
+
+    @Test
+    fun postBloomDofBlurReusesLinearizedDepthWithoutRedundantFetchesOnEs2AndEs3() {
+        val dofBranchMarker = "else if (uPassMode == 3 || uPassMode == 4)"
+        val nextBranchMarker = "} else if (uPassMode == 6)"
+
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val highp = if (useEs3) "highp" else "HIGHP"
+            val texFn = if (useEs3) "texture" else "texture2D"
+            val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+
+            val helperSignature = "$highp float computeSignedCocFromLinearDepth($highp float linearD)"
+            assertTrue(
+                "$label POST_BLOOM must define $helperSignature",
+                helperSignature in fs,
+            )
+
+            val branchStart = fs.indexOf(dofBranchMarker)
+            val branchEnd = fs.indexOf(nextBranchMarker, startIndex = branchStart)
+            assertTrue("$label POST_BLOOM must contain DoF blur branch", branchStart >= 0 && branchEnd > branchStart)
+            val dofBranch = fs.substring(branchStart, branchEnd)
+
+            assertEquals(
+                "$label DoF blur branch must call computeSignedCocFromLinearDepth once per tap (center + 4 taps)",
+                5,
+                Regex("""\bcomputeSignedCocFromLinearDepth\(""").findAll(dofBranch).count(),
+            )
+            assertFalse(
+                "$label DoF blur branch must not call computeSignedCoc( directly",
+                "computeSignedCoc(" in dofBranch,
+            )
+            assertEquals(
+                "$label DoF blur branch must perform exactly 5 uDepthTex fetches",
+                5,
+                Regex("""\b${Regex.escape(texFn)}\(uDepthTex,""").findAll(dofBranch).count(),
+            )
+            assertEquals(
+                "$label DoF blur branch must perform exactly 5 linearizeDepth calls",
+                5,
+                Regex("""\blinearizeDepth\(""").findAll(dofBranch).count(),
+            )
+            assertFalse(
+                "$label POST_BLOOM must remain portable with no #extension directives",
+                "#extension" in fs,
+            )
+            assertEquals(
+                "$label POST_BLOOM fragment shader must have balanced braces",
+                fs.count { it == '{' },
+                fs.count { it == '}' },
+            )
+        }
+    }
+
+    @Test
+    fun postBloomDofPass3AndCompositeShareSampleShadedSceneOnEs2AndEs3() {
+        val helperMarker = "vec3 sampleShadedScene(vec2 uv)"
+        val karisMarker = "float karisWeight(vec3 c)"
+        val dofBranchMarker = "else if (uPassMode == 3 || uPassMode == 4)"
+        val ssaoBranchMarker = "} else if (uPassMode == 6)"
+        val ssrBranchMarker = "} else if (uPassMode == 8)"
+        val compositeMarker = "} else {"
+
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val texFn = if (useEs3) "texture" else "texture2D"
+            val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+
+            val helperStart = fs.indexOf(helperMarker)
+            val helperEnd = fs.indexOf(karisMarker, startIndex = helperStart)
+            assertTrue("$label POST_BLOOM must define $helperMarker", helperStart >= 0 && helperEnd > helperStart)
+            val helperBody = fs.substring(helperStart, helperEnd)
+
+            assertTrue("$label sampleShadedScene must decode uSceneTex", "decodeSceneInput($texFn(uSceneTex, uv).rgb)" in helperBody)
+            assertTrue("$label sampleShadedScene must guard uSsaoTex behind uSsaoEnabled", "uSsaoEnabled > 0.5" in helperBody)
+            assertTrue("$label sampleShadedScene must sample uSsaoTex", "$texFn(uSsaoTex, uv).r" in helperBody)
+            assertTrue("$label sampleShadedScene must guard uSsrTex behind uSsrEnabled", "uSsrEnabled > 0.5" in helperBody)
+            assertTrue("$label sampleShadedScene must sample uSsrTex", "$texFn(uSsrTex, uv)" in helperBody)
+            assertTrue("$label sampleShadedScene must handle HDR SSR target", "uSsrHdrTarget > 0.5" in helperBody)
+            assertTrue("$label sampleShadedScene must handle SDR SSR fallback target", "else if (ssr.a > 1e-4)" in helperBody)
+
+            val dofStart = fs.indexOf(dofBranchMarker)
+            val dofEnd = fs.indexOf(ssaoBranchMarker, startIndex = dofStart)
+            assertTrue("$label POST_BLOOM must contain DoF blur branch", dofStart >= 0 && dofEnd > dofStart)
+            val dofBranch = fs.substring(dofStart, dofEnd)
+
+            assertEquals(
+                "$label DoF Pass 3 must invoke sampleShadedScene once per tap (center + 4 taps)",
+                5,
+                Regex("""\bsampleShadedScene\(""").findAll(dofBranch).count(),
+            )
+            assertEquals(
+                "$label DoF Pass 4 must still read pre-shaded dofTexA directly from uSceneTex on all 5 taps",
+                5,
+                Regex("""\b${Regex.escape(texFn)}\(uSceneTex,""").findAll(dofBranch).count(),
+            )
+            assertEquals(
+                "$label DoF blur branch must preserve exactly 5 uDepthTex fetches",
+                5,
+                Regex("""\b${Regex.escape(texFn)}\(uDepthTex,""").findAll(dofBranch).count(),
+            )
+
+            val ssrStart = fs.indexOf(ssrBranchMarker)
+            val compositeStart = fs.indexOf(compositeMarker, startIndex = ssrStart)
+            assertTrue("$label POST_BLOOM must contain composite branch", ssrStart >= 0 && compositeStart > ssrStart)
+            val compositeBranch = fs.substring(compositeStart)
+
+            assertTrue(
+                "$label composite branch must initialize sceneCol via sampleShadedScene(vUv)",
+                "vec3 sceneCol = sampleShadedScene(vUv);" in compositeBranch,
+            )
+            assertFalse(
+                "$label composite branch must not duplicate uSsaoTex sampling outside sampleShadedScene",
+                "uSsaoTex" in compositeBranch,
+            )
+            assertFalse(
+                "$label composite branch must not duplicate uSsrTex sampling outside sampleShadedScene",
+                "uSsrTex" in compositeBranch,
+            )
+            assertFalse(
+                "$label POST_BLOOM must remain portable with no #extension directives",
+                "#extension" in fs,
+            )
+            assertEquals(
+                "$label POST_BLOOM fragment shader must have balanced braces",
+                fs.count { it == '{' },
+                fs.count { it == '}' },
+            )
+        }
+    }
 }

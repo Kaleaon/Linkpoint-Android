@@ -14,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -24,6 +23,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
@@ -35,7 +35,18 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+
+/**
+ * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
+ * dialog card does not fall through to the backdrop dismiss scrim, without creating a focusable
+ * D-pad or keyboard stop.
+ */
+fun Modifier.consumeModalSurfaceTaps(): Modifier = pointerInput(Unit) {
+    // ui-audio-quiet: consumes interior modal surface taps without dismissing or triggering action
+    detectTapGestures { /* consume taps inside modal surface */ }
+}
 
 /**
  * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,
@@ -97,6 +108,7 @@ fun AccessibleModalOverlayHost(
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
 
+    // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
@@ -127,15 +139,23 @@ fun AccessibleModalOverlayHost(
                     focusKey = focusKey,
                 )
 
-                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                val imeVisible = rememberImeVisible()
+                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !imeVisible
+                val overlayView = LocalView.current
                 Box(
                     modifier = modifier
                         .fillMaxSize()
-                        .imePadding()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
+                        // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = overlayView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()
@@ -155,6 +175,7 @@ fun AccessibleModalOverlayHost(
                             .fillMaxSize()
                             .background(scrimColor)
                             .pointerInput(Unit) {
+                                // ui-audio-quiet: modal backdrop scrim dismisses via host onDismissRequest audio path
                                 detectTapGestures {
                                     if (currentCanDismiss) {
                                         handleDismiss()
@@ -176,7 +197,14 @@ fun AccessibleModalOverlayHost(
                                     paneContentAlignment = contentAlignment,
                                     fillWindowWhenUnconstrained = true,
                                 ) { _ ->
-                                    content(headerFocusRequester, handleDismiss)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .imePadding(),
+                                        contentAlignment = contentAlignment,
+                                    ) {
+                                        content(headerFocusRequester, handleDismiss)
+                                    }
                                 }
                             }
                             ModalSoftKeyBar(applySystemBarPadding = true)
@@ -186,7 +214,14 @@ fun AccessibleModalOverlayHost(
                             paneContentAlignment = contentAlignment,
                             fillWindowWhenUnconstrained = true,
                         ) { _ ->
-                            content(headerFocusRequester, handleDismiss)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .imePadding(),
+                                contentAlignment = contentAlignment,
+                            ) {
+                                content(headerFocusRequester, handleDismiss)
+                            }
                         }
                     }
                 }

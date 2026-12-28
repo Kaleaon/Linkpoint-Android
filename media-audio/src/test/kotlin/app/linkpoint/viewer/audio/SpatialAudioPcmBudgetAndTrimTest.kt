@@ -513,6 +513,676 @@ class SpatialAudioPcmBudgetAndTrimTest {
         }
     }
 
+    @Test
+    fun `AndroidSpatialAudioEngine mixBlock releases lock during PCM accumulation so updateSpatial trimMemory and stopVoice do not block`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-offlock-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            try {
+                val id1 = UUID.randomUUID()
+                val ogg1 = File(tempDir, "$id1.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[ogg1.absolutePath] = ShortArray(2_048) { 4_000 }
+
+                val id2 = UUID.randomUUID()
+                val ogg2 = File(tempDir, "$id2.ogg").apply { writeBytes(byteArrayOf(2)) }
+                decodedByPath[ogg2.absolutePath] = ShortArray(2_048) { 2_000 }
+
+                val idleId = UUID.randomUUID()
+                val idleOgg = File(tempDir, "$idleId.ogg").apply { writeBytes(byteArrayOf(3)) }
+                decodedByPath[idleOgg.absolutePath] = ShortArray(2_048) { 1_000 }
+
+                assertTrue(engine.startVoice(channel = 1, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 2, soundId = id2, oggFile = ogg2, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 3, soundId = idleId, oggFile = idleOgg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+                engine.stopVoice(channel = 3)
+                assertTrue(engine.isPcmCached(idleId))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                // While mixBlock is paused mid-accumulation, caller operations must complete without blocking.
+                val updatedSpatial = ChannelSpatialState(
+                    worldPosition = Vec3.ZERO,
+                    relativeRight = -2f,
+                    relativeForward = 0f,
+                    relativeUp = 0f,
+                    distanceMeters = 2f,
+                    attenuation = 0f,
+                )
+                val callerDone = CountDownLatch(1)
+                val callerThread = Thread {
+                    engine.updateSpatial(channel = 1, spatial = updatedSpatial)
+                    engine.trimMemory(aggressive = true)
+                    engine.stopVoice(channel = 2)
+                    callerDone.countDown()
+                }
+                callerThread.start()
+                assertTrue(
+                    "updateSpatial, trimMemory, and stopVoice must not block while mixBlock is accumulating PCM",
+                    callerDone.await(3, TimeUnit.SECONDS),
+                )
+
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                callerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, mixResult.get())
+                assertEquals(1, engine.activeVoiceCount)
+                assertFalse("Idle PCM cache entry should have been evicted by concurrent trimMemory", engine.isPcmCached(idleId))
+
+                // Next mixBlock must observe the updated zero-attenuation gains on channel 1.
+                val nextMix = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, engine.mixBlock(nextMix))
+                assertTrue("Updated zero-attenuation gains must silence channel 1 on next block", nextMix.all { it == 0f })
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine replacing channel during off-lock mix preserves new voice and skips stale onVoiceFinished`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-replace-race-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            engine.setOnVoiceFinished { ch -> finishedChannels += ch }
+            try {
+                val oldId = UUID.randomUUID()
+                val oldOgg = File(tempDir, "$oldId.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[oldOgg.absolutePath] = ShortArray(128) { 1_000 }
+
+                val newId = UUID.randomUUID()
+                val newOgg = File(tempDir, "$newId.ogg").apply { writeBytes(byteArrayOf(2)) }
+                decodedByPath[newOgg.absolutePath] = ShortArray(2_048) { 10_000 }
+
+                assertTrue(engine.startVoice(channel = 1, soundId = oldId, oggFile = oldOgg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                // Replace channel 1 while the old short voice is mid-mix and about to finish.
+                engine.stopVoice(channel = 1)
+                assertTrue(engine.startVoice(channel = 1, soundId = newId, oggFile = newOgg, loop = true, initialSpatial = DEFAULT_SPATIAL))
+
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, mixResult.get())
+
+                assertTrue("Stale onVoiceFinished callback must not fire for replaced channel", finishedChannels.isEmpty())
+                assertEquals("Replacement voice must remain active", 1, engine.activeVoiceCount)
+
+                // Verify the replacement voice (amplitude 10_000) renders on the next block.
+                val nextMix = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, engine.mixBlock(nextMix))
+                val expectedGains = FloatArray(Spatial51Panning.CHANNEL_COUNT)
+                Spatial51Panning.computeGains(DEFAULT_SPATIAL, expectedGains)
+                assertEquals(10_000f * expectedGains[Spatial51Panning.CH_FR], nextMix[Spatial51Panning.CH_FR], 1e-2f)
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine concurrent release during off-lock mix suppresses onVoiceFinished callbacks`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-release-race-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            engine.setOnVoiceFinished { ch -> finishedChannels += ch }
+            try {
+                val id = UUID.randomUUID()
+                val ogg = File(tempDir, "$id.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[ogg.absolutePath] = ShortArray(128) { 1_000 }
+                assertTrue(engine.startVoice(channel = 1, soundId = id, oggFile = ogg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                engine.release()
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.RELEASED, mixResult.get())
+                assertTrue("onVoiceFinished must not fire after release()", finishedChannels.isEmpty())
+                assertEquals(0, engine.activeVoiceCount)
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSoundBackend scales legacy SoundPool maxSamplesLimit with PCM budget and enforces it on load`() {
+        assertEquals(1, AndroidSoundBackend.computeMaxSamplesLimit(0L))
+        assertEquals(1, AndroidSoundBackend.computeMaxSamplesLimit(1024L))
+        assertEquals(1, AndroidSoundBackend.computeMaxSamplesLimit(AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES - 1L))
+        assertEquals(
+            4,
+            AndroidSoundBackend.computeMaxSamplesLimit(4L * MIB),
+        )
+        assertEquals(
+            27,
+            AndroidSoundBackend.computeMaxSamplesLimit(24L * MIB),
+        )
+        assertEquals(
+            AndroidSoundBackend.MAX_SAMPLES,
+            AndroidSoundBackend.computeMaxSamplesLimit(64L * MIB),
+        )
+
+        val budgetForThree = AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES * 3L
+        val harness = createLegacyPoolBackend(maxPcmCacheBytes = budgetForThree)
+        try {
+            assertEquals(3, harness.backend.maxSamplesLimit)
+
+            val ids = List(5) { UUID.randomUUID() }
+            val files = ids.map { id -> harness.stageOgg(id) }
+            ids.forEachIndexed { idx, id ->
+                harness.backend.play(channel = idx + 1, soundId = id, loop = false, left = 0.5f, right = 0.5f)
+                harness.drain()
+                harness.backend.stop(channel = idx + 1)
+                harness.drain()
+                assertTrue(
+                    "Loaded SoundPool samples (${harness.backend.cachedSampleCount}) must not exceed maxSamplesLimit (${harness.backend.maxSamplesLimit})",
+                    harness.backend.cachedSampleCount <= 3,
+                )
+            }
+
+            assertEquals(3, harness.backend.cachedSampleCount)
+            assertFalse("Oldest idle sample must be evicted on load overflow", harness.backend.isSampleCached(ids[0]))
+            assertFalse("Second oldest idle sample must be evicted on load overflow", harness.backend.isSampleCached(ids[1]))
+            assertTrue("Newest 3 samples must remain cached", harness.backend.isSampleCached(ids[2]))
+            assertTrue("Newest 3 samples must remain cached", harness.backend.isSampleCached(ids[3]))
+            assertTrue("Newest 3 samples must remain cached", harness.backend.isSampleCached(ids[4]))
+
+            val expectedUnloads = listOf(
+                harness.pool.sampleIdFor(ids[0]),
+                harness.pool.sampleIdFor(ids[1]),
+            )
+            assertEquals(expectedUnloads, harness.pool.unloadedSampleIds.toList())
+            assertFalse("Load-overflow eviction should delete oldest staged .ogg", files[0].exists())
+            assertFalse("Load-overflow eviction should delete second oldest staged .ogg", files[1].exists())
+            assertTrue("Retained staged .ogg files must remain on disk", files[2].isFile)
+            assertTrue("Retained staged .ogg files must remain on disk", files[3].isFile)
+            assertTrue("Retained staged .ogg files must remain on disk", files[4].isFile)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `AndroidSoundBackend updateCacheLimits shrinks maxSamplesLimit and unloads excess idle SoundPool samples off-lock without deleting staged files`() {
+        val unloadEntered = CountDownLatch(1)
+        val allowUnloadFinish = CountDownLatch(1)
+        val blockNextUnload = AtomicBoolean(false)
+
+        val harness = createLegacyPoolBackend(
+            maxPcmCacheBytes = AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES * 6L,
+            onUnload = {
+                if (blockNextUnload.compareAndSet(true, false)) {
+                    unloadEntered.countDown()
+                    val _ = allowUnloadFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            assertEquals(6, harness.backend.maxSamplesLimit)
+
+            // Keep 1 active looping sample (oldest in LRU) + 4 idle samples.
+            val activeId = UUID.randomUUID()
+            val activeFile = harness.stageOgg(activeId)
+            harness.backend.play(channel = 1, soundId = activeId, loop = true, left = 0.5f, right = 0.5f)
+            harness.drain()
+
+            val idleIds = List(4) { UUID.randomUUID() }
+            val idleFiles = idleIds.mapIndexed { idx, id ->
+                val f = harness.stageOgg(id)
+                harness.backend.play(channel = idx + 2, soundId = id, loop = false, left = 0.5f, right = 0.5f)
+                harness.drain()
+                harness.backend.stop(channel = idx + 2)
+                harness.drain()
+                f
+            }
+
+            assertEquals(5, harness.backend.cachedSampleCount)
+            assertTrue(harness.pool.unloadedSampleIds.isEmpty())
+
+            // Shrink budget to allow 2 samples: should evict the 3 oldest idle samples (keeping activeId + newest idle).
+            blockNextUnload.set(true)
+            harness.backend.updateCacheLimits(AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES * 2L)
+            assertEquals(2, harness.backend.maxSamplesLimit)
+            assertTrue("Expected PoolHandle.unload to run asynchronously on callbackScheduler", unloadEntered.await(3, TimeUnit.SECONDS))
+
+            // Verify AndroidSoundBackend.lock is NOT held while PoolHandle.unload executes.
+            val lockFreeCheck = CountDownLatch(1)
+            val probeThread = Thread {
+                val _ = harness.backend.cachedSampleCount
+                lockFreeCheck.countDown()
+            }
+            probeThread.start()
+            assertTrue(
+                "AndroidSoundBackend.lock must not be held while PoolHandle.unload executes",
+                lockFreeCheck.await(3, TimeUnit.SECONDS),
+            )
+
+            allowUnloadFinish.countDown()
+            probeThread.join(3_000L)
+            harness.drain()
+
+            assertEquals(2, harness.backend.cachedSampleCount)
+            assertTrue("Active playing sample must remain cached", harness.backend.isSampleCached(activeId))
+            assertFalse("Oldest idle sample must be evicted", harness.backend.isSampleCached(idleIds[0]))
+            assertFalse("Second oldest idle sample must be evicted", harness.backend.isSampleCached(idleIds[1]))
+            assertFalse("Third oldest idle sample must be evicted", harness.backend.isSampleCached(idleIds[2]))
+            assertTrue("Newest idle sample must remain cached", harness.backend.isSampleCached(idleIds[3]))
+
+            val expectedUnloads = listOf(
+                harness.pool.sampleIdFor(idleIds[0]),
+                harness.pool.sampleIdFor(idleIds[1]),
+                harness.pool.sampleIdFor(idleIds[2]),
+            )
+            assertEquals(expectedUnloads, harness.pool.unloadedSampleIds.toList())
+            assertTrue("Active channel must not be stopped by updateCacheLimits", harness.pool.stoppedStreams.none { it == harness.pool.streamFor(activeId) })
+
+            // Staged .ogg files must remain on disk after updateCacheLimits eviction.
+            assertTrue("Active staged .ogg must remain on disk", activeFile.isFile)
+            for (f in idleFiles) {
+                assertTrue("Evicted staged .ogg ${f.name} must remain on disk after updateCacheLimits", f.isFile)
+            }
+        } finally {
+            allowUnloadFinish.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `AndroidSoundBackend trimMemory evicts idle SoundPool samples on normal and aggressive trims while preserving active samples and staged files`() {
+        val unloadEntered = CountDownLatch(1)
+        val allowUnloadFinish = CountDownLatch(1)
+        val blockNextUnload = AtomicBoolean(false)
+
+        val harness = createLegacyPoolBackend(
+            maxPcmCacheBytes = AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES * 8L,
+            onUnload = {
+                if (blockNextUnload.compareAndSet(true, false)) {
+                    unloadEntered.countDown()
+                    val _ = allowUnloadFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            assertEquals(8, harness.backend.maxSamplesLimit)
+
+            // Active looping sound (oldest in LRU order) + 4 idle sounds -> 5 cached samples.
+            val activeId = UUID.randomUUID()
+            val activeFile = harness.stageOgg(activeId)
+            harness.backend.play(channel = 1, soundId = activeId, loop = true, left = 0.5f, right = 0.5f)
+            harness.drain()
+
+            val idleIds = List(4) { UUID.randomUUID() }
+            val idleFiles = idleIds.mapIndexed { idx, id ->
+                val f = harness.stageOgg(id)
+                harness.backend.play(channel = idx + 2, soundId = id, loop = false, left = 0.5f, right = 0.5f)
+                harness.drain()
+                harness.backend.stop(channel = idx + 2)
+                harness.drain()
+                f
+            }
+
+            assertEquals(5, harness.backend.cachedSampleCount)
+            assertTrue(harness.pool.unloadedSampleIds.isEmpty())
+
+            // Normal trim: target = min(5 / 2, 8 / 2) = 2 -> evicts 3 oldest idle samples, leaving activeId + idleIds[3].
+            blockNextUnload.set(true)
+            harness.backend.trimMemory(aggressive = false)
+            assertTrue("Expected PoolHandle.unload to run asynchronously on callbackScheduler", unloadEntered.await(3, TimeUnit.SECONDS))
+
+            val lockFreeCheck = CountDownLatch(1)
+            val probeThread = Thread {
+                val _ = harness.backend.cachedSampleCount
+                lockFreeCheck.countDown()
+            }
+            probeThread.start()
+            assertTrue(
+                "AndroidSoundBackend.lock must not be held during trimMemory PoolHandle.unload",
+                lockFreeCheck.await(3, TimeUnit.SECONDS),
+            )
+
+            allowUnloadFinish.countDown()
+            probeThread.join(3_000L)
+            harness.drain()
+
+            assertEquals(2, harness.backend.cachedSampleCount)
+            assertTrue("Active playing sample must survive normal trim", harness.backend.isSampleCached(activeId))
+            assertFalse("Oldest idle sample must be evicted on normal trim", harness.backend.isSampleCached(idleIds[0]))
+            assertFalse("Second oldest idle sample must be evicted on normal trim", harness.backend.isSampleCached(idleIds[1]))
+            assertFalse("Third oldest idle sample must be evicted on normal trim", harness.backend.isSampleCached(idleIds[2]))
+            assertTrue("Newest idle sample must survive normal trim", harness.backend.isSampleCached(idleIds[3]))
+
+            // Aggressive trim: evicts remaining idle sample (idleIds[3]) while keeping activeId intact.
+            harness.backend.trimMemory(aggressive = true)
+            harness.drain()
+
+            assertEquals(1, harness.backend.cachedSampleCount)
+            assertTrue("Active playing sample must survive aggressive trim", harness.backend.isSampleCached(activeId))
+            for (idleId in idleIds) {
+                assertFalse("Idle sample $idleId must be evicted on aggressive trim", harness.backend.isSampleCached(idleId))
+            }
+            assertEquals(
+                idleIds.map { harness.pool.sampleIdFor(it) },
+                harness.pool.unloadedSampleIds.toList(),
+            )
+            assertTrue("Active channel must not be stopped by trimMemory", harness.pool.stoppedStreams.none { it == harness.pool.streamFor(activeId) })
+
+            // Staged .ogg files must remain on disk so evicted sounds reload cleanly on replay.
+            assertTrue("Active staged .ogg must remain on disk", activeFile.isFile)
+            for (f in idleFiles) {
+                assertTrue("Idle staged .ogg ${f.name} must remain on disk after trimMemory", f.isFile)
+            }
+
+            // Replaying an evicted idle sound reloads cleanly from the preserved staged .ogg file.
+            val loadsBeforeReplay = harness.pool.loadCount.get()
+            harness.backend.play(channel = 9, soundId = idleIds[0], loop = false, left = 0.5f, right = 0.5f)
+            harness.drain()
+            assertTrue("Evicted sample must reload cleanly on replay", harness.pool.loadCount.get() > loadsBeforeReplay)
+            assertTrue("Reloaded sample must be cached again", harness.backend.isSampleCached(idleIds[0]))
+        } finally {
+            allowUnloadFinish.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `AndroidSoundBackend aggressive trimMemory and updateCacheLimits preserve in-flight staging SoundPool samples`() {
+        val stagingId = UUID.randomUUID()
+        val idleId = UUID.randomUUID()
+        val loadStarted = CountDownLatch(1)
+        val allowLoadFinish = CountDownLatch(1)
+
+        val harness = createLegacyPoolBackend(
+            maxPcmCacheBytes = AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES * 4L,
+            onLoad = { path, _ ->
+                if (path.endsWith("$stagingId.ogg")) {
+                    loadStarted.countDown()
+                    val _ = allowLoadFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            val idleFile = harness.stageOgg(idleId)
+            val stagingFile = harness.stageOgg(stagingId)
+
+            // Load and stop idleId so it sits in samples as an idle entry.
+            harness.backend.play(channel = 1, soundId = idleId, loop = false, left = 0.5f, right = 0.5f)
+            harness.drain()
+            harness.backend.stop(channel = 1)
+            harness.drain()
+            assertTrue(harness.backend.isSampleCached(idleId))
+
+            // Start loading stagingId; pause inside PoolHandle.load() so stagingId is in stagingSamples.
+            harness.backend.play(channel = 2, soundId = stagingId, loop = false, left = 0.5f, right = 0.5f)
+            assertTrue("Expected SoundPool.load to enter for stagingId", loadStarted.await(3, TimeUnit.SECONDS))
+            // Stop channel 2 so only stagingSamples protects stagingId.
+            harness.backend.stop(channel = 2)
+
+            // Trigger both updateCacheLimits and aggressive trimMemory while stagingId is in flight.
+            harness.backend.updateCacheLimits(AndroidSoundBackend.SOUNDPOOL_MAX_PCM_BYTES)
+            harness.backend.trimMemory(aggressive = true)
+
+            // Release the paused load and drain queued async unloads.
+            allowLoadFinish.countDown()
+            harness.drain()
+
+            assertFalse("Idle sample must have been evicted", harness.backend.isSampleCached(idleId))
+            assertTrue("In-flight staging sample must complete loading and remain cached", harness.backend.isSampleCached(stagingId))
+            assertEquals(listOf(harness.pool.sampleIdFor(idleId)), harness.pool.unloadedSampleIds.toList())
+            assertTrue("Idle staged .ogg must remain on disk", idleFile.isFile)
+            assertTrue("Staging .ogg must remain on disk", stagingFile.isFile)
+        } finally {
+            allowLoadFinish.countDown()
+            harness.close()
+        }
+    }
+
+    private class FakeLegacyPool(
+        private val onLoad: ((path: String, sampleId: Int) -> Unit)? = null,
+        private val onUnload: ((sampleId: Int) -> Unit)? = null,
+    ) : AndroidSoundBackend.PoolHandle {
+        private val nextSampleId = AtomicInteger(1)
+        private val nextStreamId = AtomicInteger(100)
+        private val sampleIdsByUuid = HashMap<UUID, Int>()
+        private val streamIdsBySampleId = HashMap<Int, Int>()
+        private var loadCompleteListener: ((sampleId: Int, status: Int) -> Unit)? = null
+
+        val loadCount = AtomicInteger(0)
+        val unloadedSampleIds = CopyOnWriteArrayList<Int>()
+        val stoppedStreams = CopyOnWriteArrayList<Int>()
+
+        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+            loadCompleteListener = listener
+        }
+
+        override fun load(path: String): Int {
+            val id = nextSampleId.getAndIncrement()
+            loadCount.incrementAndGet()
+            val uuid = runCatching { UUID.fromString(File(path).name.removeSuffix(".ogg")) }.getOrNull()
+            if (uuid != null) {
+                synchronized(sampleIdsByUuid) {
+                    sampleIdsByUuid[uuid] = id
+                }
+            }
+            onLoad?.invoke(path, id)
+            loadCompleteListener?.invoke(id, 0)
+            return id
+        }
+
+        override fun unload(sampleId: Int) {
+            onUnload?.invoke(sampleId)
+            unloadedSampleIds += sampleId
+        }
+
+        override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int {
+            val streamId = nextStreamId.getAndIncrement()
+            synchronized(streamIdsBySampleId) {
+                streamIdsBySampleId[sampleId] = streamId
+            }
+            return streamId
+        }
+
+        override fun setVolume(streamId: Int, left: Float, right: Float) = Unit
+
+        override fun stop(streamId: Int) {
+            stoppedStreams += streamId
+        }
+
+        override fun release() = Unit
+
+        fun sampleIdFor(soundId: UUID): Int = synchronized(sampleIdsByUuid) {
+            requireNotNull(sampleIdsByUuid[soundId]) { "No sampleId recorded for $soundId" }
+        }
+
+        fun streamFor(soundId: UUID): Int {
+            val sampleId = sampleIdFor(soundId)
+            return synchronized(streamIdsBySampleId) {
+                requireNotNull(streamIdsBySampleId[sampleId]) { "No streamId recorded for $soundId" }
+            }
+        }
+    }
+
+    private class LegacyPoolBackendHarness(
+        val backend: AndroidSoundBackend,
+        val pool: FakeLegacyPool,
+        private val dir: File,
+        private val scope: CoroutineScope,
+        private val ioExecutor: ExecutorService,
+        private val callbackExecutor: ExecutorService,
+    ) {
+        fun stageOgg(soundId: UUID): File = File(dir, "$soundId.ogg").apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        }
+
+        fun drain() {
+            // Drain ioExecutor -> callbackExecutor -> ioExecutor (for any follow-up conditional deletes).
+            repeat(2) {
+                val ioLatch = CountDownLatch(1)
+                ioExecutor.execute { ioLatch.countDown() }
+                assertTrue("Timed out draining ioExecutor", ioLatch.await(5, TimeUnit.SECONDS))
+
+                val cbLatch = CountDownLatch(1)
+                callbackExecutor.execute { cbLatch.countDown() }
+                assertTrue("Timed out draining callbackExecutor", cbLatch.await(5, TimeUnit.SECONDS))
+            }
+        }
+
+        fun close() {
+            backend.release()
+            val _ = runCatching { ioExecutor.awaitTermination(5, TimeUnit.SECONDS) }
+            callbackExecutor.shutdown()
+            val _ = runCatching { callbackExecutor.awaitTermination(5, TimeUnit.SECONDS) }
+            scope.cancel()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    private fun createLegacyPoolBackend(
+        maxPcmCacheBytes: Long,
+        onLoad: ((path: String, sampleId: Int) -> Unit)? = null,
+        onUnload: ((sampleId: Int) -> Unit)? = null,
+    ): LegacyPoolBackendHarness {
+        val dir = Files.createTempDirectory("sound-backend-legacy-pool-test").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val dummyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val sounds = SoundFetcher(
+            http = dummyHttp,
+            scope = scope,
+            capability = { "https://example.invalid/asset" },
+        )
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "LegacyPoolTestIo").apply { isDaemon = true }
+        }
+        val callbackExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "LegacyPoolTestCb").apply { isDaemon = true }
+        }
+        val scheduler = object : AndroidSoundBackend.CallbackScheduler {
+            override fun post(action: Runnable) {
+                if (!callbackExecutor.isShutdown) {
+                    val _ = runCatching { callbackExecutor.execute(action) }
+                }
+            }
+
+            override fun postDelayed(action: Runnable, delayMs: Long) = Unit
+            override fun removeCallbacks(action: Runnable) = Unit
+            override fun shutdown() = Unit
+        }
+        val pool = FakeLegacyPool(onLoad = onLoad, onUnload = onUnload)
+        val fakePlayer = object : AndroidSoundBackend.PlayerHandle {
+            override fun setDataSource(path: String) = Unit
+            override fun setLooping(loop: Boolean) = Unit
+            override fun setVolume(left: Float, right: Float) = Unit
+            override fun setOnPreparedListener(listener: () -> Unit) = Unit
+            override fun setOnCompletionListener(listener: () -> Unit) = Unit
+            override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) = Unit
+            override fun prepareAsync() = Unit
+            override fun start() = Unit
+            override fun stopResetRelease() = Unit
+        }
+        val backend = AndroidSoundBackend(
+            dir = dir,
+            sounds = sounds,
+            poolFactory = { pool },
+            playerFactory = { fakePlayer },
+            callbackScheduler = scheduler,
+            ioExecutor = ioExecutor,
+            shutdownIoExecutorOnRelease = true,
+            maxPcmCacheBytes = maxPcmCacheBytes,
+        )
+        return LegacyPoolBackendHarness(backend, pool, dir, scope, ioExecutor, callbackExecutor)
+    }
+
     private class MinimalBackendHarness(
         val backend: AndroidSoundBackend,
         private val dir: File,

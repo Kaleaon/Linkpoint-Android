@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "0833079a63d3841d293f26b50f506d808521392e",
+    "timestampUtc": "2026-12-26T21:30:00Z",
+    "deviceProfile": "panther-api34",
+    "gpuMode": "hardware_vulkan_gles"
+  },
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "8ee7ae15d95e8eb29054640b915662b3ce56907430c174c9d153fccbba838b30",
+    "tierFingerprints": {
+      "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
+    },
+    "pendingCalibration": {
+      "targetManifestSha256": "423871d1a026e429d9a3c64d1bdcd36a280fe6caee6b16a09fbe1040a75677d0",
+      "targetTierFingerprints": {
+        "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c"
+      },
+      "reason": "Pending measured physical-device PSS soak baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn geometry, mixed textureDimensions, and periodic terse updates."
+    }
+  },
+  "defaults": {
+    "softThresholdPct": 15.0,
+    "hardThresholdPct": 35.0,
+    "metricThresholds": {
+      "peakTotalPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      },
+      "peakNativeAndGraphicsPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      }
+    },
+    "minDeltaAbs": {
+      "peakTotalPssKb": 16384.0,
+      "peakNativeAndGraphicsPssKb": 16384.0,
+      "slopeKbPerCycle": 256.0,
+      "medianGrowthKb": 2048.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 32768.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 32768.0
+    }
+  },
+  "backends": {
+    "filament": {
+      "peakTotalPssKb": 465000.0,
+      "peakNativeAndGraphicsPssKb": 229376.0,
+      "slopeKbPerCycle": 512.0,
+      "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
+    },
+    "gles": {
+      "peakTotalPssKb": 445000.0,
+      "peakNativeAndGraphicsPssKb": 196608.0,
+      "slopeKbPerCycle": 512.0,
+      "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
+    }
+  }
+}

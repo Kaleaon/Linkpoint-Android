@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -41,7 +38,7 @@ class FastTimeoutViewerSessionFixtureTest {
 
     @Test
     fun productionDefaultsRemainUnchangedAndFixtureAppliesFastTimeoutsWithOverrides() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val prod = ViewerSession(noopHttp(), scope)
             assertEquals(3_000L, prod.udpLinkReplyTimeoutMs)
@@ -112,7 +109,7 @@ class FastTimeoutViewerSessionFixtureTest {
             start()
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = fastTestViewerSession(noopHttp(), scope)
         try {
             session.connect(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -252,7 +253,7 @@ class EstateTopObjectsComposeRobolectricTest {
     @Test
     fun compact360DpSheetChromeHasNoActionLabelOverflowAcrossAllDensitiesAt100And130PercentFontScale() {
         var activeProfile by mutableStateOf(DensityProfile.COMPACT)
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val layout = LayoutPacks.ALL.first { it.densityProfile == activeProfile }
@@ -275,6 +276,20 @@ class EstateTopObjectsComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun largeTypeKeepsCurrentSortCaptionReadable() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EstateTopObjectsSheetChromeContainer(width = 360.dp, fontScale = 2.0f)
+            }
+        }
+        val caption = composeRule.onNodeWithTag("estate_top_objects_caption")
+        val _ = caption.assertIsDisplayed()
+        assertButtonLabelHasNoVisualOverflow("Current sort at 2.0x", caption)
+        val _ = composeRule.onNodeWithTag("estate_top_objects_sort_btn").assertHeightIsAtLeast(48.dp)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -23,7 +24,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -38,12 +38,7 @@ import java.util.UUID
  */
 class SceneCullingLodMaterialsFlexiBoundsTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun worldPrim(
         localId: Long,
@@ -171,7 +166,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertEquals(MeshLod.selectLodName(0f, radius, lodFactor), hudLod)
 
         // Verify source wiring in WorldRenderer and HudRenderer.
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.facesFor must accept optional lodOverride: String? = null",
             worldRendererSrc.contains("internal fun facesFor(o: SimObject, distance: Float, lodOverride: String? = null)"),
@@ -180,7 +175,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             "WorldRenderer.syncObjects must pass lodOverride = meshLod into facesFor",
             worldRendererSrc.contains("facesFor(o, dist, lodOverride = meshLod)"),
         )
-        val hudRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
+        val hudRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "HudRenderer must keep its existing facesFor(p.obj, 0f) call",
             hudRendererSrc.contains("host.facesFor(p.obj, 0f)"),
@@ -339,9 +334,9 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertTrue(retired.isEmpty())
 
         // Verify source wiring in Materials and WorldRenderer.
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("Materials must expose retireIsolated(isolationKey: Long)", materialsSrc.contains("fun retireIsolated(isolationKey: Long)"))
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.destroyDrawn must retire isolated materials",
             worldRendererSrc.contains("materials.retireIsolated(d.isolatedMaterialKey)"),
@@ -393,9 +388,24 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             )
         }
 
-        val merged = mergeFlexiFaceBounds(deformedBoxes)
-        assertNotNull(merged)
-        val mergedCenter = merged!!.center
+        var unionMinX = Float.MAX_VALUE
+        var unionMinY = Float.MAX_VALUE
+        var unionMinZ = Float.MAX_VALUE
+        var unionMaxX = -Float.MAX_VALUE
+        var unionMaxY = -Float.MAX_VALUE
+        var unionMaxZ = -Float.MAX_VALUE
+        for (box in deformedBoxes) {
+            val c = box.center
+            val h = box.halfExtent
+            unionMinX = minOf(unionMinX, c[0] - h[0])
+            unionMinY = minOf(unionMinY, c[1] - h[1])
+            unionMinZ = minOf(unionMinZ, c[2] - h[2])
+            unionMaxX = maxOf(unionMaxX, c[0] + h[0])
+            unionMaxY = maxOf(unionMaxY, c[1] + h[1])
+            unionMaxZ = maxOf(unionMaxZ, c[2] + h[2])
+        }
+        val merged = buildClampedFlexiAabb(unionMinX, unionMinY, unionMinZ, unionMaxX, unionMaxY, unionMaxZ)
+        val mergedCenter = merged.center
         val mergedHalf = merged.halfExtent
         val mergedMinX = mergedCenter[0] - mergedHalf[0]
         val mergedMinY = mergedCenter[1] - mergedHalf[1]
@@ -416,18 +426,15 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         }
 
         // Degenerate zero-thickness face bounds must clamp half-extents to >= 1e-3f.
-        val flatBox = Box(2f, 3f, 4f, 0f, 1e-5f, 0f)
-        val clamped = mergeFlexiFaceBounds(listOf(null, flatBox))
-        assertNotNull(clamped)
-        assertEquals(2f, clamped!!.center[0], 1e-6f)
+        val clamped = buildClampedFlexiAabb(2f, 3f - 1e-5f, 4f, 2f, 3f + 1e-5f, 4f)
+        assertEquals(2f, clamped.center[0], 1e-6f)
         assertEquals(3f, clamped.center[1], 1e-6f)
         assertEquals(4f, clamped.center[2], 1e-6f)
         assertTrue(clamped.halfExtent[0] >= 1e-3f)
         assertTrue(clamped.halfExtent[1] >= 1e-3f)
         assertTrue(clamped.halfExtent[2] >= 1e-3f)
-        assertNull(mergeFlexiFaceBounds(listOf(null)))
 
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.stepDynamicEffects must update Filament AABB for deformed flexi prims",
             worldRendererSrc.contains("rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))"),

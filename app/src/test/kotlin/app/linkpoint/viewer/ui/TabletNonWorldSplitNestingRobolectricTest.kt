@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,18 +13,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -35,15 +45,21 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,6 +88,12 @@ class TabletNonWorldSplitNestingRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun setSessionAgentId(session: ViewerSession, agentId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, agentId)
     }
 
     private fun advanceFrames(count: Int = 6) {
@@ -480,5 +502,572 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_inspector_inventory").assertDoesNotExist()
+    }
+
+    @Test
+    fun customThemeStudioSection_staysSingleColumnInNarrowBookPaneAndActiveHostSplit() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+        var renderNarrowBookPane by mutableStateOf(true)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 412, top = 0, right = 428, bottom = 800),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            if (renderNarrowBookPane) {
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 840f, heightDp = 800f, posture = bookPosture),
+                    LocalAdaptiveSheetSpec provides AdaptiveSheetSpec(
+                        presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                        maxWidth = 412.dp,
+                        twoColumn = true,
+                    ),
+                    LocalDecorativeMotionAllowed provides false,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        Box(Modifier.width(412.dp)) {
+                            CustomThemeStudioTabContent(
+                                draftTheme = CustomTheme(name = "Book Test", colors = emptyMap()),
+                                fallbackColors = emptyMap(),
+                                contrastWarnings = emptyList(),
+                                errorMessage = null,
+                                statusMessage = null,
+                                onDismissError = {},
+                                onRenameTheme = {},
+                                onSelectToken = {},
+                            )
+                        }
+                    }
+                }
+            } else {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.MORE,
+                    sidePaneVisible = sidePaneVisible,
+                    selectionState = selectionState,
+                ) {
+                    CustomThemeStudioTabContent(
+                        draftTheme = CustomTheme(name = "Host Split Test", colors = emptyMap()),
+                        fallbackColors = emptyMap(),
+                        contrastWarnings = emptyList(),
+                        errorMessage = null,
+                        statusMessage = null,
+                        onDismissError = {},
+                        onRenameTheme = {},
+                        onSelectToken = {},
+                    )
+                }
+            }
+        }
+        advanceFrames()
+
+        // Narrow BOOK half-pane (< 600dp) stays single-column even when adaptiveSpec.twoColumn == true.
+        composeRule.onNodeWithTag("theme_studio_two_column_layout").assertDoesNotExist()
+
+        // Inside an active NonWorldSplitHost primary pane on a 1280x800 tablet, stays single-column.
+        composeRule.runOnUiThread { renderNarrowBookPane = false }
+        advanceFrames()
+        composeRule.onNodeWithTag("theme_studio_two_column_layout").assertDoesNotExist()
+
+        // Collapsing the host side pane restores the two-column Theme Studio layout.
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("theme_studio_two_column_layout").assertIsDisplayed()
+    }
+
+    @Test
+    fun inventorySplit_selectsNonWearableShowsPrimaryActionAndOpensViaButtonOrRetap() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val notecardId = UUID.fromString("20000000-0000-4000-8000-000000000802")
+        val landmarkId = UUID.fromString("20000000-0000-4000-8000-000000000803")
+        val shirtId = UUID.fromString("20000000-0000-4000-8000-000000000804")
+        val notecard = InventoryItem(
+            id = notecardId,
+            parentId = rootId,
+            name = "Welcome Guide",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Orientation note",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000802"),
+        )
+        val landmark = InventoryItem(
+            id = landmarkId,
+            parentId = rootId,
+            name = "Home Plaza",
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            invType = 3,
+            description = "Main arrival point",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000803"),
+        )
+        val shirt = InventoryItem(
+            id = shirtId,
+            parentId = rootId,
+            name = "Canvas Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Everyday shirt",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000804"),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = linkedMapOf(
+                    rootId to listOf(notecard, landmark, shirt),
+                ),
+                loaded = setOf(rootId),
+            ),
+        )
+        host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.INVENTORY,
+                sidePaneVisible = true,
+                selectionState = selectionState,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        // First tap selects the notecard and exposes the Read primary action without opening yet.
+        val _ = composeRule.onNodeWithText("Welcome Guide").performClick()
+        advanceFrames()
+        assertEquals(notecardId, selectionState.selectedInventoryItemId)
+        composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open")
+            .assertIsDisplayed()
+            .assertTextContains("Read", substring = true)
+
+        // Tapping the inspector primary action opens the notecard reader.
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertIsDisplayed()
+
+        // Close the reader, then re-tap the already-selected row to open it directly.
+        val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+        advanceFrames()
+        composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
+
+        val _ = composeRule.onNode(hasText("Welcome Guide") and hasClickAction()).performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+        advanceFrames()
+
+        // Selecting a landmark exposes Teleport and opens the landmark confirm dialog.
+        val _ = composeRule.onNodeWithText("Home Plaza").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open")
+            .assertIsDisplayed()
+            .assertTextContains("Teleport", substring = true)
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_landmark_confirm_dialog").assertIsDisplayed()
+
+        // Selecting a wearable keeps Wear primary and hides detail_inventory_action_open.
+        composeRule.runOnUiThread { selectionState.selectInventoryItem(shirt) }
+        advanceFrames()
+        composeRule.onNodeWithTag("detail_inventory_action_open").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsDisplayed()
+    }
+
+    @Test
+    fun chatDetailInspector_isolatesReplyDraftAcrossThreadSwitches() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val peerB = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.CHAT,
+                sidePaneVisible = true,
+                selectionState = selectionState,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+        advanceFrames()
+
+        composeRule.onNodeWithTag("detail_chat_reply_input")
+            .performTextInput("Private message for Alice")
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input")
+            .assertTextContains("Private message for Alice", substring = true)
+
+        // Switching to Local Chat clears/isolates the draft so it cannot leak into public chat.
+        composeRule.runOnUiThread { selectionState.selectChatThread(ChatDetailSelection.Local) }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+        // Switching to another IM peer also starts with a clean draft.
+        composeRule.runOnUiThread {
+            selectionState.selectChatThread(ChatDetailSelection.Im(peerB, "Bob Resident"))
+        }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun chatDetailInspector_rendersImConferenceAndGroupMessagesAndSwitchesCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000910")
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000911")
+        val confId = UUID.fromString("00000000-0000-4000-8000-000000000912")
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000000913")
+        val imSessionKey = Messages.imSessionId(selfId, peerA)
+        val prevChatLogsEnabled = host.chatLogsEnabled.value
+        host.setChatLogsEnabled(false)
+
+        setSessionAgentId(host.session, selfId)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.LOCAL,
+                    fromId = peerA,
+                    fromName = "Local Greeter",
+                    text = "Local plaza hello",
+                    timestampMs = 1000L,
+                ),
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Alice Resident",
+                    text = "Incoming IM from Alice",
+                    sessionId = imSessionKey,
+                    outgoing = false,
+                    timestampMs = 2000L,
+                ),
+                ChatEntry(
+                    id = 3L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Me Resident",
+                    text = "Outgoing IM reply to Alice",
+                    sessionId = imSessionKey,
+                    outgoing = true,
+                    timestampMs = 3000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_conferenceChat",
+            mapOf(
+                confId to listOf(
+                    ConferenceChatEntry(
+                        id = 10L,
+                        sessionId = confId,
+                        fromId = peerA,
+                        fromName = "Cara Resident",
+                        text = "Incoming conference update",
+                        outgoing = false,
+                        timestampMs = 4000L,
+                    ),
+                    ConferenceChatEntry(
+                        id = 11L,
+                        sessionId = confId,
+                        fromId = selfId,
+                        fromName = "Me Resident",
+                        text = "Outgoing conference reply",
+                        outgoing = true,
+                        timestampMs = 5000L,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 20L,
+                        groupId = groupId,
+                        fromId = peerA,
+                        fromName = "Eve Resident",
+                        text = "Incoming group notice",
+                        outgoing = false,
+                        timestampMs = 6000L,
+                    ),
+                    GroupChatEntry(
+                        id = 21L,
+                        groupId = groupId,
+                        fromId = selfId,
+                        fromName = "Me Resident",
+                        text = "Outgoing group reply",
+                        outgoing = true,
+                        timestampMs = 7000L,
+                    ),
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        fun onInspectorText(text: String) = composeRule.onNode(
+            hasText(text) and hasAnyAncestor(hasTestTag("detail_inspector_chat")),
+        )
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.CHAT,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+            advanceFrames()
+
+            // IM thread renders both incoming and outgoing XOR-keyed messages, not the empty placeholder.
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
+            onInspectorText("Local plaza hello").assertDoesNotExist()
+            onInspectorText("Incoming conference update").assertDoesNotExist()
+            onInspectorText("Incoming group notice").assertDoesNotExist()
+
+            // Enter a draft in the IM thread to confirm switching isolates drafts.
+            composeRule.onNodeWithTag("detail_chat_reply_input")
+                .performTextInput("Draft for Alice")
+            advanceFrames()
+
+            // Switching to Conference shows conference messages immediately and isolates the draft.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Conference(confId, "Design Sync"))
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming conference update").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing conference reply").assertIsDisplayed()
+            onInspectorText("Incoming IM from Alice").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+            // Switching to Group shows group messages immediately and isolates the draft.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Incoming group notice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing group reply").assertIsDisplayed()
+            onInspectorText("Incoming conference update").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+            // Switching to Local shows local messages without group leakage.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Local)
+            }
+            advanceFrames()
+            onInspectorText(noMessagesText).assertDoesNotExist()
+            val _ = onInspectorText("Local plaza hello").assertIsDisplayed()
+            onInspectorText("Incoming group notice").assertDoesNotExist()
+
+            // Switching back to the IM thread restores its messages without leaking other threads.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+            }
+            advanceFrames()
+            val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
+            val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
+            onInspectorText("Local plaza hello").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+        } finally {
+            setSessionAgentId(host.session, null)
+            setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
+            setSessionFlow(host.session, "_conferenceChat", emptyMap<UUID, List<ConferenceChatEntry>>())
+            setSessionFlow(host.session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            host.setChatLogsEnabled(prevChatLogsEnabled)
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_disconnectedNullSelfIdShowsEmptyPlaceholderSafely() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val noMessagesText = app.getString(R.string.split_detail_chat_no_messages)
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000920")
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000921")
+
+        setSessionAgentId(host.session, null)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 1L,
+                    kind = ChatKind.IM,
+                    fromId = peerA,
+                    fromName = "Alice Resident",
+                    text = "Prior connected session IM",
+                    sessionId = Messages.imSessionId(selfId, peerA),
+                    timestampMs = 1000L,
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.CHAT,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+            advanceFrames()
+
+            val _ = composeRule.onNodeWithText(noMessagesText).assertIsDisplayed()
+        } finally {
+            setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
+        }
+    }
+
+    @Test
+    fun pipBoyDualPaneInventory_collapsesInternalWideSplitAndProvidesInSplitCockpitPane() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000951")
+        setSessionFlow(
+            host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+        val selectionState = NonWorldSplitSelectionState()
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.INVENTORY,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+            advanceFrames()
+
+            // Dual-pane inventory has isSplitSecondaryPaneVisible=true and isSplitDetailPaneActive=false.
+            assertTrue(selectionState.isSplitSecondaryPaneVisible)
+            assertTrue(!selectionState.isSplitDetailPaneActive)
+            val _ = composeRule.onNodeWithTag("inventory_dual_pane_secondary_host").assertIsDisplayed()
+            // Internal two-column Pip-Boy inspector pane must not nest inside dual-pane inventory.
+            composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+            // Secondary pane receives LocalInSplitCockpitPane = true, so Pip-Boy docks thumb tabs at top
+            // (contrast with primary pane where LocalInSplitCockpitPane = false and tabs dock at bottom).
+            val primaryHostBounds = composeRule.onNodeWithTag("non_world_split_primary_pane")
+                .getUnclippedBoundsInRoot()
+            val primaryThumbTabsBounds = composeRule.onNode(
+                hasTestTag("inventory_pipboy_thumb_tabs") and
+                    hasAnyAncestor(hasTestTag("non_world_split_primary_pane")),
+            ).getUnclippedBoundsInRoot()
+            val primaryMidY = (primaryHostBounds.top + primaryHostBounds.bottom) / 2
+            assertTrue(
+                "Expected primary pane Pip-Boy thumb tabs to dock at bottom when LocalInSplitCockpitPane=false " +
+                    "(tabsTop=${primaryThumbTabsBounds.top}, hostMid=$primaryMidY)",
+                primaryThumbTabsBounds.top > primaryMidY,
+            )
+
+            val secondaryHostBounds = composeRule.onNodeWithTag("inventory_dual_pane_secondary_host")
+                .getUnclippedBoundsInRoot()
+            val secondaryThumbTabsBounds = composeRule.onNode(
+                hasTestTag("inventory_pipboy_thumb_tabs") and
+                    hasAnyAncestor(hasTestTag("inventory_dual_pane_secondary_host")),
+            ).getUnclippedBoundsInRoot()
+            val hostMidY = (secondaryHostBounds.top + secondaryHostBounds.bottom) / 2
+            assertTrue(
+                "Expected secondary pane Pip-Boy thumb tabs to dock at top when LocalInSplitCockpitPane=true " +
+                    "(tabsTop=${secondaryThumbTabsBounds.top}, hostMid=$hostMidY)",
+                secondaryThumbTabsBounds.top < hostMidY,
+            )
+        } finally {
+            host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+        }
+    }
+
+    @Test
+    fun assetUploadScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.INVENTORY,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                AssetUploadScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("upload_studio_single_column_layout").assertIsDisplayed()
+        composeRule.onNodeWithTag("upload_studio_two_pane_layout").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("upload_studio_two_pane_layout").assertIsDisplayed()
+        composeRule.onNodeWithTag("upload_studio_single_column_layout").assertDoesNotExist()
     }
 }

@@ -4,9 +4,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AgentExperienceAction
-import app.linkpoint.core.model.ExperiencePermissionDecision
-import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.ExperienceSummary
+import app.linkpoint.core.scene.AvatarTextureSlots
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -36,84 +35,20 @@ data class RegionExperiencesLists(
     val blocked: List<UUID> = emptyList(),
 )
 
+/** Parsed `GetMetadata` capability response for a task script's Experience binding. */
+data class TaskScriptMetadata(
+    val experienceId: UUID? = null,
+)
+
 /**
  * Pure LLSD parsers and encoders for Second Life Experience `EventQueueGet` events
- * (`ExperiencePermissionRequest`, `ExperienceMessage`) and HTTP capabilities
- * (`AgentExperiences`, `GetExperienceInfo`, `UpdateAgentExperiences`, `RegionExperiences`,
- * `FindExperienceByName`).
+ * (`ExperienceMessage`) and HTTP capabilities (`GetExperiences`, `AgentExperiences`,
+ * `GetExperienceInfo`, `ExperiencePreferences`, `RegionExperiences`, `FindExperienceByName`,
+ * `GetCreatorExperiences`, `GetMetadata`).
  */
 object ExperienceProtocol {
 
     private val NIL_UUID: UUID = UUID(0L, 0L)
-
-    /**
-     * Parses an `EventQueueGet` `ExperiencePermissionRequest` event body.
-     * Returns `null` when no valid non-null `experience_id` is present.
-     */
-    fun parseExperiencePermissionRequest(
-        body: Map<String, Any?>,
-        receivedAtMs: Long,
-    ): ExperiencePermissionPrompt? {
-        val data = unwrapEventMap(body)
-        val experienceId = parseUuid(
-            data["experience_id"]
-                ?: data["ExperienceID"]
-                ?: data["public_id"]
-                ?: body["experience_id"]
-                ?: body["ExperienceID"],
-        ) ?: return null
-
-        val objectId = parseUuid(
-            data["object_id"]
-                ?: data["ObjectID"]
-                ?: data["task_id"]
-                ?: data["TaskID"]
-                ?: data["source_id"],
-        )
-        val objectName = firstNonBlankString(
-            data["object_name"],
-            data["ObjectName"],
-            data["task_name"],
-        )
-        val ownerId = parseUuid(
-            data["owner_id"]
-                ?: data["OwnerID"]
-                ?: data["agent_id"]
-                ?: data["AgentID"],
-        )
-        val ownerName = firstNonBlankString(
-            data["owner_name"],
-            data["OwnerName"],
-        )
-        val experienceName = firstNonBlankString(
-            data["experience_name"],
-            data["ExperienceName"],
-            data["name"],
-            data["Name"],
-        )
-        val description = firstNonBlankString(
-            data["description"],
-            data["Description"],
-        )
-        val permissionMessage = firstNonBlankString(
-            data["message"],
-            data["Message"],
-            data["permission_text"],
-            data["permission"],
-        )
-
-        return ExperiencePermissionPrompt(
-            experienceId = experienceId,
-            objectId = objectId,
-            objectName = objectName,
-            ownerId = ownerId,
-            ownerName = ownerName,
-            experienceName = experienceName,
-            description = description,
-            permissionMessage = permissionMessage,
-            receivedAt = receivedAtMs,
-        )
-    }
 
     /**
      * Parses an `EventQueueGet` `ExperienceMessage` event body.
@@ -266,7 +201,8 @@ object ExperienceProtocol {
             entry["OwnerName"],
         )
         val groupId = parseUuid(entry["group_id"] ?: entry["GroupID"])
-        val logoId = parseUuid(entry["logo"] ?: entry["logo_id"])
+        // A BoM sentinel names no logo texture: mask like null. Blank/invisible stay real.
+        val logoId = parseUuid(entry["logo"] ?: entry["logo_id"])?.takeUnless { AvatarTextureSlots.isBomSentinel(it) }
         val maturity = (entry["maturity"] as? Number)?.toInt() ?: 0
         val properties = (entry["properties"] as? Number)?.toInt() ?: 0
         val slurl = firstNonBlankString(entry["slurl"], entry["Slurl"])
@@ -290,13 +226,14 @@ object ExperienceProtocol {
     }
 
     /**
-     * Builds the `GetExperienceInfo` HTTP GET URL with the `experience_id` query parameter.
+     * Builds the `GetExperienceInfo` HTTP GET URL at `/id/?page_size=1&public_id=<uuid>`.
      */
     fun buildGetExperienceInfoUrl(capUrl: String, experienceId: UUID): String = buildGetExperienceInfoBatchUrl(capUrl, listOf(experienceId))
 
     /**
-     * Builds a batched `GetExperienceInfo` HTTP GET URL with repeated `experience_id` query
-     * parameters for all unique non-nil UUIDs in [experienceIds].
+     * Builds a batched `GetExperienceInfo` HTTP GET URL matching the official Second Life viewer:
+     * `<capUrl>/id/?page_size=<N>&public_id=<uuid1>&public_id=<uuid2>...` for all unique non-nil
+     * UUIDs in [experienceIds], preserving [capUrl]'s scheme and host verbatim.
      */
     fun buildGetExperienceInfoBatchUrl(capUrl: String, experienceIds: Collection<UUID>): String {
         val uniqueIds = LinkedHashSet<UUID>()
@@ -304,44 +241,50 @@ object ExperienceProtocol {
             if (id != NIL_UUID) uniqueIds += id
         }
         if (uniqueIds.isEmpty()) return capUrl
-        val separator = if ('?' in capUrl) '&' else '?'
-        val query = uniqueIds.joinToString("&") { id ->
-            "experience_id=${URLEncoder.encode(id.toString(), Charsets.UTF_8.name())}"
+        val queryIndex = capUrl.indexOf('?')
+        val rawBase = if (queryIndex >= 0) capUrl.substring(0, queryIndex) else capUrl
+        val existingQuery = if (queryIndex >= 0) capUrl.substring(queryIndex + 1) else ""
+        val trimmedBase = rawBase.trimEnd('/')
+        val idBase = if (trimmedBase.endsWith("/id")) "$trimmedBase/" else "$trimmedBase/id/"
+        val idParams = uniqueIds.joinToString("&") { id ->
+            "public_id=${URLEncoder.encode(id.toString(), Charsets.UTF_8.name())}"
         }
-        return "$capUrl$separator$query"
+        val pageParam = "page_size=${uniqueIds.size}"
+        val fullQuery = if (existingQuery.isNotEmpty()) {
+            "$existingQuery&$pageParam&$idParams"
+        } else {
+            "$pageParam&$idParams"
+        }
+        return "$idBase?$fullQuery"
     }
 
     /**
-     * Encodes the LLSD XML payload for `UpdateAgentExperiences` management actions:
-     * - [AgentExperienceAction.ALLOW] -> `{"allowed": [<uuid>]}`
-     * - [AgentExperienceAction.BLOCK] -> `{"blocked": [<uuid>]}`
-     * - [AgentExperienceAction.FORGET] -> `{"forget": [<uuid>]}`
+     * Encodes the LLSD XML payload for `ExperiencePreferences` HTTP `PUT` requests:
+     * - [AgentExperienceAction.ALLOW] -> `{"<uuid>": {"permission": "Allow"}}`
+     * - [AgentExperienceAction.BLOCK] -> `{"<uuid>": {"permission": "Block"}}`
+     * - [AgentExperienceAction.FORGET] -> `null` (use HTTP `DELETE` via [buildExperiencePreferencesDeleteUrl])
      */
-    fun encodeUpdateAgentExperiencesPayload(
+    fun encodeExperiencePreferencesPutPayload(
         experienceId: UUID,
         action: AgentExperienceAction,
-    ): ByteArray {
-        val key = when (action) {
-            AgentExperienceAction.ALLOW -> "allowed"
-            AgentExperienceAction.BLOCK -> "blocked"
-            AgentExperienceAction.FORGET -> "forget"
+    ): ByteArray? {
+        val permission = when (action) {
+            AgentExperienceAction.ALLOW -> "Allow"
+            AgentExperienceAction.BLOCK -> "Block"
+            AgentExperienceAction.FORGET -> return null
         }
-        return Llsd.toXml(mapOf(key to listOf(experienceId))).toByteArray(Charsets.UTF_8)
+        return Llsd.toXml(mapOf(experienceId.toString() to mapOf("permission" to permission)))
+            .toByteArray(Charsets.UTF_8)
     }
 
     /**
-     * Encodes the LLSD XML payload for `UpdateAgentExperiences`.
-     * - [ExperiencePermissionDecision.ALLOW] -> `{"allowed": [<uuid>]}`
-     * - [ExperiencePermissionDecision.BLOCK] -> `{"blocked": [<uuid>]}`
-     * - [ExperiencePermissionDecision.IGNORE] -> `null` (local dismiss, no server write)
+     * Builds the `ExperiencePreferences` HTTP `DELETE` URL for forgetting [experienceId]:
+     * `<capUrl>?experience=<uuid>` (or `&experience=<uuid>` if [capUrl] already has a query),
+     * preserving [capUrl]'s scheme and host verbatim.
      */
-    fun encodeUpdateAgentExperiencesPayload(
-        experienceId: UUID,
-        decision: ExperiencePermissionDecision,
-    ): ByteArray? = when (decision) {
-        ExperiencePermissionDecision.ALLOW -> encodeUpdateAgentExperiencesPayload(experienceId, AgentExperienceAction.ALLOW)
-        ExperiencePermissionDecision.BLOCK -> encodeUpdateAgentExperiencesPayload(experienceId, AgentExperienceAction.BLOCK)
-        ExperiencePermissionDecision.IGNORE -> null
+    fun buildExperiencePreferencesDeleteUrl(capUrl: String, experienceId: UUID): String {
+        val separator = if ('?' in capUrl) '&' else '?'
+        return "${capUrl}${separator}experience=${URLEncoder.encode(experienceId.toString(), Charsets.UTF_8.name())}"
     }
 
     /**
@@ -399,6 +342,44 @@ object ExperienceProtocol {
      * of [ExperienceSummary] records.
      */
     fun parseFindExperienceByName(raw: Any?): List<ExperienceSummary> = parseExperienceSummaries(raw, requestedExperienceIds = null)
+
+    /**
+     * Parses a `GetCreatorExperiences` LLSD response (`{"experience_ids": [...]}`) into a
+     * deduplicated list of non-nil authorized creator Experience UUIDs. Returns `null` when
+     * [raw] is not a valid LLSD map.
+     */
+    fun parseCreatorExperiences(raw: Any?): List<UUID>? {
+        val rootMap = raw.asLlsdMap() ?: return null
+        return parseUuidList(rootMap["experience_ids"], rootMap["experiences"])
+    }
+
+    /**
+     * Encodes the LLSD XML payload for `GetMetadata` HTTP POST requests querying task script
+     * metadata fields: `{"object-id": objectId, "item-id": itemId, "fields": ["experience"]}`.
+     */
+    fun encodeGetMetadataPayload(
+        objectId: UUID,
+        itemId: UUID,
+        fields: List<String> = listOf("experience"),
+    ): ByteArray {
+        val payload = linkedMapOf<String, Any>(
+            "object-id" to objectId,
+            "item-id" to itemId,
+            "fields" to fields,
+        )
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Parses a `GetMetadata` LLSD response (`{"experience": <uuid>}`) into [TaskScriptMetadata].
+     * Returns `null` when [raw] is not a valid LLSD map; returns `TaskScriptMetadata(null)` when
+     * the script has no bound Experience or carries a nil UUID.
+     */
+    fun parseTaskScriptMetadata(raw: Any?): TaskScriptMetadata? {
+        val rootMap = raw.asLlsdMap() ?: return null
+        val experienceId = parseUuid(rootMap["experience"])
+        return TaskScriptMetadata(experienceId = experienceId)
+    }
 
     private fun sanitizeUuidList(uuids: Collection<UUID>): List<UUID> {
         val unique = LinkedHashSet<UUID>()

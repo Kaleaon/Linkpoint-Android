@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,9 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -50,20 +52,28 @@ internal fun HudAdjustModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
     val densityTokens = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        containerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha),
+        containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerContainerColor,
+        ),
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
             .testTag("world_hud_adjust_bar"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -96,7 +106,7 @@ internal fun HudAdjustModeBanner(
                         text = "$hudScalePercent%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -118,7 +128,7 @@ internal fun HudAdjustModeBanner(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("world_hud_adjust_done"),
@@ -140,17 +150,32 @@ internal fun DiagnosticPickModeBanner(
     val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = look.borderStroke(cs.tertiary, width = look.hudOverlayBorderWidth),
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            null
+        } else {
+            look.borderStroke(
+                color = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.tertiary,
+                    minAlpha = 1f,
+                    surfaceBackground = bannerColors.container,
+                ),
+                width = look.hudOverlayBorderWidth,
+            )
+        },
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -158,7 +183,7 @@ internal fun DiagnosticPickModeBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Icon(Icons.Filled.TouchApp, contentDescription = null)
+                Icon(LinkpointIcons.Action.TouchInteract, contentDescription = null)
                 Text(
                     text = stringResource(R.string.world_world_tap_any_3d_object_or),
                     style = MaterialTheme.typography.labelLarge,
@@ -173,7 +198,10 @@ internal fun DiagnosticPickModeBanner(
                 ThemedButton(
                     onClick = onInspectReticle,
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("world_diagnostic_pick_reticle"),
@@ -202,24 +230,53 @@ internal fun RenderFallbackModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val windowClass = currentLinkpointWindowClass()
+    val compactBanner = shouldUseCompactWorldBanner(
+        windowClass = windowClass,
+        effectiveFontScale = currentEffectiveFontScale(),
+        shortViewportMaxHeight = HUD_SHORT_VIEWPORT_MAX_HEIGHT,
+    )
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+    val dismissButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("render_fallback_dismiss_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Close,
+                contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                tint = bannerColors.content,
+            )
+        }
+    }
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        borderColor = cs.tertiary.copy(alpha = look.hudOverlayBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            baseColor = cs.tertiary,
+            surfaceBackground = bannerColors.container,
+        ),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = if (compactBanner) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
+            ),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = if (compactBanner) Alignment.CenterVertically else Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
@@ -230,50 +287,58 @@ internal fun RenderFallbackModeBanner(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.render_fallback_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = fallbackMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (!compactBanner) {
+                        Text(
+                            text = fallbackMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (compactBanner) {
+                    ThemedIconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("render_fallback_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Settings,
+                            contentDescription = stringResource(R.string.render_fallback_settings_action),
+                            tint = bannerColors.content,
+                        )
+                    }
+                    dismissButton()
                 }
             }
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-            ) {
-                ThemedButton(
-                    onClick = onOpenSettings,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("render_fallback_settings_button"),
+            if (!compactBanner) {
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 ) {
-                    Text(
-                        text = stringResource(R.string.render_fallback_settings_action),
-                        color = bannerColors.content,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("render_fallback_dismiss_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
-                        tint = bannerColors.content,
-                    )
+                    ThemedButton(
+                        onClick = onOpenSettings,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("render_fallback_settings_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.render_fallback_settings_action),
+                            color = bannerColors.content,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    dismissButton()
                 }
             }
         }

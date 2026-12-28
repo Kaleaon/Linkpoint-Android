@@ -56,8 +56,11 @@ import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.tiles.handleAwayTileClick
@@ -405,7 +408,7 @@ class PresenceGlanceWidget : GlanceAppWidget() {
     companion object {
         internal val COMPACT_SIZE = DpSize(250.dp, 110.dp)
         internal val EXPANDED_SIZE = DpSize(250.dp, 180.dp)
-        internal val MIN_TOUCH_TARGET_HEIGHT = 48.dp
+        internal val MIN_TOUCH_TARGET_HEIGHT = ResolvedDensityTokens.MIN_TOUCH_TARGET
 
         private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -552,6 +555,9 @@ private fun PresenceWidgetContent(
 ) {
     val size = LocalSize.current
     val isCompact = size.height < PresenceGlanceWidget.EXPANDED_SIZE.height
+    val density = LookResolver.densityTokensFor(
+        if (isCompact) DensityProfile.COMPACT else DensityProfile.STANDARD,
+    )
     val (badgeBackground, badgeForeground) = when {
         !model.isConnected -> PresenceWidgetColors.accentOffline to PresenceWidgetColors.textOnOfflineBadge
         model.isAway -> PresenceWidgetColors.accentAway to PresenceWidgetColors.textOnAwayBadge
@@ -573,8 +579,8 @@ private fun PresenceWidgetContent(
             .background(PresenceWidgetColors.surface)
             .cornerRadius(16.dp)
             .padding(
-                horizontal = 12.dp,
-                vertical = if (isCompact) 8.dp else 12.dp,
+                horizontal = density.screenPadding,
+                vertical = density.cardPadding,
             ),
     ) {
         LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
@@ -604,13 +610,13 @@ private fun PresenceWidgetContent(
                                 maxLines = 2,
                             )
                         }
-                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Spacer(modifier = GlanceModifier.width(density.textButtonHorizontalPadding))
                         Box(
                             modifier = GlanceModifier
                                 .background(badgeBackground)
                                 .cornerRadius(10.dp)
                                 .semantics { contentDescription = statusBadgeDescription }
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .padding(horizontal = density.textButtonHorizontalPadding, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -646,7 +652,7 @@ private fun PresenceWidgetContent(
                                     .background(voicePillBg)
                                     .cornerRadius(10.dp)
                                     .semantics { contentDescription = voiceBadgeDescription }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = density.textButtonHorizontalPadding, vertical = 3.dp),
                                 verticalAlignment = Alignment.Vertical.CenterVertically,
                             ) {
                                 Image(
@@ -668,7 +674,7 @@ private fun PresenceWidgetContent(
                             }
                         }
                     }
-                    Spacer(modifier = GlanceModifier.height(if (isCompact) 4.dp else 6.dp))
+                    Spacer(modifier = GlanceModifier.height(density.itemSpacing))
                 }
             }
 
@@ -692,7 +698,7 @@ private fun PresenceWidgetContent(
                                 unreadImAccessibilityRes(model.unreadImBadge),
                                 model.unreadImBadge,
                             )
-                            Spacer(modifier = GlanceModifier.width(8.dp))
+                            Spacer(modifier = GlanceModifier.width(density.textButtonHorizontalPadding))
                             Box(
                                 modifier = GlanceModifier
                                     .background(PresenceWidgetColors.unreadBadgeBackground)
@@ -713,7 +719,7 @@ private fun PresenceWidgetContent(
                             }
                         }
                     }
-                    Spacer(modifier = GlanceModifier.height(if (isCompact) 6.dp else 8.dp))
+                    Spacer(modifier = GlanceModifier.height(density.menuItemVerticalPadding))
                 }
             }
 
@@ -762,6 +768,7 @@ private fun PresenceWidgetContent(
                                 iconRes = voiceToggle.iconRes,
                                 backgroundColor = voiceBg,
                                 foregroundColor = voiceFg,
+                                density = density,
                                 modifier = GlanceModifier
                                     .defaultWeight()
                                     .let { base ->
@@ -772,19 +779,20 @@ private fun PresenceWidgetContent(
                                         }
                                     },
                             )
-                            Spacer(modifier = GlanceModifier.width(8.dp))
+                            Spacer(modifier = GlanceModifier.width(density.menuItemVerticalPadding))
                             WidgetToggleChip(
                                 label = awayLabel,
                                 accessibleLabel = awayAccessibleLabel,
                                 iconRes = R.drawable.ic_qs_presence_away,
                                 backgroundColor = awayBg,
                                 foregroundColor = awayFg,
+                                density = density,
                                 modifier = GlanceModifier
                                     .defaultWeight()
                                     .clickable(actionRunCallback<ToggleAwayWidgetAction>()),
                             )
                         }
-                        Spacer(modifier = GlanceModifier.height(8.dp))
+                        Spacer(modifier = GlanceModifier.height(density.menuItemVerticalPadding))
                     }
                 }
             }
@@ -798,20 +806,23 @@ private fun PresenceWidgetContent(
                         context = context,
                         destination = PresenceWidgetDestination.WORLD,
                         badge = null,
+                        density = density,
                         modifier = GlanceModifier.defaultWeight(),
                     )
-                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Spacer(modifier = GlanceModifier.width(density.menuItemVerticalPadding))
                     WidgetQuickLinkChip(
                         context = context,
                         destination = PresenceWidgetDestination.CHAT,
                         badge = model.unreadImBadge,
+                        density = density,
                         modifier = GlanceModifier.defaultWeight(),
                     )
-                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Spacer(modifier = GlanceModifier.width(density.menuItemVerticalPadding))
                     WidgetQuickLinkChip(
                         context = context,
                         destination = PresenceWidgetDestination.PEOPLE,
                         badge = null,
+                        density = density,
                         modifier = GlanceModifier.defaultWeight(),
                     )
                 }
@@ -827,6 +838,7 @@ private fun WidgetToggleChip(
     @DrawableRes iconRes: Int,
     backgroundColor: ColorProvider,
     foregroundColor: ColorProvider,
+    density: ResolvedDensityTokens,
     modifier: GlanceModifier = GlanceModifier,
 ) {
     Box(
@@ -838,7 +850,10 @@ private fun WidgetToggleChip(
     ) {
         Spacer(modifier = GlanceModifier.height(PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT))
         Row(
-            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = GlanceModifier.padding(
+                horizontal = density.textButtonHorizontalPadding,
+                vertical = density.rowVerticalPadding,
+            ),
             verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
             Image(
@@ -866,6 +881,7 @@ private fun WidgetQuickLinkChip(
     context: Context,
     destination: PresenceWidgetDestination,
     badge: String?,
+    density: ResolvedDensityTokens,
     modifier: GlanceModifier = GlanceModifier,
 ) {
     val baseLabel = context.getString(destination.labelRes)
@@ -892,7 +908,10 @@ private fun WidgetQuickLinkChip(
         Spacer(modifier = GlanceModifier.height(PresenceGlanceWidget.MIN_TOUCH_TARGET_HEIGHT))
         Text(
             text = label,
-            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = GlanceModifier.padding(
+                horizontal = density.textButtonHorizontalPadding,
+                vertical = density.rowVerticalPadding,
+            ),
             style = TextStyle(
                 color = PresenceWidgetColors.textOnChip,
                 fontSize = 12.sp,

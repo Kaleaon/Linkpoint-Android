@@ -10,6 +10,8 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -29,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -494,7 +497,10 @@ class GlesLegacyBumpCacheLifecycleTest {
 
     private class RecordingGlesTextureGlOps(
         private var nextHandle: Int = 500,
+        preExistingErrors: List<Int> = emptyList(),
+        private val errorOnTexImage2D: Int = GLES20.GL_NO_ERROR,
     ) : GlesTextureGlOps {
+        private val pendingErrors = ArrayDeque(preExistingErrors)
         var boundTextureId: Int = 0
         var totalGlCalls: Int = 0
         var generateMipmapCalls: Int = 0
@@ -564,6 +570,9 @@ class GlesLegacyBumpCacheLifecycleTest {
                 type = type,
                 byteCount = pixels.remaining(),
             )
+            if (errorOnTexImage2D != GLES20.GL_NO_ERROR) {
+                pendingErrors.addLast(errorOnTexImage2D)
+            }
         }
 
         override fun glCompressedTexImage2D(
@@ -584,7 +593,10 @@ class GlesLegacyBumpCacheLifecycleTest {
             generateMipmapCalls++
         }
 
-        override fun glGetError(): Int = GLES20.GL_NO_ERROR
+        override fun glGetError(): Int {
+            totalGlCalls++
+            return if (pendingErrors.isEmpty()) GLES20.GL_NO_ERROR else pendingErrors.removeFirst()
+        }
     }
 
     @Test
@@ -720,6 +732,87 @@ class GlesLegacyBumpCacheLifecycleTest {
         // Live anisotropy changes must not touch non-mipmapped fallback handles.
         assertTrue(cache.setAnisotropy(2.0f))
         assertTrue(glOps.floatParams.isEmpty())
+    }
+
+    @Test
+    fun luminanceBumpRefusesNullBomAndInvisibleDiffuseIds() {
+        val nullId = UUID(0L, 0L)
+        assertTrue(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(nullId))
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.BOM_HEAD),
+        )
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_TRANSPARENT),
+        )
+        // Blank and default-avatar are real fetchable textures: their
+        // luminance bump stays allowed, matching the Filament cache.
+        assertFalse(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(FaceAppearance.BLANK_ID))
+        assertFalse(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
+        )
+        assertFalse(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(UUID(0L, 1L)))
+
+        val cache = GlesLegacyBumpCache()
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, nullId))
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, AvatarTextureSlots.BOM_HEAD))
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, AvatarTextureSlots.IMG_INVISIBLE))
+    }
+
+    @Test
+    fun proceduralUploadRollsBackOnGlOutOfMemoryAndDrainsStaleErrors() {
+        val oomOps = RecordingGlesTextureGlOps(
+            nextHandle = 1100,
+            errorOnTexImage2D = GLES20.GL_OUT_OF_MEMORY,
+        )
+        val oomCache = GlesLegacyBumpCache(glOps = oomOps, maxTextureAnisotropy = 8.0f)
+        val _ = oomCache.setAnisotropy(8.0f)
+
+        assertNull(oomCache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
+        assertEquals(listOf(1100), oomOps.deletedIds)
+        assertEquals(0, oomOps.boundTextureId)
+        assertEquals(0L, oomCache.estimatedGpuBytes)
+
+        // Failed handle must not be cached or tracked for anisotropy updates.
+        val floatCountBefore = oomOps.floatParams.size
+        assertTrue(oomCache.setAnisotropy(4.0f))
+        assertEquals(floatCountBefore, oomOps.floatParams.size)
+
+        // Stale pre-existing error is drained before upload and does not cause a false rollback.
+        val staleOps = RecordingGlesTextureGlOps(
+            nextHandle = 1200,
+            preExistingErrors = listOf(GLES20.GL_INVALID_ENUM),
+        )
+        val staleCache = GlesLegacyBumpCache(glOps = staleOps)
+        val entry = staleCache.getOrCreate(LegacySurfaceMaterial.BUMP_BARK, null)
+        assertNotNull(entry)
+        assertEquals(1200, entry!!.glId)
+        assertTrue(staleOps.deletedIds.isEmpty())
+        assertTrue(staleCache.estimatedGpuBytes > 0L)
+    }
+
+    @Test
+    fun proceduralUploadReusesNativeBufferPoolScratchAcrossMipLevelsAndPresets() {
+        val pool = NativeBufferPool(
+            minSlabBytes = 16 * 1024,
+            maxRetainedSlabBytes = 64 * 1024,
+            maxTotalRetainedBytes = 256 * 1024,
+        )
+        val glOps = RecordingGlesTextureGlOps(nextHandle = 1300)
+        val cache = GlesLegacyBumpCache(glOps = glOps, stagingPool = pool)
+
+        val wood = checkNotNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
+        val bricks = checkNotNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRICKS, null))
+        assertEquals(1300, wood.glId)
+        assertEquals(1301, bricks.glId)
+
+        // Two 64x64 procedural presets = 14 mip uploads total: 1 initial miss + 13 pooled hits.
+        assertEquals(14, glOps.uploads.size)
+        assertEquals(1L, pool.missCount)
+        assertEquals(13L, pool.hitCount)
+        assertEquals(1, pool.pooledCount)
     }
 
     companion object {

@@ -1,7 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentQualityLevel
 
 /**
  * User-configurable power and frame-pacing settings forwarded from [app.linkpoint.viewer.ViewerHost]
@@ -23,6 +24,14 @@ data class DressingRoomRenderProfile(
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
     val anisotropyLevel: Float = 0f,
+    val shadowsEnabled: Boolean = false,
+    val shadowMapSize: Int = 0,
+    val ssaoEnabled: Boolean = false,
+    val ssaoResolution: Float = 0.5f,
+    val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
+    val dithering: FilamentDithering = FilamentDithering.NONE,
 )
 
 fun resolveDressingRoomRenderProfile(
@@ -32,40 +41,28 @@ fun resolveDressingRoomRenderProfile(
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
 ): DressingRoomRenderProfile {
-    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
-    val isConstrained = deviceTier == DeviceTier.CONSTRAINED
-    val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
-    val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-        dynamicResolutionEnabled = isConstrained,
-        drawDistanceMeters = tierDefaults.drawDistanceMeters,
-        maxDrawnObjects = tierDefaults.maxDrawnObjects,
+    val base = resolveStudioBaseRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        dynamicResolutionEnabled = deviceTier == DeviceTier.CONSTRAINED,
         batterySaverEnabled = batterySaverEnabled,
         thermalTier = thermalTier,
-        deviceTier = deviceTier,
         gameMode = gameMode,
-        dynamicResolutionSupported = postProcessingSupported,
     )
-    val reducedQuality = isConstrained || effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED
-    val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
-        WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-    } else {
-        val tierAnisotropy = when (deviceTier) {
-            DeviceTier.CONSTRAINED -> WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-            DeviceTier.STANDARD -> 4f
-            DeviceTier.HIGH_END -> WorldRenderOptimization.MAX_ANISOTROPY_LEVEL
-        }
-        if (thermalTier == ThermalHeadroomTier.PRE_THROTTLE) {
-            minOf(tierAnisotropy, WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
-        } else {
-            tierAnisotropy
-        }
-    }
     return DressingRoomRenderProfile(
         deviceTier = deviceTier,
-        capTo30Fps = reducedQuality,
-        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
-        resolutionProfile = resolutionProfile,
-        anisotropyLevel = anisotropyLevel,
+        capTo30Fps = base.capTo30Fps,
+        antiAliasingEnabled = base.antiAliasingEnabled,
+        resolutionProfile = base.resolutionProfile,
+        anisotropyLevel = base.anisotropyLevel,
+        shadowsEnabled = base.shadowsEnabled,
+        shadowMapSize = base.shadowMapSize,
+        ssaoEnabled = base.ssaoEnabled,
+        ssaoResolution = base.ssaoResolution,
+        ssaoQuality = base.ssaoQuality,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
+        hdrColorBufferQuality = base.hdrColorBufferQuality,
+        dithering = base.dithering,
     )
 }
 

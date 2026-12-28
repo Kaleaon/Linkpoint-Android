@@ -263,6 +263,61 @@ class ArCorePassthroughMathTest {
     }
 
     @Test
+    fun clampSubjectScaleSupportsMicroToOversizedRange() {
+        assertEquals(ArCoreCoordinateBridge.MIN_SUBJECT_SCALE, ArCoreCoordinateBridge.clampSubjectScale(0.001f), 1e-5f)
+        assertEquals(ArCoreCoordinateBridge.MAX_SUBJECT_SCALE, ArCoreCoordinateBridge.clampSubjectScale(10f), 1e-5f)
+        assertEquals(0.05f, ArCoreCoordinateBridge.clampSubjectScale(0.05f), 1e-5f)
+        assertEquals(2.50f, ArCoreCoordinateBridge.clampSubjectScale(2.50f), 1e-5f)
+        assertEquals(1.0f, ArCoreCoordinateBridge.clampSubjectScale(Float.NaN), 1e-5f)
+    }
+
+    @Test
+    fun computeTabletopAutoFitScaleFitsDeskFootprintAndFormatsRatioBadge() {
+        val scale = ArCoreCoordinateBridge.computeTabletopAutoFitScale(Vec3(4.0f, 3.0f, 2.0f))
+        assertEquals(0.125f, scale, 1e-4f)
+        assertEquals("1:8", ArCoreCoordinateBridge.formatScaleRatioBadge(scale))
+        assertEquals("1:1", ArCoreCoordinateBridge.formatScaleRatioBadge(1.0f))
+        assertEquals("2.0x", ArCoreCoordinateBridge.formatScaleRatioBadge(2.0f))
+
+        val hugeScale = ArCoreCoordinateBridge.computeTabletopAutoFitScale(Vec3(50f, 50f, 20f))
+        assertEquals(ArCoreCoordinateBridge.MIN_SUBJECT_SCALE, hugeScale, 1e-5f)
+        assertEquals("1:50", ArCoreCoordinateBridge.formatScaleRatioBadge(hugeScale))
+    }
+
+    @Test
+    fun computeSubjectCameraModelMatrixAndNearFarPlanesScaleArbitrarySubjects() {
+        val identityCamera = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0.5f, 1.0f, 1f,
+        )
+        val identityAnchor = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val model = ArCoreCoordinateBridge.computeSubjectCameraModelMatrix(
+            cameraMatrixAr = identityCamera,
+            anchorMatrixAr = identityAnchor,
+            subjectBasePos = Vec3(0f, 0f, 0f),
+            yawOffsetRad = 0f,
+            subjectScale = 0.1f,
+        )
+        assertEquals(0.0, model[12], 1e-3)
+        assertEquals(-10.0, model[13], 1e-3)
+        assertEquals(5.0, model[14], 1e-3)
+
+        val (near, far) = ArCoreCoordinateBridge.computeSubjectNearFarPlanes(
+            subjectScale = 0.05f,
+            subjectRadiusMeters = 8.0f,
+        )
+        assertTrue("Expected positive near plane", near > 0f)
+        assertTrue("Expected far plane > near plane", far > near * 10f)
+    }
+
+    @Test
     fun convertArCoreShToWorldZUpMatchesExactBand0Band1Band2BasisAndInvolution() {
         // Distinct non-zero values for every SH basis across RGB channels so any permutation or sign bug is caught.
         val src = FloatArray(27)

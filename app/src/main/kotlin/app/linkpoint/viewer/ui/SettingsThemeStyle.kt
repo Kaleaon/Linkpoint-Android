@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +45,9 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -56,10 +55,12 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.PipBoyDecorativeGlyph
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -237,7 +238,7 @@ fun SettingsAccentBadge(
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )
     }
 }
@@ -387,14 +388,16 @@ fun PresetGroupHeaderStrip(
                     text = "::",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
+                    modifier = Modifier.clearAndSetSemantics {},
                 )
             }
 
             PresetGroupHeaderIndicator.PIP_BOY_BRACKETS -> {
-                Text(
-                    text = "[::]",
+                PipBoyDecorativeGlyph(
+                    glyph = "[::]",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
+                    testTagValue = "preset_group_indicator_pip_boy",
                 )
             }
 
@@ -426,11 +429,18 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.FRUTIGER_AERO_GLOSS -> {
+                val useAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
                 Box(
                     Modifier
                         .size(width = 18.dp, height = 10.dp)
                         .clip(look.badgeShape)
-                        .frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                        .then(
+                            if (useAeroGloss) {
+                                Modifier.frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                            } else {
+                                Modifier.background(groupAccent)
+                            },
+                        )
                         .testTag("preset_group_indicator_frutiger_aero"),
                 )
             }
@@ -563,7 +573,7 @@ fun PresetGroupHeaderStrip(
         )
         if (expanded != null) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                 contentDescription = null,
                 tint = groupAccent,
                 modifier = Modifier.size(20.dp),

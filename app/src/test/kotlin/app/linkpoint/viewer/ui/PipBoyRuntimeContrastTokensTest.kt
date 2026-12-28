@@ -10,13 +10,16 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_OUTGOING_FILL_MIN_SEPARATION
 import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -47,6 +50,7 @@ class PipBoyRuntimeContrastTokensTest {
             colorScheme = manualCs,
             isLight = manualLp.isLight,
             trackOutline = manualLp.trackOutline,
+            highContrast = false,
         )
         assertEquals(
             "pipboy_manual map scrim must use light blueprint alpha instead of 0.72f cream veil",
@@ -61,6 +65,7 @@ class PipBoyRuntimeContrastTokensTest {
             colorScheme = greenCs,
             isLight = greenLp.isLight,
             trackOutline = greenLp.trackOutline,
+            highContrast = false,
         )
         assertEquals(
             "pipboy_green map scrim must preserve dark 0.72f phosphor scrim alpha",
@@ -68,6 +73,55 @@ class PipBoyRuntimeContrastTokensTest {
             greenTokens.mapTerrainScrim.alpha,
             0.005f,
         )
+    }
+
+    @Test
+    fun allFiveCanonicalPipBoyPalettesMeetChromeContrastAndPreserveDarkPhosphorHierarchy() {
+        val darkPipBoyKeys = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white")
+        val allPipBoyKeys = darkPipBoyKeys + "pipboy_manual"
+
+        for (key in allPipBoyKeys) {
+            val palette = Palettes.byKey(key)
+            assertNotNull("Expected canonical $key palette", palette)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val tokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                highContrast = false,
+            )
+            val surfaces = listOf(
+                "background" to cs.background.copy(alpha = 1f),
+                "surface" to cs.surface.copy(alpha = 1f),
+                "surfaceContainerLow" to cs.surfaceContainerLow.copy(alpha = 1f),
+            )
+            val chromeTokens = listOf(
+                "inactiveBorder" to tokens.inactiveBorder,
+                "sectionDivider" to tokens.sectionDivider,
+                "telemetryIdleBar" to tokens.telemetryIdleBar,
+                "badgeBorder" to tokens.badgeBorder,
+            )
+
+            for ((tokenName, tokenColor) in chromeTokens) {
+                for ((surfaceName, surfaceColor) in surfaces) {
+                    val composited = ColorContrast.compositeOver(tokenColor, surfaceColor)
+                    val ratio = ColorContrast.contrastRatio(composited, surfaceColor)
+                    assertTrue(
+                        "$key $tokenName contrast $ratio < 3.0 over $surfaceName",
+                        ratio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                if (key in darkPipBoyKeys) {
+                    val primaryLum = ColorContrast.relativeLuminance(cs.primary.copy(alpha = 1f))
+                    val tokenLum = ColorContrast.relativeLuminance(tokenColor.copy(alpha = 1f))
+                    assertTrue(
+                        "$key $tokenName (lum=$tokenLum) should remain dimmed below active primary (lum=$primaryLum)",
+                        tokenLum < primaryLum,
+                    )
+                }
+            }
+        }
     }
 
     @Test
@@ -102,6 +156,7 @@ class PipBoyRuntimeContrastTokensTest {
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = false,
         )
         val bg = cs.background.copy(alpha = 1f)
 
@@ -118,6 +173,28 @@ class PipBoyRuntimeContrastTokensTest {
                 "${palette.key} $label contrast $ratio < 3.0",
                 ratio >= ColorContrast.WCAG_AA_CHROME,
             )
+        }
+
+        // 1b. Shared Pip-Boy chrome tokens >= 3.0:1 against opaque background, surface, and surfaceContainerLow
+        val chromeSurfaces = listOf(
+            "background" to bg,
+            "surface" to cs.surface.copy(alpha = 1f),
+            "surfaceContainerLow" to cs.surfaceContainerLow.copy(alpha = 1f),
+        )
+        for ((label, chromeColor) in listOf(
+            "inactiveBorder" to tokens.inactiveBorder,
+            "sectionDivider" to tokens.sectionDivider,
+            "telemetryIdleBar" to tokens.telemetryIdleBar,
+            "badgeBorder" to tokens.badgeBorder,
+        )) {
+            for ((surfaceLabel, surfaceColor) in chromeSurfaces) {
+                val composited = ColorContrast.compositeOver(chromeColor, surfaceColor)
+                val ratio = ColorContrast.contrastRatio(composited, surfaceColor)
+                assertTrue(
+                    "${palette.key} $label contrast $ratio < 3.0 over $surfaceLabel",
+                    ratio >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
 
         // 2. Outgoing terminal row fills >= 1.20:1 luminance separation and >= 4.5:1 body text contrast
@@ -264,10 +341,241 @@ class PipBoyRuntimeContrastTokensTest {
             val bracketAccent = resolvePipBoyTacticalAccentColor(
                 accentColor = cs.primary,
                 surfaceBackground = surface,
+                highContrast = false,
             )
             assertTrue(
                 "${palette.key} corner bracket accent contrast < 3.0",
                 ColorContrast.contrastRatio(bracketAccent, surface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun allFiveCanonicalPipBoyPalettesMeetHighContrastFloorsAcrossAllSurfaces() {
+        val allPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+
+        for (key in allPipBoyKeys) {
+            val palette = Palettes.byKey(key)
+            assertNotNull("Expected canonical $key palette", palette)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = true)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = true)
+            val tokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                highContrast = true,
+            )
+            val bg = cs.background.copy(alpha = 1f)
+            val surface = cs.surface.copy(alpha = 1f)
+            val surfaceLow = cs.surfaceContainerLow.copy(alpha = 1f)
+            val chromeFloor = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+            val textFloor = ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+
+            // 1. Runtime row borders and composer border >= 4.5:1 against background
+            for ((label, border) in listOf(
+                "incomingRowBorder" to tokens.incomingRowBorder,
+                "outgoingHistoricalRowBorder" to tokens.outgoingHistoricalRowBorder,
+                "outgoingLiveRowBorder" to tokens.outgoingLiveRowBorder,
+                "composerBorder" to tokens.composerBorder,
+            )) {
+                val ratio = ColorContrast.compositedContrastRatio(border, bg)
+                assertTrue(
+                    "$key HC $label contrast $ratio < $chromeFloor",
+                    ratio >= chromeFloor,
+                )
+            }
+
+            // 2. Shared chrome tokens >= 4.5:1 against background, surface, surfaceContainerLow
+            val chromeSurfaces = listOf(
+                "background" to bg,
+                "surface" to surface,
+                "surfaceContainerLow" to surfaceLow,
+            )
+            for ((label, chromeColor) in listOf(
+                "inactiveBorder" to tokens.inactiveBorder,
+                "sectionDivider" to tokens.sectionDivider,
+                "telemetryIdleBar" to tokens.telemetryIdleBar,
+                "badgeBorder" to tokens.badgeBorder,
+            )) {
+                for ((surfaceLabel, surfaceColor) in chromeSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(chromeColor, surfaceColor)
+                    assertTrue(
+                        "$key HC $label contrast $ratio < $chromeFloor over $surfaceLabel",
+                        ratio >= chromeFloor,
+                    )
+                }
+            }
+
+            // 3. Outgoing row fills >= 7.0:1 onSurface text contrast
+            for ((label, fill) in listOf(
+                "outgoingHistoricalRowFill" to tokens.outgoingHistoricalRowFill,
+                "outgoingLiveRowFill" to tokens.outgoingLiveRowFill,
+            )) {
+                val composited = ColorContrast.compositeOver(fill, bg)
+                val textContrast = ColorContrast.contrastRatio(cs.onSurface.copy(alpha = 1f), composited)
+                assertTrue(
+                    "$key HC onSurface on $label contrast $textContrast < $textFloor",
+                    textContrast >= textFloor,
+                )
+            }
+
+            // 4. Live and historical timestamps >= 7.0:1 across all row surfaces
+            for (rowSurface in listOf(bg, tokens.incomingHistoricalRowFill, tokens.outgoingHistoricalRowFill, tokens.outgoingLiveRowFill)) {
+                val liveRatio = ColorContrast.contrastRatio(tokens.timestampLiveColor, rowSurface)
+                val histRatio = ColorContrast.contrastRatio(tokens.timestampHistoricalColor, rowSurface)
+                assertTrue("$key HC timestampLiveColor contrast $liveRatio < $textFloor", liveRatio >= textFloor)
+                assertTrue("$key HC timestampHistoricalColor contrast $histRatio < $textFloor", histRatio >= textFloor)
+            }
+
+            // 5. Link gauge empty bar >= 4.5:1 over high-contrast subtleContainerTint(PRIMARY)
+            val gaugeTint = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = true)
+            for ((surfaceLabel, backdrop) in chromeSurfaces) {
+                val cellBg = ColorContrast.compositeOver(gaugeTint, backdrop)
+                val ratio = ColorContrast.contrastRatio(tokens.linkGaugeEmptyBar, cellBg)
+                assertTrue(
+                    "$key HC linkGaugeEmptyBar contrast $ratio < $chromeFloor over $surfaceLabel",
+                    ratio >= chromeFloor,
+                )
+            }
+
+            // 6. Radar scope ticks and crosshair >= 4.5:1 over scopeHalo
+            val scopeHalo = tokens.scopeHalo.copy(alpha = 1f)
+            for ((label, stroke) in listOf(
+                "scopeCardinalTick" to tokens.scopeCardinalTick,
+                "scopeMinorTick" to tokens.scopeMinorTick,
+                "scopeCrosshair" to tokens.scopeCrosshair,
+            )) {
+                val ratio = ColorContrast.contrastRatio(stroke, scopeHalo)
+                assertTrue("$key HC $label contrast $ratio < $chromeFloor", ratio >= chromeFloor)
+            }
+
+            // 7. Telemetry gauge colors (border, filled, empty) >= 4.5:1
+            val telemetrySurfaces = listOf(
+                bg,
+                surfaceLow,
+                look.panelSurface.copy(alpha = 1f),
+                look.viewportOverlaySurface.copy(alpha = 1f),
+            )
+            val telemetryAccents = listOf(cs.primary, lp.ok, lp.warn, cs.error, cs.onSurfaceVariant)
+            for (telemetryBg in telemetrySurfaces) {
+                for (accent in telemetryAccents) {
+                    val telemetry = pipBoyTelemetryColors(
+                        colorScheme = cs,
+                        accentColor = accent,
+                        surfaceBackground = telemetryBg,
+                        highContrast = true,
+                    )
+                    assertTrue(
+                        "$key HC telemetry border < $chromeFloor",
+                        ColorContrast.contrastRatio(telemetry.border, telemetryBg) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$key HC telemetry segmentFilled < $chromeFloor",
+                        ColorContrast.contrastRatio(telemetry.segmentFilled, telemetryBg) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$key HC telemetry segmentEmpty < $chromeFloor",
+                        ColorContrast.compositedContrastRatio(telemetry.segmentEmpty, telemetryBg) >= chromeFloor,
+                    )
+                }
+            }
+
+            // 8. Tactical accent colors >= 4.5:1
+            for (tacticalBg in telemetrySurfaces) {
+                val tacticalAccent = resolvePipBoyTacticalAccentColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = tacticalBg,
+                    highContrast = true,
+                )
+                val ratio = ColorContrast.contrastRatio(tacticalAccent, tacticalBg)
+                assertTrue("$key HC tactical accent contrast $ratio < $chromeFloor", ratio >= chromeFloor)
+            }
+
+            // 9. TERMINAL_CRT panel border >= 4.5:1 over panelSurface
+            val crtBorder = resolveTerminalCrtBorderColor(
+                accentColor = cs.primary,
+                panelSurface = look.panelSurface,
+                chromeFloor = look.chromeFloor,
+            )
+            val crtRatio = ColorContrast.compositedContrastRatio(crtBorder, look.panelSurface)
+            assertTrue("$key HC TERMINAL_CRT border contrast $crtRatio < $chromeFloor", crtRatio >= chromeFloor)
+
+            // 10. Minimap shout ring >= 4.5:1 over both shoutRingHalo and minimap backdrop
+            val radarColors = resolveMinimapRadarContrastColors(
+                colorScheme = cs,
+                extra = lp,
+                mapPalette = lp.mapCartographicPalette(),
+                highContrast = true,
+            )
+            val shoutRing = resolvePipBoyMinimapShoutRingColor(
+                shoutRingColor = radarColors.shoutRingColor,
+                shoutRingHalo = radarColors.shoutRingHalo,
+                minimapBackdrop = bg,
+                highContrast = true,
+            )
+            val shoutOverHalo = ColorContrast.compositedContrastRatio(shoutRing, radarColors.shoutRingHalo)
+            val shoutOverBg = ColorContrast.compositedContrastRatio(shoutRing, bg)
+            assertTrue("$key HC shout ring over halo $shoutOverHalo < $chromeFloor", shoutOverHalo >= chromeFloor)
+            assertTrue("$key HC shout ring over backdrop $shoutOverBg < $chromeFloor", shoutOverBg >= chromeFloor)
+        }
+    }
+
+    @Test
+    fun standardModePipBoyManualShoutRingAndTerminalCrtBorderMeetWcagAaChrome() {
+        val allPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in allPipBoyKeys) {
+            val palette = Palettes.byKey(key)
+            assertNotNull("Expected canonical $key palette", palette)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = false)
+            val bg = cs.background.copy(alpha = 1f)
+
+            val crtBorder = resolveTerminalCrtBorderColor(
+                accentColor = cs.primary,
+                panelSurface = look.panelSurface,
+                chromeFloor = look.chromeFloor,
+            )
+            val crtRatio = ColorContrast.compositedContrastRatio(crtBorder, look.panelSurface)
+            assertTrue(
+                "$key standard TERMINAL_CRT border contrast $crtRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                crtRatio >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val radarColors = resolveMinimapRadarContrastColors(
+                colorScheme = cs,
+                extra = lp,
+                mapPalette = lp.mapCartographicPalette(),
+                highContrast = false,
+            )
+            val shoutRing = resolvePipBoyMinimapShoutRingColor(
+                shoutRingColor = radarColors.shoutRingColor,
+                shoutRingHalo = radarColors.shoutRingHalo,
+                minimapBackdrop = bg,
+                highContrast = false,
+            )
+            val shoutOverHalo = ColorContrast.compositedContrastRatio(shoutRing, radarColors.shoutRingHalo)
+            val shoutOverBg = ColorContrast.compositedContrastRatio(shoutRing, bg)
+            assertTrue(
+                "$key standard shout ring over halo $shoutOverHalo < ${ColorContrast.WCAG_AA_CHROME}",
+                shoutOverHalo >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$key standard shout ring over backdrop $shoutOverBg < ${ColorContrast.WCAG_AA_CHROME}",
+                shoutOverBg >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

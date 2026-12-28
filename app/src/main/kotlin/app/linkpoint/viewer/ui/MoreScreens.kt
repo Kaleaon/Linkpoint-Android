@@ -2,13 +2,14 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,23 +23,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -56,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -73,41 +71,49 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
-import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -163,22 +169,48 @@ internal fun resolveMetroTileSubtitleColor(
     return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
+private val MORE_HUB_TILE_ICON_BOX_SIZE: Dp = 36.dp
+private val MORE_HUB_TILE_MIN_TEXT_WIDTH: Dp = 80.dp
+
 /**
  * Computes the adaptive tile grid column count for the More hub tile grids across all layout packs
- * from the available container width and active [fontScale]:
+ * from the available container width, active [fontScale], and optional [densityTokens]:
  * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
+ *
+ * When [densityTokens] is provided, steps down the column count whenever the remaining per-tile
+ * text width (after outer screen padding, section card padding, column gaps, tile card padding,
+ * the `36.dp` icon box, and compact icon-to-text spacing) falls below
+ * [MORE_HUB_TILE_MIN_TEXT_WIDTH].
  */
 internal fun moreHubTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
-    availableWidth >= 840.dp -> 4
-    availableWidth >= 600.dp -> 3
-    else -> 2
+    densityTokens: ResolvedDensityTokens? = null,
+): Int {
+    var columns = when {
+        availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
+        availableWidth >= 840.dp -> 4
+        availableWidth >= 600.dp -> 3
+        else -> 2
+    }
+    if (densityTokens != null && columns > 1) {
+        val gridContentWidth =
+            availableWidth - (densityTokens.screenPadding * 2) - (densityTokens.cardPadding * 2)
+        val tileFixedChromeWidth =
+            (densityTokens.cardPadding * 2) + MORE_HUB_TILE_ICON_BOX_SIZE + densityTokens.compactSpacing
+        while (columns > 1) {
+            val tileWidth = (gridContentWidth - densityTokens.listSpacing * (columns - 1)) / columns
+            val textWidth = tileWidth - tileFixedChromeWidth
+            if (textWidth >= MORE_HUB_TILE_MIN_TEXT_WIDTH) {
+                break
+            }
+            columns -= 1
+        }
+    }
+    return columns
 }
 
 private val MORE_HUB_MAX_WIDTH: Dp = 1120.dp
@@ -254,31 +286,37 @@ internal enum class MoreScreen(
     GESTURES(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
-        icon = Icons.Filled.RecordVoiceOver,
+        icon = LinkpointIcons.Comms.VoiceSpeaking,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_UPLOAD(
         labelRes = R.string.more_asset_upload_label,
         subtitleRes = R.string.more_asset_upload_subtitle,
-        icon = Icons.Filled.CloudUpload,
+        icon = LinkpointIcons.System.CloudUpload,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     CONTROLS(
         labelRes = R.string.more_controls_label,
         subtitleRes = R.string.more_controls_subtitle,
-        icon = Icons.Filled.Gamepad,
+        icon = LinkpointIcons.System.Gamepad,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     DESTINATIONS(
         labelRes = R.string.more_destinations_label,
         subtitleRes = R.string.more_destinations_subtitle,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
         icon = LinkpointIcons.Media.VolumeOn,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
+    PERFORMANCE_DECK(
+        labelRes = R.string.more_performance_deck_label,
+        subtitleRes = R.string.more_performance_deck_subtitle,
+        icon = LinkpointIcons.Media.AudioStream,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_BLACKLIST(
@@ -333,7 +371,7 @@ internal enum class MoreScreen(
     EXPERIENCES(
         labelRes = R.string.more_experiences_label,
         subtitleRes = R.string.more_experiences_subtitle,
-        icon = Icons.Filled.Security,
+        icon = LinkpointIcons.System.Security,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     CALENDAR(
@@ -364,7 +402,7 @@ internal enum class MoreScreen(
     DIAGNOSTICS(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
-        icon = Icons.Filled.BugReport,
+        icon = LinkpointIcons.System.BugReport,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     OFFLINE_GRID(
@@ -391,11 +429,8 @@ internal enum class MoreScreen(
         icon = Icons.AutoMirrored.Filled.HelpOutline,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
-    DEVELOPER_SETTINGS(
-        labelRes = R.string.more_developer_settings_label,
-        icon = LinkpointIcons.Action.BuildTools,
-        section = MoreSection.SYSTEM_AND_ACCOUNT,
-    ),
+    DEVELOPER_SETTINGS(labelRes = R.string.more_developer_settings_label, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
+    DEBUG_SETTINGS(labelRes = R.string.debug_settings_title, icon = LinkpointIcons.Action.BuildTools, section = MoreSection.SYSTEM_AND_ACCOUNT),
 }
 
 private fun syncMoreSubscreenState(
@@ -435,6 +470,8 @@ fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
     onReturnToDestination: (NavDestination) -> Unit = {},
+    visibleNavDestinations: List<NavDestination>? = null,
+    onSelectNavDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -614,7 +651,11 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
-            val tileColumns = moreHubTileColumnsForWidth(availableWidth, fontScale = fontScale)
+            val tileColumns = moreHubTileColumnsForWidth(
+                availableWidth = availableWidth,
+                fontScale = fontScale,
+                densityTokens = densityTokens,
+            )
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -644,9 +685,11 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val sectionItems = MoreScreen.entries.filter { it.section == section }
+                    val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
+                    val sectionItems = resolveMoreSectionScreens(section, effectiveVisibleNavDestinations)
+                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, effectiveVisibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
-                    val visibleItemCount = sectionItems.size + if (hasPendingOutbox) 1 else 0
+                    val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
                     val sectionExpanded = section !in collapsedSections
                     item(key = "section_${section.name}") {
                         Column(
@@ -683,6 +726,9 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryMetroTileModel(dest) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
                                             add(
                                                 buildMetroMoreTileModel(
@@ -732,23 +778,16 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryHubTileModel(dest, layout) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
-                                            val (badgeCount, badgeTag) = when (m) {
-                                                MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
-                                                MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
-                                                else -> 0 to null
-                                            }
                                             add(
-                                                MoreHubTileModel(
-                                                    testTag = "more_item_${m.name.lowercase()}",
-                                                    title = SettingsThemeStyle.formatTitle(
-                                                        stringResource(m.shortTitleRes),
-                                                        layout,
-                                                    ),
-                                                    subtitle = stringResource(m.subtitleRes),
-                                                    icon = m.icon,
-                                                    badgeCount = badgeCount,
-                                                    badgeTag = badgeTag,
+                                                buildMoreHubTileModel(
+                                                    screen = m,
+                                                    layout = layout,
+                                                    unreadNotifications = unreadNotifications,
+                                                    unreadGroupNotices = unreadGroupNotices,
                                                     onClick = { openItem(m) },
                                                 ),
                                             )
@@ -757,7 +796,7 @@ fun MoreScreen(
                                 }
                                 if (sectionTiles.isNotEmpty()) {
                                     val sectionElevation =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
+                                        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
                                             look.cardElevation
                                         } else {
                                             0.dp
@@ -767,8 +806,8 @@ fun MoreScreen(
                                             isFrosted -> {
                                                 Modifier.themedLiquidGlass(
                                                     cornerRadius = layout.cornerMedium,
-                                                    alpha = 0.78f,
-                                                    refractionStrength = 0.85f,
+                                                    alpha = MORE_SECTION_FROSTED_ALPHA,
+                                                    refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
                                                 )
                                             }
 
@@ -793,31 +832,48 @@ fun MoreScreen(
                                         role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
                                         containerColor = sectionSurfaceColor,
+                                        contentColor = if (isFrosted) look.liquidGlassForeground else null,
                                         border = cardBorder,
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
                                         shadowElevation = sectionElevation,
-                                        applySurfaceTreatment = !isFrosted && navChrome != NavChrome.SKEUOMORPH,
+                                        applySurfaceTreatment = resolveMoreSectionAppliesSurfaceTreatment(
+                                            isFrosted = isFrosted,
+                                            navChrome = navChrome,
+                                            hubChrome = hubChrome,
+                                        ),
                                         contentPadding = densityTokens.cardContentPadding,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(sectionDecor)
                                             .testTag("more_section_card_${section.name.lowercase()}"),
                                     ) {
-                                        MoreHubTileGrid(
-                                            tiles = sectionTiles,
-                                            columns = tileColumns,
-                                            layout = layout,
-                                            look = look,
-                                            hubChrome = hubChrome,
-                                            tileShape = tileShape,
-                                            tileSurfaceColor = tileSurfaceColor,
-                                            profileAndTileBorder = profileAndTileBorder,
-                                            isFrosted = isFrosted,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("more_section_grid_${section.name.lowercase()}"),
-                                        )
+                                        val sectionGridContent: @Composable () -> Unit = {
+                                            MoreHubTileGrid(
+                                                tiles = sectionTiles,
+                                                columns = tileColumns,
+                                                layout = layout,
+                                                look = look,
+                                                hubChrome = hubChrome,
+                                                tileShape = tileShape,
+                                                tileSurfaceColor = tileSurfaceColor,
+                                                profileAndTileBorder = profileAndTileBorder,
+                                                isFrosted = isFrosted,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("more_section_grid_${section.name.lowercase()}"),
+                                            )
+                                        }
+                                        if (isFrosted) {
+                                            CompositionLocalProvider(
+                                                LocalFrostedBackdropHost provides true,
+                                                LocalContentColor provides look.liquidGlassForeground,
+                                            ) {
+                                                sectionGridContent()
+                                            }
+                                        } else {
+                                            sectionGridContent()
+                                        }
                                     }
                                 }
                             }
@@ -835,32 +891,31 @@ fun MoreScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!hostSubscreenHeaderInShell) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        onClick = navigateBack,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("more_back_button"),
-                    ) { Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd)) }
-                    Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                    if (returnDestination != null && routeStack.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                        ThemedChip(
-                            onClick = navigateBack,
-                            label = {
-                                Text(
-                                    stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
-                                )
-                            },
-                            respectLookChips = true,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("more_return_tab_chip"),
-                        )
-                    }
-                }
+                MoreSubscreenInlineHeader(
+                    title = stringResource(s.labelRes),
+                    onBack = navigateBack,
+                    trailingContent = if (returnDestination != null && routeStack.size == 1) {
+                        {
+                            ThemedChip(
+                                onClick = navigateBack,
+                                label = {
+                                    Text(
+                                        stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                respectLookChips = true,
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("more_return_tab_chip"),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
                 ThemedHorizontalDivider()
             }
             MoreSubscreenContent(
@@ -873,7 +928,7 @@ fun MoreScreen(
     }
 }
 
-private data class MoreHubTileModel(
+internal data class MoreHubTileModel(
     val testTag: String,
     val title: String,
     val subtitle: String,
@@ -928,7 +983,7 @@ private fun MoreHubTileGrid(
 }
 
 @Composable
-private fun MoreHubTile(
+internal fun MoreHubTile(
     tile: MoreHubTileModel,
     layout: LayoutPack,
     look: ResolvedLook,
@@ -940,9 +995,29 @@ private fun MoreHubTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
+    val interactionSource = remember { MutableInteractionSource() }
+    val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant)
+    val subtitleColor = remember(
+        isFrosted,
+        tileSurfaceColor,
+        cs.surfaceContainerHigh,
+        preferredSubtitleColor,
+        lp.specularHighlight,
+        lp.isLight,
+    ) {
+        resolveMoreHubTileSubtitleColor(
+            isFrosted = isFrosted,
+            tileSurfaceColor = tileSurfaceColor,
+            sectionBaseColor = cs.surfaceContainerHigh,
+            preferredSubtitleColor = preferredSubtitleColor,
+            specularHighlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
+    }
     val tileElevation =
-        if (navChrome == NavChrome.SKEUOMORPH) {
+        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
             look.cardElevation
         } else {
             0.dp
@@ -950,25 +1025,27 @@ private fun MoreHubTile(
     val tileDecor =
         when {
             isFrosted -> {
-                Modifier.themedLiquidGlass(
-                    cornerRadius = layout.cornerMedium,
-                    alpha = 0.76f,
-                    refractionStrength = 0.85f,
-                )
+                Modifier
             }
 
             navChrome == NavChrome.WINAMP_CLASSIC ||
                 navChrome == NavChrome.WIN95_CLASSIC -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 1.5.dp,
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = rememberRetroBevelPolarity(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                 )
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -997,6 +1074,24 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.CYBERPUNK -> {
+                Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = tileSurfaceColor,
+                    colorScheme = cs,
+                    cutSize = 5.dp,
+                    highContrast = LocalLinkpointLook.current.highContrast,
+                )
+            }
+
+            navChrome == NavChrome.LEFT_RAIL -> {
+                Modifier.artDecoSteppedFrame(
+                    metallic = lp.metallic,
+                    fallbackAccent = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1014,11 +1109,14 @@ private fun MoreHubTile(
         navChrome == NavChrome.WIN95_CLASSIC ||
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
-        navChrome == NavChrome.STARGATE_COMMAND
+        navChrome == NavChrome.STARGATE_COMMAND ||
+        navChrome == NavChrome.CYBERPUNK ||
+        navChrome == NavChrome.LEFT_RAIL
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
         containerColor = tileSurfaceColor,
+        contentColor = if (isFrosted) look.liquidGlassForeground else null,
         border = profileAndTileBorder,
         useDefaultBorder = false,
         tonalElevation = tileElevation,
@@ -1027,9 +1125,14 @@ private fun MoreHubTile(
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
-            .then(tileDecor)
             .clip(tileShape)
-            .audioClickable(role = Role.Button, onClick = tile.onClick)
+            .then(tileDecor)
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = tile.onClick,
+            )
             .testTag(tile.testTag),
     ) {
         Row(
@@ -1039,11 +1142,11 @@ private fun MoreHubTile(
                 .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
                 .padding(densityTokens.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(MORE_HUB_TILE_ICON_BOX_SIZE)
                     .clip(
                         resolveMoreQuickTileIconBadgeShape(
                             navChrome = navChrome,
@@ -1082,7 +1185,8 @@ private fun MoreHubTile(
                         text = tile.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -1094,7 +1198,7 @@ private fun MoreHubTile(
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1122,23 +1226,7 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-            ResponsiveScreenContainer(
-                contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(
-                        start = densityTokens.screenPadding,
-                        top = densityTokens.screenPadding,
-                        end = densityTokens.screenPadding,
-                    )
-                } else {
-                    null
-                },
-            ) {
-                AreaSearchPanel(host = host)
-            }
-        }
+        MoreScreen.AREA_SEARCH -> AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = true)
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1175,6 +1263,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.SOUND -> SoundScreen(host)
 
+        MoreScreen.PERFORMANCE_DECK -> PerformanceDeckScreen(host)
+
         MoreScreen.BLOCKED -> BlockedListScreen(host)
 
         MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
@@ -1203,7 +1293,10 @@ private fun MoreSubscreenContent(
             onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, true) },
             onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, true) },
             onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, true) },
+            onOpenDebugSettings = { openRoute(MoreScreen.DEBUG_SETTINGS, true) },
         )
+
+        MoreScreen.DEBUG_SETTINGS -> DebugSettingsScreen(host)
 
         MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
@@ -1258,7 +1351,7 @@ internal fun buildMetroMoreTileModel(
     val defaultSubtitle = stringResource(screen.subtitleRes)
     val cofId = inventory.currentOutfitFolderId()
     val wornItemCount = cofId?.let { id -> inventory.items[id]?.count { it.assetType != 25 } } ?: 0
-    val savedOutfitCount = inventory.personalSystemFolderId(48)?.let { inventory.children(it).size } ?: 0
+    val savedOutfitCount = inventory.collectPersonalOutfitsTree().wearableOutfitFolders.size
     val outfitsBadgeCount = if (savedOutfitCount > 0) savedOutfitCount else wornItemCount
     val inventoryItemCount = inventory.totalLoadedItemCount()
     val subtitle =
@@ -1360,7 +1453,7 @@ private fun MetroMoreLiveTile(
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
             .background(backgroundColor, RectangleShape)
             .audioClickable(role = Role.Button, onClick = tile.onClick)
-            .padding(12.dp)
+            .padding(LocalLinkpointDensity.current.cardPadding)
             .testTag(tile.testTag),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -1395,7 +1488,7 @@ private fun MetroMoreLiveTile(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1463,6 +1556,11 @@ private fun MoreSectionToggleHeader(
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(role = Role.Button, onClick = onToggle)
+            .linkpointExpandableState(
+                expanded = expanded,
+                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+            )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1500,7 +1598,7 @@ private fun MoreSectionToggleHeader(
 }
 
 @Composable
-private fun ReportAbuseMoreRoute(host: ViewerHost) {
+internal fun ReportAbuseMoreRoute(host: ViewerHost) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
@@ -1520,7 +1618,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.report_abuse_title))
             }
         }
@@ -1590,6 +1688,7 @@ internal fun MoreProfileCard(
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
     val profileShape = look.cardShape
+    val interactionSource = remember { MutableInteractionSource() }
     val dotColor =
         when (presenceStatus) {
             PresenceStatus.ONLINE -> cs.primary
@@ -1617,10 +1716,7 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 2.dp,
-                )
+                Modifier.retroBevelChrome(look = look)
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
@@ -1638,13 +1734,17 @@ internal fun MoreProfileCard(
                 Modifier.artDecoSteppedFrame(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
                 )
             }
 
             PreviewCardChrome.SKEUOMORPH_TACTILE -> {
                 Modifier.roundedTactileBevel(
                     cornerRadius = layout.cornerMedium,
-                    raised = true,
+                    raised = rememberSkeuomorphBevelRaised(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
                     drawRim = false,
                 )
             }
@@ -1678,6 +1778,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.cyberpunkTacticalFrame(
                     borderColor = tactical.border,
@@ -1719,6 +1820,7 @@ internal fun MoreProfileCard(
         }
     val profileElevation =
         when (look.previewCardChrome) {
+            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1726,172 +1828,168 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedSurface(
         shape = profileShape,
         containerColor = hubChrome.profileSurfaceColor,
+        contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =
         Modifier
             .fillMaxWidth()
-            .then(profileDecor)
             .clip(profileShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .then(profileDecor)
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .testTag("more_item_my_profile"),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .moreSurfaceInnerBackdrop(
-                        clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Box(
+        val profileContent: @Composable () -> Unit = {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                     Modifier
-                        .size(44.dp)
-                        .clip(look.avatarClipShape)
-                        .then(
-                            if (avatarBorder != null) {
-                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
-                            } else {
-                                Modifier
-                            },
+                        .fillMaxWidth()
+                        .moreSurfaceInnerBackdrop(
+                            clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         )
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(look.avatarClipShape)
+                            .then(
+                                if (avatarBorder != null) {
+                                    Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.AccountCircle,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = residentTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (navChrome == NavChrome.PIP_BOY) {
+                                    cs.primary
+                                } else {
+                                    resolveFrostedPrimaryInk(isFrostedProfile, look, cs.onSurface)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
+                            )
+                        }
                         Text(
-                            text = residentTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(8.dp)
-                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
                     }
-                    Text(
-                        text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint =
+                        if (navChrome == NavChrome.PIP_BOY ||
+                            navChrome == NavChrome.STARGATE_COMMAND ||
+                            navChrome == NavChrome.CYBERPUNK
+                        ) {
+                            cs.primary
+                        } else {
+                            resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant)
+                        },
                     )
                 }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND ||
-                        navChrome == NavChrome.CYBERPUNK
-                    ) {
-                        cs.primary
-                    } else {
-                        cs.onSurfaceVariant
-                    },
-                )
             }
+        }
+        if (isFrostedProfile) {
+            CompositionLocalProvider(
+                LocalFrostedBackdropHost provides true,
+                LocalContentColor provides look.liquidGlassForeground,
+            ) {
+                profileContent()
+            }
+        } else {
+            profileContent()
         }
     }
 }
 
-internal data class MoreHubChromeConfig(
-    val profileSurfaceColor: Color,
-    val tileSurfaceColor: Color,
-    val sectionSurfaceColor: Color,
-    val profileAndTileBorder: BorderStroke?,
-    val sectionCardBorder: BorderStroke?,
-    val topRuleWidth: Dp,
-    val topRuleColor: Color,
-    val useAeroProfileGloss: Boolean,
-    val useAeroTileGloss: Boolean,
-    val profileGlossCornerRadius: Dp,
-    val tileGlossCornerRadius: Dp,
-)
+internal const val MORE_SECTION_FROSTED_ALPHA: Float = 0.78f
+internal const val MORE_SECTION_FROSTED_REFRACTION: Float = 0.85f
+internal const val FROSTED_MORE_TILE_FILL_ALPHA: Float = 0.52f
 
-internal fun resolveMoreHubChromeConfig(
-    layout: LayoutPack,
-    look: ResolvedLook,
-    glassEnabled: Boolean,
-): MoreHubChromeConfig {
-    val navChrome = layout.navChrome
-    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
-    val sectionCardBorder =
-        if (
-            isFrosted ||
-            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
-        ) {
-            null
-        } else {
-            look.cardBorder
-        }
-    val topRuleStyle = resolveThemedCardRuleStyle(
-        look = look,
-        accentBarColor = null,
-        useDefaultBorder = !isFrosted && look.previewCardChrome != PreviewCardChrome.BEVEL_3D,
-        border = sectionCardBorder,
+internal fun resolveMoreHubTileSubtitleColor(
+    isFrosted: Boolean,
+    tileSurfaceColor: Color,
+    sectionBaseColor: Color,
+    preferredSubtitleColor: Color,
+    specularHighlight: Color,
+    isLight: Boolean,
+): Color {
+    if (!isFrosted) return preferredSubtitleColor
+    val sectionTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = sectionBaseColor,
+        alpha = MORE_SECTION_FROSTED_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
     )
-    return MoreHubChromeConfig(
-        profileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
-            else -> look.cardSurface
-        },
-        tileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
-            else -> look.tileSurface
-        },
-        sectionSurfaceColor = when {
-            isFrosted -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
-            else -> look.sectionSurface
-        },
-        profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
-        sectionCardBorder = sectionCardBorder,
-        topRuleWidth = topRuleStyle.topRuleWidth,
-        topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
-        useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
-        useAeroTileGloss = aeroGlossActive,
-        profileGlossCornerRadius = layout.cornerMedium,
-        tileGlossCornerRadius = layout.cornerMedium,
+    val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = sectionTint,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+    )
+    val compositedBackgrounds = envelope.map { sectionBg ->
+        tileSurfaceColor.compositeOver(sectionBg)
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = preferredSubtitleColor,
+        backgrounds = compositedBackgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 }
 
@@ -1927,7 +2025,30 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     navChrome: NavChrome,
     shapes: Shapes,
 ): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.ORBITAL_HUD -> shapes.medium
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-    else -> shapes.small
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.ORBITAL_HUD,
+    -> shapes.medium
+
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.BRUTALIST,
+    NavChrome.SWISS_GRID,
+    NavChrome.CYBERPUNK,
+    NavChrome.TOP_PIVOT,
+    -> RectangleShape
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.PIP_BOY,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.SKEUOMORPH,
+    -> shapes.small
 }

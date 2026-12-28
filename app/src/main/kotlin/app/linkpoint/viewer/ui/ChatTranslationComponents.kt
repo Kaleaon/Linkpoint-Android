@@ -37,17 +37,19 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.delay
 
@@ -144,7 +146,7 @@ internal fun InlineTranslationFooter(
                     ThemedButton(
                         onClick = onRetry,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("chat_translation_retry_$messageId"),
@@ -299,6 +301,7 @@ internal fun OutgoingTranslationPreviewStrip(
     onPickLanguage: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    surfaceRole: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
 ) {
     val cs = MaterialTheme.colorScheme
     val langName = SupportedTranslationLanguages.displayNameFor(replyLanguageCode)
@@ -316,21 +319,24 @@ internal fun OutgoingTranslationPreviewStrip(
     }
 
     ThemedSurface(
+        role = surfaceRole,
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_outgoing_translation_preview"),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (surfaceRole != ThemedSurfaceRole.VIEWPORT_OVERLAY) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_chat_reply_in_chip, replyLanguageCode.uppercase()),
                     checked = true,
                     onClick = onPickLanguage,

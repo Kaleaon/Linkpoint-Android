@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Fast pre-merge XML localization parity guardrail for :app Tier-1 catalogs.
+"""Fast pre-merge XML localization parity guardrail for :app and :wear Tier-1 catalogs.
 
-Aligned with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt
-and app/src/test/resources/localization/english_passthrough_allowlist.txt using only
+Aligned with app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt,
+app/src/test/resources/localization/english_passthrough_allowlist.txt,
+wear/src/test/kotlin/app/linkpoint/wear/WearLocalizationParityTest.kt, and
+wear/src/test/resources/localization/english_passthrough_allowlist.txt using only
 the Python 3 standard library.
 
-Enforces four regression classes across app/src/main/res/values*/strings*.xml:
+Enforces regression classes across app/src/main/res/values*/strings*.xml and
+wear/src/main/res/values*/strings*.xml:
   1. Positional placeholder parity, no unnumbered format specifiers, and CLDR plural
      quantity parity for translated <string> and <plurals> entries.
   2. No literal '(s)' plural suffixes in base English <string> resources
      (e.g. 'argument(s)', while keeping standalone unit symbols like 'Ease-In (s)' exempt).
-  3. Compliance with app/src/test/resources/localization/english_passthrough_allowlist.txt
-     (no unallowlisted English passthroughs and no unknown allowlist sections).
+  3. Compliance with module english_passthrough_allowlist.txt files
+     (no unallowlisted English passthroughs, no malformed entries, and no unknown sections).
   4. Target-script presence in non-Latin Tier-1 locales (values-ar, values-ja,
      values-ko, values-ru, values-zh-rCN), respecting allowlist and 12h->24h time exemptions.
+  5. Multi-sentence truncation detection (sentence-count parity and script-aware
+     length-ratio thresholds) so dropped warning or recovery clauses fail CI.
 """
 
 from __future__ import annotations
@@ -26,9 +31,24 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ALLOWLIST_REL_PATH = Path("app/src/test/resources/localization/english_passthrough_allowlist.txt")
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
+WEAR_ALLOWLIST_REL_PATH = Path("wear/src/test/resources/localization/english_passthrough_allowlist.txt")
+WEAR_RES_REL_PATH = Path("wear/src/main/res")
+DEFAULT_APP_TEST_REL_PATH = Path("app/src/test")
+SHARED_LOCALE_CATALOG_HELPER_REL_PATH = (
+    "app/src/test/kotlin/app/linkpoint/viewer/ImportBuildGuardrailModeTest.kt"
+)
+ALLOWLIST_ENTRY_RE = re.compile(
+    r"^(?:string:[A-Za-z0-9_]+|plurals:[A-Za-z0-9_]+(?:\[(?:zero|one|two|few|many|other)\])?)$"
+)
 
 TIER1_LOCALES: dict[str, frozenset[str]] = {
     "values-es": frozenset({"one", "many", "other"}),
@@ -51,6 +71,27 @@ TARGET_SCRIPT_REGEX_BY_LOCALE: dict[str, re.Pattern[str]] = {
     "values-zh-rCN": re.compile(r"[\u4E00-\u9FFF]"),
 }
 
+# Script-family minimum clean character length ratio for long multi-sentence strings (>= 120 chars).
+LONG_PROSE_MIN_RATIO_BY_LOCALE: dict[str, float] = {
+    "values-es": 0.70,
+    "values-pt-rBR": 0.70,
+    "values-fr": 0.70,
+    "values-de": 0.70,
+    "values-it": 0.70,
+    "values-ru": 0.70,
+    "values-ar": 0.55,
+    "values-ja": 0.30,
+    "values-ko": 0.30,
+    "values-zh-rCN": 0.20,
+}
+
+# Genuine single-sentence idioms where a two-sentence English string is idiomatically
+# rendered as a single complete sentence in a specific locale without dropping meaning.
+SINGLE_SENTENCE_IDIOM_ALLOWLIST: dict[str, frozenset[str]] = {
+    "values-es": frozenset({"error_recovery_reconnecting"}),
+    "values-pt-rBR": frozenset({"error_recovery_reconnecting"}),
+}
+
 # Regexes intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
 UNNUMBERED_FORMAT_RE = re.compile(r"(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]")
 POSITIONAL_FORMAT_RE = re.compile(
@@ -64,6 +105,53 @@ PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
 TIME_24_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+SENTENCE_NUM_PREFIX_RE = re.compile(r"^\s*\d+\.\s+")
+SENTENCE_URL_RE = re.compile(
+    r"\b(?:https?|wss?|sl|secondlife)://[^\s]*?(?=[.!?。！？؟)]*(?:\s|$))",
+    re.IGNORECASE,
+)
+SENTENCE_DOMAIN_RE = re.compile(
+    r"(?:\*?\.|\b)(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|club|edu|gov|gg|me|info)\b",
+    re.IGNORECASE,
+)
+SENTENCE_FILE_EXT_RE = re.compile(r"(?<!\w)\.[a-z0-9]{1,8}\b", re.IGNORECASE)
+SENTENCE_IPV4_OR_DECIMAL_RE = re.compile(r"\b[vV]?\d+(?:\.\d+)+\b")
+SENTENCE_ELLIPSIS_RE = re.compile(r"\.\.\.|…")
+SENTENCE_ABBREV_RE = re.compile(
+    r"\b(?:e\.g|i\.e|vs|etc|approx|est|min|max|sec|hr|hrs|no|L|R|Mr|Mrs|Ms|Dr|St)\.",
+    re.IGNORECASE,
+)
+SENTENCE_QUOTED_SPAN_RE = re.compile(
+    r"""(?:^|\s)(?:\\'|'|\\"|“|«)[^'"”»\n]{2,80}(?:\\'|'|\\"|”|»)(?=\s|$|[.,;:!?)])"""
+)
+SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
+SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
+ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
+ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
+BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
+FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
+HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
+ARABIC_EJECT_OR_KICK_BASE_RE = re.compile(r"\b(?:eject|kick)\w*\b", re.IGNORECASE)
+FINANCIAL_BALANCE_BASE_RE = re.compile(r"\bbalances?\b", re.IGNORECASE)
+NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
+    r"\b(?:white\s+balance|to\s+balance\b|dynamically\s+balances\b|balances?\s+(?:sharpness|frame\s+latency))",
+    re.IGNORECASE,
+)
+PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
+PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
+BAKE_DOMAIN_BASE_RE = re.compile(r"\b(?:re-?)?bak(?:e|ed|es|ing)\b", re.IGNORECASE)
+SAVE_DOMAIN_BASE_RE = re.compile(r"\bsav(?:e|ed|es|ing)\b", re.IGNORECASE)
+WEAR_DOMAIN_BASE_RE = re.compile(r"\b(?:wear(?:s|ing|ables?)?|worn)\b", re.IGNORECASE)
+GRID_DOMAIN_BASE_RE = re.compile(r"\bgrids?\b", re.IGNORECASE)
+BIO_DOMAIN_BASE_RE = re.compile(r"\bbio\b", re.IGNORECASE)
+BLOOM_DOMAIN_BASE_RE = re.compile(r"\bbloom\b", re.IGNORECASE)
+FLY_DOMAIN_BASE_RE = re.compile(r"\bfly\b", re.IGNORECASE)
+QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquotes?\b", re.IGNORECASE)
+DIRECT_OPEN_CALL_RE = re.compile(
+    r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
+)
+SPLIT_CATALOG_LITERAL_RE = re.compile(r"""["'][^"'\n]*strings_[A-Za-z0-9_]+\.xml["']""")
+SYNTHETIC_WRITE_FOLLOWUP_RE = re.compile(r"""^\s*\.\s*(?:writeText|writeBytes|createNewFile)\s*\(""")
 
 
 @dataclass(frozen=True)
@@ -96,6 +184,560 @@ class LocalizationViolation:
         return f"[{self.category}] {self.location}: {self.detail}"
 
 
+@dataclass(frozen=True)
+class GlossaryRule:
+    locale_dir_name: str
+    category: str
+    base_pattern: re.Pattern[str]
+    banned_pattern: re.Pattern[str]
+    base_exclude_pattern: re.Pattern[str] | None = None
+
+
+# Rules intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
+GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
+    # 3D & UI jargon mistranslations
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\banti-?aliasing\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"التأشيرات"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\b(?:UVs?|URIs?)\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"الأشعة فوق البنفسجية"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bshaders?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"المظلات|خطأ مظل"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bbug\s+reports?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"حشر"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bjoysticks?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"حشر"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bpaste\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"المعجنات"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bgeometr(?:y|ies)\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"几何美图"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bUVs?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"紫外线"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\brigs?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"钻机"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\banti-?aliasing\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"反变异"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bshaders?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"遮蔽器"),
+    ),
+    # Free-of-charge & physical-room mistranslations for Free Orbit / free storage / Headroom
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"مجاناً?|مجاني|مجانية"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:kostenlos\w*|gratis)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"\bHeadroom\b"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:gratuito|gratuita|gratis)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"\bSalón\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"\bgratuit(?:e|s|es)?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"\bSalle de tête\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"無料の|自由なディスク"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"ヘッドルーム"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"무료"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:grátis|gratuito|gratuita)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"\bsala de comando\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
+        banned_pattern=re.compile(r"免费(?:存储|磁盘|空间|轨道)|自由(?:存储|磁盘)"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_free_or_headroom_mistranslation",
+        base_pattern=HEADROOM_BASE_RE,
+        banned_pattern=re.compile(r"前厅"),
+    ),
+    # Arabic Second Life domain mistranslations (simulator, parcel, cache)
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_ar_domain_mistranslation",
+        base_pattern=re.compile(r"\bsimulators?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"محفز|المحفز"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_ar_domain_mistranslation",
+        base_pattern=re.compile(r"\bparcels?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"الطرد|الطرود"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_ar_domain_mistranslation",
+        base_pattern=re.compile(r"\bparcels?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"(?<!\S)طرد(?![\u0621-\u064A])"),
+        base_exclude_pattern=ARABIC_EJECT_OR_KICK_BASE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_ar_domain_mistranslation",
+        base_pattern=re.compile(r"\bcach(?:e|ed|ing)\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"مخبأ|المخبأ|المخبأة|مخبأة|مخبئ|المخابئ"),
+    ),
+    # Physical equilibrium mistranslations for financial account balance
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bGleichgewicht\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bEquilibrio\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"(?<![A-Za-zÀ-ÖØ-öø-ÿ])[ÉEé]quilibre", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"\bEquil[íÍi]brio\w*\b", re.IGNORECASE),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"平衡"),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_financial_balance_mistranslation",
+        base_pattern=FINANCIAL_BALANCE_BASE_RE,
+        banned_pattern=re.compile(r"توازن"),
+        base_exclude_pattern=NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE,
+    ),
+    # Postal-package mistranslations for Second Life land parcels across Tier-1 locales
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"paket|päckchen", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"소포|택배|꾸러미"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"小包|宅配"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"包裹|邮包"),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:colis|paquets?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:paquetes?|encomiendas?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_parcel_mistranslation",
+        base_pattern=PARCEL_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:encomendas?|pacotes?)\b", re.IGNORECASE),
+        base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
+    ),
+    # Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"خبز|مخبوز|مخبز"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:backen|gebacken\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:horne\w*|pastel\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:cuisson\w*|cuite?s?|cuire)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:assar|assad[oa]s?|bolo|cozimento)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"烤制|烤箱|烘烤"),
+    ),
+    # Second Life domain mistranslations: rescue verbs for UI Save
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:rettung|gerettet|rettet|retten)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:salvando|salvado|salvar)\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: physical abrasion for clothing Wear / Wearable
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:abnutzung\w*|verschleiß\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\busures?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"摩耗"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"磨损"),
+    ),
+    # Second Life domain mistranslations: barbecue grill for virtual world Grid
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_grid_grill_mistranslation",
+        base_pattern=GRID_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bparrilla\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_grid_grill_mistranslation",
+        base_pattern=GRID_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bgrelha\w*\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: biology for profile Bio
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"بيولوج|الحيوي|أحياء"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bbiologi\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"생물"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"生物"),
+    ),
+    # Second Life domain mistranslations: flower blossom for post-FX Bloom
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"زهرة|أزهار|ازهار"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:blüte\w*|blume\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:florecer|floración|flor)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:floraison\w*|fleur\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"花|開花"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:florescer|floração|flor)\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: housefly insect for avatar Fly
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmouches?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: literary citation for upload fee Quote
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"اقتباس|الاقتباس"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bzitat\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bcitations?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"引用"),
+    ),
+)
+
+
+def has_balanced_parentheses(text: str) -> bool:
+    """Return True iff every '(' has a matching ')' and depth never drops below zero."""
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def check_glossary_and_prefix_violations(
+    locale_dir_name: str,
+    location: str,
+    base_text: str,
+    localized_text: str,
+) -> list[LocalizationViolation]:
+    found: list[LocalizationViolation] = []
+    if (
+        locale_dir_name == "values-ar"
+        and ARABIC_HALLUCINATED_ALIF_PREFIX_RE.search(localized_text) is not None
+        and BASE_LETTER_A_PREFIX_RE.search(base_text) is None
+        and "(أ)" not in base_text
+    ):
+        found.append(
+            LocalizationViolation(
+                category="arabic_hallucinated_alif_prefix",
+                location=location,
+                detail=f'hallucinated Arabic "(أ)" prefix ("{localized_text}")',
+            )
+        )
+
+    glossary_match_text = (
+        ARABIC_DIACRITICS_RE.sub("", localized_text)
+        if locale_dir_name == "values-ar"
+        else localized_text
+    )
+    for rule in GLOSSARY_RULES:
+        if rule.locale_dir_name != locale_dir_name:
+            continue
+        if rule.base_pattern.search(base_text) is None:
+            continue
+        if rule.base_exclude_pattern is not None and rule.base_exclude_pattern.search(base_text) is not None:
+            continue
+        if rule.banned_pattern.search(glossary_match_text) is not None:
+            found.append(
+                LocalizationViolation(
+                    category=rule.category,
+                    location=location,
+                    detail=f'banned NMT glossary term in "{localized_text}" (base="{base_text}")',
+                )
+            )
+    return found
+
+
 def extract_placeholders(text: str) -> dict[int, str]:
     result: dict[int, str] = {}
     for match in POSITIONAL_FORMAT_RE.finditer(text):
@@ -117,6 +759,86 @@ def is_valid_time_12_to_24_conversion(base_text: str, localized_text: str) -> bo
     return bool(TIME_12_HOUR_RE.search(base_text) and TIME_24_HOUR_RE.search(localized_text))
 
 
+def count_sentences(text: str) -> int:
+    """Count prose sentences while ignoring URLs, domains, decimals, ellipses, abbreviations, and placeholders."""
+    cleaned = text.strip()
+    if not cleaned:
+        return 0
+    cleaned = SENTENCE_NUM_PREFIX_RE.sub("", cleaned)
+    cleaned = SENTENCE_URL_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_DOMAIN_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_FILE_EXT_RE.sub(" ", cleaned)
+    cleaned = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_IPV4_OR_DECIMAL_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_ELLIPSIS_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_ABBREV_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_QUOTED_SPAN_RE.sub(" quoted ", cleaned)
+    parts = [
+        part.strip()
+        for part in SENTENCE_TERMINATOR_RE.split(cleaned)
+        if SENTENCE_WORD_CHAR_RE.search(part)
+    ]
+    return len(parts)
+
+
+def clean_prose_length(text: str) -> int:
+    """Return placeholder-stripped, whitespace-collapsed character length."""
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub("", text)
+    return len(PASSTHROUGH_WHITESPACE_RE.sub(" ", without_placeholders).strip())
+
+
+def find_truncation_reason(
+    locale_dir_name: str,
+    string_name: str,
+    base_text: str,
+    localized_text: str,
+) -> str | None:
+    """Return a human-readable reason if a multi-sentence translation appears truncated, else None."""
+    base_sentences = count_sentences(base_text)
+    if base_sentences < 2:
+        return None
+    base_len = clean_prose_length(base_text)
+    if base_len < 30:
+        return None
+    loc_sentences = count_sentences(localized_text)
+    loc_len = clean_prose_length(localized_text)
+    ratio = loc_len / base_len if base_len > 0 else 1.0
+
+    # 1. Dropped sentence check for multi-sentence base prose.
+    if loc_sentences < base_sentences and string_name not in SINGLE_SENTENCE_IDIOM_ALLOWLIST.get(
+        locale_dir_name, frozenset()
+    ):
+        if locale_dir_name == "values-zh-rCN":
+            # Chinese idiomatically joins short two-sentence strings with a fullwidth comma.
+            if ("，" not in localized_text and "," not in localized_text) or ratio < 0.22:
+                return (
+                    f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                    f'ratio={ratio:.2f} text="{localized_text}"'
+                )
+        elif locale_dir_name == "values-ar":
+            # Arabic frequently links adjacent clauses with ، or و; flag when noticeably shortened.
+            if ratio < 0.72:
+                return (
+                    f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                    f'ratio={ratio:.2f} text="{localized_text}"'
+                )
+        else:
+            return (
+                f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                f'ratio={ratio:.2f} text="{localized_text}"'
+            )
+
+    # 2. Script-aware length-ratio check for long multi-sentence prose (catches stale/abridged clauses).
+    min_long_ratio = LONG_PROSE_MIN_RATIO_BY_LOCALE.get(locale_dir_name)
+    if min_long_ratio is not None and base_len >= 120 and ratio < min_long_ratio:
+        return (
+            f"short multi-sentence translation: ratio={ratio:.2f} < {min_long_ratio:.2f} "
+            f'(base_len={base_len}, loc_len={loc_len}) text="{localized_text}"'
+        )
+
+    return None
+
+
 def parse_english_passthrough_allowlist(allowlist_path: Path) -> dict[str, set[str]]:
     sections: dict[str, set[str]] = {}
     current_section: str | None = None
@@ -132,6 +854,10 @@ def parse_english_passthrough_allowlist(allowlist_path: Path) -> dict[str, set[s
             if current_section is None:
                 raise ValueError(
                     f"Allowlist entry before section header at {allowlist_path.name}:{idx}: {line}"
+                )
+            if ALLOWLIST_ENTRY_RE.match(line) is None:
+                raise ValueError(
+                    f"Malformed allowlist entry at {allowlist_path.name}:{idx}: {line}"
                 )
             sections[current_section].add(line)
     return sections
@@ -152,7 +878,11 @@ def check_xml_localization(
     allowlist_path: Path,
     *,
     require_tier1: bool = False,
+    location_prefix: str = "",
 ) -> list[LocalizationViolation]:
+    def _prefix_location(loc: str) -> str:
+        return f"{location_prefix}{loc}" if location_prefix else loc
+
     violations: list[LocalizationViolation] = []
     base_dir = res_dir / "values"
     xml_files = discover_base_string_catalogs(base_dir)
@@ -397,10 +1127,12 @@ def check_xml_localization(
                         has_target_script = (
                             script_regex.search(text) is not None if script_regex is not None else False
                         )
-                        is_passthrough = text.strip() == base_entry.stripped_text or (
-                            base_entry.has_ascii_letters
-                            and not has_target_script
-                            and normalize_for_passthrough_comparison(text) == base_entry.normalized_text
+                        is_passthrough = base_entry.has_ascii_letters and (
+                            text.strip() == base_entry.stripped_text
+                            or (
+                                not has_target_script
+                                and normalize_for_passthrough_comparison(text) == base_entry.normalized_text
+                            )
                         )
                         if is_passthrough:
                             violations.append(
@@ -424,6 +1156,39 @@ def check_xml_localization(
                                     detail=f'missing target script for {locale_dir_name} ("{text}")',
                                 )
                             )
+
+                        truncation_reason = find_truncation_reason(
+                            locale_dir_name=locale_dir_name,
+                            string_name=name,
+                            base_text=base_entry.text,
+                            localized_text=text,
+                        )
+                        if truncation_reason is not None:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="truncated_translation",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=truncation_reason,
+                                )
+                            )
+
+                    if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="unbalanced_parentheses",
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                detail=f'unbalanced or inverted parentheses in "{text}" (base="{base_entry.text}")',
+                            )
+                        )
+
+                    violations.extend(
+                        check_glossary_and_prefix_violations(
+                            locale_dir_name=locale_dir_name,
+                            location=f"{locale_dir_name}/{file_name}:string:{name}",
+                            base_text=base_entry.text,
+                            localized_text=text,
+                        )
+                    )
 
                 elif child.tag == "plurals":
                     base_plural = base_plurals.get(name)
@@ -524,13 +1289,125 @@ def check_xml_localization(
                                     )
                                 )
 
+                        if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="unbalanced_parentheses",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=(
+                                        f'unbalanced or inverted parentheses in "{item_text}" '
+                                        f'(base="{base_plural.other_text}")'
+                                    ),
+                                )
+                            )
+
+                        violations.extend(
+                            check_glossary_and_prefix_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                base_text=base_plural.other_text,
+                                localized_text=item_text,
+                            )
+                        )
+
+    return [
+        LocalizationViolation(
+            category=v.category,
+            location=_prefix_location(v.location) if not Path(v.location).is_absolute() else v.location,
+            detail=v.detail,
+        )
+        for v in violations
+    ]
+
+
+def _find_matching_paren(source: str, open_args_start: int) -> int | None:
+    """Return index of the closing ')' matching the '(' just before open_args_start."""
+    depth = 1
+    idx = open_args_start
+    length = len(source)
+    while idx < length:
+        ch = source[idx]
+        if ch == '"':
+            if source.startswith('"""', idx):
+                end_triple = source.find('"""', idx + 3)
+                if end_triple == -1:
+                    return None
+                idx = end_triple + 3
+                continue
+            idx += 1
+            while idx < length:
+                c = source[idx]
+                if c == "\\":
+                    idx += 2
+                    continue
+                if c == '"':
+                    idx += 1
+                    break
+                idx += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return idx
+        idx += 1
+    return None
+
+
+def check_direct_split_catalog_opens(
+    *,
+    app_test_dir: Path,
+    repo_root: Path,
+) -> list[LocalizationViolation]:
+    """Reject direct strings_*.xml file opens in app/src/test/ outside the shared helper."""
+    if not app_test_dir.is_dir():
+        return []
+
+    violations: list[LocalizationViolation] = []
+    for kt_file in sorted(app_test_dir.rglob("*.kt"), key=lambda p: p.as_posix()):
+        try:
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+        except ValueError:
+            rel_path = kt_file.as_posix()
+        if rel_path == SHARED_LOCALE_CATALOG_HELPER_REL_PATH:
+            continue
+
+        raw = kt_file.read_text(encoding="utf-8")
+        code = _strip_kotlin_comments(raw)
+        reported_lines: set[int] = set()
+        for match in DIRECT_OPEN_CALL_RE.finditer(code):
+            close_idx = _find_matching_paren(code, match.end())
+            if close_idx is None:
+                continue
+            args_text = code[match.end() : close_idx]
+            if not SPLIT_CATALOG_LITERAL_RE.search(args_text):
+                continue
+            followup = code[close_idx + 1 : close_idx + 49]
+            if SYNTHETIC_WRITE_FOLLOWUP_RE.match(followup):
+                continue
+            line_no = code.count("\n", 0, match.start()) + 1
+            if line_no in reported_lines:
+                continue
+            reported_lines.add(line_no)
+            violations.append(
+                LocalizationViolation(
+                    "direct-split-catalog-open",
+                    f"{rel_path}:{line_no}",
+                    (
+                        "direct strings_*.xml open bypasses shared slim-export helper; "
+                        "use resolveLocaleCatalogFile(...), resolveAppLocaleCatalogFile(...), "
+                        "or readAppLocaleCatalogText(...) from app.linkpoint.viewer"
+                    ),
+                )
+            )
     return violations
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Validate :app XML localization parity, placeholders, plural suffixes, "
+            "Validate :app and :wear XML localization parity, placeholders, plural suffixes, "
             "English passthrough allowlist compliance, and non-Latin target scripts."
         )
     )
@@ -544,7 +1421,7 @@ def main(argv: list[str] | None = None) -> int:
         "--res-dir",
         type=Path,
         default=None,
-        help="Optional override for app/src/main/res directory.",
+        help="Optional override for a single module res directory (disables multi-module default).",
     )
     parser.add_argument(
         "--allowlist",
@@ -553,25 +1430,87 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional override for english_passthrough_allowlist.txt.",
     )
     parser.add_argument(
+        "--app-test-dir",
+        type=Path,
+        default=None,
+        help="Optional override for app/src/test directory scanned for direct strings_*.xml opens.",
+    )
+    parser.add_argument(
         "--require-tier1",
         action="store_true",
         help="Fail if Tier-1 locale directories are absent.",
     )
+    parser.add_argument(
+        "--require-wear",
+        action="store_true",
+        help="Fail if wear/src/main/res is absent when running in default multi-module mode.",
+    )
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
-    res_dir = args.res_dir.resolve() if args.res_dir is not None else (repo_root / DEFAULT_RES_REL_PATH)
-    allowlist_path = (
-        args.allowlist.resolve()
-        if args.allowlist is not None
-        else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
-    )
+    violations: list[LocalizationViolation] = []
+    validated_modules: list[tuple[str, int]] = []
 
-    violations = check_xml_localization(
-        res_dir=res_dir,
-        allowlist_path=allowlist_path,
-        require_tier1=args.require_tier1,
-    )
+    if args.res_dir is not None:
+        res_dir = args.res_dir.resolve()
+        allowlist_path = (
+            args.allowlist.resolve()
+            if args.allowlist is not None
+            else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
+        )
+        violations.extend(
+            check_xml_localization(
+                res_dir=res_dir,
+                allowlist_path=allowlist_path,
+                require_tier1=args.require_tier1,
+            )
+        )
+        validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
+    else:
+        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
+        app_allowlist_path = (
+            args.allowlist.resolve()
+            if args.allowlist is not None
+            else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
+        )
+        violations.extend(
+            check_xml_localization(
+                res_dir=app_res_dir,
+                allowlist_path=app_allowlist_path,
+                require_tier1=args.require_tier1,
+            )
+        )
+        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        wear_res_dir = repo_root / WEAR_RES_REL_PATH
+        if wear_res_dir.is_dir() or args.require_wear:
+            wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+            violations.extend(
+                check_xml_localization(
+                    res_dir=wear_res_dir,
+                    allowlist_path=wear_allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=f"{WEAR_RES_REL_PATH.as_posix()}/",
+                )
+            )
+            validated_modules.append(
+                (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
+            )
+
+    if args.app_test_dir is not None:
+        violations.extend(
+            check_direct_split_catalog_opens(
+                app_test_dir=args.app_test_dir.resolve(),
+                repo_root=repo_root,
+            )
+        )
+    elif args.res_dir is None:
+        violations.extend(
+            check_direct_split_catalog_opens(
+                app_test_dir=repo_root / DEFAULT_APP_TEST_REL_PATH,
+                repo_root=repo_root,
+            )
+        )
     if violations:
         print(
             f"check_xml_localization_guardrails error: found {len(violations)} XML localization violation(s):",
@@ -583,11 +1522,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ... and {len(violations) - 50} more violation(s).", file=sys.stderr)
         return 1
 
-    base_catalogs = discover_base_string_catalogs(res_dir / "values")
-    print(
-        f"[check_xml_localization_guardrails] OK: validated {len(base_catalogs)} base catalog(s) "
-        f"across Tier-1 XML localization guardrails."
-    )
+    total_catalogs = sum(count for _, count in validated_modules)
+    if args.res_dir is None and len(validated_modules) > 1:
+        module_summary = ", ".join(f"{name}={count}" for name, count in validated_modules)
+        print(
+            f"[check_xml_localization_guardrails] OK: validated {total_catalogs} base catalog(s) "
+            f"({module_summary}) across Tier-1 XML localization guardrails."
+        )
+    else:
+        print(
+            f"[check_xml_localization_guardrails] OK: validated {total_catalogs} base catalog(s) "
+            f"across Tier-1 XML localization guardrails."
+        )
     return 0
 
 

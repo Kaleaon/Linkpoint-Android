@@ -88,7 +88,11 @@ internal data class ArCoreFrameSnapshot(
     val avatarScale: Float,
     val cameraTextureWidth: Int = 0,
     val cameraTextureHeight: Int = 0,
-)
+) {
+    /** Generalized alias for spatial inspector callers. */
+    val subjectScale: Float
+        get() = avatarScale
+}
 
 /** Classification of exceptions thrown by ARCore `Session.update()`. */
 internal enum class ArCoreUpdateErrorDisposition {
@@ -128,6 +132,9 @@ internal sealed interface ArCoreFrameUpdateResult {
  */
 internal class ArCorePassthroughSession(
     private val context: Context,
+    private val minScale: Float = ArCoreCoordinateBridge.MIN_AVATAR_SCALE,
+    private val maxScale: Float = ArCoreCoordinateBridge.MAX_AVATAR_SCALE,
+    private val defaultAnchorDistanceMeters: Float = ArCoreCoordinateBridge.DEFAULT_ANCHOR_DISTANCE_METERS,
 ) {
     private var session: Session? = null
     private var resumed = false
@@ -165,8 +172,18 @@ internal class ArCorePassthroughSession(
 
     var anchorYawOffsetRad: Float = 0f
         private set
-    var avatarScale: Float = 1.0f
+    var subjectScale: Float = 1.0f
         private set
+
+    /** Backward-compatible alias for avatar photo booth callers. */
+    val avatarScale: Float
+        get() = subjectScale
+
+    private fun clampSessionScale(scale: Float): Float = if (scale.isFinite()) {
+        scale.coerceIn(minScale, maxScale)
+    } else {
+        1.0f
+    }
 
     val isAnchored: Boolean
         get() = activeAnchor != null
@@ -305,14 +322,19 @@ internal class ArCorePassthroughSession(
         anchorYawOffsetRad += deltaYawRad
     }
 
-    /** Scale the anchored avatar via two-finger pinch ratio. */
+    /** Scale the anchored subject via two-finger pinch ratio. */
     fun scaleAnchor(pinchRatio: Float) {
         if (!pinchRatio.isFinite() || pinchRatio <= 0f) return
-        avatarScale = ArCoreCoordinateBridge.clampScale(avatarScale * pinchRatio)
+        subjectScale = clampSessionScale(subjectScale * pinchRatio)
     }
 
-    /** Detach the current surface anchor and reset scale/yaw so the user can re-place the avatar. */
-    fun resetAnchor() {
+    /** Set the anchored subject scale directly (e.g., when switching Tabletop / 1:1 presets). */
+    fun setSubjectScale(scale: Float) {
+        subjectScale = clampSessionScale(scale)
+    }
+
+    /** Detach the current surface anchor and reset yaw/scale so the user can re-place the subject. */
+    fun resetAnchor(defaultScale: Float = 1.0f) {
         try {
             activeAnchor?.detach()
         } catch (_: Throwable) {
@@ -320,7 +342,7 @@ internal class ArCorePassthroughSession(
         }
         activeAnchor = null
         anchorYawOffsetRad = 0f
-        avatarScale = 1.0f
+        subjectScale = clampSessionScale(defaultScale)
     }
 
     /** Reset HDR light smoothing state when toggling Live Light Match. */
@@ -410,7 +432,10 @@ internal class ArCorePassthroughSession(
             if (anchorValid) {
                 currentAnchor.pose.toMatrix(anchorMatrixAr, 0)
             } else {
-                val defaultAnchor = ArCoreCoordinateBridge.buildDefaultAnchorInFrontOfCamera(cameraMatrixAr)
+                val defaultAnchor = ArCoreCoordinateBridge.buildDefaultAnchorInFrontOfCamera(
+                    cameraMatrixAr = cameraMatrixAr,
+                    distanceMeters = defaultAnchorDistanceMeters,
+                )
                 defaultAnchor.copyInto(anchorMatrixAr)
             }
 
@@ -454,7 +479,7 @@ internal class ArCorePassthroughSession(
                 transformedUvCoords = if (hasValidUvs) uvArray.copyOf() else null,
                 lightEstimate = hdrEstimate,
                 anchorYawOffsetRad = anchorYawOffsetRad,
-                avatarScale = avatarScale,
+                avatarScale = subjectScale,
                 cameraTextureWidth = camTexW,
                 cameraTextureHeight = camTexH,
             )

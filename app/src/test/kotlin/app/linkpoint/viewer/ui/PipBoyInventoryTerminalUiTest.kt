@@ -14,7 +14,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -25,11 +29,16 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -43,6 +52,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridCapabilityProfile
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -143,22 +154,25 @@ class PipBoyInventoryTerminalUiTest {
     @Test
     fun shouldSuppressTopAndDockBottomSubViewBarForPipBoy() {
         // Compact Pip-Boy suppresses top sub-view bar for all live shell screens and docks bottom bar for non-inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
-        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = false))
 
-        // Wide / split-cockpit Pip-Boy keeps pane-local top bars for non-inventory screens while suppressing Inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = true))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+        // Start-rail and split-cockpit Pip-Boy keep pane-local top bars for non-inventory screens while suppressing Inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = true))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = true, inSplitPane = false))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = true))
 
         // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
     }
 
     @Test
@@ -534,13 +548,163 @@ class PipBoyInventoryTerminalUiTest {
     @Test
     fun shouldUseTwoRowPipBoyCommandBarHonorsWidthAndFontScaleThresholds() {
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 360.dp, fontScale = 1.0f))
-        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 479.dp, fontScale = 1.0f))
-        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.0f))
-        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.34f))
-        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.35f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 540.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 600.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 679.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.34f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.35f))
         assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.0f))
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.5f))
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 2.0f))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium480dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 480)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium540dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 540)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium600dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 600)
+    }
+
+    @Test
+    fun topDockedPipBoyThumbTabsRecordBackAndForwardHistory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInSplitCockpitPane provides true) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(411.dp, 891.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into Gear Locker subfolder, then switch tab via top-docked PipBoyInventoryThumbTabs.
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(outfitsFolderId), host.inventoryNavigation.allPath.value)
+
+        composeRule.onNodeWithTag("inventory_tab_recent").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertTrue(
+            "Expected top-docked tab switch to record Back history",
+            host.inventoryNavigation.history.value.canGoBack,
+        )
+
+        // Back restores the nested Gear Locker folder on the All tab.
+        composeRule.onNodeWithTag("inventory_nav_back").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(outfitsFolderId), host.inventoryNavigation.allPath.value)
+        assertTrue(
+            "Expected Forward history to be available after Back",
+            host.inventoryNavigation.history.value.canGoForward,
+        )
+
+        // Forward returns to the Recent tab.
+        composeRule.onNodeWithTag("inventory_nav_forward").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+    }
+
+    @Test
+    fun pipBoyThumbTabsHideAndRedirectMarketplaceOnOpenSimAndLocalWithoutHistoryPollution() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val originalSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+        try {
+            host.inventoryNavigation.reset()
+            setSessionInventory(host.session, sampleState())
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.SECOND_LIFE),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(411.dp, 891.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Second Life keeps Marketplace tab visible and selected.
+            composeRule.onNodeWithTag("inventory_tab_marketplace")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+
+            // Switching to OpenSim hides Marketplace and redirects to "all" without recording history.
+            composeRule.runOnUiThread {
+                setSessionGridCapabilityProfile(
+                    host.session,
+                    GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            assertFalse(
+                "Redirecting from hidden Marketplace on OpenSim must not pollute Back history",
+                host.inventoryNavigation.history.value.canGoBack,
+            )
+            composeRule.onNodeWithTag("inventory_tab_all")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+
+            // Local grid also hides Marketplace and redirects without polluting Back history.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+                setSessionGridCapabilityProfile(
+                    host.session,
+                    GridCapabilityProfile(platform = GridPlatform.LOCAL),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            assertFalse(
+                "Redirecting from hidden Marketplace on Local grid must not pollute Back history",
+                host.inventoryNavigation.history.value.canGoBack,
+            )
+            composeRule.onNodeWithTag("inventory_tab_all")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+        } finally {
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, originalSelection)
+            host.inventoryNavigation.reset()
+        }
     }
 
     @Test
@@ -594,8 +758,8 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("[CHERCHER]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("[FILTRE(1)]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CHERCHER", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("FILTRE(1)", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
             .assertIsDisplayed()
@@ -693,6 +857,75 @@ class PipBoyInventoryTerminalUiTest {
             "Expected two-row layout at 1.5x font scale with overflow (${twoRowOverflow.top}) below breadcrumb (${twoRowBreadcrumb.bottom})",
             twoRowOverflow.top >= twoRowBreadcrumb.bottom - 1.dp,
         )
+    }
+
+    private fun assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp: Int) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(paneWidthDp.dp, 800.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Enter subfolder so canNavigateBack = true and breadcrumb displays the full path.
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_command_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected readable breadcrumb width >= 200.dp on ${paneWidthDp}dp pane, was ${breadcrumbBounds.width}",
+            breadcrumbBounds.width >= 200.dp,
+        )
+
+        val overflowBounds = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected overflow button right bound (${overflowBounds.right}) to stay within $paneWidthDp.dp",
+            overflowBounds.right <= (paneWidthDp + 1).dp,
+        )
+        assertTrue(
+            "Expected overflow button (${overflowBounds.top}) to sit below breadcrumb (${breadcrumbBounds.bottom}) on ${paneWidthDp}dp pane",
+            overflowBounds.top >= breadcrumbBounds.bottom - 1.dp,
+        )
+    }
+
+    private fun setSessionGridCapabilityProfile(
+        session: ViewerSession,
+        profile: GridCapabilityProfile,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_gridCapabilityProfile")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<GridCapabilityProfile>
+        flow.value = profile
     }
 
     private fun assertNarrowSubfolderCommandBarAtFontScale(fontScale: Float) {
@@ -810,6 +1043,34 @@ class PipBoyInventoryTerminalUiTest {
             "Short split-screen maxDockHeight (${shortSplit.maxDockHeight}) must reserve >= 120.dp for list",
             248.dp - shortSplit.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
         )
+
+        val withBulkBar = computePipBoyCompactInspectorBudget(
+            availableHeight = 340.dp,
+            reservedSiblingHeight = 96.dp,
+        )
+        assertFalse(
+            "Bulk action bar height must force canExpand=false when fields cannot fit alongside 120.dp list",
+            withBulkBar.canExpand,
+        )
+        assertEquals(124.dp, withBulkBar.maxDockHeight)
+        assertTrue(
+            "Reserved sibling height must still leave >= 120.dp for list",
+            340.dp - 96.dp - withBulkBar.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        val tallWithBulkBar = computePipBoyCompactInspectorBudget(
+            availableHeight = 420.dp,
+            reservedSiblingHeight = 80.dp,
+        )
+        assertTrue("Tall-enough viewport with bulk bar should still allow bounded expansion", tallWithBulkBar.canExpand)
+        assertEquals(220.dp, tallWithBulkBar.maxDockHeight)
+        assertEquals(108.dp, tallWithBulkBar.maxFieldsHeight)
+
+        val negativeSibling = computePipBoyCompactInspectorBudget(
+            availableHeight = 340.dp,
+            reservedSiblingHeight = (-24).dp,
+        )
+        assertEquals(mediumShort, negativeSibling)
     }
 
     @Test
@@ -928,6 +1189,77 @@ class PipBoyInventoryTerminalUiTest {
     }
 
     @Test
+    fun compactMultiSelectAutoCollapsesInspectorAndPreservesListHeightOnShortViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 480f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 480.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into folder and focus an item so the compact inspector starts expanded.
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
+
+        // Enter multi-select via long-click; bulk action bar appears and inspector auto-collapses.
+        val _ = composeRule.onNodeWithText("Megaton Plaza").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_bulk_action_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
+        val listBoundsAfterMultiSelect = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp during 412x480dp multi-select, was ${listBoundsAfterMultiSelect.height}",
+            listBoundsAfterMultiSelect.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Attempting to manually re-expand the inspector must still preserve >= 120.dp for the list.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").performClick()
+        composeRule.waitForIdle()
+        val listBoundsAfterManualToggle = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp after manual inspector toggle in multi-select, was ${listBoundsAfterManualToggle.height}",
+            listBoundsAfterManualToggle.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
     fun landscapePhoneAndTallTabletKeepSideBySidePipBoyInspectorAndUsableListHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -954,9 +1286,8 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        // Landscape phone (915dp x 412dp)
-        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        // Compact-height landscape phone (915dp x 412dp) stays single-column while preserving usable list height.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
         val landscapeListBounds = composeRule.onNodeWithTag("inventory_content_list")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -1488,6 +1819,532 @@ class PipBoyInventoryTerminalUiTest {
         assertTrue(
             "Expected clearSearchAndFilters() instead of partial onFilterQueryChange(\"\")",
             filterQueryChanges.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun widePipBoyCommandBarExposesProtectedFoldersAndMultiWindowControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var openNewWindowCalls = 0
+        var closeAllWindowsCalls = 0
+        val hostContext = InventoryHostContext(
+            canOpenNewWindow = true,
+            hasMultipleWindows = true,
+            onOpenNewWindow = { openNewWindowCalls++ },
+            onCloseAllWindows = { closeAllWindowsCalls++ },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(LocalInventoryHostContext provides hostContext) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Wide single-row command bar exposes the Protected Folders toolbar button with >= 48dp touch target.
+        composeRule.onNodeWithTag("inventory_protected_folders_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("protected_folders_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertDoesNotExist()
+
+        // Overflow menu exposes Protected Folders and multi-window actions and invokes their callbacks.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_menu_new_window")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openNewWindowCalls)
+
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_close_all_windows")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeAllWindowsCalls)
+
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPipBoyCommandBarHidesProtectedToolbarButtonAndGatesMultiWindowMenuStates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val hostContext = InventoryHostContext(
+            canOpenNewWindow = false,
+            hasMultipleWindows = false,
+            onOpenNewWindow = {},
+            onCloseAllWindows = {},
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(LocalInventoryHostContext provides hostContext) {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Compact two-row command bar stays free of the extra toolbar button.
+        composeRule.onNodeWithTag("inventory_protected_folders_button").assertDoesNotExist()
+
+        // Overflow menu still exposes Protected Folders and reflects disabled multi-window states.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_new_window").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_menu_close_all_windows").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun pipBoyFolderRowsAndInspectorSurfaceProtectedLockAndOpenSimSuitcaseStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000198")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val protectedFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to protectedFolder,
+                suitcaseFolderId to suitcaseFolder,
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(jacketItem),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId, inboxFolderId),
+            userProtectedFolderIds = setOf(outfitsFolderId),
+        )
+        try {
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+            setSessionConnected(host.session, true)
+            setSessionInventory(host.session, inv)
+            host.setFolderProtected(outfitsFolderId, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Browse mode displays both the protected lock icon and the OpenSim Suitcase badge.
+            composeRule.onNodeWithTag("inventory_folder_protected_icon_$outfitsFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Multi-select mode continues to display the protected lock icon on PipBoyFolderRow.
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_multi_select_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_folder_protected_icon_$outfitsFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+        } finally {
+            host.setFolderProtected(outfitsFolderId, false)
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
+    }
+
+    @Test
+    fun pipBoyInspectorPaneSurfacesProtectedAndOpenSimSuitcaseMetadata() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000197")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val protectedFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to protectedFolder,
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            items = linkedMapOf(outfitsFolderId to listOf(jacketItem)),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId),
+            userProtectedFolderIds = setOf(outfitsFolderId),
+        )
+        var target by mutableStateOf<InventoryTarget>(InventoryTarget.Folder(protectedFolder))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = target,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    isOpenSimGrid = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val protectedLabel = app.getString(R.string.inventory_protected_folder_lock_cd).uppercase()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_state")) and hasText(protectedLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_perms")) and hasText(protectedLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        target = InventoryTarget.Folder(suitcaseFolder)
+        composeRule.waitForIdle()
+
+        val suitcaseLabel = app.getString(R.string.inventory_suitcase_badge).uppercase()
+        val suitcaseDesc = app.getString(R.string.inventory_suitcase_badge_cd)
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_type")) and hasText(suitcaseLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_state")) and hasText(suitcaseLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_desc")) and hasText(suitcaseDesc, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun pipBoyGridModeAppliesCrtFocusFramingTransitionsAndSuitcaseBadge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000196")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val gearFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to gearFolder,
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(jacketItem, rifleObject),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId),
+        )
+        try {
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+            setSessionInventory(host.session, inv)
+            setSessionConnected(host.session, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to Grid layout mode via overflow menu.
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
+            composeRule.waitForIdle()
+
+            // OpenSim Suitcase folder displays Suitcase badge on FolderGridCard.
+            composeRule.onNodeWithTag("inventory_content_grid").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Open Gear Locker in grid mode and verify CRT focus transitions between ItemGridCards.
+            composeRule.onNodeWithTag("inventory_grid_folder_$outfitsFolderId").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_grid_item_${jacketItem.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${jacketItem.id}")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${rifleObject.id}")),
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+
+            // Tapping another item transfers focus framing and clears it from the previous card.
+            composeRule.onNodeWithTag("inventory_grid_item_${rifleObject.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${rifleObject.id}")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${jacketItem.id}")),
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+        } finally {
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
+    }
+
+    @Test
+    fun pipBoyFocusedFolderGridCardRendersCrtFocusTagAndClearsWhenUnfocused() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000195")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            loaded = setOf(rootId, suitcaseFolderId),
+        )
+        var focused by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                FolderGridCard(
+                    host = host,
+                    folder = suitcaseFolder,
+                    inv = inv,
+                    showLocation = false,
+                    isOpenSimGrid = true,
+                    isFocused = focused,
+                    onOpen = {},
+                    onOpenActions = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        focused = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyTerminalStaysSingleColumnInBookPostureCompactHeightAndHostSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 390, top = 0, right = 410, bottom = 600),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 800f, heightDp = 600f, posture = bookPosture)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 800f, heightDp = 384f)
+        val flatWideLayout = classifyWindowLayout(widthDp = 800f, heightDp = 600f)
+        val visibleHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        val collapsedHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = false
+            isSplitDetailPaneActive = false
+        }
+
+        var layoutClass by mutableStateOf(bookLayout)
+        var splitSelection by mutableStateOf<NonWorldSplitSelectionState?>(collapsedHostSplit)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutClass,
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // BOOK posture with collapsed host side pane stays single-column (no wide inspector pane).
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Compact-height landscape viewport stays single-column.
+        composeRule.runOnIdle {
+            layoutClass = compactHeightLayout
+            splitSelection = null
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Wide flat viewport with active host split secondary pane stays single-column.
+        composeRule.runOnIdle {
+            layoutClass = flatWideLayout
+            splitSelection = visibleHostSplit
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Wide flat viewport with collapsed host split restores side-by-side wide inspector pane.
+        composeRule.runOnIdle {
+            splitSelection = collapsedHostSplit
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactPipBoyBreadcrumbAndInspectorToggleExposeCleanTalkBackSemanticsWithoutGlyphLeaks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val breadcrumbNode = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, breadcrumbNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val breadcrumbCds = breadcrumbNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertEquals(1, breadcrumbCds.size)
+        assertTrue(
+            "Breadcrumb contentDescription must not leak square brackets: $breadcrumbCds",
+            breadcrumbCds.none { it.contains("[") || it.contains("]") },
+        )
+        assertTrue(
+            "Breadcrumb must clear descendant Text semantics so count badge brackets do not duplicate",
+            breadcrumbNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+
+        // Open Gear Locker and select Vault Jumpsuit to display the compact Inspector toggle.
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        composeRule.waitForIdle()
+
+        val toggleNode = composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").fetchSemanticsNode()
+        assertEquals(Role.Button, toggleNode.config.getOrNull(SemanticsProperties.Role))
+        assertTrue(
+            "Inspector toggle must preserve OnClick action before clearAndSetSemantics",
+            toggleNode.config.getOrNull(SemanticsActions.OnClick) != null,
+        )
+        val toggleCds = toggleNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertEquals(1, toggleCds.size)
+        assertTrue(
+            "Inspector toggle contentDescription must include selected target name: $toggleCds",
+            toggleCds.single().contains("VAULT JUMPSUIT"),
+        )
+        assertTrue(
+            "Inspector toggle contentDescription must not leak '>' or bracket glyphs: $toggleCds",
+            toggleCds.none { it.contains(">") || it.contains("[") || it.contains("]") },
+        )
+        assertTrue(
+            "Inspector toggle must clear descendant Text semantics so '>' and '[-]'/'[+]' do not leak",
+            toggleNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
         )
     }
 }

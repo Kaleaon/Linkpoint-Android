@@ -44,7 +44,7 @@ class MonotonicCircuitAndPauseTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun receiveMatching(peer: DatagramSocket, messageId: Int, timeoutMs: Long = 2_000): Packet {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -1366,7 +1366,7 @@ class MonotonicCircuitAndPauseTest {
 
             // Terminal expiry (tries == maxResends)
             fakeMono.set(2_800L)
-            circuit.wakeMaintenance()
+            assertTrue("Expected maintenance tick to process terminal expiry", circuit.wakeMaintenanceAndAwait(2_000L))
 
             // Send 2 fresh reliable packets so total sent = 4 (2 lost after 2 retries each, 2 healthy).
             circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 3))

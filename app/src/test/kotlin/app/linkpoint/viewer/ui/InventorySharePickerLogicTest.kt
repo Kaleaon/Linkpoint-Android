@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -264,6 +265,74 @@ class InventorySharePickerLogicTest {
         val blockedFolder = InventorySharePickerLogic.evaluateFolder(state, userFolder, rlvaAllowsShare = false)
         assertFalse(blockedFolder.canShare)
         assertEquals(InventoryShareBlockedReason.RLVA_RESTRICTED, blockedFolder.blockedReason)
+    }
+
+    @Test
+    fun evaluateItemAndFolderBlockActivelyWornNoCopyButAllowWornCopyable() {
+        val rootId = UUID.randomUUID()
+        val wornNoCopyFolderId = UUID.randomUUID()
+        val wornCopyFolderId = UUID.randomUUID()
+
+        val root = testFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8)
+        val wornNoCopyFolder = testFolder(id = wornNoCopyFolderId, parentId = rootId, name = "Worn NoCopy", typeDefault = -1)
+        val wornCopyFolder = testFolder(id = wornCopyFolderId, parentId = rootId, name = "Worn Copy", typeDefault = -1)
+
+        val wornNoCopyItem = testItem(
+            name = "NoCopy Jacket",
+            parentId = wornNoCopyFolderId,
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val wornCopyItem = testItem(
+            name = "Copy Jacket",
+            parentId = wornCopyFolderId,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                wornNoCopyFolderId to wornNoCopyFolder,
+                wornCopyFolderId to wornCopyFolder,
+            ),
+            items = mapOf(
+                wornNoCopyFolderId to listOf(wornNoCopyItem),
+                wornCopyFolderId to listOf(wornCopyItem),
+            ),
+            loaded = setOf(rootId, wornNoCopyFolderId, wornCopyFolderId),
+        )
+        val activeWorn = setOf(wornNoCopyItem.id, wornCopyItem.id)
+
+        val blockedItemEval = InventorySharePickerLogic.evaluateItem(
+            state = state,
+            item = wornNoCopyItem,
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(blockedItemEval.canShare)
+        assertEquals(InventoryShareBlockedReason.WORN_NO_COPY_ITEM, blockedItemEval.blockedReason)
+
+        val blockedFolderEval = InventorySharePickerLogic.evaluateFolder(
+            state = state,
+            folder = wornNoCopyFolder,
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(blockedFolderEval.canShare)
+        assertEquals(InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY, blockedFolderEval.blockedReason)
+
+        val allowedItemEval = InventorySharePickerLogic.evaluateItem(
+            state = state,
+            item = wornCopyItem,
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(allowedItemEval.canShare)
+        assertNull(allowedItemEval.blockedReason)
+
+        val allowedFolderEval = InventorySharePickerLogic.evaluateFolder(
+            state = state,
+            folder = wornCopyFolder,
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(allowedFolderEval.canShare)
+        assertNull(allowedFolderEval.blockedReason)
     }
 
     @Test

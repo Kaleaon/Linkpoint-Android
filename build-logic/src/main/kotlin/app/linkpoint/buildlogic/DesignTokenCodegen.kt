@@ -17,6 +17,7 @@ import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.file.Files
 
 object DesignTokenCodegen {
     private val baseColorOrder =
@@ -630,6 +631,205 @@ object DesignTokenCodegen {
             appendLine("        )")
         }
     }
+
+    private val gitShaRegex = Regex("^[0-9a-f]{40}$")
+    private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
+    private const val UPSTREAM_DESIGN_TARBALL_BASE_URL =
+        "https://codeload.github.com/Kaleaon/linkpoint-design/tar.gz"
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun verifyCanonicalTokensProvenance(
+        canonicalTokensFile: File,
+        upstreamDesignRepoDir: File? = null,
+        verifyUpstreamRemote: Boolean = false,
+    ) {
+        val parsed =
+            try {
+                JsonSlurper().parse(canonicalTokensFile) as? Map<String, Any?>
+            } catch (e: Exception) {
+                throw GradleException(
+                    "Failed to parse canonical-tokens.json at ${canonicalTokensFile.path}: ${e.message}",
+                    e,
+                )
+            }
+                ?: throw GradleException("canonical-tokens.json root must be a JSON object.")
+
+        val sourceCommit = parsed["sourceCommit"] as? String
+        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
+            throw GradleException(
+                "canonical-tokens.json sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit'). " +
+                    "Re-export canonical-tokens.json from linkpoint-design/scripts/export-android-tokens.mjs.",
+            )
+        }
+        val declaredContentHash = parsed["contentHash"] as? String
+        if (declaredContentHash == null || !contentHashRegex.matches(declaredContentHash)) {
+            throw GradleException(
+                "canonical-tokens.json contentHash must match 'sha256:<64 hex chars>' (found '$declaredContentHash'). " +
+                    "Re-export canonical-tokens.json from linkpoint-design/scripts/export-android-tokens.mjs.",
+            )
+        }
+
+        if (upstreamDesignRepoDir == null && !verifyUpstreamRemote) {
+            return
+        }
+
+        val tempRoot = Files.createTempDirectory("linkpoint-upstream-tokens-").toFile()
+        try {
+            val exportDir = File(tempRoot, "repo").apply { mkdirs() }
+            if (upstreamDesignRepoDir != null) {
+                if (!upstreamDesignRepoDir.isDirectory) {
+                    throw GradleException(
+                        "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}",
+                    )
+                }
+                val ancestorProcess =
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "merge-base",
+                        "--is-ancestor",
+                        sourceCommit,
+                        "HEAD",
+                    ).redirectErrorStream(true)
+                        .start()
+                val ancestorOut = ancestorProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val ancestorExit = ancestorProcess.waitFor()
+                if (ancestorExit != 0) {
+                    throw GradleException(
+                        "canonical-tokens.json upstream provenance check failed: commit '$sourceCommit' is not " +
+                            "reachable from HEAD in '${upstreamDesignRepoDir.path}' (git merge-base --is-ancestor exit " +
+                            "$ancestorExit${if (ancestorOut.isNotBlank()) ": ${ancestorOut.trim()}" else ""}). " +
+                            "Upstream token edits to Kaleaon/linkpoint-design main first and re-export canonical-tokens.json.",
+                    )
+                }
+
+                val archiveFile = File(tempRoot, "upstream.tar")
+                val archiveProcess =
+                    ProcessBuilder(
+                        "git",
+                        "-C",
+                        upstreamDesignRepoDir.absolutePath,
+                        "archive",
+                        "--format=tar",
+                        "-o",
+                        archiveFile.absolutePath,
+                        sourceCommit,
+                    ).redirectErrorStream(true)
+                        .start()
+                val archiveOut = archiveProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val archiveExit = archiveProcess.waitFor()
+                if (archiveExit != 0) {
+                    throw GradleException(
+                        "Failed to archive upstream linkpoint-design@$sourceCommit from '${upstreamDesignRepoDir.path}' " +
+                            "(git archive exit $archiveExit: ${archiveOut.trim()}).",
+                    )
+                }
+                val untarProcess =
+                    ProcessBuilder("tar", "-xf", archiveFile.absolutePath, "-C", exportDir.absolutePath)
+                        .redirectErrorStream(true)
+                        .start()
+                val untarOut = untarProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val untarExit = untarProcess.waitFor()
+                if (untarExit != 0) {
+                    throw GradleException(
+                        "Failed to extract upstream linkpoint-design@$sourceCommit archive (tar exit $untarExit: ${untarOut.trim()}).",
+                    )
+                }
+            } else {
+                val tarGzFile = File(tempRoot, "upstream.tar.gz")
+                val url = "$UPSTREAM_DESIGN_TARBALL_BASE_URL/$sourceCommit"
+                val connection = URI(url).toURL().openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                try {
+                    val statusCode = connection.responseCode
+                    if (statusCode != HttpURLConnection.HTTP_OK) {
+                        throw GradleException(
+                            "canonical-tokens.json upstream fetch failed with HTTP $statusCode for '$url'. " +
+                                "Upstream token edits to Kaleaon/linkpoint-design first and re-export canonical-tokens.json.",
+                        )
+                    }
+                    connection.inputStream.use { input ->
+                        tarGzFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                val untarProcess =
+                    ProcessBuilder(
+                        "tar",
+                        "-xzf",
+                        tarGzFile.absolutePath,
+                        "--strip-components=1",
+                        "-C",
+                        exportDir.absolutePath,
+                    ).redirectErrorStream(true)
+                        .start()
+                val untarOut = untarProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val untarExit = untarProcess.waitFor()
+                if (untarExit != 0) {
+                    throw GradleException(
+                        "Failed to extract upstream linkpoint-design@$sourceCommit tarball (tar exit $untarExit: ${untarOut.trim()}).",
+                    )
+                }
+            }
+
+            val exporterScript = File(exportDir, "scripts/export-android-tokens.mjs")
+            if (!exporterScript.isFile) {
+                throw GradleException(
+                    "upstream linkpoint-design@$sourceCommit is missing scripts/export-android-tokens.mjs.",
+                )
+            }
+            val nodeProcess =
+                ProcessBuilder(
+                    "node",
+                    exporterScript.absolutePath,
+                    "--source-commit",
+                    sourceCommit,
+                ).directory(exportDir)
+                    .redirectErrorStream(false)
+                    .start()
+            val stdout = nodeProcess.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val stderr = nodeProcess.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val nodeExit = nodeProcess.waitFor()
+            if (nodeExit != 0) {
+                throw GradleException(
+                    "Failed to run upstream linkpoint-design@$sourceCommit scripts/export-android-tokens.mjs " +
+                        "(exit $nodeExit: ${stderr.trim()}).",
+                )
+            }
+
+            val upstreamParsed =
+                try {
+                    JsonSlurper().parseText(stdout) as? Map<String, Any?>
+                } catch (e: Exception) {
+                    throw GradleException(
+                        "Failed to parse upstream export-android-tokens.mjs output at commit '$sourceCommit': ${e.message}",
+                        e,
+                    )
+                }
+                    ?: throw GradleException("Upstream export-android-tokens.mjs output must be a JSON object.")
+
+            val upstreamContentHash = upstreamParsed["contentHash"] as? String
+            val localCanonicalPayloadHash = SkinContractsVerifier.computeContentHash(parsed)
+            val upstreamCanonicalPayloadHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
+
+            if (declaredContentHash != upstreamContentHash || localCanonicalPayloadHash != upstreamCanonicalPayloadHash) {
+                throw GradleException(
+                    "canonical-tokens.json upstream provenance mismatch against linkpoint-design@$sourceCommit:\n" +
+                        " - declared contentHash: $declaredContentHash (upstream export: $upstreamContentHash)\n" +
+                        " - canonical payload SHA-256: $localCanonicalPayloadHash (upstream export: $upstreamCanonicalPayloadHash)\n" +
+                        "Do not hand-edit app/src/main/design-tokens/canonical-tokens.json locally. " +
+                        "Upstream the change to Kaleaon/linkpoint-design first, re-export via " +
+                        "`node scripts/export-android-tokens.mjs --validate`, and run `./gradlew :app:generateDesignTokens`.",
+                )
+            }
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }
 
 object IconRegistryCodegen {
@@ -658,12 +858,95 @@ object IconRegistryCodegen {
             "world" to "World",
         )
 
+    private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
+
     private val gitShaRegex = Regex("^[0-9a-f]{40}$")
     private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
-    private const val UPSTREAM_DESIGN_RAW_BASE_URL =
-        "https://raw.githubusercontent.com/Kaleaon/linkpoint-design"
 
-    private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
+    @Suppress("UNCHECKED_CAST")
+    fun verifyProvenance(
+        iconRegistryFile: File,
+        upstreamDesignRepoDir: File? = null,
+        verifyUpstreamRemote: Boolean = false,
+    ) {
+        if (!iconRegistryFile.isFile) {
+            throw GradleException(
+                "Missing required icon-registry.v1.json at ${iconRegistryFile.path}. " +
+                    "Sync docs/icon-registry.v1.json from linkpoint-design.",
+            )
+        }
+        val parsed =
+            try {
+                JsonSlurper().parse(iconRegistryFile) as? Map<String, Any?>
+            } catch (e: Exception) {
+                throw GradleException(
+                    "Failed to parse icon-registry.v1.json at ${iconRegistryFile.path}: ${e.message}",
+                    e,
+                )
+            }
+                ?: throw GradleException("icon-registry.v1.json root must be a JSON object.")
+
+        val errors = mutableListOf<String>()
+        val sourceCommit = parsed["sourceCommit"] as? String
+        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
+            errors += "sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit')"
+        }
+
+        val declaredHash = parsed["contentHash"] as? String
+        val declaredSourceHash = parsed["sourceContentHash"] as? String
+        val expectedHash = SkinContractsVerifier.computeContentHash(parsed)
+
+        if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
+            errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
+        } else if (declaredHash != expectedHash) {
+            errors +=
+                "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
+                "Do not hand-edit icon-registry.v1.json without updating linkpoint-design/docs/icon-registry.v1.json first " +
+                "and re-syncing sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (declaredSourceHash == null || !contentHashRegex.matches(declaredSourceHash)) {
+            errors += "sourceContentHash must match 'sha256:<64 hex chars>' (found '$declaredSourceHash')"
+        } else if (declaredSourceHash != expectedHash) {
+            errors +=
+                "sourceContentHash mismatch: declared '$declaredSourceHash' does not match computed payload '$expectedHash'. " +
+                "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync sourceCommit, contentHash, and sourceContentHash."
+        }
+
+        if (
+            (upstreamDesignRepoDir != null || verifyUpstreamRemote) &&
+            sourceCommit != null &&
+            gitShaRegex.matches(sourceCommit) &&
+            declaredSourceHash != null &&
+            contentHashRegex.matches(declaredSourceHash)
+        ) {
+            val upstreamParsed =
+                SkinContractsVerifier.loadUpstreamDesignJson(
+                    repoRelativePath = "docs/icon-registry.v1.json",
+                    sourceCommit = sourceCommit,
+                    upstreamDesignRepoDir = upstreamDesignRepoDir,
+                    verifyUpstreamRemote = verifyUpstreamRemote,
+                    errors = errors,
+                )
+            if (upstreamParsed != null) {
+                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
+                if (declaredSourceHash != upstreamHash) {
+                    errors +=
+                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
+                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/icon-registry.v1.json. " +
+                        "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync Android."
+                }
+            }
+        }
+
+        if (errors.isNotEmpty()) {
+            throw GradleException(
+                "icon-registry.v1.json provenance verification failed:\n" +
+                    errors.joinToString("\n") { " - $it" } +
+                    "\nSync docs/icon-registry.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+            )
+        }
+    }
 
     private fun toPascalCase(slug: String): String = slug
         .split('_')
@@ -794,178 +1077,6 @@ object IconRegistryCodegen {
             )
         }
         return result
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun loadUpstreamIconRegistryJson(
-        sourceCommit: String,
-        upstreamDesignRepoDir: File?,
-        verifyUpstreamRemote: Boolean,
-        errors: MutableList<String>,
-    ): Map<String, Any?>? {
-        if (upstreamDesignRepoDir != null) {
-            if (!upstreamDesignRepoDir.isDirectory) {
-                errors += "upstream linkpoint-design checkout directory does not exist: ${upstreamDesignRepoDir.path}"
-                return null
-            }
-            val process =
-                try {
-                    ProcessBuilder(
-                        "git",
-                        "-C",
-                        upstreamDesignRepoDir.absolutePath,
-                        "show",
-                        "$sourceCommit:docs/icon-registry.v1.json",
-                    ).redirectErrorStream(false)
-                        .start()
-                } catch (e: Exception) {
-                    errors += "failed to run git show in upstream linkpoint-design checkout '${upstreamDesignRepoDir.path}': ${e.message}"
-                    return null
-                }
-            val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val exitCode = process.waitFor()
-            if (exitCode != 0) {
-                errors +=
-                    "upstream linkpoint-design commit '$sourceCommit' does not contain docs/icon-registry.v1.json " +
-                    "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
-                    "Update linkpoint-design/docs/icon-registry.v1.json first and sync sourceCommit."
-                return null
-            }
-            return try {
-                JsonSlurper().parseText(stdout) as? Map<String, Any?>
-            } catch (e: Exception) {
-                errors += "failed to parse upstream docs/icon-registry.v1.json at commit '$sourceCommit': ${e.message}"
-                null
-            }
-        }
-        if (verifyUpstreamRemote) {
-            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/docs/icon-registry.v1.json"
-            val connection =
-                try {
-                    URI(url).toURL().openConnection() as HttpURLConnection
-                } catch (e: Exception) {
-                    errors += "failed to open upstream icon-registry URL '$url': ${e.message}"
-                    return null
-                }
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            val statusCode =
-                try {
-                    connection.responseCode
-                } catch (e: Exception) {
-                    errors += "failed to fetch upstream icon-registry at '$url': ${e.message}"
-                    connection.disconnect()
-                    return null
-                }
-            val body =
-                try {
-                    if (statusCode == HttpURLConnection.HTTP_OK) {
-                        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    } else {
-                        errors +=
-                            "upstream icon-registry fetch failed with HTTP $statusCode for '$url'. " +
-                            "Update linkpoint-design/docs/icon-registry.v1.json first and sync sourceCommit."
-                        null
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            if (body == null) return null
-            return try {
-                JsonSlurper().parseText(body) as? Map<String, Any?>
-            } catch (e: Exception) {
-                errors += "failed to parse upstream docs/icon-registry.v1.json from '$url': ${e.message}"
-                null
-            }
-        }
-        return null
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    fun verifyProvenance(
-        iconRegistryFile: File,
-        upstreamDesignRepoDir: File? = null,
-        verifyUpstreamRemote: Boolean = false,
-    ) {
-        if (!iconRegistryFile.isFile) {
-            throw GradleException(
-                "Missing required icon-registry.v1.json at ${iconRegistryFile.path}. " +
-                    "Sync docs/icon-registry.v1.json from linkpoint-design.",
-            )
-        }
-        val parsed =
-            try {
-                JsonSlurper().parse(iconRegistryFile) as? Map<String, Any?>
-            } catch (e: Exception) {
-                throw GradleException(
-                    "Failed to parse icon-registry.v1.json at ${iconRegistryFile.path}: ${e.message}",
-                    e,
-                )
-            }
-                ?: throw GradleException("icon-registry.v1.json root must be a JSON object.")
-
-        val errors = mutableListOf<String>()
-
-        val sourceCommit = parsed["sourceCommit"] as? String
-        if (sourceCommit == null || !gitShaRegex.matches(sourceCommit)) {
-            errors += "sourceCommit must be a 40-character lowercase hex Git SHA (found '$sourceCommit')"
-        }
-
-        val declaredHash = parsed["contentHash"] as? String
-        val declaredSourceHash = parsed["sourceContentHash"] as? String
-        val expectedHash = SkinContractsVerifier.computeContentHash(parsed)
-
-        if (declaredHash == null || !contentHashRegex.matches(declaredHash)) {
-            errors += "contentHash must match 'sha256:<64 hex chars>' (found '$declaredHash')"
-        } else if (declaredHash != expectedHash) {
-            errors +=
-                "contentHash mismatch: declared '$declaredHash' does not match computed '$expectedHash'. " +
-                "Do not hand-edit icon-registry.v1.json without updating linkpoint-design/docs/icon-registry.v1.json first " +
-                "and re-syncing sourceCommit, contentHash, and sourceContentHash."
-        }
-
-        if (declaredSourceHash == null || !contentHashRegex.matches(declaredSourceHash)) {
-            errors += "sourceContentHash must match 'sha256:<64 hex chars>' (found '$declaredSourceHash')"
-        } else if (declaredSourceHash != expectedHash) {
-            errors +=
-                "sourceContentHash mismatch: declared '$declaredSourceHash' does not match computed payload '$expectedHash'. " +
-                "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync sourceCommit, contentHash, and sourceContentHash."
-        }
-
-        if (
-            (upstreamDesignRepoDir != null || verifyUpstreamRemote) &&
-            sourceCommit != null &&
-            gitShaRegex.matches(sourceCommit) &&
-            declaredSourceHash != null &&
-            contentHashRegex.matches(declaredSourceHash)
-        ) {
-            val upstreamParsed =
-                loadUpstreamIconRegistryJson(
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/icon-registry.v1.json. " +
-                        "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync Android."
-                }
-            }
-        }
-
-        if (errors.isNotEmpty()) {
-            throw GradleException(
-                "icon-registry.v1.json provenance verification failed:\n" +
-                    errors.joinToString("\n") { " - $it" } +
-                    "\nSync docs/icon-registry.v1.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
-            )
-        }
     }
 
     fun render(iconRegistryFile: File): String {
@@ -1147,6 +1258,11 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                 ?.takeIf { it.isNotEmpty() }
                 ?.let(::File)
         val verifyRemote = verifyUpstreamRemote.getOrElse(false)
+        DesignTokenCodegen.verifyCanonicalTokensProvenance(
+            canonicalTokensFile = canonicalSnapshot,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
+        )
         SkinContractsVerifier.verify(
             skinContractsFile = skinContractsFile.get().asFile,
             canonicalTokensFile = canonicalSnapshot,

@@ -19,10 +19,26 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.appUpdatesChannelRevision
+import app.linkpoint.viewer.data.appUpdatesToneUri
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
+import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
+import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.missedVoiceCallToneUri
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notifyAppUpdates
+import app.linkpoint.viewer.data.notifyMissedVoiceCalls
+import app.linkpoint.viewer.data.notifyRadarImportanceMigrated
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.setNotificationChannelRevision
+import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.tiles.cancelNonForegroundActiveNotifications
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.runBlocking
@@ -591,6 +607,48 @@ class NotificationChannelRotationRobolectricTest {
     }
 
     @Test
+    fun appUpdatesEnsureChannelMigratesLegacyChannelOsCustomizationsBeforeDeletingLegacy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        for (channel in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(channel.id)
+        }
+        val customPattern = longArrayOf(0L, 110L, 75L, 220L)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.CHANNEL_ID,
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                enableVibration(true)
+                vibrationPattern = customPattern
+                lightColor = Color.CYAN
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                setShowBadge(false)
+            },
+        )
+
+        UpdateNotifications.ensureChannel(
+            context = app,
+            revision = UpdateNotifications.DEFAULT_CHANNEL_REVISION,
+            toneUri = Prefs.NOTIFICATION_TONE_SILENT,
+        )
+
+        assertNull("Legacy app_updates channel should be deleted after migration", nm.getNotificationChannel(UpdateNotifications.CHANNEL_ID))
+        val v1 = nm.getNotificationChannel(UpdateNotifications.channelId(UpdateNotifications.DEFAULT_CHANNEL_REVISION))
+        assertNotNull(v1)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, v1!!.importance)
+        assertTrue(v1.shouldVibrate())
+        assertArrayEquals(customPattern, v1.vibrationPattern)
+        assertEquals(Color.CYAN, v1.lightColor)
+        assertTrue(v1.shouldShowLights())
+        assertEquals(Notification.VISIBILITY_SECRET, v1.lockscreenVisibility)
+        assertFalse(v1.canShowBadge())
+        assertNull(v1.sound)
+    }
+
+    @Test
     fun missedVoiceCallChannelRotatesVersionedChannelsPreservesOsCustomizationsAndPostsToActiveRevision() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1101,6 +1159,143 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
         assertTrue(
             "Blocked notification must not keep RemoteInput actions",
             posted.actions.orEmpty().none { !it.remoteInputs.isNullOrEmpty() },
+        )
+    }
+
+    @Test
+    fun postSummaryRedactsInboxLinesWhenPrivacyShieldActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isPrivacyShieldActive = { true },
+        )
+        val summarySnapshot = UnreadSummarySnapshot(
+            notificationId = NotificationIdAllocator.SUMMARY_NOTIFICATION_ID,
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            totalUnreadCount = 3,
+            conversationCount = 2,
+            inboxLines = listOf("Alice (2): Secret passphrase", "Bob: Private coordinates"),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = UUID.randomUUID(),
+                displayName = "Alice",
+            ),
+        )
+
+        poster.postSummary(summarySnapshot)
+
+        val posted = shadowNm.getNotification(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
+        assertNotNull("Summary notification must be posted", posted)
+        val expectedBody = app.getString(R.string.privacy_shield_redacted_notification_body)
+        assertEquals(expectedBody, posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        val inboxLines = posted.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.map { it.toString() }
+            .orEmpty()
+        assertEquals(listOf(expectedBody, expectedBody), inboxLines)
+        assertEquals(3, posted.number)
+    }
+
+    @Test
+    fun cancelNonForegroundActiveNotificationsPreservesForegroundServiceNotificationId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+
+        val fgNotification = Notification.Builder(app, "connection")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("Connected")
+            .build()
+        val imNotification = Notification.Builder(app, "private_im_v1")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("Alice")
+            .setContentText("Secret")
+            .build()
+        val summaryNotification = Notification.Builder(app, "private_im_v1")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("1 unread")
+            .setGroupSummary(true)
+            .build()
+
+        nm.notify(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID, fgNotification)
+        nm.notify(NotificationIdAllocator.DYNAMIC_START_ID, imNotification)
+        nm.notify(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID, summaryNotification)
+
+        cancelNonForegroundActiveNotifications(app)
+
+        assertNotNull(
+            "Foreground service notification ID 1 must never be cancelled",
+            shadowNm.getNotification(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID),
+        )
+        assertNull(
+            "Active IM notification must be cancelled when Privacy Shield enables without ViewerHost",
+            shadowNm.getNotification(NotificationIdAllocator.DYNAMIC_START_ID),
+        )
+        assertNull(
+            "Active summary notification must be cancelled when Privacy Shield enables without ViewerHost",
+            shadowNm.getNotification(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID),
+        )
+    }
+
+    @Test
+    fun postConversationSetsSilentOnOpenBubbleWhilePreservingBubbleMetadataAndShortcutId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+        )
+
+        val peerId = UUID.randomUUID()
+        val normalSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 2301,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = "Alice",
+            deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Hello there"),
+            latestLine = "Hello there",
+            latestTimestampMs = 1_000L,
+            replyPeerId = peerId,
+            replySessionId = peerId,
+            suppressBubbleNotification = false,
+        )
+        poster.postConversation(normalSnapshot, onlyAlertOnce = false, silent = false)
+        val normalNotif = shadowNm.getNotification(2301)
+        assertNotNull("Expected normal conversation notification", normalNotif)
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, normalNotif.groupAlertBehavior)
+        assertEquals(0, normalNotif.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        assertEquals("conv_im_$peerId", normalNotif.shortcutId)
+        assertNotNull("Normal IM must retain BubbleMetadata", normalNotif.bubbleMetadata)
+
+        val openBubbleSnapshot = normalSnapshot.copy(
+            notificationId = 2302,
+            totalUnreadCount = 0,
+            suppressBubbleNotification = true,
+        )
+        poster.postConversation(openBubbleSnapshot, onlyAlertOnce = true, silent = true)
+        val openBubbleNotif = shadowNm.getNotification(2302)
+        assertNotNull("Expected open-bubble conversation notification", openBubbleNotif)
+        assertEquals(
+            "setSilent(true) must override child groupAlertBehavior to GROUP_ALERT_SUMMARY on API 26+",
+            Notification.GROUP_ALERT_SUMMARY,
+            openBubbleNotif.groupAlertBehavior,
+        )
+        assertTrue(openBubbleNotif.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals("conv_im_$peerId", openBubbleNotif.shortcutId)
+        assertNotNull("Silent open-bubble post must retain BubbleMetadata", openBubbleNotif.bubbleMetadata)
+        assertTrue(
+            "Open-bubble metadata must suppress shade chrome",
+            openBubbleNotif.bubbleMetadata!!.isNotificationSuppressed,
         )
     }
 }

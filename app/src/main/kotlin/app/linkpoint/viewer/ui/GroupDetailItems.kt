@@ -5,13 +5,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,10 +36,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -118,6 +117,8 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     loadingTestTag = "group_detail_titles_loading",
                     errorTestTag = "group_detail_titles_error",
                     retryTestTag = "group_detail_titles_retry",
+                    skeletonCount = 1,
+                    skeletonMinHeight = 0.dp,
                 )
             } else {
                 FlowRow(
@@ -127,7 +128,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                 ) {
                     groupTitles.forEach { roleTitle ->
                         val label = roleTitle.title.ifBlank { "—" }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = label,
                             icon = Icons.Filled.Badge,
                             selected = roleTitle.selected,
@@ -136,7 +137,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                 }
                             },
-                            modifier = Modifier.testTag("group_title_${roleTitle.roleId}"),
+                            modifier = Modifier.testTagForRoleId("group_title", roleTitle.roleId),
                         )
                     }
                 }
@@ -223,7 +224,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                     .testTag("group_edit_info_button"),
             ) {
                 Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_edit_info))
             }
         }
@@ -234,7 +235,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.group_action_leave),
                 icon = LinkpointIcons.System.Logout,
                 accent = cs.error,
@@ -284,7 +285,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     .testTag("group_post_notice_button"),
             ) {
                 Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.group_action_post_notice))
             }
         }
@@ -345,6 +346,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             ThemedTextField(
                 value = noticeSearch,
                 onValueChange = { onNoticeSearchChange(it) },
+                accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
                 placeholder = {
                     Text(stringResource(R.string.group_notices_search_placeholder))
                 },
@@ -358,7 +360,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notices_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(
                                     R.string.group_notices_search_clear_cd,
                                 ),
@@ -470,7 +472,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("group_notices_empty_filter_state"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -518,9 +520,9 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {
-                        cs.primary.copy(alpha = 0.65f)
+                        cs.primary
                     } else {
-                        cs.outlineVariant.copy(alpha = 0.45f)
+                        cs.outlineVariant
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -549,7 +551,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -642,22 +644,26 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             )
                         }
                     } else if (isLoading) {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            size = 16.dp,
-                            label = stringResource(R.string.group_notice_loading),
-                            labelStyle = MaterialTheme.typography.bodySmall,
-                            labelColor = cs.onSurfaceVariant,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                )
+                                .linkpointPoliteStatus()
                                 .testTag("group_notice_loading_${n.noticeId}"),
-                        )
+                        ) {
+                            SkeletonDetail(
+                                contentDescription = stringResource(R.string.group_notice_loading),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     } else if (noticeError != null) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("group_notice_error_${n.noticeId}"),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -743,6 +749,7 @@ internal fun LazyListScope.groupDetailMembersItems(
             ThemedTextField(
                 value = memberSearch,
                 onValueChange = { onMemberSearchChange(it) },
+                accessibilityLabel = stringResource(R.string.group_search_members_generic),
                 placeholder = { Text(searchHint) },
                 leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
@@ -815,17 +822,12 @@ internal fun LazyListScope.groupDetailMembersItems(
 
     if (membersState.loading && membersState.members.isEmpty()) {
         item(key = "grp_members_loading") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    size = 20.dp,
-                    label = stringResource(R.string.group_members_loading),
-                )
-            }
+            SkeletonCardList(
+                contentDescription = stringResource(R.string.group_members_loading),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+            )
         }
     } else if (filteredMembers.isEmpty()) {
         item(key = "grp_members_empty") {
@@ -833,7 +835,7 @@ internal fun LazyListScope.groupDetailMembersItems(
                 text = stringResource(R.string.group_members_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             )
         }
     } else {

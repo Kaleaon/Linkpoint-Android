@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
+import baseline_common
 import report_pss_soak
 
 
@@ -69,6 +70,7 @@ def _sample_soak_report(
         "suiteName": "MultiTeleportPssSoakInstrumentationTest",
         "backend": backend,
         "regionCount": 10,
+        "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
         "budgetCeiling": {
             "maxTotalPssKb": 524_288,
             "maxNativeAndGraphicsPssKb": 350_000,
@@ -102,6 +104,7 @@ def _sample_baseline() -> dict:
             "deviceProfile": "pixel6Api34Atd",
             "gpuMode": "swiftshader_indirect",
         },
+        "workloadContract": baseline_common.build_baseline_workload_contract(("teleport-churn",)),
         "defaults": {
             "softThresholdPct": 20.0,
             "hardThresholdPct": 50.0,
@@ -1016,6 +1019,355 @@ class ReportPssSoakTest(unittest.TestCase):
                 summary_text = fh.read()
             self.assertIn("**FAIL**", summary_text)
             self.assertNotIn("**NEW**", summary_text)
+
+    def test_candidate_baseline_emitted_and_validated_when_soak_evaluation_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, _sample_baseline())
+
+            report_dir = os.path.join(tmp, "reports")
+            out_baseline = os.path.join(tmp, "pss_soak_baseline_candidate.json")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            failed_gles = _sample_soak_report("gles", peak_total_pss_kb=539437, plateau_passed=False)
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                failed_gles,
+            )
+
+            # Without --step-outcome, the reporter still writes the candidate baseline even though
+            # evaluation_failed causes a non-zero exit code.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_write = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "50",
+                    "--provenance-commit-sha", "0123456789abcdef0123456789abcdef01234567",
+                    "--provenance-timestamp-utc", "2026-12-23T05:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "PSS Soak Baseline Refresh",
+                    "--provenance-run-id", "51253152882",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_write, 1)
+            self.assertTrue(os.path.isfile(out_baseline))
+
+            # The emitted candidate passes strict schema, provenance, and workflow-alignment validation.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_pss_soak.main([
+                    "--validate-baseline", out_baseline,
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Passing --step-outcome failure suppresses candidate baseline emission (must not be used in refresh).
+            suppressed_out = os.path.join(tmp, "suppressed_candidate.json")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_suppressed = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", suppressed_out,
+                    "--step-outcome", "failure",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_suppressed, 0)
+            self.assertFalse(os.path.exists(suppressed_out))
+
+    def test_pss_soak_refresh_workflow_runs_candidate_generation_and_validation_on_test_failure(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        self.assertIn("contents: read", wf_text)
+        step_marker = "- name: Generate candidate PSS soak baseline JSON"
+        self.assertIn(step_marker, wf_text)
+        step_block = wf_text.split(step_marker, 1)[1].split("- name: Upload candidate baseline", 1)[0]
+        self.assertIn("if: ${{ !cancelled() && steps.pss-soak-tests.outcome != 'skipped' }}", step_block)
+        self.assertNotIn("--step-outcome", step_block)
+        self.assertIn("if [ -f build/reports/pss_soak_baseline_candidate.json ]; then", step_block)
+        self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", step_block)
+        self.assertIn('exit "$REPORT_RC"', step_block)
+
+    def test_allow_ceiling_breach_candidate_writes_candidate_with_warnings_while_default_mode_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, _sample_baseline())
+
+            report_dir = os.path.join(tmp, "reports")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            breached_gles = _sample_soak_report("gles", peak_total_pss_kb=539437, plateau_passed=False)
+            breached_gles["plateauEvaluation"]["violations"] = [
+                "Peak totalPss (539437KB) exceeded ceiling (532666KB)"
+            ]
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                breached_gles,
+            )
+
+            # Default PR mode (without --allow-ceiling-breach-candidate) exits non-zero and emits ::error.
+            pr_stdout = io.StringIO()
+            pr_summary = os.path.join(tmp, "pr_summary.md")
+            with mock.patch.object(sys, "stdout", pr_stdout):
+                rc_pr = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", pr_summary,
+                ])
+            self.assertEqual(rc_pr, 1)
+            self.assertIn("::error title=", pr_stdout.getvalue())
+            self.assertIn("539437KB", pr_stdout.getvalue())
+
+            # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline writes valid candidate,
+            # emits ::warning annotations (no ::error), includes reviewer callout, and exits 0.
+            out_baseline = os.path.join(tmp, "pss_soak_baseline_candidate.json")
+            refresh_summary = os.path.join(tmp, "refresh_summary.md")
+            refresh_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", refresh_stdout):
+                rc_refresh = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "50",
+                    "--provenance-commit-sha", "0123456789abcdef0123456789abcdef01234567",
+                    "--provenance-timestamp-utc", "2026-12-23T05:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "PSS Soak Baseline Refresh",
+                    "--provenance-run-id", "51253152882",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                    "--summary-file", refresh_summary,
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertTrue(os.path.isfile(out_baseline))
+            annotations = refresh_stdout.getvalue()
+            self.assertIn("::warning title=", annotations)
+            self.assertIn("539437KB", annotations)
+            self.assertNotIn("::error", annotations)
+            with open(refresh_summary, encoding="utf-8") as fh:
+                summary_md = fh.read()
+            self.assertIn("Candidate Baseline Threshold Violations (Review Required)", summary_md)
+            self.assertIn("539437KB", summary_md)
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_pss_soak.main([
+                    "--validate-baseline", out_baseline,
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Using --allow-ceiling-breach-candidate without --write-baseline is rejected by CLI parser.
+            with mock.patch.object(sys, "stderr", io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    report_pss_soak.main([
+                        "--results-dir", report_dir,
+                        "--baseline", baseline_path,
+                        "--allow-ceiling-breach-candidate",
+                    ])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+            # Fatal parse errors / missing reports still fail even with --allow-ceiling-breach-candidate.
+            empty_dir = os.path.join(tmp, "empty_reports")
+            os.makedirs(empty_dir, exist_ok=True)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_empty = report_pss_soak.main([
+                    "--results-dir", empty_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", os.path.join(tmp, "should_not_exist.json"),
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_empty, 1)
+
+    def test_require_hardware_soak_accepts_physical_and_rejects_emulator_swgl_or_512x512(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Valid physical hardware report passes and writes candidate baseline.
+            hw_dir = os.path.join(tmp, "hw")
+            hw_report = _sample_soak_report("filament-vulkan")
+            hw_report["soakClassification"] = "hardware_soak"
+            hw_report["usedSoftwareGlFallback"] = False
+            hw_report["viewportWidthPx"] = 1080
+            hw_report["viewportHeightPx"] = 2400
+            _write_json(os.path.join(hw_dir, "multi-teleport-pss-soak-report-filament-vulkan.json"), hw_report)
+            hw_out = os.path.join(tmp, "hw_baseline.json")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_hw = report_pss_soak.main([
+                    "--results-dir", hw_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", hw_out,
+                    "--provenance-commit-sha", "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+                    "--provenance-timestamp-utc", "2026-12-26T00:00:00Z",
+                    "--provenance-device-profile", "redfin-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                ])
+            self.assertEqual(rc_hw, 0)
+            self.assertTrue(os.path.isfile(hw_out))
+
+            # 2. Emulator functional report fails under --require-hardware-soak and does NOT write baseline.
+            emu_dir = os.path.join(tmp, "emu")
+            emu_report = dict(hw_report)
+            emu_report["soakClassification"] = "emulator_functional"
+            _write_json(os.path.join(emu_dir, "multi-teleport-pss-soak-report-filament.json"), emu_report)
+            emu_out = os.path.join(tmp, "emu_baseline.json")
+            emu_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", emu_stdout):
+                rc_emu = report_pss_soak.main([
+                    "--results-dir", emu_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", emu_out,
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_emu, 1)
+            self.assertFalse(os.path.exists(emu_out))
+            self.assertIn("soakClassification", emu_stdout.getvalue())
+
+            # 3. Software GL fallback report fails under --require-hardware-soak.
+            sw_dir = os.path.join(tmp, "sw")
+            sw_report = dict(hw_report)
+            sw_report["usedSoftwareGlFallback"] = True
+            _write_json(os.path.join(sw_dir, "multi-teleport-pss-soak-report-filament.json"), sw_report)
+            sw_out = os.path.join(tmp, "sw_baseline.json")
+            sw_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", sw_stdout):
+                rc_sw = report_pss_soak.main([
+                    "--results-dir", sw_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", sw_out,
+                ])
+            self.assertEqual(rc_sw, 1)
+            self.assertFalse(os.path.exists(sw_out))
+            self.assertIn("usedSoftwareGlFallback", sw_stdout.getvalue())
+
+            # 4. 512x512 shortcut viewport fails under --require-hardware-soak.
+            vp_dir = os.path.join(tmp, "vp512")
+            vp_report = dict(hw_report)
+            vp_report["viewportWidthPx"] = 512
+            vp_report["viewportHeightPx"] = 512
+            _write_json(os.path.join(vp_dir, "multi-teleport-pss-soak-report-filament.json"), vp_report)
+            vp_out = os.path.join(tmp, "vp_baseline.json")
+            vp_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", vp_stdout):
+                rc_vp = report_pss_soak.main([
+                    "--results-dir", vp_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", vp_out,
+                ])
+            self.assertEqual(rc_vp, 1)
+            self.assertFalse(os.path.exists(vp_out))
+            self.assertIn("512x512", vp_stdout.getvalue())
+
+            # 5. Missing soakClassification and missing usedSoftwareGlFallback both fail.
+            missing_dir = os.path.join(tmp, "missing_flags")
+            missing_report = dict(hw_report)
+            missing_report.pop("soakClassification", None)
+            missing_report.pop("usedSoftwareGlFallback", None)
+            _write_json(os.path.join(missing_dir, "multi-teleport-pss-soak-report-filament.json"), missing_report)
+            missing_out = os.path.join(tmp, "missing_baseline.json")
+            missing_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", missing_stdout):
+                rc_missing = report_pss_soak.main([
+                    "--results-dir", missing_dir,
+                    "--require-hardware-soak",
+                    "--write-baseline", missing_out,
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertFalse(os.path.exists(missing_out))
+            self.assertIn("soakClassification", missing_stdout.getvalue())
+            self.assertIn("usedSoftwareGlFallback", missing_stdout.getvalue())
+
+    def test_workload_contract_validation_for_reports_and_baselines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Report missing workloadContract fails normalization/pass status.
+            missing_dir = os.path.join(tmp, "missing_contract")
+            bad_report = _sample_soak_report("filament")
+            bad_report.pop("workloadContract", None)
+            _write_json(os.path.join(missing_dir, "multi-teleport-pss-soak-report-filament.json"), bad_report)
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports(missing_dir)
+            self.assertEqual(parse_errors, [])
+            self.assertFalse(reports["filament"]["passed"])
+            self.assertTrue(
+                any("workloadContract" in reason for reason in reports["filament"]["failureReasons"]),
+                reports["filament"]["failureReasons"],
+            )
+
+            # 2. Report with wrong tierFingerprint fails.
+            wrong_fp_dir = os.path.join(tmp, "wrong_fp")
+            wrong_fp_report = _sample_soak_report("filament")
+            wrong_fp_report["workloadContract"]["tierFingerprint"] = "0" * 64
+            _write_json(os.path.join(wrong_fp_dir, "multi-teleport-pss-soak-report-filament.json"), wrong_fp_report)
+            reports_fp, _, _ = report_pss_soak.parse_soak_reports(wrong_fp_dir)
+            self.assertFalse(reports_fp["filament"]["passed"])
+            self.assertTrue(
+                any("tierFingerprint" in reason for reason in reports_fp["filament"]["failureReasons"]),
+                reports_fp["filament"]["failureReasons"],
+            )
+
+            # 3. Baseline missing workloadContract is rejected.
+            no_contract = _sample_baseline()
+            no_contract.pop("workloadContract", None)
+            with self.assertRaisesRegex(ValueError, "workloadContract"):
+                report_pss_soak.validate_baseline_document(no_contract, "no_contract.json")
+
+            # 4. Baseline with mismatched hash and no pendingCalibration is rejected.
+            mismatched = _sample_baseline()
+            mismatched["workloadContract"]["manifestSha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "pendingCalibration"):
+                report_pss_soak.validate_baseline_document(mismatched, "mismatched.json")
+
+            # 5. Baseline with mismatched hash + valid pendingCalibration targeting current manifest is accepted.
+            canonical = baseline_common.load_canonical_workload_contract()
+            pending_ok = _sample_baseline()
+            pending_ok["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_ok["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_ok["workloadContract"]["pendingCalibration"] = {
+                "reason": "Awaiting recalibration after canonical loopback unification",
+                "targetManifestSha256": canonical["manifestSha256"],
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            validated = report_pss_soak.validate_baseline_document(pending_ok, "pending_ok.json")
+            self.assertIs(validated, pending_ok)
+
+            # 6. Baseline with stale pendingCalibration target is rejected.
+            pending_stale = _sample_baseline()
+            pending_stale["workloadContract"]["manifestSha256"] = "0" * 64
+            pending_stale["workloadContract"]["pendingCalibration"] = {
+                "reason": "Stale target",
+                "targetManifestSha256": "2" * 64,
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            with self.assertRaisesRegex(ValueError, "is stale"):
+                report_pss_soak.validate_baseline_document(pending_stale, "pending_stale.json")
+
+            # 7. Baseline whose hashes already match current manifest must not keep pendingCalibration.
+            redundant_pending = _sample_baseline()
+            redundant_pending["workloadContract"]["pendingCalibration"] = {
+                "reason": "Forgot to remove after refresh",
+                "targetManifestSha256": canonical["manifestSha256"],
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                },
+            }
+            with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
+                report_pss_soak.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
 
 if __name__ == "__main__":

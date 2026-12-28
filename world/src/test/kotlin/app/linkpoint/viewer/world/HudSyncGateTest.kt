@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudExtents
@@ -19,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.UUID
 
@@ -907,8 +907,8 @@ class HudSyncGateTest {
 
     @Test
     fun `regression guard verifies WorldRenderer passes dirty state to HudRenderer and HudRenderer keeps O(1) early return`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
-        val hudSrc = readWorldFile("HudRenderer.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val hudSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertFalse(
             "WorldRenderer must not call hudRenderer.sync() without dirty-state arguments",
@@ -1201,13 +1201,5 @@ class HudSyncGateTest {
         assertEquals(256, resolveEmissiveTargetDimension(hud = false, secondaryTargetDim = 256, baseTargetDim = 512))
     }
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 }

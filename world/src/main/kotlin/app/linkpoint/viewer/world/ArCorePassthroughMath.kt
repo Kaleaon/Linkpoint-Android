@@ -68,13 +68,83 @@ data class ArCoreHdrLightEstimate(
 object ArCoreCoordinateBridge {
     const val MIN_AVATAR_SCALE = 0.35f
     const val MAX_AVATAR_SCALE = 2.50f
+    const val MIN_SUBJECT_SCALE = 0.02f
+    const val MAX_SUBJECT_SCALE = 2.50f
+    const val DEFAULT_TABLETOP_FOOTPRINT_METERS = 0.50f
     const val DEFAULT_ANCHOR_DISTANCE_METERS = 2.0f
+    const val DEFAULT_TABLETOP_ANCHOR_DISTANCE_METERS = 1.25f
 
     /** Clamp avatar scale ratio to a comfortable AR tabletop-to-life-size range. */
     fun clampScale(scale: Float): Float = if (scale.isFinite()) {
         scale.coerceIn(MIN_AVATAR_SCALE, MAX_AVATAR_SCALE)
     } else {
         1.0f
+    }
+
+    /** Clamp generalized spatial inspector subject scale ratio (`0.02x` to `2.50x`). */
+    fun clampSubjectScale(scale: Float): Float = if (scale.isFinite()) {
+        scale.coerceIn(MIN_SUBJECT_SCALE, MAX_SUBJECT_SCALE)
+    } else {
+        1.0f
+    }
+
+    /**
+     * Compute the tabletop auto-fit scale factor so a subject with metric [boundsSizeMeters]
+     * fits inside a desk footprint of [targetFootprintMeters] (default `0.50 m`).
+     * Objects already smaller than or equal to [targetFootprintMeters] default to `1.0f` (true scale).
+     */
+    fun computeTabletopAutoFitScale(
+        boundsSizeMeters: Vec3,
+        targetFootprintMeters: Float = DEFAULT_TABLETOP_FOOTPRINT_METERS,
+    ): Float {
+        val sx = if (boundsSizeMeters.x.isFinite()) abs(boundsSizeMeters.x) else 0f
+        val sy = if (boundsSizeMeters.y.isFinite()) abs(boundsSizeMeters.y) else 0f
+        val sz = if (boundsSizeMeters.z.isFinite()) abs(boundsSizeMeters.z) else 0f
+        val maxExtent = max(sx, max(sy, sz))
+        val safeTarget = if (targetFootprintMeters.isFinite() && targetFootprintMeters > 1e-3f) {
+            targetFootprintMeters
+        } else {
+            DEFAULT_TABLETOP_FOOTPRINT_METERS
+        }
+        if (maxExtent <= safeTarget || maxExtent <= 1e-4f) {
+            return 1.0f
+        }
+        return clampSubjectScale(safeTarget / maxExtent)
+    }
+
+    /**
+     * Format a human-readable scale ratio badge for the inspector UI (e.g. `"1:4"`, `"1:1"`, `"1.5x"`).
+     */
+    fun formatScaleRatioBadge(scale: Float): String {
+        val safe = clampSubjectScale(scale)
+        if (abs(safe - 1.0f) <= 0.03f) return "1:1"
+        return if (safe < 1.0f) {
+            val denom = (1.0f / safe).let { kotlin.math.round(it).toInt().coerceIn(2, 50) }
+            "1:$denom"
+        } else {
+            val tenths = kotlin.math.round(safe * 10f).toInt()
+            "${tenths / 10}.${tenths % 10}x"
+        }
+    }
+
+    /**
+     * Compute Filament camera near/far clip planes in Linkpoint world space for an ARCore subject
+     * rendered at [subjectScale], keeping physical near clipping around ~5 cm without near-plane
+     * clipping or depth precision collapse across `0.02x` to `2.50x`.
+     */
+    fun computeSubjectNearFarPlanes(
+        subjectScale: Float,
+        subjectRadiusMeters: Float = 1.0f,
+    ): Pair<Float, Float> {
+        val safeScale = clampSubjectScale(subjectScale)
+        val safeRadius = if (subjectRadiusMeters.isFinite() && subjectRadiusMeters > 0.01f) {
+            subjectRadiusMeters
+        } else {
+            1.0f
+        }
+        val near = (0.05f / safeScale).coerceIn(0.02f, 5.0f)
+        val far = max(60f, max(40f / safeScale, safeRadius * 12f)).coerceIn(60f, 2500f)
+        return near to far
     }
 
     /** Convert a direction or point vector from ARCore Y-up `(x, y, z)` to Linkpoint Z-up `(x, -z, y)`. */
@@ -98,9 +168,6 @@ object ArCoreCoordinateBridge {
      * Compute a column-major 4x4 Filament camera model matrix (`DoubleArray(16)`) in Linkpoint's
      * Z-up world space so the avatar standing at [avatarFootPos] appears anchored at [anchorMatrixAr]
      * with user [yawOffsetRad] and [avatarScale].
-     *
-     * Both [cameraMatrixAr] and [anchorMatrixAr] are column-major 4x4 rigid-body transforms
-     * (`FloatArray(16)`) as returned by ARCore `Pose.toMatrix(...)`.
      */
     fun computeFilamentCameraModelMatrix(
         cameraMatrixAr: FloatArray,
@@ -108,11 +175,34 @@ object ArCoreCoordinateBridge {
         avatarFootPos: Vec3,
         yawOffsetRad: Float = 0f,
         avatarScale: Float = 1f,
+    ): DoubleArray = computeSubjectCameraModelMatrix(
+        cameraMatrixAr = cameraMatrixAr,
+        anchorMatrixAr = anchorMatrixAr,
+        subjectBasePos = avatarFootPos,
+        yawOffsetRad = yawOffsetRad,
+        subjectScale = clampScale(avatarScale),
+    )
+
+    /**
+     * Compute a column-major 4x4 Filament camera model matrix (`DoubleArray(16)`) in Linkpoint's
+     * Z-up world space so an arbitrary bounding-box subject resting at [subjectBasePos] appears
+     * anchored at [anchorMatrixAr] with user [yawOffsetRad] and generalized [subjectScale]
+     * (`0.02x` to `2.50x`).
+     *
+     * Both [cameraMatrixAr] and [anchorMatrixAr] are column-major 4x4 rigid-body transforms
+     * (`FloatArray(16)`) as returned by ARCore `Pose.toMatrix(...)`.
+     */
+    fun computeSubjectCameraModelMatrix(
+        cameraMatrixAr: FloatArray,
+        anchorMatrixAr: FloatArray,
+        subjectBasePos: Vec3,
+        yawOffsetRad: Float = 0f,
+        subjectScale: Float = 1f,
     ): DoubleArray {
         require(cameraMatrixAr.size >= 16) { "cameraMatrixAr must have at least 16 floats" }
         require(anchorMatrixAr.size >= 16) { "anchorMatrixAr must have at least 16 floats" }
 
-        val safeScale = clampScale(avatarScale)
+        val safeScale = clampSubjectScale(subjectScale)
         val invScale = 1.0 / safeScale.toDouble()
 
         // Invert rigid-body anchorMatrixAr: R_a^T and -R_a^T * t_a
@@ -140,7 +230,7 @@ object ArCoreCoordinateBridge {
             rRel[col * 3 + 2] = anchorMatrixAr[8] * c0 + anchorMatrixAr[9] * c1 + anchorMatrixAr[10] * c2
         }
 
-        // Apply inverse user yaw around ARCore +Y so dragging rotates the avatar in place.
+        // Apply inverse user yaw around ARCore +Y so dragging rotates the subject in place.
         val cosY = cos(-yawOffsetRad.toDouble())
         val sinY = sin(-yawOffsetRad.toDouble())
 
@@ -164,9 +254,9 @@ object ArCoreCoordinateBridge {
             out[col * 4 + 3] = 0.0
         }
 
-        out[12] = avatarFootPos.x.toDouble() + yawTx
-        out[13] = avatarFootPos.y.toDouble() - yawTz
-        out[14] = avatarFootPos.z.toDouble() + yawTy
+        out[12] = subjectBasePos.x.toDouble() + yawTx
+        out[13] = subjectBasePos.y.toDouble() - yawTz
+        out[14] = subjectBasePos.z.toDouble() + yawTy
         out[15] = 1.0
         return out
     }

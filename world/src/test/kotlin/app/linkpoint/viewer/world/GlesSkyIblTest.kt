@@ -19,8 +19,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesBrdfLutGenerator
 import app.linkpoint.viewer.world.gles.GlesCubemapPacker
 import app.linkpoint.viewer.world.gles.GlesProgram
-import app.linkpoint.viewer.world.gles.GlesShEvaluator
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProfile
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
@@ -28,6 +28,8 @@ import app.linkpoint.viewer.world.gles.GlesSkyIblWorker
 import app.linkpoint.viewer.world.gles.GlesStaticIblCache
 import app.linkpoint.viewer.world.gles.PreparedStaticIblAssets
 import app.linkpoint.viewer.world.gles.shouldAllowGlesDynamicSkyIblRebuild
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -471,6 +473,60 @@ class GlesSkyIblTest {
             assertFalse("${id.name} ES2 must not declare uIblEnvMap", es2Fs.contains("uIblEnvMap"))
             assertFalse("${id.name} ES2 must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
             assertFalse("${id.name} ES2 must not declare uIblSh", es2Fs.contains("uIblSh"))
+        }
+    }
+
+    @Test
+    fun es3NonPbrLitBranchEvaluatesShIrradianceWithHemisphereFallbackForAllProfiles() {
+        for (profile in listOf(GlesShaderProfile.STANDARD, GlesShaderProfile.CONSTRAINED)) {
+            val litShaders = listOf(
+                "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true, profile = profile).fragmentSource,
+                "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT, profile = profile)!!.fragmentSource,
+                "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true, profile = profile).fragmentSource,
+            )
+
+            for ((name, fs) in litShaders) {
+                assertTrue(
+                    "$name ($profile) must contain non-PBR else branch marker",
+                    fs.contains("gFogInscatterAlpha = 1.0;"),
+                )
+                val nonPbrBranch = fs.substringAfter("gFogInscatterAlpha = 1.0;")
+                assertTrue(
+                    "$name ($profile) non-PBR branch must gate SH irradiance on uIblParams.x > 0.5",
+                    nonPbrBranch.contains("(uIblParams.x > 0.5)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must evaluate evalShIrradiance(n) scaled by uIblParams.z * uIblAmbiance",
+                    nonPbrBranch.contains("evalShIrradiance(n) * (uIblParams.z * uIblAmbiance)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must preserve hemisphere ambient fallback",
+                    nonPbrBranch.contains("uAmbientColor * mix(0.74, 1.14, hemi)"),
+                )
+                assertTrue(
+                    "$name ($profile) non-PBR branch must combine legacyAmb with direct sun lighting",
+                    nonPbrBranch.contains("vec3 accum = legacyAmb + uLightColor * (ndl * shadow);"),
+                )
+                assertFalse(
+                    "$name ($profile) non-PBR branch must not add uIblEnvMap texture fetches",
+                    nonPbrBranch.contains("uIblEnvMap"),
+                )
+                assertFalse(
+                    "$name ($profile) non-PBR branch must not add uBrdfLut texture fetches",
+                    nonPbrBranch.contains("uBrdfLut"),
+                )
+            }
+        }
+
+        // Verify ES 2.0 lit shaders remain unchanged without SH irradiance or IBL uniforms.
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertTrue(
+                "${id.name} ES2 must keep flat hemisphere ambient",
+                es2Fs.contains("vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * ndl;"),
+            )
+            assertFalse("${id.name} ES2 must not call evalShIrradiance", es2Fs.contains("evalShIrradiance"))
+            assertFalse("${id.name} ES2 must not reference uIblParams", es2Fs.contains("uIblParams"))
         }
     }
 
@@ -1269,6 +1325,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1277,6 +1334,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = false,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1285,6 +1343,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = true,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = false,
             ),
@@ -1293,6 +1352,16 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = true,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = false,
                 isGpuOverloaded = false,
             ),
@@ -1301,6 +1370,7 @@ class GlesSkyIblTest {
             shouldAllowGlesDynamicSkyIblRebuild(
                 dynamicSkyIbl = true,
                 batterySaverEnabled = false,
+                thermalThrottling = false,
                 budgetAllowsDynamicIblRebuilds = true,
                 isGpuOverloaded = true,
             ),
@@ -1329,7 +1399,7 @@ class GlesSkyIblTest {
         assertEquals(1, dynamicGenerateCount)
         val bytesBeforePause = manager.estimatedGpuBytes
 
-        // Pause under battery saver / CONSERVE / GPU overload with a changed ambient.
+        // Pause under battery saver / thermal throttling / CONSERVE / GPU overload with a changed ambient.
         val ambientB = floatArrayOf(0.8f, 0.6f, 0.4f)
         manager.syncEnvironment(sampleA, ambientB, dynamicEnabled = true, allowRebuild = false)
         assertEquals("Paused sync must not enqueue background work", 0, manualExecutor.runAll())
@@ -1337,7 +1407,57 @@ class GlesSkyIblTest {
         assertEquals(1, dynamicGenerateCount)
         assertTrue("Last uploaded dynamic cubemap must remain bound while paused", manager.isDynamicCubemapReady)
         assertEquals(bytesBeforePause, manager.estimatedGpuBytes)
+
+        // Recovery resumes background rebuilds and GL cubemap uploads once thermal/power pressure clears.
+        manager.syncEnvironment(sampleA, ambientB, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertEquals(2, dynamicGenerateCount)
+        assertTrue(manager.isDynamicCubemapReady)
         manager.destroy()
+    }
+
+    @Test
+    fun thermalPreThrottleUnderBalancedGovernorPausesRebuildsAndRecoversWhenNormal() {
+        for (deviceTier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val governor = AdaptiveFrameGovernor(deviceTier = deviceTier)
+            val balanced = governor.recordFrameTimeNanos(
+                frameDurationNanos = 10_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.ELEVATED,
+            )
+            assertEquals(BudgetTier.BALANCED, balanced.tier)
+            assertTrue(
+                "BALANCED governor keeps allowDynamicIblRebuilds enabled under ELEVATED pressure",
+                balanced.allowDynamicIblRebuilds,
+            )
+
+            for (thermalTier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
+                val thermalThrottling = thermalTier != ThermalHeadroomTier.NORMAL
+                assertFalse(
+                    "shouldAllowGlesDynamicSkyIblRebuild must pause on $deviceTier under $thermalTier",
+                    shouldAllowGlesDynamicSkyIblRebuild(
+                        dynamicSkyIbl = true,
+                        batterySaverEnabled = false,
+                        thermalThrottling = thermalThrottling,
+                        budgetAllowsDynamicIblRebuilds = balanced.allowDynamicIblRebuilds,
+                        isGpuOverloaded = false,
+                    ),
+                )
+            }
+
+            assertTrue(
+                "shouldAllowGlesDynamicSkyIblRebuild must recover on $deviceTier when thermal returns to NORMAL",
+                shouldAllowGlesDynamicSkyIblRebuild(
+                    dynamicSkyIbl = true,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    budgetAllowsDynamicIblRebuilds = balanced.allowDynamicIblRebuilds,
+                    isGpuOverloaded = false,
+                ),
+            )
+        }
     }
 
     @Test
@@ -1378,12 +1498,17 @@ class GlesSkyIblTest {
         assertTrue("Normal trim keeps dynamic cubemap texture bound", manager.hasDynamicCubemapTexture)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, and drops dynamic bytes.
+        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, clears DynamicCubemap tables, and drops dynamic bytes.
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         manager.trimMemory(aggressive = true)
         assertFalse(manager.hasDynamicCubemapTexture)
         assertFalse(manager.isDynamicCubemapReady)
         assertFalse("Aggressive trim must shut down idle lazy worker", manager.hasActiveWorkerExecutor)
         assertTrue(executors.last().isShutdown)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertTrue("Aggressive trim must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Re-sync lazily spawns a fresh worker and rebuilds 64x64 dynamic cubemap.
@@ -1393,14 +1518,19 @@ class GlesSkyIblTest {
         assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
         assertTrue(manager.hasRgba8ScratchBuf)
         assertTrue(manager.hasRetainedWorkerScratch)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, switches to 32x32.
+        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, drops 64x64 tables, switches to 32x32.
         manager.updateDeviceTier(DeviceTier.CONSTRAINED)
         assertEquals(32, manager.activeCubemapSize)
         assertFalse(manager.hasRgba8ScratchBuf)
         assertFalse(manager.hasRetainedWorkerScratch)
         assertFalse("Tier downgrade must delete 64x64 dynamic cubemap", manager.hasDynamicCubemapTexture)
+        assertFalse("Tier downgrade must drop 64x64 baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Tier downgrade must drop 64x64 baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertFalse("Tier downgrade must drop 64x64 GGX table", DynamicCubemap.cachedGgxTableSizes.contains(64))
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Rebuild at 32x32, then disable dynamicSkyIbl.
@@ -1600,5 +1730,45 @@ class GlesSkyIblTest {
         manager.handleContextLost()
         assertTrue(manualExecutor.isShutdown)
         assertTrue(gl.deletedTextures.isEmpty())
+    }
+}
+
+/**
+ * Pure-JVM mirror of the GLSL ES 3.0 `evalShIrradiance(vec3 n)` L2 spherical harmonics polynomial,
+ * used by unit tests to validate diffuse irradiance directionality and ambiance scaling.
+ */
+private object GlesShEvaluator {
+    fun evalIrradiance(
+        sh: FloatArray,
+        nx: Float,
+        ny: Float,
+        nz: Float,
+        intensity: Float = 1f,
+        ambiance: Float = 1f,
+        outRgb: FloatArray = FloatArray(3),
+    ): FloatArray {
+        require(sh.size >= DynamicSH.SH_COEFFS) { "Expected ${DynamicSH.SH_COEFFS} SH coeffs, got ${sh.size}" }
+        val scale = maxOf(intensity, 0f) * maxOf(ambiance, 0f)
+        val p1 = ny
+        val p2 = nz
+        val p3 = nx
+        val p4 = nx * ny
+        val p5 = ny * nz
+        val p6 = 3f * nz * nz - 1f
+        val p7 = nx * nz
+        val p8 = nx * nx - ny * ny
+        for (c in 0..2) {
+            val v = sh[c] +
+                sh[3 + c] * p1 +
+                sh[6 + c] * p2 +
+                sh[9 + c] * p3 +
+                sh[12 + c] * p4 +
+                sh[15 + c] * p5 +
+                sh[18 + c] * p6 +
+                sh[21 + c] * p7 +
+                sh[24 + c] * p8
+            outRgb[c] = maxOf(v, 0f) * scale
+        }
+        return outRgb
     }
 }

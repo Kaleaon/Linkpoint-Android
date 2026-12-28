@@ -8,27 +8,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -432,6 +440,7 @@ class LcarsPrimitivesComposeRobolectricTest {
     fun compactLcarsElbowHeaderRendersLcars47WithoutOverflowOrEllipsis() {
         val palette = Palettes.ALL.first()
         val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -445,6 +454,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                     elbowOverhang = lcars.compactElbowInnerRadius,
                     minHeight = lcars.compactHeaderMinHeight,
                     elbowLabel = "LCARS-47",
+                    onTextLayout = { capturedLayout = it },
                     modifier = Modifier
                         .width(360.dp)
                         .testTag("lcars_compact_elbow_47"),
@@ -453,14 +463,9 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val results = mutableListOf<TextLayoutResult>()
-        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
-        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47", action != null)
-        assertTrue("Expected TextLayoutResult to populate", action!!.invoke(results))
-        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
-        val layout = results.first()
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47" }
         assertFalse("LCARS-47 must not overflow width in compact LCARS spine", layout.didOverflowWidth)
         assertFalse("LCARS-47 must not have visual overflow or ellipsis in compact LCARS spine", layout.hasVisualOverflow)
     }
@@ -519,6 +524,7 @@ class LcarsPrimitivesComposeRobolectricTest {
         var expectedCompactSpineWidth = 0.dp
         var expectedOverhang = 0.dp
         var expectedGap = 0.dp
+        var capturedLayout: TextLayoutResult? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = lcarsLayout) {
@@ -536,6 +542,7 @@ class LcarsPrimitivesComposeRobolectricTest {
                         elbowOverhang = lcars.compactElbowInnerRadius,
                         minHeight = lcars.compactHeaderMinHeight,
                         elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
                         modifier = Modifier.testTag("lcars_labeled_header"),
                     ) {
                         Text(
@@ -562,18 +569,12 @@ class LcarsPrimitivesComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val labelNode = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
-        val getTextLayoutAction = labelNode.config
-            .getOrNull(SemanticsActions.GetTextLayoutResult)
-            ?.action
-        assertTrue("LCARS-47 node must expose GetTextLayoutResult", getTextLayoutAction != null)
-        val results = mutableListOf<TextLayoutResult>()
-        val populated = getTextLayoutAction!!.invoke(results)
-        assertTrue("LCARS-47 text layout result must populate", populated && results.isNotEmpty())
+        val layout = requireNotNull(capturedLayout) { "LCARS-47 text layout result must populate" }
         assertTrue(
-            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${results.first().didOverflowWidth})",
-            !results.first().hasVisualOverflow,
+            "LCARS-47 must render with zero visual overflow (didOverflowWidth=${layout.didOverflowWidth})",
+            !layout.hasVisualOverflow,
         )
 
         val unlabeledHeaderBounds = composeRule.onNodeWithTag("lcars_unlabeled_login_header").getBoundsInRoot()
@@ -585,5 +586,709 @@ class LcarsPrimitivesComposeRobolectricTest {
             (unlabeledContentBounds.left - unlabeledHeaderBounds.left).value,
             1.0f,
         )
+    }
+
+    @Test
+    fun resolveLcarsElbowLabelStyleKeepsTrackingConstantAndCapsGlyphScale() {
+        val baseStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp)
+        val baseSpacing = 0.8.sp
+
+        val at1x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 1.0f,
+        )
+        assertEquals(FontWeight.Bold, at1x.fontWeight)
+        assertEquals(11f, at1x.fontSize.value, 0.001f)
+        assertEquals(16f, at1x.lineHeight.value, 0.001f)
+        assertEquals(0.8f, at1x.letterSpacing.value, 0.001f)
+
+        val at13x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 1.3f,
+        )
+        assertEquals("1.3x is below 1.35x cap so fontSize stays unshrunk", 11f, at13x.fontSize.value, 0.001f)
+        assertEquals("1.3x tracking divides by 1.3f for constant dp", 0.8f / 1.3f, at13x.letterSpacing.value, 0.001f)
+
+        val at2x = resolveLcarsElbowLabelStyle(
+            baseStyle = baseStyle,
+            baseLetterSpacing = baseSpacing,
+            fontScale = 2.0f,
+        )
+        val expected2xFactor = LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f
+        assertEquals(11f * expected2xFactor, at2x.fontSize.value, 0.001f)
+        assertEquals(16f * expected2xFactor, at2x.lineHeight.value, 0.001f)
+        assertEquals(0.4f, at2x.letterSpacing.value, 0.001f)
+
+        for (invalidScale in listOf(0.85f, 0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val clamped = resolveLcarsElbowLabelStyle(
+                baseStyle = baseStyle,
+                baseLetterSpacing = baseSpacing,
+                fontScale = invalidScale,
+            )
+            assertEquals("Invalid/sub-1.0 fontScale=$invalidScale must preserve fontSize", 11f, clamped.fontSize.value, 0.001f)
+            assertEquals("Invalid/sub-1.0 fontScale=$invalidScale must preserve letterSpacing", 0.8f, clamped.letterSpacing.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun fitLcarsElbowLabelStyleScalesProportionallyAndRespectsMinimumFloor() {
+        val styleAt2x = resolveLcarsElbowLabelStyle(
+            baseStyle = TextStyle(fontSize = 11.sp, lineHeight = 16.sp),
+            baseLetterSpacing = 0.8.sp,
+            fontScale = 2.0f,
+        )
+
+        val unchanged = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 80.dp,
+            availableWidth = 100.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals("Fitting label must remain unchanged", styleAt2x, unchanged)
+
+        val scaled = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 120.dp,
+            availableWidth = 96.dp,
+            fontScale = 2.0f,
+        )
+        val expectedScale = 96f / 120f
+        assertEquals(styleAt2x.fontSize.value * expectedScale, scaled.fontSize.value, 0.001f)
+        assertEquals(styleAt2x.letterSpacing.value * expectedScale, scaled.letterSpacing.value, 0.001f)
+
+        val floored = fitLcarsElbowLabelStyle(
+            style = styleAt2x,
+            measuredWidth = 400.dp,
+            availableWidth = 80.dp,
+            fontScale = 2.0f,
+        )
+        assertEquals(
+            "Extreme label must stop shrinking at legible effective font size floor",
+            LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP / 2.0f,
+            floored.fontSize.value,
+            0.001f,
+        )
+    }
+
+    @Test
+    fun compactLcarsElbowHeaderAt2xFontScaleRendersLcars47WithoutOverflowOrEllipsis() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var capturedLayout: TextLayoutResult? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    LcarsElbowHeader(
+                        spineWidth = lcars.compactSpineWidth,
+                        barHeight = lcars.compactSweepBarHeight,
+                        outerRadius = lcars.compactElbowOuterRadius,
+                        innerRadius = lcars.compactElbowInnerRadius,
+                        gap = lcars.dragHandleGap,
+                        elbowOverhang = lcars.compactElbowInnerRadius,
+                        minHeight = lcars.compactHeaderMinHeight,
+                        elbowLabel = "LCARS-47",
+                        onTextLayout = { capturedLayout = it },
+                        modifier = Modifier
+                            .width(360.dp)
+                            .testTag("lcars_compact_elbow_47_2x"),
+                    ) {
+                        Text(
+                            text = "SETTINGS",
+                            modifier = Modifier.testTag("lcars_compact_content_2x"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on LCARS-47 at 2.0x" }
+        assertFalse("LCARS-47 must not overflow width at 2.0x font scale", layout.didOverflowWidth)
+        assertFalse("LCARS-47 must not have visual overflow or ellipsis at 2.0x font scale", layout.hasVisualOverflow)
+    }
+
+    @Test
+    fun buildLcarsElbowPathMirroredHorizontalProducesValidBoundsAndClampsEdgeCases() {
+        val topLtr = buildLcarsElbowPath(
+            widthPx = 120f,
+            heightPx = 64f,
+            spineWidthPx = 48f,
+            barHeightPx = 16f,
+            outerRadiusPx = 26f,
+            innerRadiusPx = 16f,
+            flipVertical = false,
+            mirrorHorizontal = false,
+        )
+        val topRtl = buildLcarsElbowPath(
+            widthPx = 120f,
+            heightPx = 64f,
+            spineWidthPx = 48f,
+            barHeightPx = 16f,
+            outerRadiusPx = 26f,
+            innerRadiusPx = 16f,
+            flipVertical = false,
+            mirrorHorizontal = true,
+        )
+        val topLtrBounds = topLtr.getBounds()
+        val topRtlBounds = topRtl.getBounds()
+        assertEquals("Mirrored top elbow left must match LTR left", topLtrBounds.left, topRtlBounds.left, 0.5f)
+        assertEquals("Mirrored top elbow top must match LTR top", topLtrBounds.top, topRtlBounds.top, 0.5f)
+        assertEquals("Mirrored top elbow width must match LTR width", topLtrBounds.width, topRtlBounds.width, 0.5f)
+        assertEquals("Mirrored top elbow height must match LTR height", topLtrBounds.height, topRtlBounds.height, 0.5f)
+
+        val bottomLtr = buildLcarsElbowPath(
+            widthPx = 120f,
+            heightPx = 64f,
+            spineWidthPx = 48f,
+            barHeightPx = 16f,
+            outerRadiusPx = 26f,
+            innerRadiusPx = 16f,
+            flipVertical = true,
+            mirrorHorizontal = false,
+        )
+        val bottomRtl = buildLcarsElbowPath(
+            widthPx = 120f,
+            heightPx = 64f,
+            spineWidthPx = 48f,
+            barHeightPx = 16f,
+            outerRadiusPx = 26f,
+            innerRadiusPx = 16f,
+            flipVertical = true,
+            mirrorHorizontal = true,
+        )
+        val bottomLtrBounds = bottomLtr.getBounds()
+        val bottomRtlBounds = bottomRtl.getBounds()
+        assertEquals("Mirrored bottom elbow left must match LTR left", bottomLtrBounds.left, bottomRtlBounds.left, 0.5f)
+        assertEquals("Mirrored bottom elbow top must match LTR top", bottomLtrBounds.top, bottomRtlBounds.top, 0.5f)
+        assertEquals("Mirrored bottom elbow width must match LTR width", bottomLtrBounds.width, bottomRtlBounds.width, 0.5f)
+        assertEquals("Mirrored bottom elbow height must match LTR height", bottomLtrBounds.height, bottomRtlBounds.height, 0.5f)
+
+        val emptyRtl = buildLcarsElbowPath(
+            widthPx = 0f,
+            heightPx = 0f,
+            spineWidthPx = 10f,
+            barHeightPx = 10f,
+            outerRadiusPx = 10f,
+            innerRadiusPx = 10f,
+            mirrorHorizontal = true,
+        )
+        assertTrue("Zero-size mirrored elbow path must be empty", emptyRtl.isEmpty)
+
+        val clampedTopRtl = buildLcarsElbowPath(
+            widthPx = 20f,
+            heightPx = 12f,
+            spineWidthPx = 99f,
+            barHeightPx = 99f,
+            outerRadiusPx = 99f,
+            innerRadiusPx = 99f,
+            flipVertical = false,
+            mirrorHorizontal = true,
+        )
+        assertTrue("Oversized mirrored top radii must clamp cleanly", clampedTopRtl.getBounds().width <= 20.1f)
+        assertTrue("Oversized mirrored top height must clamp cleanly", clampedTopRtl.getBounds().height <= 12.1f)
+
+        val clampedBottomRtl = buildLcarsElbowPath(
+            widthPx = 20f,
+            heightPx = 12f,
+            spineWidthPx = 99f,
+            barHeightPx = 99f,
+            outerRadiusPx = 99f,
+            innerRadiusPx = 99f,
+            flipVertical = true,
+            mirrorHorizontal = true,
+        )
+        assertTrue("Oversized mirrored bottom radii must clamp cleanly", clampedBottomRtl.getBounds().width <= 20.1f)
+        assertTrue("Oversized mirrored bottom height must clamp cleanly", clampedBottomRtl.getBounds().height <= 12.1f)
+    }
+
+    @Test
+    fun lcarsElbowHeaderAndPanelSpineMirrorCorrectlyInRtl() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var expectedPanelSpineWidth = 0.dp
+        var expectedOverhang = 0.dp
+        var expectedGap = 0.dp
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    val cs = MaterialTheme.colorScheme
+                    expectedPanelSpineWidth = lcars.panelSpineTotalWidth
+                    expectedOverhang = lcars.compactElbowInnerRadius
+                    expectedGap = lcars.dragHandleGap
+                    Column(modifier = Modifier.width(360.dp)) {
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowOverhang = lcars.compactElbowInnerRadius,
+                            minHeight = lcars.compactHeaderMinHeight,
+                            elbowLabel = "LCARS-47",
+                            elbowLabelTestTag = "lcars_rtl_header_label",
+                            modifier = Modifier.testTag("lcars_rtl_header"),
+                        ) {
+                            Text(
+                                text = "BRIDGE",
+                                modifier = Modifier.testTag("lcars_rtl_header_content"),
+                            )
+                        }
+                        PanelSpineContainer(
+                            spine = PanelSpineStyle.LCARS_ELBOW,
+                            accentColor = cs.primary,
+                            modifier = Modifier.testTag("lcars_rtl_compact_spine_container"),
+                            fillHeight = false,
+                        ) { contentModifier ->
+                            Box(
+                                modifier = contentModifier
+                                    .height(48.dp)
+                                    .testTag("lcars_rtl_compact_spine_content"),
+                            ) {
+                                Text("COMPACT")
+                            }
+                        }
+                        PanelSpineContainer(
+                            spine = PanelSpineStyle.LCARS_ELBOW,
+                            accentColor = cs.primary,
+                            modifier = Modifier.testTag("lcars_rtl_three_band_spine_container"),
+                            fillHeight = false,
+                        ) { contentModifier ->
+                            Box(
+                                modifier = contentModifier
+                                    .height(120.dp)
+                                    .testTag("lcars_rtl_three_band_spine_content"),
+                            ) {
+                                Text("THREE BAND")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val headerBounds = composeRule.onNodeWithTag("lcars_rtl_header").getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("lcars_rtl_header_label").getBoundsInRoot()
+        val headerContentBounds = composeRule.onNodeWithTag("lcars_rtl_header_content").getBoundsInRoot()
+
+        assertTrue(
+            "In RTL, elbow label (${labelBounds.left}..${labelBounds.right}) must sit to the right of header content (${headerContentBounds.right})",
+            labelBounds.left >= headerContentBounds.right,
+        )
+        assertTrue(
+            "In RTL, elbow label right edge (${labelBounds.right}) must sit flush inside mirrored right spine (${headerBounds.right})",
+            labelBounds.right <= headerBounds.right + 1.dp,
+        )
+        val expectedMirroredSpineLeft = headerContentBounds.right + expectedGap + expectedOverhang
+        assertTrue(
+            "In RTL, elbow label left edge (${labelBounds.left}) must sit inside mirrored spine span (>= $expectedMirroredSpineLeft)",
+            labelBounds.left >= expectedMirroredSpineLeft - 1.dp,
+        )
+
+        val compactContainerBounds = composeRule.onNodeWithTag("lcars_rtl_compact_spine_container").getBoundsInRoot()
+        val compactContentBounds = composeRule.onNodeWithTag("lcars_rtl_compact_spine_content").getBoundsInRoot()
+        assertEquals(
+            "In RTL COMPACT_CAP mode, PanelSpineContainer must place spine on physical right",
+            expectedPanelSpineWidth.value,
+            (compactContainerBounds.right - compactContentBounds.right).value,
+            1.0f,
+        )
+        assertEquals(
+            "In RTL COMPACT_CAP mode, content must anchor to physical left",
+            compactContainerBounds.left.value,
+            compactContentBounds.left.value,
+            1.0f,
+        )
+
+        val threeBandContainerBounds = composeRule.onNodeWithTag("lcars_rtl_three_band_spine_container").getBoundsInRoot()
+        val threeBandContentBounds = composeRule.onNodeWithTag("lcars_rtl_three_band_spine_content").getBoundsInRoot()
+        assertEquals(
+            "In RTL THREE_BAND mode, PanelSpineContainer must place spine on physical right",
+            expectedPanelSpineWidth.value,
+            (threeBandContainerBounds.right - threeBandContentBounds.right).value,
+            1.0f,
+        )
+        assertEquals(
+            "In RTL THREE_BAND mode, content must anchor to physical left",
+            threeBandContainerBounds.left.value,
+            threeBandContentBounds.left.value,
+            1.0f,
+        )
+    }
+
+    @Test
+    fun resolveLcarsPanelSpineGeometryAnchorsFlushAndMatchesHeaderSweepHeightAcrossDensitiesAndDirections() {
+        val base = LayoutPacks.LCARS
+        val density = Density(density = 2f)
+
+        for (profile in DensityProfile.entries) {
+            val tokens = LookResolver.lcarsTokensFor(base.copy(densityProfile = profile))
+            val widthPx = with(density) { tokens.panelSpineTotalWidth.toPx() }
+            val spineWidthPx = with(density) { tokens.wideSpineWidth.toPx() }
+            val padYPx = with(density) { tokens.panelSpineVerticalPadding.toPx() }
+            val bottomSweepPx = with(density) { tokens.panelSpineSweepBarHeight.toPx() }
+            val innerRadiusPx = with(density) { tokens.panelSpineInnerRadius.toPx() }
+
+            val headerHeight = 60.dp
+            val headerHeightPx = with(density) { headerHeight.toPx() }
+            val minHeaderThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = headerHeight)
+            val minStandaloneThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = null)
+            assertTrue(
+                "$profile header-matched minThreeBand ($minHeaderThreeBand) must exceed standalone ($minStandaloneThreeBand)",
+                minHeaderThreeBand > minStandaloneThreeBand,
+            )
+
+            // Tall multi-line / two-row header must push THREE_BAND threshold higher and fall back cleanly.
+            val tallHeaderHeight = 112.dp
+            val minTallHeaderThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = tallHeaderHeight)
+            assertTrue(
+                "$profile tall header minThreeBand ($minTallHeaderThreeBand) must exceed 60dp header ($minHeaderThreeBand)",
+                minTallHeaderThreeBand > minHeaderThreeBand,
+            )
+            assertEquals(
+                "$profile 120.dp panel with 112.dp header must fall back to COMPACT_CAP",
+                LcarsPanelSpineMode.COMPACT_CAP,
+                resolveLcarsPanelSpineMode(120.dp, tokens, topSweepBarHeight = tallHeaderHeight),
+            )
+            assertEquals(
+                "$profile panel at exact tall-header threshold must enter THREE_BAND",
+                LcarsPanelSpineMode.THREE_BAND,
+                resolveLcarsPanelSpineMode(minTallHeaderThreeBand, tokens, topSweepBarHeight = tallHeaderHeight),
+            )
+
+            for (isRtl in listOf(false, true)) {
+                val expectedSpineLeft = if (isRtl) widthPx - spineWidthPx else 0f
+
+                // 1. Standalone fallback preserves vertical padding and panelSpineSweepBarHeight.
+                val standaloneHeightPx = with(density) { 180.dp.toPx() }
+                val standalone = resolveLcarsPanelSpineGeometry(
+                    widthPx = widthPx,
+                    heightPx = standaloneHeightPx,
+                    density = density,
+                    isRtl = isRtl,
+                    tokens = tokens,
+                    topSweepBarHeight = null,
+                )
+                assertNotNull("$profile isRtl=$isRtl standalone geometry must be non-null", standalone)
+                assertEquals(LcarsPanelSpineMode.THREE_BAND, standalone!!.mode)
+                assertFalse(standalone.headerMatchedTop)
+                assertEquals(padYPx, standalone.topPadPx, 0.01f)
+                assertEquals(padYPx, standalone.bottomPadPx, 0.01f)
+                assertEquals(bottomSweepPx, standalone.topSweepBarHeightPx, 0.01f)
+                assertEquals(bottomSweepPx, standalone.bottomSweepBarHeightPx, 0.01f)
+                assertEquals(expectedSpineLeft, standalone.spineLeftPx, 0.01f)
+
+                val standaloneCompactPx = with(density) { 48.dp.toPx() }
+                val standaloneCompact = resolveLcarsPanelSpineGeometry(
+                    widthPx = widthPx,
+                    heightPx = standaloneCompactPx,
+                    density = density,
+                    isRtl = isRtl,
+                    tokens = tokens,
+                    topSweepBarHeight = null,
+                )
+                assertNotNull(standaloneCompact)
+                assertEquals(LcarsPanelSpineMode.COMPACT_CAP, standaloneCompact!!.mode)
+                assertEquals(expectedSpineLeft, standaloneCompact.capLeftPx, 0.01f)
+                assertEquals(padYPx, standaloneCompact.capTopPx, 0.01f)
+                assertEquals(spineWidthPx, standaloneCompact.capWidthPx, 0.01f)
+                assertEquals(standaloneCompactPx - padYPx * 2f, standaloneCompact.capHeightPx, 0.01f)
+
+                // 2. Header-matched THREE_BAND at exact threshold and expanded dialog height.
+                for (panelHeight in listOf(minHeaderThreeBand, 220.dp)) {
+                    val panelHeightPx = with(density) { panelHeight.toPx() }
+                    val matched = resolveLcarsPanelSpineGeometry(
+                        widthPx = widthPx,
+                        heightPx = panelHeightPx,
+                        density = density,
+                        isRtl = isRtl,
+                        tokens = tokens,
+                        topSweepBarHeight = headerHeight,
+                    )
+                    assertNotNull("$profile isRtl=$isRtl h=$panelHeight matched geometry must be non-null", matched)
+                    assertEquals(LcarsPanelSpineMode.THREE_BAND, matched!!.mode)
+                    assertTrue(matched.headerMatchedTop)
+                    assertEquals("Top elbow must anchor flush at y = 0f", 0f, matched.topPadPx, 0.01f)
+                    assertEquals("Bottom padding must remain panelSpineVerticalPadding", padYPx, matched.bottomPadPx, 0.01f)
+                    assertEquals("Top sweep bar must match header height", headerHeightPx, matched.topSweepBarHeightPx, 0.01f)
+                    assertEquals("Bottom sweep bar must remain panelSpineSweepBarHeight", bottomSweepPx, matched.bottomSweepBarHeightPx, 0.01f)
+                    assertTrue(
+                        "$profile isRtl=$isRtl h=$panelHeight topBandHeight (${matched.topBandHeightPx}) must fit header + innerRadius",
+                        matched.topBandHeightPx >= headerHeightPx + innerRadiusPx - 0.05f,
+                    )
+                    assertTrue(
+                        "$profile isRtl=$isRtl h=$panelHeight bottomBandHeight (${matched.bottomBandHeightPx}) must fit bottom sweep + innerRadius",
+                        matched.bottomBandHeightPx >= bottomSweepPx + innerRadiusPx - 0.05f,
+                    )
+                    assertTrue("Middle band must remain positive", matched.middleBandHeightPx > 0f)
+                    assertEquals(expectedSpineLeft, matched.spineLeftPx, 0.01f)
+                }
+
+                // 3. Header-matched COMPACT_CAP fills full width flush from y = 0f in LTR and RTL.
+                for (shortHeight in listOf(headerHeight, minHeaderThreeBand - 1.dp)) {
+                    val shortHeightPx = with(density) { shortHeight.toPx() }
+                    val compactMatched = resolveLcarsPanelSpineGeometry(
+                        widthPx = widthPx,
+                        heightPx = shortHeightPx,
+                        density = density,
+                        isRtl = isRtl,
+                        tokens = tokens,
+                        topSweepBarHeight = headerHeight,
+                    )
+                    assertNotNull("$profile isRtl=$isRtl h=$shortHeight compact geometry must be non-null", compactMatched)
+                    assertEquals(LcarsPanelSpineMode.COMPACT_CAP, compactMatched!!.mode)
+                    assertTrue(compactMatched.headerMatchedTop)
+                    assertEquals("Header-matched COMPACT_CAP must start at x = 0f", 0f, compactMatched.capLeftPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must start flush at y = 0f", 0f, compactMatched.capTopPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must fill full spine slot width", widthPx, compactMatched.capWidthPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must span full height", shortHeightPx, compactMatched.capHeightPx, 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun panelSpineContainerReportsPanelChromeHeaderHeightAndAlignsLtrAndRtl() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val directions = listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)
+        val reportedExpandedHeaderPx = mutableMapOf<LayoutDirection, Int>()
+        val reportedCollapsedHeaderPx = mutableMapOf<LayoutDirection, Int>()
+        var expectedSpineWidth = 0.dp
+
+        composeRule.setContent {
+            Column(modifier = Modifier.width(340.dp)) {
+                for (layoutDirection in directions) {
+                    val tagPrefix = if (layoutDirection == LayoutDirection.Rtl) "rtl" else "ltr"
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                            val look = LocalLinkpointLook.current
+                            val layout = LocalLinkpointLayout.current
+                            val cs = MaterialTheme.colorScheme
+                            val panelStyle = panelChromeStyle(
+                                pack = layout,
+                                accentColor = cs.primary,
+                                colorScheme = cs,
+                                typography = MaterialTheme.typography,
+                                resolvedLook = look,
+                            )
+                            expectedSpineWidth = look.lcars.panelSpineTotalWidth
+
+                            PanelSpineContainer(
+                                spine = panelStyle.spine,
+                                accentColor = cs.primary,
+                                modifier = Modifier.testTag("${tagPrefix}_expanded_container"),
+                            ) { contentModifier ->
+                                val parentReporter = LocalPanelSpineHeaderHeightReporter.current
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides { heightPx ->
+                                        reportedExpandedHeaderPx[layoutDirection] = heightPx
+                                        parentReporter?.invoke(heightPx)
+                                    },
+                                ) {
+                                    Column(modifier = contentModifier.testTag("${tagPrefix}_expanded_content")) {
+                                        PanelChromeHeader(
+                                            title = "LCARS TELEMETRY",
+                                            subtitle = "SECTOR 001",
+                                            style = panelStyle,
+                                            accentColor = cs.primary,
+                                            onClose = {},
+                                            modifier = Modifier.testTag("${tagPrefix}_expanded_header"),
+                                        )
+                                        Box(modifier = Modifier.height(120.dp)) {
+                                            Text("Body")
+                                        }
+                                    }
+                                }
+                            }
+
+                            PanelSpineContainer(
+                                spine = panelStyle.spine,
+                                accentColor = cs.primary,
+                                modifier = Modifier.testTag("${tagPrefix}_collapsed_container"),
+                            ) { contentModifier ->
+                                val parentReporter = LocalPanelSpineHeaderHeightReporter.current
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides { heightPx ->
+                                        reportedCollapsedHeaderPx[layoutDirection] = heightPx
+                                        parentReporter?.invoke(heightPx)
+                                    },
+                                ) {
+                                    Column(modifier = contentModifier.testTag("${tagPrefix}_collapsed_content")) {
+                                        PanelChromeHeader(
+                                            title = "COLLAPSED",
+                                            style = panelStyle,
+                                            accentColor = cs.primary,
+                                            showDividerAndBelowSubtitle = false,
+                                            collapsible = true,
+                                            expanded = false,
+                                            onToggleExpanded = {},
+                                            modifier = Modifier.testTag("${tagPrefix}_collapsed_header"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        for (layoutDirection in directions) {
+            val tagPrefix = if (layoutDirection == LayoutDirection.Rtl) "rtl" else "ltr"
+            val expandedContainer = composeRule.onNodeWithTag("${tagPrefix}_expanded_container").getBoundsInRoot()
+            val expandedContent = composeRule.onNodeWithTag("${tagPrefix}_expanded_content").getBoundsInRoot()
+            val expandedHeader = composeRule.onNodeWithTag("${tagPrefix}_expanded_header").getBoundsInRoot()
+            val collapsedContainer = composeRule.onNodeWithTag("${tagPrefix}_collapsed_container").getBoundsInRoot()
+            val collapsedHeader = composeRule.onNodeWithTag("${tagPrefix}_collapsed_header").getBoundsInRoot()
+            val expandedReported = reportedExpandedHeaderPx[layoutDirection] ?: 0
+            val collapsedReported = reportedCollapsedHeaderPx[layoutDirection] ?: 0
+
+            assertTrue(
+                "$tagPrefix expanded PanelChromeHeader must report positive height in px (got $expandedReported)",
+                expandedReported > 0,
+            )
+            assertTrue(
+                "$tagPrefix collapsed PanelChromeHeader must report positive height in px (got $collapsedReported)",
+                collapsedReported > 0,
+            )
+            assertEquals(
+                "$tagPrefix expanded header top must align flush with container top",
+                expandedContainer.top.value,
+                expandedHeader.top.value,
+                0.5f,
+            )
+            assertEquals(
+                "$tagPrefix collapsed header top must align flush with container top",
+                collapsedContainer.top.value,
+                collapsedHeader.top.value,
+                0.5f,
+            )
+            assertEquals(
+                "$tagPrefix collapsed container height must match header height",
+                collapsedHeader.height.value,
+                collapsedContainer.height.value,
+                0.5f,
+            )
+
+            val allocatedSpineWidth = if (layoutDirection == LayoutDirection.Rtl) {
+                expandedContainer.right - expandedContent.right
+            } else {
+                expandedContent.left - expandedContainer.left
+            }
+            assertEquals(
+                "$tagPrefix PanelSpineContainer must preserve tokenized panelSpineTotalWidth",
+                expectedSpineWidth.value,
+                allocatedSpineWidth.value,
+                0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun lcarsElbowHeaderClampsSpineToConstrainedPaneWidthInsteadOfFullWindowWidth() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val constrainedPaneWidth = 240.dp
+        val maxAllowedSpineWidth = constrainedPaneWidth * LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = LocalDensity.current.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    Box(modifier = Modifier.width(constrainedPaneWidth)) {
+                        LcarsElbowHeader(
+                            spineWidth = lcars.compactSpineWidth,
+                            barHeight = lcars.compactSweepBarHeight,
+                            outerRadius = lcars.compactElbowOuterRadius,
+                            innerRadius = lcars.compactElbowInnerRadius,
+                            gap = lcars.dragHandleGap,
+                            elbowLabel = "LCARS-47-EXTENDED-LABEL",
+                            elbowLabelTestTag = "constrained_elbow_label",
+                            modifier = Modifier.testTag("constrained_elbow_header"),
+                        ) {
+                            Text(
+                                text = "MAIN BRIDGE",
+                                modifier = Modifier.testTag("constrained_elbow_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val headerBounds = composeRule.onNodeWithTag("constrained_elbow_header", useUnmergedTree = true)
+            .getBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("constrained_elbow_label", useUnmergedTree = true)
+            .getBoundsInRoot()
+        assertEquals(
+            "Constrained LcarsElbowHeader should fill the constrained pane width",
+            constrainedPaneWidth.value,
+            headerBounds.width.value,
+            1.0f,
+        )
+        assertTrue(
+            "Elbow label spine width (${labelBounds.width}) must stay clamped within 32% of constrained pane ($maxAllowedSpineWidth)",
+            labelBounds.width <= maxAllowedSpineWidth + 1.dp,
+        )
+    }
+
+    @Test
+    fun activeLcarsThemedHudChipPreserves48dpTouchTargetInNormalAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var normalClicks = 0
+        var hcClicks = 0
+
+        composeRule.setContent {
+            Column {
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = false) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { normalClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_normal"),
+                    )
+                }
+                LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = true) {
+                    ThemedHudChip(
+                        label = "FLY",
+                        active = true,
+                        onClick = { hcClicks++ },
+                        modifier = Modifier.testTag("lcars_active_chip_hc"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val normalNode = composeRule.onNodeWithTag("lcars_active_chip_normal")
+        val hcNode = composeRule.onNodeWithTag("lcars_active_chip_hc")
+        val normalBounds = normalNode.getBoundsInRoot()
+        val hcBounds = hcNode.getBoundsInRoot()
+
+        assertTrue("Normal active LCARS chip width must be >= 48.dp", normalBounds.width >= 48.dp)
+        assertTrue("Normal active LCARS chip height must be >= 48.dp", normalBounds.height >= 48.dp)
+        assertTrue("High-contrast active LCARS chip width must be >= 48.dp", hcBounds.width >= 48.dp)
+        assertTrue("High-contrast active LCARS chip height must be >= 48.dp", hcBounds.height >= 48.dp)
+
+        normalNode.performClick()
+        hcNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, normalClicks)
+        assertEquals(1, hcClicks)
     }
 }

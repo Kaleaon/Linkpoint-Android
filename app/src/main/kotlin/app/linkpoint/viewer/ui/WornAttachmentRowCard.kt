@@ -21,10 +21,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -52,7 +53,7 @@ internal fun WornAttachmentRowCard(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .audioClickable(
                 role = Role.Button,
@@ -65,7 +66,7 @@ internal fun WornAttachmentRowCard(
             .testTag("cof_attachment_row_${entry.testTagId}"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -130,7 +131,7 @@ internal fun WornAttachmentRowCard(
                     )
                 }
                 if (!showInlineTouch) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_detach),
                         icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
@@ -161,7 +162,7 @@ internal fun WornAttachmentRowCard(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = touchLabel,
                         icon = LinkpointIcons.Avatar.GestureHand,
                         active = true,
@@ -175,7 +176,7 @@ internal fun WornAttachmentRowCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("cof_attachment_touch_${entry.testTagId}"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_detach),
                         icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,

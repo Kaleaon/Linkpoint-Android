@@ -110,6 +110,12 @@ data class TryOnBlockedSlot(
     val wearableType: WearableType? = null,
 )
 
+/** Describes a single baseline attachment or wearable item that could not be resolved from inventory during revert. */
+data class TryOnUnresolvedItem(
+    val itemId: UUID,
+    val label: String,
+)
+
 /** Typed failure classification for [TryOnRevertResult] so UI layers can render localized notices. */
 enum class TryOnRevertFailureReason {
     NOT_CONNECTED,
@@ -122,14 +128,15 @@ data class TryOnRevertResult(
     val detachedAttachmentCount: Int = 0,
     val restoredWearableSlotCount: Int = 0,
     val blockedSlots: List<TryOnBlockedSlot> = emptyList(),
+    val unresolvedItems: List<TryOnUnresolvedItem> = emptyList(),
     val failureMessage: String? = null,
     val failureReason: TryOnRevertFailureReason? = null,
 ) {
     val isFullRevert: Boolean
-        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty()
+        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty() && unresolvedItems.isEmpty()
 
     val isPartialRevert: Boolean
-        get() = failureReason == null && failureMessage == null && blockedSlots.isNotEmpty()
+        get() = failureReason == null && failureMessage == null && (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty())
 }
 
 /**
@@ -242,7 +249,7 @@ object TryOnOutfitSandbox {
         if (selfLocalId != null) {
             val liveRoots = scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId)
             for (obj in liveRoots) {
-                if (obj.parentId != selfLocalId || obj.attachmentPoint <= 0) continue
+                if (obj.parentId != selfLocalId || obj.attachmentPoint <= 0 || obj.isTemporaryOnRez) continue
                 val attachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
                     ?: obj.fullId?.takeUnless { it == Messages.NULL_UUID }
                     ?: continue
@@ -317,6 +324,17 @@ object TryOnOutfitSandbox {
         )
     }
 
+    internal fun sanitizeAttachmentPointId(pointId: Int): Int = pointId.coerceAtLeast(0) and 0x7F
+
+    internal fun isMovedAttachmentPoint(
+        baseRec: TryOnAttachmentRecord,
+        curRec: TryOnAttachmentRecord,
+    ): Boolean {
+        val basePoint = sanitizeAttachmentPointId(baseRec.pointId)
+        val curPoint = sanitizeAttachmentPointId(curRec.pointId)
+        return basePoint > 0 && curPoint > 0 && curPoint != basePoint
+    }
+
     private fun computeAttachmentDiffs(
         baseline: TryOnOutfitSnapshot,
         currentAttachments: Map<UUID, TryOnAttachmentRecord>,
@@ -325,10 +343,12 @@ object TryOnOutfitSandbox {
         val removedBaselineByPoint = HashMap<Int, MutableList<TryOnAttachmentRecord>>()
         val removedBaselineAll = ArrayList<TryOnAttachmentRecord>()
         for ((itemId, baseRec) in baseline.attachmentsByItemId) {
-            if (itemId !in currentAttachments) {
+            val curRec = currentAttachments[itemId]
+            if (curRec == null || isMovedAttachmentPoint(baseRec, curRec)) {
                 removedBaselineAll += baseRec
-                if (baseRec.pointId > 0) {
-                    val _ = removedBaselineByPoint.getOrPut(baseRec.pointId) { ArrayList() }.add(baseRec)
+                val basePoint = sanitizeAttachmentPointId(baseRec.pointId)
+                if (basePoint > 0) {
+                    val _ = removedBaselineByPoint.getOrPut(basePoint) { ArrayList() }.add(baseRec)
                 }
             }
         }
@@ -337,10 +357,12 @@ object TryOnOutfitSandbox {
         val entries = ArrayList<TryOnAttachmentDiffEntry>()
 
         for ((itemId, curRec) in currentAttachments) {
-            if (itemId in baseline.attachmentsByItemId) continue
+            val baseRec = baseline.attachmentsByItemId[itemId]
+            if (baseRec != null && !isMovedAttachmentPoint(baseRec, curRec)) continue
             val currentArc = curRec.arcScore ?: currentArcByItem[itemId]
-            val displaced = if (curRec.pointId > 0) {
-                removedBaselineByPoint[curRec.pointId]?.firstOrNull { it.itemId !in pairedRemovedIds }
+            val curPoint = sanitizeAttachmentPointId(curRec.pointId)
+            val displaced = if (curPoint > 0) {
+                removedBaselineByPoint[curPoint]?.firstOrNull { it.itemId !in pairedRemovedIds }
             } else {
                 null
             }

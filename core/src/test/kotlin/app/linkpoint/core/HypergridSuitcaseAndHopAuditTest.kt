@@ -226,4 +226,122 @@ class HypergridSuitcaseAndHopAuditTest {
         assertFalse(slAudit.hasWarnings)
         assertEquals(0, slAudit.auditedItemCount)
     }
+
+    @Test
+    fun `HypergridSuitcaseAudit classifies unresolved COF links as UNRESOLVED_LINK and non-copyable`() {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val unloadedTargetId = UUID.randomUUID()
+        val unresolvedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Unloaded Travel Coat",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "",
+            assetId = unloadedTargetId,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val directCofItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Direct COF Item",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val trashedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashId,
+            name = "Trashed Hat",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val trashedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = trashedItem.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = trashedItem.invType,
+            description = "",
+            assetId = trashedItem.id,
+        )
+        val copyableOutsideItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Exportable Scarf",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val copyableLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = copyableOutsideItem.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = copyableOutsideItem.invType,
+            description = "",
+            assetId = copyableOutsideItem.id,
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+            ),
+            items = mapOf(
+                trashId to listOf(trashedItem),
+                wardrobeId to listOf(copyableOutsideItem),
+                cofId to listOf(unresolvedLink, directCofItem, trashedLink, copyableLink),
+            ),
+        )
+
+        val audit = HypergridSuitcaseAudit.auditCurrentOutfit(
+            inventory = inv,
+            targetGridHost = "hg.osgrid.org:80",
+            gridPlatform = GridPlatform.OPENSIM,
+        )
+
+        assertEquals(4, audit.auditedItemCount)
+        assertEquals(4, audit.findings.size)
+        val byId = audit.findings.associateBy { it.resolvedItem.id }
+
+        val unresolvedFinding = byId.getValue(unresolvedLink.id)
+        assertEquals(setOf(HypergridAuditIssue.UNRESOLVED_LINK), unresolvedFinding.issues)
+        assertFalse(unresolvedFinding.canCopyToSuitcase)
+
+        val directCofFinding = byId.getValue(directCofItem.id)
+        assertEquals(setOf(HypergridAuditIssue.UNRESOLVED_LINK), directCofFinding.issues)
+        assertFalse(directCofFinding.canCopyToSuitcase)
+
+        val trashedFinding = byId.getValue(trashedItem.id)
+        assertEquals(setOf(HypergridAuditIssue.OUTSIDE_SUITCASE), trashedFinding.issues)
+        assertFalse(trashedFinding.canCopyToSuitcase)
+
+        val copyableFinding = byId.getValue(copyableOutsideItem.id)
+        assertEquals(setOf(HypergridAuditIssue.OUTSIDE_SUITCASE), copyableFinding.issues)
+        assertTrue(copyableFinding.canCopyToSuitcase)
+
+        assertEquals(listOf(copyableOutsideItem.id), audit.eligibleForSuitcaseCopy.map { it.resolvedItem.id })
+        assertEquals(2, audit.unresolvedLinks.size)
+    }
 }

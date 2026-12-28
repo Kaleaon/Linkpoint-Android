@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.view.Surface
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Quat
@@ -8,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -59,7 +59,7 @@ class GyroCameraControllerTest {
             val remapped = FloatArray(9)
             val (ax, ay) = GyroCameraController.axesForDisplayRotation(rotation)
             assertTrue(
-                GyroCameraController.remapMatrixSoftware(
+                remapMatrixSoftware(
                     buildDeviceMatrixForDisplayRotation(yawOffsetRad = panLeftRad, pitchRad = tiltUpRad, displayRotation = rotation),
                     ax,
                     ay,
@@ -200,7 +200,7 @@ class GyroCameraControllerTest {
             },
             unregisterSensor = { unregisterCalls++ },
             displayRotationProvider = { Surface.ROTATION_0 },
-            remapCoordinateSystem = GyroCameraController::remapMatrixSoftware,
+            remapCoordinateSystem = ::remapMatrixSoftware,
         )
 
         assertTrue(controller.hasRotationSensor)
@@ -228,7 +228,7 @@ class GyroCameraControllerTest {
             },
             unregisterSensor = {},
             displayRotationProvider = { Surface.ROTATION_0 },
-            remapCoordinateSystem = GyroCameraController::remapMatrixSoftware,
+            remapCoordinateSystem = ::remapMatrixSoftware,
         )
 
         assertFalse(controller.hasRotationSensor)
@@ -239,13 +239,13 @@ class GyroCameraControllerTest {
 
     @Test
     fun prefsDefaultAndWorldScreenStereoGatingGuardrailsHold() {
-        val prefsSrc = appSource("app/linkpoint/viewer/data/Prefs.kt")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         assertTrue(
             "handheldGyroEnabled must default to false in Prefs",
             prefsSrc.contains("getBoolean(\"handheld_gyro_enabled\", false)"),
         )
 
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen must gate GyroCameraController behind isActive && handheldGyroEnabled && !stereoEnabled",
             worldSrc.contains("isActive && handheldGyroEnabled && !stereoEnabled"),
@@ -255,7 +255,7 @@ class GyroCameraControllerTest {
             worldSrc.contains("world_gyro_recenter_chip"),
         )
 
-        val quickPrefsSrc = appSource("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val quickPrefsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "QuickPrefsDrawer must expose quick_prefs_gyro_look switch",
             quickPrefsSrc.contains("quick_prefs_gyro_look"),
@@ -268,7 +268,8 @@ class GyroCameraControllerTest {
 
     @Test
     fun worldScreenSuspendsHandheldGyroDuringViewfinderLockPipAnd360Capture() {
-        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui", "collectWorldEngineHostState") +
+            "\n" + loadPackage("app", "app.linkpoint.viewer.ui", "WorldEngineLifecycleEffects")
         val gateStart = worldSrc.indexOf("val phototoolsGyroViewfinderActive")
         assertTrue("WorldScreen must compute phototoolsGyroViewfinderActive", gateStart >= 0)
         val effectEnd = worldSrc.indexOf("LaunchedEffect(isInPip, syncWorldRenderState)", startIndex = gateStart)
@@ -307,8 +308,45 @@ class GyroCameraControllerTest {
         registerSensor = { true },
         unregisterSensor = {},
         displayRotationProvider = displayRotation,
-        remapCoordinateSystem = GyroCameraController::remapMatrixSoftware,
+        remapCoordinateSystem = ::remapMatrixSoftware,
     )
+
+    /**
+     * Pure-JVM implementation of `SensorManager.remapCoordinateSystem` for 3x3 row-major
+     * rotation matrices, matching Android's axis semantics for unit tests.
+     */
+    private fun remapMatrixSoftware(
+        inR: FloatArray,
+        axisX: Int,
+        axisY: Int,
+        outR: FloatArray,
+    ): Boolean {
+        if (inR.size < 9 || outR.size < 9) return false
+        val xAxis = axisX and 0x7F
+        val yAxis = axisY and 0x7F
+        if (xAxis !in 1..3 || yAxis !in 1..3 || xAxis == yAxis) return false
+
+        val xSign = if ((axisX and 0x80) != 0) -1f else 1f
+        val ySign = if ((axisY and 0x80) != 0) -1f else 1f
+        val zAxis = 6 - xAxis - yAxis // Remaining axis in {1, 2, 3}
+
+        // Determine Z sign from right-hand rule: (xSign * e_xAxis) x (ySign * e_yAxis)
+        val cyclicSign = if ((xAxis % 3) + 1 == yAxis) 1f else -1f
+        val zSign = xSign * ySign * cyclicSign
+
+        val colForOriginal = intArrayOf(xAxis - 1, yAxis - 1, zAxis - 1)
+        val signForOriginal = floatArrayOf(xSign, ySign, zSign)
+
+        val tmp = FloatArray(9)
+        for (row in 0 until 3) {
+            for (origCol in 0 until 3) {
+                val destCol = colForOriginal[origCol]
+                tmp[row * 3 + destCol] = inR[row * 3 + origCol] * signForOriginal[origCol]
+            }
+        }
+        tmp.copyInto(outR, destinationOffset = 0, startIndex = 0, endIndex = 9)
+        return true
+    }
 
     /**
      * Build a physical-device-to-world ENU 3x3 rotation matrix representing a phone held upright
@@ -368,34 +406,5 @@ class GyroCameraControllerTest {
         )
     }
 
-    private fun appSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-            File("../app/src/main/kotlin/$relativePath"),
-            File("viewer-data/src/main/kotlin/$relativePath"),
-            File("../viewer-data/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.first { it.exists() }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                file,
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 }

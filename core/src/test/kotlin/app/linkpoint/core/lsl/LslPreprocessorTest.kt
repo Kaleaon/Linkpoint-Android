@@ -123,6 +123,48 @@ class LslPreprocessorTest {
     }
 
     @Test
+    fun `include resolution refuses sentinel asset ids without fetching`() = runTest {
+        val rootId = UUID.randomUUID()
+        for (sentinel in listOf(
+            UUID(0L, 0L),
+            UUID.fromString("5748decc-f629-461c-9a36-a35a221fe21f"),
+            UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837"),
+            UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903"),
+            UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+            UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97"),
+        )) {
+            val item = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = rootId,
+                name = "masked.lsl",
+                assetId = sentinel,
+                assetType = 10,
+                invType = 10,
+                description = "",
+            )
+            val inventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                ),
+                items = mapOf(rootId to listOf(item)),
+                loaded = setOf(rootId),
+            )
+            var fetchCalls = 0
+            val resolver = InventoryLslIncludeResolver(
+                inventoryProvider = { inventory },
+                fetchAssetText = {
+                    fetchCalls++
+                    "integer X = 1;"
+                },
+            )
+            val result = resolver.resolveInclude("masked.lsl")
+            assertTrue(result is LslIncludeResult.Error)
+            assertEquals(0, fetchCalls)
+        }
+    }
+
+    @Test
     fun `circular include is detected and reported with diagnostic`() = runTest {
         val files = mapOf(
             "a.lsl" to "#include \"b.lsl\"\ninteger A = 1;",
@@ -512,5 +554,139 @@ class LslPreprocessorTest {
         assertEquals(900, result.strippedDeclarationsCount)
         assertTrue(result.preprocessedCode.contains("integer usedHelper()"))
         assertTrue(result.outputBytes <= 65_536)
+    }
+
+    @Test
+    fun `preprocessor diagnostics carry typed codes and structured args across all categories`() = runTest {
+        val resolver = LslIncludeResolver { name ->
+            when (name) {
+                "missing_loc.lsl" -> LslIncludeResult.NotFound(listOf("Inventory", "Local"))
+                "broken.lsl" -> LslIncludeResult.Error("IO timeout")
+                else -> LslIncludeResult.NotFound()
+            }
+        }
+        val source = """
+            #ifdef
+            #endif
+            #ifndef
+            #endif
+            #if 1
+            #else
+            #else
+            #elif 1
+            #endif
+            #undef
+            #warning Custom warning text
+            #warning
+            #error Custom error text
+            #error
+            #bogus
+            #define 123
+            #define F(a, b
+            #define G(1) 2
+            #define H(a, b) a + b
+            #include bad
+            #include "missing.lsl"
+            #include "missing_loc.lsl"
+            #include "broken.lsl"
+            #if
+            #endif
+            #if 1 / 0
+            #endif
+            #if 1 % 0
+            #endif
+            #if (1 + 2
+            #endif
+            #if 1 ? 2
+            #endif
+            #if 1 2
+            #endif
+            #if 0x
+            #endif
+            #if 999999999999999999999999999
+            #endif
+            #if +
+            #endif
+            #if 1
+            integer x = H(1);
+            default { state_entry() {} }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+            includeResolver = resolver,
+        )
+
+        val byCode = result.diagnostics.groupBy { it.code }
+        assertTrue(LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFDEF in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFNDEF in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.ELIF_AFTER_ELSE in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.DUPLICATE_ELSE in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.UNTERMINATED_CONDITIONAL in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_UNDEF in byCode)
+        assertEquals(listOf("bogus"), byCode.getValue(LslPreprocessorDiagnosticCode.UNKNOWN_DIRECTIVE).single().args)
+        assertTrue(LslPreprocessorDiagnosticCode.INVALID_DEFINE_DIRECTIVE in byCode)
+        assertEquals(listOf("F"), byCode.getValue(LslPreprocessorDiagnosticCode.UNTERMINATED_MACRO_PARAM_LIST).single().args)
+        assertEquals(listOf("G"), byCode.getValue(LslPreprocessorDiagnosticCode.INVALID_MACRO_PARAM).single().args)
+        assertEquals(listOf("H", "2", "1"), byCode.getValue(LslPreprocessorDiagnosticCode.MACRO_ARG_COUNT_MISMATCH).single().args)
+        assertTrue(LslPreprocessorDiagnosticCode.INVALID_INCLUDE_SYNTAX in byCode)
+        assertEquals(listOf("missing.lsl"), byCode.getValue(LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND).single().args)
+        assertEquals(
+            listOf("missing_loc.lsl", "Inventory, Local"),
+            byCode.getValue(LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND_WITH_LOCATIONS).single().args,
+        )
+        assertEquals(
+            listOf("broken.lsl", "IO timeout"),
+            byCode.getValue(LslPreprocessorDiagnosticCode.INCLUDE_LOAD_FAILED).single().args,
+        )
+        assertTrue(LslPreprocessorDiagnosticCode.EMPTY_IF_EXPRESSION in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.IF_EXPR_DIVISION_BY_ZERO in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.IF_EXPR_MODULO_BY_ZERO in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.IF_EXPR_MISSING_CLOSING_PAREN in byCode)
+        assertTrue(LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_TERNARY_COLON in byCode)
+        assertEquals(listOf("2"), byCode.getValue(LslPreprocessorDiagnosticCode.IF_EXPR_UNEXPECTED_TOKEN).single().args)
+        assertEquals(listOf(""), byCode.getValue(LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_HEX_LITERAL).single().args)
+        assertEquals(
+            listOf("999999999999999999999999999"),
+            byCode.getValue(LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_INT_LITERAL).single().args,
+        )
+        assertTrue(LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_EXPRESSION in byCode)
+
+        val warnings = byCode.getValue(LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE)
+        assertEquals(listOf(listOf("Custom warning text"), emptyList()), warnings.map { it.args })
+        val errors = byCode.getValue(LslPreprocessorDiagnosticCode.ERROR_DIRECTIVE)
+        assertEquals(listOf(listOf("Custom error text"), emptyList()), errors.map { it.args })
+
+        // Verify top-level #elif/#else/#endif without matching #if
+        val orphanResult = LslPreprocessor.preprocess(
+            source = "#elif 1\n#else\n#endif\ndefault { state_entry() {} }",
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+        val orphanCodes = orphanResult.errors.map { it.code }.toSet()
+        assertTrue(LslPreprocessorDiagnosticCode.UNEXPECTED_ELIF in orphanCodes)
+        assertTrue(LslPreprocessorDiagnosticCode.UNEXPECTED_ELSE in orphanCodes)
+        assertTrue(LslPreprocessorDiagnosticCode.UNEXPECTED_ENDIF in orphanCodes)
+
+        // Verify switch lowering diagnostic codes
+        val switchSnippets = listOf(
+            "switch (x" to LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_EXPRESSION,
+            "switch (x) y;" to LslPreprocessorDiagnosticCode.SWITCH_EXPECTED_OPEN_BRACE,
+            "switch (x) { case 1: break;" to LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_BLOCK,
+            "switch (x) { default: break; default: break; }" to LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT,
+        )
+        for ((snippet, expectedCode) in switchSnippets) {
+            val switchResult = LslPreprocessor.preprocess(
+                source = snippet,
+                config = LslPreprocessorConfig(enabled = true, switchStatementEnabled = true),
+                context = fixedContext,
+            )
+            assertTrue(
+                "Expected $expectedCode for snippet '$snippet', got ${switchResult.errors.map { it.code }}",
+                switchResult.errors.any { it.code == expectedCode },
+            )
+        }
     }
 }

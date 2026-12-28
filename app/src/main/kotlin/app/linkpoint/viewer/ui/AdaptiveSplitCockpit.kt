@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +25,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,11 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,17 +49,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -78,25 +69,41 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 
-internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
-internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
+internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
+internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
 
-/** Switchable docked supporting pane tabs for Tablets & Foldables. */
-enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
-    PEOPLE(R.string.tab_people, Icons.Filled.People),
-    INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
-    MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),
-    SEARCH(R.string.shell_split_cockpit_pane_search, LinkpointIcons.Action.Search),
-    OUTFITS(R.string.tab_outfits, LinkpointIcons.Avatar.Outfit),
-    VOICE(R.string.shell_split_cockpit_pane_voice, Icons.Filled.RecordVoiceOver),
-    OBJECTS(R.string.tab_objects, Icons.Filled.ViewInAr),
-    PARCEL(R.string.tab_parcel, Icons.Filled.Landscape),
-    SOUND(R.string.shell_split_cockpit_pane_sound, LinkpointIcons.Media.VolumeOn),
+/**
+ * Additional bottom-edge clearance requested by shell chrome anchored at the bottom center of the
+ * World viewport (such as the collapsed vertical `split_cockpit_expand` chip in `PORTRAIT_STACKED`
+ * or `TABLETOP` modes) so World HUD clusters like `WorldChatBar` lift cleanly above it without
+ * suppressing `WindowInsets.safeDrawing` bottom insets.
+ */
+internal val LocalWorldHudExtraBottomClearance = compositionLocalOf { 0.dp }
+
+/**
+ * Computes the extra bottom-edge HUD clearance required to keep bottom-anchored World HUD clusters
+ * (such as `Hud2dClusterId.CHAT_BAR`) clear of the collapsed vertical `split_cockpit_expand` chip.
+ *
+ * Returns `0.dp` whenever Zen mode is active, split cockpit is unavailable or currently open, or
+ * the split posture is horizontal (`WIDE_HORIZONTAL`, `BOOK`, `DESKTOP_FLOATERS`, `NONE`).
+ */
+internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+    isZen: Boolean,
+    canSplit: Boolean,
+    splitCockpitEnabled: Boolean,
+    splitMode: SplitCockpitMode,
+    menuItemVerticalPadding: Dp,
+    measuredExpandChipHeight: Dp = 0.dp,
+): Dp {
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    if (isZen || !canSplit || splitCockpitEnabled || !isVerticalSplit) {
+        return 0.dp
+    }
+    val chipHeight = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipHeight.coerceAtLeast(0.dp))
+    return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
 }
 
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
@@ -292,6 +299,7 @@ fun AdaptiveSplitCockpitPane(
             },
         ),
         fillHeight = true,
+        compactHeightScrollAdaptive = false,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {
@@ -331,7 +339,10 @@ fun AdaptiveSplitCockpitPane(
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -354,16 +365,12 @@ fun AdaptiveSplitCockpitPane(
                 if (toolsMenuExpanded) {
                     val density = LocalDensity.current
                     val menuOffsetY = with(density) { 52.dp.roundToPx() }
-                    val toolsMenuAudio = rememberModalTransitionAudioController(autoEmitOpen = false)
-                    val dismissToolsMenu: () -> Unit = {
-                        toolsMenuAudio.emitCloseOnce()
-                        toolsMenuExpanded = false
-                    }
-                    Popup(
+                    ThemedPopup(
                         alignment = Alignment.TopEnd,
                         offset = IntOffset(0, menuOffsetY),
-                        onDismissRequest = dismissToolsMenu,
+                        onDismissRequest = { toolsMenuExpanded = false },
                         properties = PopupProperties(focusable = true),
+                        autoEmitOpen = false,
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.PANEL,
@@ -373,21 +380,13 @@ fun AdaptiveSplitCockpitPane(
                             border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                                        dismissToolsMenu()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                     .selectableGroup(),
                             ) {
                                 for (pane in COCKPIT_ONLY_TOOLS) {
@@ -431,7 +430,7 @@ fun AdaptiveSplitCockpitPane(
                                         Row(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
@@ -479,7 +478,7 @@ fun AdaptiveSplitCockpitPane(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInFull,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = stringResource(
                             R.string.shell_root_split_cockpit_expand_fullscreen,
                             selectedLabel,
@@ -491,6 +490,7 @@ fun AdaptiveSplitCockpitPane(
             }
         },
         modifier = modifier
+            // ui-audio-quiet: Escape key returns focus to 3D viewport without control activation
             .onKeyEvent { event ->
                 if (onReturnFocusToViewport != null &&
                     !toolsMenuExpanded &&
@@ -506,10 +506,12 @@ fun AdaptiveSplitCockpitPane(
             }
             .testTag("adaptive_split_cockpit_pane"),
     ) {
-        val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
+        val imeVisible = rememberImeVisible()
+        val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,
             screenKey = cockpitSubViewKey,
-            isWide = true,
+            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+            inSplitPane = true,
         )
         if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey) && !suppressTopSubViewBar) {
             SubViewBarHost(
@@ -520,7 +522,10 @@ fun AdaptiveSplitCockpitPane(
             ThemedHorizontalDivider()
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            CompositionLocalProvider(LocalCockpitDragEnabled provides true) {
+            CompositionLocalProvider(
+                LocalCockpitDragEnabled provides true,
+                LocalInSplitCockpitPane provides true,
+            ) {
                 when (selected) {
                     SplitCockpitPane.CHAT -> ChatScreen(host)
                     SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
@@ -528,8 +533,8 @@ fun AdaptiveSplitCockpitPane(
                     SplitCockpitPane.MAP -> MapScreen(host)
                     SplitCockpitPane.SEARCH -> GridSearchScreen(host)
                     SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
-                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
-                    SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
+                    SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
                     SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                     SplitCockpitPane.SOUND -> SoundScreen(host)
                 }

@@ -148,9 +148,28 @@ internal class CofSyncCoordinator(
     }
 
     /**
+     * Policy for updating the Current Outfit Folder's `AT_LINK_FOLDER` base-outfit marker during
+     * [syncAddItems].
+     */
+    sealed interface BaseOutfitUpdate {
+        /** Leave existing `AT_LINK_FOLDER` entries unchanged. */
+        data object Preserve : BaseOutfitUpdate
+
+        /** Remove all existing `AT_LINK_FOLDER` entries without creating a replacement link. */
+        data object Clear : BaseOutfitUpdate
+
+        /**
+         * Replace existing `AT_LINK_FOLDER` entries with a link to [folder].
+         * If [folder] is invalid (COF itself, a library folder, or Trash/in Trash), this is
+         * treated as [Clear] so no stale folder link remains.
+         */
+        data class Replace(val folder: InventoryFolder) : BaseOutfitUpdate
+    }
+
+    /**
      * Atomically load an unloaded COF, delete links for [replacedItemIds],
-     * create new `AT_LINK` entries for [itemsToLink], and optionally replace the
-     * `AT_LINK_FOLDER` base-outfit marker.
+     * create new `AT_LINK` entries for [itemsToLink], and update the
+     * `AT_LINK_FOLDER` base-outfit marker according to [baseOutfitUpdate].
      *
      * Never fabricates a random UUID on `createLink` failure and never removes local entries
      * when `deleteItem` fails. Marks COF stale and reports errors via [onSyncFailure].
@@ -158,7 +177,7 @@ internal class CofSyncCoordinator(
     suspend fun syncAddItems(
         itemsToLink: List<InventoryItem>,
         replacedItemIds: Set<UUID> = emptySet(),
-        baseOutfitFolder: InventoryFolder? = null,
+        baseOutfitUpdate: BaseOutfitUpdate = BaseOutfitUpdate.Preserve,
         wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
         onCofMutated: (() -> Unit)? = null,
     ): Boolean = withOptionalLock {
@@ -167,8 +186,31 @@ internal class CofSyncCoordinator(
 
         var allSucceeded = true
         val inv = inventoryFlow.value
-        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless {
-            it.id == cofId || inv.isCurrentOutfitFolder(it.id) || inv.isLibraryFolder(it.id)
+        val effectiveBaseOutfitFolder: InventoryFolder?
+        val shouldClearBaseOutfitLinks: Boolean
+        when (baseOutfitUpdate) {
+            BaseOutfitUpdate.Preserve -> {
+                effectiveBaseOutfitFolder = null
+                shouldClearBaseOutfitLinks = false
+            }
+
+            BaseOutfitUpdate.Clear -> {
+                effectiveBaseOutfitFolder = null
+                shouldClearBaseOutfitLinks = true
+            }
+
+            is BaseOutfitUpdate.Replace -> {
+                val candidate = baseOutfitUpdate.folder
+                val isValidBaseOutfitFolder =
+                    candidate.id != cofId &&
+                        !inv.isCurrentOutfitFolder(candidate.id) &&
+                        !inv.isLibraryFolder(candidate.id) &&
+                        candidate.typeDefault != 14 &&
+                        candidate.id != inv.trashFolderId() &&
+                        !inv.isFolderInTrash(candidate.id)
+                effectiveBaseOutfitFolder = if (isValidBaseOutfitFolder) candidate else null
+                shouldClearBaseOutfitLinks = true
+            }
         }
         val existingCof = inv.items[cofId].orEmpty()
         val staleLinks = buildList {
@@ -181,7 +223,7 @@ internal class CofSyncCoordinator(
                     }
                 }
             }
-            if (effectiveBaseOutfitFolder != null) {
+            if (shouldClearBaseOutfitLinks) {
                 for (cofEntry in existingCof) {
                     if (cofEntry.assetType == ViewerSession.AT_LINK_FOLDER) {
                         add(cofEntry.id)

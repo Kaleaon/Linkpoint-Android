@@ -194,6 +194,106 @@ def parse_junit_reports(results_paths, slowest_limit=DEFAULT_SLOWEST_LIMIT):
     return totals, failures
 
 
+SHARD_TIMINGS_SCHEMA_VERSION = 1
+
+
+def canonical_test_shard_key(classname):
+    """Normalize a JUnit classname or relative class path into the canonical shard key (`pkg/OuterClass`)."""
+    raw = str(classname or "").strip().replace("\\", "/").lstrip("/")
+    if raw.endswith(".class"):
+        raw = raw[: -len(".class")]
+    elif raw.endswith(".kt"):
+        raw = raw[: -len(".kt")]
+    raw = raw.split("$", 1)[0]
+    if "/" not in raw:
+        raw = raw.replace(".", "/")
+    return raw
+
+
+def discover_kotlin_test_keys(test_src_dir):
+    """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
+    keys = set()
+    if not test_src_dir or not os.path.isdir(test_src_dir):
+        return keys
+    root = os.path.abspath(test_src_dir)
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for filename in filenames:
+            if not filename.endswith(".kt"):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, filename), root)
+            key = canonical_test_shard_key(rel)
+            if key:
+                keys.add(key)
+    return keys
+
+
+def aggregate_junit_class_timings(results_paths):
+    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key."""
+    xml_files = discover_junit_files(results_paths)
+    class_timings = {}
+    for path in xml_files:
+        try:
+            tree = ET.parse(path)
+        except (ET.ParseError, OSError):
+            continue
+        root = tree.getroot()
+        for suite in root.iter("testsuite"):
+            cases = suite.findall("testcase")
+            suite_has_case_times = False
+            for case in cases:
+                classname = case.attrib.get("classname") or suite.attrib.get("name") or ""
+                key = canonical_test_shard_key(classname)
+                if not key:
+                    continue
+                seconds = _parse_testcase_time_seconds(case)
+                if seconds is not None:
+                    suite_has_case_times = True
+                    class_timings[key] = class_timings.get(key, 0.0) + seconds
+            if not suite_has_case_times:
+                suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
+                suite_seconds = _parse_testcase_time_seconds(suite)
+                if suite_key and suite_seconds is not None:
+                    class_timings[suite_key] = class_timings.get(suite_key, 0.0) + suite_seconds
+    return {k: round(v, 3) for k, v in sorted(class_timings.items())}
+
+
+def build_shard_timings_document(
+    class_timings,
+    *,
+    existing_doc=None,
+    valid_keys=None,
+    source_description="app/build/test-results/testDebugUnitTest",
+):
+    """Build a deterministic schema-v1 test shard timing manifest JSON document."""
+    merged = {}
+    if isinstance(existing_doc, dict) and isinstance(existing_doc.get("classTimingsSeconds"), dict):
+        for raw_key, raw_val in existing_doc["classTimingsSeconds"].items():
+            key = canonical_test_shard_key(raw_key)
+            if not key:
+                continue
+            if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
+                merged[key] = round(float(raw_val), 3)
+
+    for raw_key, raw_val in (class_timings or {}).items():
+        key = canonical_test_shard_key(raw_key)
+        if not key:
+            continue
+        if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
+            merged[key] = round(float(raw_val), 3)
+
+    if valid_keys:
+        merged = {k: v for k, v in merged.items() if k in valid_keys}
+
+    ordered = {k: merged[k] for k in sorted(merged.keys())}
+    return {
+        "schemaVersion": SHARD_TIMINGS_SCHEMA_VERSION,
+        "source": source_description,
+        "classCount": len(ordered),
+        "totalSeconds": round(sum(ordered.values()), 3),
+        "classTimingsSeconds": ordered,
+    }
+
+
 def discover_latency_files(latency_paths):
     if isinstance(latency_paths, (str, os.PathLike)):
         entries = [os.fspath(latency_paths)]
@@ -262,6 +362,9 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
+PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -302,6 +405,7 @@ def resolve_latency_noise_floor(
     metric_override=None,
     default_min_delta=DEFAULT_LATENCY_MIN_DELTA_MS,
     min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
+    min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped=False,
 ):
     """Resolve the effective absolute noise floor (ms) for a live-latency metric.
@@ -310,8 +414,10 @@ def resolve_latency_noise_floor(
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
     and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``abs(base_ms) * min_delta_rel_cap`` so oversized overrides or defaults
-    never blind regression gates. Explicit ``allowUncappedNoiseFloor`` opt-out
+    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
+    overrides or defaults never blind regression gates while small baselines
+    tolerate bounded sub-10ms runner jitter (preserving tighter explicit
+    ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
     entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
     if metric_override is not None:
@@ -321,7 +427,8 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
-            return min(base_floor, abs(base_val) * float(min_delta_rel_cap))
+            bounded_min_abs = max(0.0, float(min_abs_floor))
+            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped:
@@ -522,6 +629,8 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} must contain a non-empty 'metrics' mapping"
         )
 
+    placeholder_login_keys = []
+
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
             raise ValueError(
@@ -537,6 +646,34 @@ def validate_latency_baseline_document(
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
+        operation_name = key.rsplit("::", 1)[-1].strip().lower()
+        if "login" in operation_name and math.isclose(
+            entry_elapsed,
+            PLACEHOLDER_LOGIN_ELAPSED_MS,
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        ):
+            placeholder_login_keys.append(key)
+        allow_zero_elapsed = False
+        if "allowZeroElapsedMs" in entry:
+            raw_allow_zero = entry["allowZeroElapsedMs"]
+            if not isinstance(raw_allow_zero, bool):
+                raise ValueError(
+                    f"Latency baseline entry {key!r} allowZeroElapsedMs must be a boolean "
+                    f"(got {raw_allow_zero!r})"
+                )
+            allow_zero_elapsed = raw_allow_zero
+        if entry_elapsed <= 0.0:
+            if require_run_provenance:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} elapsedMs must be > 0.0 when "
+                    f"--require-run-provenance is enabled (got {entry_elapsed})"
+                )
+            if not allow_zero_elapsed:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} elapsedMs must be > 0.0 (got {entry_elapsed}); "
+                    f"calibrate a positive baseline or set 'allowZeroElapsedMs': true."
+                )
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
@@ -597,7 +734,15 @@ def validate_latency_baseline_document(
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"remove the stale override or set 'allowUncappedNoiseFloor': true."
                     )
-                if effective_floor > 0.0 and effective_floor >= soft_abs:
+                rel_capped_floor = resolve_latency_noise_floor(
+                    entry_elapsed,
+                    metric_override=entry_min_delta,
+                    default_min_delta=default_min_delta,
+                    min_delta_rel_cap=entry_rel_cap,
+                    min_abs_floor=0.0,
+                    allow_uncapped=False,
+                )
+                if rel_capped_floor > 0.0 and rel_capped_floor >= soft_abs:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
@@ -646,6 +791,16 @@ def validate_latency_baseline_document(
                     f"Latency baseline entry {key!r} {pct_field}",
                     non_negative=True,
                 )
+
+    if require_run_provenance and len(placeholder_login_keys) >= PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT:
+        sample_keys = ", ".join(repr(k) for k in placeholder_login_keys[:5])
+        suffix = f", ... (+{len(placeholder_login_keys) - 5} more)" if len(placeholder_login_keys) > 5 else ""
+        raise ValueError(
+            f"Latency baseline file {source!r} contains a repeated hardcoded "
+            f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
+            f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
+            "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
 
     if "telemetry" in data:
         telemetry = data.get("telemetry")
@@ -971,6 +1126,61 @@ def _compare_ms_metric(
     }
 
 
+def validate_latency_sample_set(paths, expected_samples, existing_baseline):
+    """Require independent, complete sample directories before promotion candidate generation."""
+    if not 3 <= expected_samples <= 10 or len(paths) != 1:
+        raise ValueError("Latency refresh requires one sample root and 3–10 independent samples")
+    root = paths[0]
+    expected = {f"sample-{idx}" for idx in range(1, expected_samples + 1)}
+    actual = set(os.listdir(root))
+    if actual != expected:
+        raise ValueError("Latency refresh sample directories are incomplete or unexpected")
+    combined = []
+    expected_shape = None
+    for name in sorted(expected):
+        folder = os.path.join(root, name)
+        files = discover_latency_files(folder)
+        reports = parse_latency_reports(folder)
+        if not reports or len(files) != len(reports):
+            raise ValueError(f"{name}: missing or invalid latency reports")
+        labels = set()
+        for report in reports:
+            label = (report["suite"], report["testName"])
+            if label in labels or report["status"].upper() not in ("OK", "PASS"):
+                raise ValueError(f"{name}: duplicate or unsuccessful report {label}")
+            labels.add(label)
+            ops = set()
+            for op in report["operations"]:
+                if not isinstance(op, dict) or not op.get("name") or op["name"] in ops:
+                    raise ValueError(f"{name}: invalid or duplicate operation for {label}")
+                ops.add(op["name"])
+                status = str(op.get("status") or "OK").upper()
+                if status not in ("OK", "PASS", "UNSUPPORTED"):
+                    raise ValueError(f"{name}: missing latency telemetry {label}::{op['name']} ({status})")
+                elapsed = op.get("elapsedMs")
+                if status != "UNSUPPORTED" and (
+                    not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool)
+                    or not math.isfinite(float(elapsed)) or elapsed < 0
+                ):
+                    raise ValueError(f"{name}: invalid elapsed latency for {label}::{op['name']}")
+        if existing_baseline and any(
+            row["status"] == "MISSING"
+            for row in compare_latency_against_baseline(reports, existing_baseline)
+        ):
+            raise ValueError(f"{name}: missing existing baseline telemetry")
+        doc = build_latency_baseline_document(reports, existing_baseline=existing_baseline)
+        shape = (
+            labels,
+            {(key, field) for key, entry in doc["metrics"].items() for field in entry},
+            {(key, field) for key, entry in doc.get("telemetry", {}).items() for field in entry},
+        )
+        if expected_shape is not None and shape != expected_shape:
+            raise ValueError(f"{name}: latency metric coverage differs across samples")
+        expected_shape = shape
+        combined.extend(reports)
+    return combined
+
+
 def build_latency_baseline_document(
     latency_reports,
     *,
@@ -1274,6 +1484,42 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 })
                 continue
 
+            if op_status and op_status not in ("OK", "PASS"):
+                seen_keys.add(key)
+                op_note = op.get("note") if isinstance(op.get("note"), str) and op.get("note").strip() else None
+                soft_pct = float(base_entry.get("softThresholdPct", default_soft)) if has_base else default_soft
+                hard_pct = float(base_entry.get("hardThresholdPct", default_hard)) if has_base else default_hard
+                effective_min_delta = (
+                    resolve_latency_noise_floor(
+                        base_ms,
+                        metric_override=base_entry.get("minDeltaMs"),
+                        default_min_delta=default_min_delta,
+                        min_delta_rel_cap=default_min_rel_cap,
+                        allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+                    )
+                    if has_base
+                    else default_min_delta
+                )
+                row = {
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "unit": "ms",
+                    "currentMs": None,
+                    "baselineMs": float(base_ms) if has_base else None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": soft_pct,
+                    "hardThresholdPct": hard_pct,
+                    "minDeltaMs": effective_min_delta,
+                    "status": "MISSING",
+                    "operationStatus": op_status,
+                }
+                if op_note:
+                    row["note"] = op_note
+                rows.append(row)
+                continue
+
             elapsed = op.get("elapsedMs")
             if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
                 continue
@@ -1560,7 +1806,13 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     return rows
 
 
-def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_on_new=False):
+def emit_latency_baseline_annotations(
+    latency_comparison,
+    stream=None,
+    *,
+    fail_on_new=False,
+    fail_on_regression=True,
+):
     out = stream or sys.stdout
     for row in latency_comparison or []:
         status = row.get("status")
@@ -1581,14 +1833,23 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
-            title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
-            body = escape_annotation_value(
-                f"Expected baselined latency metric {row['key']} "
-                f"(baseline {row['baselineMs']:.0f}ms) did not run."
-            )
+            op_status = row.get("operationStatus")
+            if op_status:
+                title = escape_annotation_property(f"Missing Live Latency Telemetry: {row['key']}")
+                note_suffix = f" ({row['note']})" if row.get("note") else ""
+                body = escape_annotation_value(
+                    f"Latency metric {row['key']} reported missing-telemetry status "
+                    f"{op_status}{note_suffix}."
+                )
+            else:
+                title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
+                body = escape_annotation_value(
+                    f"Expected baselined latency metric {row['key']} "
+                    f"(baseline {row['baselineMs']:.0f}ms) did not run."
+                )
             print(f"::error title={title}::{body}", file=out)
             continue
-        level = "error" if status == "FAIL" else "warning"
+        level = "error" if status == "FAIL" and fail_on_regression else "warning"
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
         if row.get("unit") == "ratio":
             cur_pct = row["currentValue"] * 100.0
@@ -1820,9 +2081,14 @@ def render_markdown(
                     delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
                 else:
                     delta_str = "—"
+            status_label = (
+                f"{row['status']} ({row['operationStatus']})"
+                if row.get("status") == "MISSING" and row.get("operationStatus")
+                else row["status"]
+            )
             lines.append(
                 f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
-                f"{base_str} | {delta_str} | `{row['status']}` |"
+                f"{base_str} | {delta_str} | `{status_label}` |"
             )
         lines.append("")
 
@@ -1924,6 +2190,8 @@ def build_arg_parser():
         default="",
         help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
     )
+    ap.add_argument("--require-latency-samples", type=int, default=0,
+                    help="Require 3–10 complete independent sample directories before candidate generation.")
     ap.add_argument(
         "--soft-threshold-pct",
         type=float,
@@ -1988,6 +2256,21 @@ def build_arg_parser():
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
     )
+    ap.add_argument(
+        "--write-shard-timings",
+        default="",
+        help="Aggregate per-class JUnit timings and write a weighted test-shard timing manifest JSON to this path.",
+    )
+    ap.add_argument(
+        "--test-src-dir",
+        default="",
+        help="Optional test source directory (e.g. app/src/test/kotlin) used with --write-shard-timings to prune deleted/migrated classes.",
+    )
+    ap.add_argument(
+        "--merge-existing-shard-timings",
+        action="store_true",
+        help="When used with --write-shard-timings, merge new measurements with any existing manifest at the output path.",
+    )
     return ap
 
 
@@ -2027,6 +2310,36 @@ def main(argv=None):
         return 0
 
     result_inputs = list(args.results) + list(args.paths)
+    if args.write_shard_timings:
+        class_timings = aggregate_junit_class_timings(result_inputs)
+        existing_doc = None
+        if args.merge_existing_shard_timings and os.path.isfile(args.write_shard_timings):
+            try:
+                with open(args.write_shard_timings, encoding="utf-8") as fh:
+                    existing_doc = json.load(fh)
+            except (OSError, ValueError):
+                existing_doc = None
+        valid_keys = discover_kotlin_test_keys(args.test_src_dir) if args.test_src_dir else None
+        source_desc = ", ".join(result_inputs) if result_inputs else "app/build/test-results/testDebugUnitTest"
+        manifest_doc = build_shard_timings_document(
+            class_timings,
+            existing_doc=existing_doc,
+            valid_keys=valid_keys,
+            source_description=source_desc,
+        )
+        out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))
+        if out_parent:
+            os.makedirs(out_parent, exist_ok=True)
+        with open(args.write_shard_timings, "w", encoding="utf-8") as fh:
+            json.dump(manifest_doc, fh, indent=2, sort_keys=False)
+            fh.write("\n")
+        print(
+            f"[report_junit] Wrote {manifest_doc['classCount']} class timing(s) "
+            f"(total {manifest_doc['totalSeconds']:.3f}s) to {args.write_shard_timings}."
+        )
+        if not args.summary_file:
+            return 0
+
     totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
     latency_baseline = None
@@ -2041,6 +2354,8 @@ def main(argv=None):
             return 1
     if args.write_latency_baseline:
         try:
+            if args.require_latency_samples:
+                latency_reports = validate_latency_sample_set(args.latency_dirs, args.require_latency_samples, latency_baseline)
             candidate_doc = build_latency_baseline_document(
                 latency_reports,
                 existing_baseline=latency_baseline,
@@ -2079,7 +2394,11 @@ def main(argv=None):
     else:
         latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
-    emit_latency_baseline_annotations(latency_comparison, fail_on_new=args.fail_on_new)
+    emit_latency_baseline_annotations(
+        latency_comparison,
+        fail_on_new=args.fail_on_new,
+        fail_on_regression=args.fail_on_latency_regression,
+    )
 
     include_log = False
     log_tail = None
@@ -2088,6 +2407,30 @@ def main(argv=None):
         if not args.log_on_failure_only or (args.step_outcome and args.step_outcome != "success"):
             include_log = True
             log_tail = read_log_tail(args.log_file)
+
+    normalized_outcome = (args.step_outcome or "").strip().lower()
+    if (
+        totals["files"] == 0
+        and normalized_outcome
+        and normalized_outcome not in ("success", "skipped")
+        and args.log_file
+    ):
+        ann_title = escape_annotation_property(args.title)
+        if log_tail:
+            tail_lines = [ln.strip() for ln in log_tail.splitlines() if ln.strip()][-5:]
+            tail_excerpt = " | ".join(tail_lines)
+            if len(tail_excerpt) > 500:
+                tail_excerpt = "..." + tail_excerpt[-500:]
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}'. "
+                f"See {args.log_file} (tail: {tail_excerpt})"
+            )
+        else:
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}' "
+                f"and log file '{args.log_file}' was not found."
+            )
+        print(f"::error title={ann_title}::{ann_body}")
 
     markdown = render_markdown(
         totals,

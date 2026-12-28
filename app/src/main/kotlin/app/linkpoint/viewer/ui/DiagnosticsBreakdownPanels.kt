@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimStatsFreshness
@@ -26,8 +26,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlin.math.roundToInt
 
-private val BREAKDOWN_TWO_COLUMN_MIN_WIDTH = 600.dp
 private const val PRIM_METER_SEGMENTS = 20
 private const val PHYSICS_FPS_WARN_THRESHOLD = 35f
 private const val PHYSICS_FPS_CRITICAL_THRESHOLD = 20f
@@ -44,12 +44,21 @@ internal fun DiagnosticsTelemetryBreakdownSection(
     circuitRemote: String?,
     nowMs: Long,
     modifier: Modifier = Modifier,
+    assetTelemetry: AssetPipelineTelemetry? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val isLive = simTelemetry.freshness(nowMs) == SimStatsFreshness.LIVE
 
+    val layoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = maxWidth >= BREAKDOWN_TWO_COLUMN_MIN_WIDTH
+        val useTwoColumn = layoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
         if (useTwoColumn) {
             Row(
                 modifier = Modifier
@@ -69,6 +78,8 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     region = region,
                     circuitRemote = circuitRemote,
                     isLive = isLive,
+                    simTelemetry = simTelemetry,
+                    assetTelemetry = assetTelemetry,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -90,6 +101,8 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     region = region,
                     circuitRemote = circuitRemote,
                     isLive = isLive,
+                    simTelemetry = simTelemetry,
+                    assetTelemetry = assetTelemetry,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -98,7 +111,7 @@ internal fun DiagnosticsTelemetryBreakdownSection(
 }
 
 /**
- * Simulator & Physics Engine breakdown card wired to existing [SimTelemetry] fields and
+ * Simulator & Physics Engine breakdown card wired to [SimTelemetry] fields and
  * [RegionInfo.hardMaxObjects]. Enforces C.17 freshness neutral styling when [isLive] is false
  * and shows an em-dash fallback where live prim counts are unavailable.
  */
@@ -128,13 +141,35 @@ internal fun SimulatorPhysicsBreakdownCard(
     val scriptsTimeText = simTelemetry.scriptsTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val frameTimeText = simTelemetry.frameTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val activeAgentsText = simTelemetry.activeAgents?.let { LocaleFormatters.formatInteger(it) } ?: "—"
-
-    val hardMaxObjects = region?.hardMaxObjects?.takeIf { it > 0 }
-    val primCapacityText = if (hardMaxObjects != null) {
-        "— / ${LocaleFormatters.formatInteger(hardMaxObjects)}"
+    val spareSleepText = if (simTelemetry.spareTimeMs != null || simTelemetry.sleepTimeMs != null) {
+        val spare = simTelemetry.spareTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+        val sleep = simTelemetry.sleepTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+        "$spare / $sleep"
     } else {
         "—"
     }
+    val activeObjsIpsText = if (simTelemetry.activeObjects != null || simTelemetry.scriptIps != null) {
+        val activeObjs = simTelemetry.activeObjects?.let { LocaleFormatters.formatInteger(it) } ?: "—"
+        val scriptIps = simTelemetry.scriptIps?.let { LocaleFormatters.formatInteger(it.roundToInt()) } ?: "—"
+        "$activeObjs · $scriptIps IPS"
+    } else {
+        "—"
+    }
+
+    val hardMaxObjects = region?.hardMaxObjects?.takeIf { it > 0 }
+    val liveObjects = simTelemetry.simObjects?.takeIf { it >= 0 }
+    val primCapacityIsLive = isLive && liveObjects != null
+    val primCapacityText = when {
+        primCapacityIsLive && hardMaxObjects != null ->
+            "${LocaleFormatters.formatInteger(liveObjects)} / ${LocaleFormatters.formatInteger(hardMaxObjects)}"
+
+        primCapacityIsLive -> LocaleFormatters.formatInteger(liveObjects)
+
+        hardMaxObjects != null -> "— / ${LocaleFormatters.formatInteger(hardMaxObjects)}"
+
+        else -> "—"
+    }
+    val primMeterMax = (hardMaxObjects ?: 15_000).toFloat()
     val valueNeutralColor = if (isLive) cs.onSurface else mutedColor
 
     ThemedToolPanel(
@@ -143,7 +178,7 @@ internal fun SimulatorPhysicsBreakdownCard(
         accentColor = if (isLive) cs.primary else mutedColor,
         modifier = modifier.testTag("diagnostics_physics_panel"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             BreakdownMetricRow(
                 label = stringResource(R.string.diagnostics_physics_fps_label),
                 value = physicsFpsText,
@@ -169,10 +204,22 @@ internal fun SimulatorPhysicsBreakdownCard(
                 modifier = Modifier.testTag("diagnostics_frame_time_row"),
             )
             BreakdownMetricRow(
+                label = stringResource(R.string.diagnostics_spare_time_label),
+                value = spareSleepText,
+                valueColor = valueNeutralColor,
+                modifier = Modifier.testTag("diagnostics_spare_sleep_row"),
+            )
+            BreakdownMetricRow(
                 label = stringResource(R.string.diagnostics_active_agents_label),
                 value = activeAgentsText,
                 valueColor = valueNeutralColor,
                 modifier = Modifier.testTag("diagnostics_active_agents_row"),
+            )
+            BreakdownMetricRow(
+                label = stringResource(R.string.diagnostics_active_objects_label),
+                value = activeObjsIpsText,
+                valueColor = valueNeutralColor,
+                modifier = Modifier.testTag("diagnostics_active_objects_row"),
             )
             Column(
                 modifier = Modifier
@@ -183,14 +230,17 @@ internal fun SimulatorPhysicsBreakdownCard(
                 BreakdownMetricRow(
                     label = stringResource(R.string.diagnostics_region_prims_label),
                     value = primCapacityText,
-                    valueColor = mutedColor,
+                    valueColor = if (primCapacityIsLive) valueNeutralColor else mutedColor,
                 )
                 SegmentedMeter(
-                    value = null,
+                    value = if (primCapacityIsLive) liveObjects.toFloat() else null,
                     min = 0f,
-                    max = (hardMaxObjects ?: 15_000).toFloat(),
+                    max = primMeterMax,
                     segments = PRIM_METER_SEGMENTS,
-                    isLive = false,
+                    isLive = primCapacityIsLive,
+                    higherIsBetter = false,
+                    warnThreshold = primMeterMax * 0.8f,
+                    criticalThreshold = primMeterMax * 0.95f,
                     contentDescription = stringResource(
                         R.string.diagnostics_prim_meter_cd,
                         primCapacityText,
@@ -204,7 +254,7 @@ internal fun SimulatorPhysicsBreakdownCard(
 
 /**
  * Network & Protocol Stack breakdown card wired to [NetworkTelemetry] sampled on the existing
- * 1-second `telemetryNowMs` ticker, plus simulator host and [RegionInfo.productName].
+ * 1-second `telemetryNowMs` ticker, plus simulator host, simulator packet rates, and [RegionInfo.productName].
  * Enforces C.17 freshness neutral styling when [isLive] is false.
  */
 @Composable
@@ -214,6 +264,8 @@ internal fun NetworkProtocolBreakdownCard(
     circuitRemote: String?,
     isLive: Boolean,
     modifier: Modifier = Modifier,
+    simTelemetry: SimTelemetry? = null,
+    assetTelemetry: AssetPipelineTelemetry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -230,10 +282,25 @@ internal fun NetworkProtocolBreakdownCard(
     } else {
         "—"
     }
+    val hasHttpAssets = assetTelemetry != null && assetTelemetry.hasHttpBandwidthActivity
+    val httpInText = if (hasHttpAssets) {
+        LocaleFormatters.formatDecimal(assetTelemetry.totalHttpInKbps, decimals = 1, template = "%s kbps")
+    } else {
+        "—"
+    }
+    val hasSimPps = simTelemetry != null && (simTelemetry.inPps != null || simTelemetry.outPps != null)
+    val simPpsText = if (hasSimPps) {
+        val inPpsText = simTelemetry.inPps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+        val outPpsText = simTelemetry.outPps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+        "↓$inPpsText / ↑$outPpsText pps"
+    } else {
+        "—"
+    }
     val hostText = circuitRemote?.takeIf { it.isNotBlank() } ?: "—"
     val productText = region?.productName?.takeIf { it.isNotBlank() } ?: "—"
 
     val liveUdpColor = if (isLive && hasUdp) cs.primary else mutedColor
+    val liveHttpColor = if (isLive && hasHttpAssets) cs.primary else mutedColor
     val valueNeutralColor = if (isLive) cs.onSurface else mutedColor
 
     ThemedToolPanel(
@@ -242,7 +309,7 @@ internal fun NetworkProtocolBreakdownCard(
         accentColor = if (isLive) cs.primary else mutedColor,
         modifier = modifier.testTag("diagnostics_network_panel"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             BreakdownMetricRow(
                 label = stringResource(R.string.diagnostics_sim_host_label),
                 value = hostText,
@@ -260,6 +327,18 @@ internal fun NetworkProtocolBreakdownCard(
                 value = udpOutText,
                 valueColor = liveUdpColor,
                 modifier = Modifier.testTag("diagnostics_udp_outbound_row"),
+            )
+            BreakdownMetricRow(
+                label = stringResource(R.string.diagnostics_sim_pps_label),
+                value = simPpsText,
+                valueColor = valueNeutralColor,
+                modifier = Modifier.testTag("diagnostics_sim_pps_row"),
+            )
+            BreakdownMetricRow(
+                label = stringResource(R.string.diagnostics_http_asset_inbound_label),
+                value = httpInText,
+                valueColor = liveHttpColor,
+                modifier = Modifier.testTag("diagnostics_http_asset_inbound_row"),
             )
             BreakdownMetricRow(
                 label = stringResource(R.string.diagnostics_region_product_label),

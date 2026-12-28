@@ -76,6 +76,23 @@ data class VulkanAutoFallbackLatch(
 )
 
 /**
+ * Decoded metadata from a leftover render-attempt crash marker when the persisted backend is still
+ * [RenderEngineBackend.FILAMENT].
+ *
+ * Legacy 2-part markers (`filament:<preference>`) leave [resolvedApi] as `null`.
+ * 3-part markers (`filament:<preference>:<resolved>`) preserve the resolved native
+ * [FilamentBackendApi] so Vulkan startup crashes can step down to Filament OpenGL ES first.
+ */
+data class InterruptedRenderAttempt(
+    val apiPreference: FilamentGraphicsApi,
+    val resolvedApi: FilamentBackendApi? = null,
+) {
+    /** True when the interrupted startup attempt was targeting Filament's native Vulkan backend. */
+    val usedVulkan: Boolean
+        get() = resolvedApi?.let { it == FilamentBackendApi.VULKAN } ?: (apiPreference == FilamentGraphicsApi.VULKAN)
+}
+
+/**
  * Detected Android Vulkan hardware capability metadata queried via [PackageManager]
  * without opening a Vulkan instance or native graphics context.
  */
@@ -244,8 +261,11 @@ object RenderBackendProbe {
     /**
      * Substrings identifying GPU drivers or software emulators known to exhibit Vulkan swapchain
      * stalls, missing extensions, or stability regressions in Auto mode.
+     *
+     * References [DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS] rather than the graphics
+     * performance tier list so Vulkan-capable budget GPUs remain eligible for Vulkan Auto mode.
      */
-    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
+    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS
 
     /**
      * `GL_RENDERER` substrings for software OpenGL ES rasterizers on which Filament's
@@ -701,7 +721,8 @@ object RenderBackendProbe {
     /**
      * Substrings in native tombstone traces or exit messages that uniquely identify a crash in
      * Filament's Vulkan backend (e.g., Filament 1.82.0's `CommandBufferAgeCounter` precondition
-     * panic after a failed `vkQueueSubmit`).
+     * panic after a failed `vkQueueSubmit`, or `createVkSurfaceKHR` / `vkCreateAndroidSurfaceKHR`
+     * aborting with `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR`).
      */
     internal val FILAMENT_VULKAN_NATIVE_CRASH_TOKENS: List<String> = listOf(
         "commandbufferagecounter",
@@ -710,6 +731,9 @@ object RenderBackendProbe {
         "vkqueuesubmit",
         "vkwaitforfences",
         "filamentvulkan",
+        "createvksurfacekhr",
+        "vkcreateandroidsurfacekhr",
+        "vk_error_native_window_in_use_khr",
     )
 
     const val VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL: String =
@@ -1182,8 +1206,31 @@ object RenderBackendProbe {
         },
     )
 
-    /** Encode a crash-recovery marker for an in-flight Filament attempt. */
-    fun encodeRenderAttemptMarker(apiPreference: FilamentGraphicsApi): String = "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
+    private fun encodeFilamentBackendApi(api: FilamentBackendApi): String = when (api) {
+        FilamentBackendApi.VULKAN -> "vulkan"
+        FilamentBackendApi.OPENGL_ES -> "opengl_es"
+    }
+
+    private fun decodeFilamentBackendApi(raw: String?): FilamentBackendApi? = when (raw?.trim()?.lowercase()) {
+        "vulkan" -> FilamentBackendApi.VULKAN
+        "opengl_es" -> FilamentBackendApi.OPENGL_ES
+        else -> null
+    }
+
+    /**
+     * Encode a crash-recovery marker for an in-flight Filament attempt.
+     *
+     * When [resolvedApi] is provided, emits a 3-part `<backend>:<preference>:<resolved>` marker so
+     * next-launch recovery can distinguish Auto-mode Vulkan crashes from Filament OpenGL ES crashes.
+     */
+    fun encodeRenderAttemptMarker(
+        apiPreference: FilamentGraphicsApi,
+        resolvedApi: FilamentBackendApi? = null,
+    ): String = if (resolvedApi != null) {
+        "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}:${encodeFilamentBackendApi(resolvedApi)}"
+    } else {
+        "${RenderEngineBackend.FILAMENT.key}:${apiPreference.key}"
+    }
 
     /** Encode a persistent crash-recovery notice for a reverted Filament attempt. */
     fun encodeCrashRecoveryNotice(apiPreference: FilamentGraphicsApi): String = encodeRenderAttemptMarker(apiPreference)
@@ -1200,6 +1247,31 @@ object RenderBackendProbe {
     fun crashRecoveryDetail(apiPreference: FilamentGraphicsApi): String = "previous Filament (${apiPreference.shortLabel}) start did not finish"
 
     /**
+     * Parse the interrupted [InterruptedRenderAttempt] from a leftover render-attempt [marker]
+     * when [persistedBackend] is still [RenderEngineBackend.FILAMENT], supporting both 3-part
+     * (`filament:<preference>:<resolved>`) and legacy 2-part (`filament:<preference>`) markers.
+     */
+    fun interruptedRenderAttempt(
+        marker: String?,
+        persistedBackend: RenderEngineBackend,
+    ): InterruptedRenderAttempt? {
+        if (persistedBackend != RenderEngineBackend.FILAMENT) return null
+        val parts = marker?.trim()?.split(":") ?: return null
+        if (parts.size !in 2..3) return null
+        if (RenderEngineBackend.byKey(parts[0]) != RenderEngineBackend.FILAMENT) return null
+        val apiPreference = FilamentGraphicsApi.byKey(parts[1])
+        val resolvedApi = if (parts.size == 3) {
+            decodeFilamentBackendApi(parts[2]) ?: return null
+        } else {
+            null
+        }
+        return InterruptedRenderAttempt(
+            apiPreference = apiPreference,
+            resolvedApi = resolvedApi,
+        )
+    }
+
+    /**
      * Parse the interrupted [FilamentGraphicsApi] from a leftover render-attempt [marker] when
      * [persistedBackend] is still [RenderEngineBackend.FILAMENT], or return null if no recovery
      * is needed.
@@ -1207,10 +1279,10 @@ object RenderBackendProbe {
     fun interruptedRenderAttemptApi(
         marker: String?,
         persistedBackend: RenderEngineBackend,
-    ): FilamentGraphicsApi? {
-        if (persistedBackend != RenderEngineBackend.FILAMENT) return null
-        return decodeCrashRecoveryNotice(marker)
-    }
+    ): FilamentGraphicsApi? = interruptedRenderAttempt(
+        marker = marker,
+        persistedBackend = persistedBackend,
+    )?.apiPreference
 
     /**
      * Decide whether a leftover render-attempt [marker] from a previous process

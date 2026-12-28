@@ -16,13 +16,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,12 +32,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -46,7 +48,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -66,9 +67,13 @@ internal fun InventoryAssetPickerSheet(
     onSelect: (assetId: UUID, itemName: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onFetchFolder: suspend (UUID, Boolean) -> Unit = { folderId, force ->
+        host.session.fetchInventoryFolder(folderId, force = force)
+    },
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val inv by session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -81,34 +86,32 @@ internal fun InventoryAssetPickerSheet(
     var useLibrary by remember(assetType) { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inv.libraryRootId != null
     val activeRootId = if (effectiveUseLibrary) inv.libraryRootId else inv.rootId
-    val initialFolderId = remember(assetType, effectiveUseLibrary, inv.rootId, inv.libraryRootId, inv.folders.size) {
+    val defaultFolderId = remember(assetType, effectiveUseLibrary, inv.rootId, inv.libraryRootId, inv.folders) {
         BuildStudioTextureLogic.defaultFolderIdForAssetType(inv, assetType, useLibrary = effectiveUseLibrary)
     }
-    var currentFolderId by remember(assetType, effectiveUseLibrary, initialFolderId) { mutableStateOf(initialFolderId) }
+    var currentFolderId by remember(assetType, effectiveUseLibrary, activeRootId) { mutableStateOf(defaultFolderId) }
+    var hasUserNavigated by remember(assetType, effectiveUseLibrary, activeRootId) { mutableStateOf(false) }
     var searchQuery by remember(assetType) { mutableStateOf("") }
-    var loadingFolder by remember { mutableStateOf(false) }
-    var refreshNonce by remember { mutableIntStateOf(0) }
-    var handledRefreshNonce by remember { mutableIntStateOf(0) }
+    val fetchState = rememberInventoryPickerFetchState(assetType, effectiveUseLibrary)
 
-    LaunchedEffect(currentFolderId, refreshNonce, rlvaInventoryLocked) {
+    LaunchedEffect(defaultFolderId, hasUserNavigated) {
+        if (!hasUserNavigated && defaultFolderId != null && (currentFolderId == null || currentFolderId == activeRootId)) {
+            currentFolderId = defaultFolderId
+        }
+    }
+
+    LaunchedEffect(currentFolderId, fetchState.retryNonce, rlvaInventoryLocked) {
+        fetchState.clearError()
         if (rlvaInventoryLocked) {
-            loadingFolder = false
+            fetchState.clearAll()
             return@LaunchedEffect
         }
         val folderId = currentFolderId ?: return@LaunchedEffect
-        val isManualRefresh = refreshNonce != handledRefreshNonce
-        handledRefreshNonce = refreshNonce
+        val isManualRefresh = fetchState.consumeManualRefresh()
         val shouldFetch = isManualRefresh || folderId !in inv.loaded
         if (!shouldFetch) return@LaunchedEffect
-        loadingFolder = true
-        try {
-            session.fetchInventoryFolder(folderId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Best-effort folder load; empty state remains actionable.
-        } finally {
-            loadingFolder = false
+        val _ = fetchState.runFetch(context = context, logTag = "InventoryAssetPicker") {
+            onFetchFolder(folderId, isManualRefresh)
         }
     }
 
@@ -180,6 +183,7 @@ internal fun InventoryAssetPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -187,8 +191,8 @@ internal fun InventoryAssetPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -248,18 +252,20 @@ internal fun InventoryAssetPickerSheet(
             )
 
             if (inv.libraryRootId != null) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("inventory_picker_root_switcher"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
                         selected = !effectiveUseLibrary,
                         onClick = {
                             if (effectiveUseLibrary) {
                                 useLibrary = false
+                                hasUserNavigated = false
                                 currentFolderId = BuildStudioTextureLogic.defaultFolderIdForAssetType(
                                     inv,
                                     assetType,
@@ -275,6 +281,7 @@ internal fun InventoryAssetPickerSheet(
                         onClick = {
                             if (!effectiveUseLibrary) {
                                 useLibrary = true
+                                hasUserNavigated = false
                                 currentFolderId = BuildStudioTextureLogic.defaultFolderIdForAssetType(
                                     inv,
                                     assetType,
@@ -296,7 +303,10 @@ internal fun InventoryAssetPickerSheet(
                 ) {
                     if (parentFolderId != null && activeFolderId != inv.rootId && activeFolderId != inv.libraryRootId) {
                         ThemedIconButton(
-                            onClick = { currentFolderId = parentFolderId },
+                            onClick = {
+                                hasUserNavigated = true
+                                currentFolderId = parentFolderId
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("inventory_picker_up"),
@@ -308,7 +318,8 @@ internal fun InventoryAssetPickerSheet(
                             )
                         }
                     }
-                    val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { "Folder" } }
+                    val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+                    val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { folderFallback } }
                         .ifBlank { stringResource(R.string.world_build_studio_picker_root) }
                     Text(
                         text = pathText,
@@ -319,7 +330,7 @@ internal fun InventoryAssetPickerSheet(
                         modifier = Modifier.weight(1f),
                     )
                     ThemedIconButton(
-                        onClick = { refreshNonce++ },
+                        onClick = { fetchState.retry() },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("inventory_picker_refresh"),
@@ -335,7 +346,7 @@ internal fun InventoryAssetPickerSheet(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            if (loadingFolder) {
+            if (fetchState.isLoading) {
                 Text(
                     text = stringResource(R.string.world_build_studio_picker_loading),
                     style = MaterialTheme.typography.bodySmall,
@@ -344,21 +355,28 @@ internal fun InventoryAssetPickerSheet(
                 )
             }
 
-            if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
+            val activeFolderLoadError = fetchState.errorMessage?.takeIf { !visible.isGlobalSearch && !fetchState.isLoading }
+            InventoryPickerFetchErrorBanner(
+                fetchState = fetchState,
+                visible = !visible.isGlobalSearch,
+                testTag = "inventory_picker_error_banner",
+            )
+
+            if (visible.folders.isEmpty() && visible.items.isEmpty() && !fetchState.isLoading && activeFolderLoadError == null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = stringResource(R.string.world_build_studio_picker_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     )
                 }
-            } else {
+            } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -370,17 +388,20 @@ internal fun InventoryAssetPickerSheet(
                         ThemedSurface(
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentFolderId = folder.id }
+                                .audioClickable(role = Role.Button) {
+                                    hasUserNavigated = true
+                                    currentFolderId = folder.id
+                                }
                                 .testTag("inventory_picker_folder_${folder.id}"),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -408,7 +429,7 @@ internal fun InventoryAssetPickerSheet(
                             ThemedSurface(
                                 containerColor = cs.surfaceContainerHigh,
                                 shape = MaterialTheme.shapes.small,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -421,7 +442,7 @@ internal fun InventoryAssetPickerSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {

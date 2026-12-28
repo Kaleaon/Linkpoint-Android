@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -31,9 +32,11 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -44,6 +47,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -358,8 +362,10 @@ class FlowActionRowReflowComposeRobolectricTest {
             "notif_offer_decline_offer-reflow-1",
             "notif_offer_block_offer-reflow-1",
         )) {
+            // Offer actions sit below the fold in the scrollable drawer at 320dp/2x;
+            // scroll to each action first, like the sibling tone-row test above.
             val node = composeRule.onNodeWithTag(tag)
-            val _ = node.assertIsDisplayed()
+            val _ = node.performScrollTo().assertIsDisplayed()
             assertButtonFitsAndNotClipped(tag, node, viewportBounds)
         }
     }
@@ -473,6 +479,283 @@ class FlowActionRowReflowComposeRobolectricTest {
         )) {
             val node = composeRule.onNodeWithTag(tag)
             val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun groupNoticeCardAttachmentActionsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val noticeId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val notice = GroupNotice(
+            id = noticeId,
+            groupId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222"),
+            groupName = "Caledon Builders Guild",
+            senderName = "Archivist",
+            subject = "Weekly Build Night",
+            body = "Bring your mesh prototypes to the plaza.",
+            timestampMs = 1_700_000_000_000L,
+            hasAttachment = true,
+            attachmentAssetType = 7,
+            attachmentName = "Build Night Schedule",
+            attachmentState = NoticeAttachmentState.AVAILABLE,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val scope = rememberCoroutineScope()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            GroupNoticeCard(
+                                notice = notice,
+                                host = app.host,
+                                exportScope = scope,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        for (tag in listOf(
+            "notice_accept_attachment_$noticeId",
+            "notice_decline_attachment_$noticeId",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun inventoryBulkPermissionsFooterReflowsWithoutClippingAt320DpAnd2xFontScale() {
+        val folderId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+        val items = listOf(
+            InventoryItem(
+                id = UUID.fromString("dddddddd-4444-4444-8444-444444444444"),
+                parentId = folderId,
+                name = "Brass Lantern",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.fromString("eeeeeeee-5555-4555-8555-555555555555"),
+            ),
+            InventoryItem(
+                id = UUID.fromString("ffffffff-6666-4666-8666-666666666666"),
+                parentId = folderId,
+                name = "Copper Sconce",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.fromString("12121212-7777-4777-8777-777777777777"),
+            ),
+        )
+        val resolution = BulkPermissionsResolution(
+            selectedFolderCount = 1,
+            eligibleFolderIds = listOf(folderId),
+            editableItems = items,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryBulkPermissionsSheet(
+                        resolution = resolution,
+                        loadingSubtrees = false,
+                        subtreeLoadError = null,
+                        applying = false,
+                        applyProgress = null,
+                        onApply = {},
+                        onCancelApply = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = DpRect(left = 0.dp, top = 0.dp, right = 320.dp, bottom = 900.dp)
+        for (tag in listOf(
+            "inventory_bulk_permissions_cancel",
+            "inventory_bulk_permissions_apply",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun notecardReaderFooterReflowsWithoutClippingAt320DpAnd2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NotecardReaderBottomSheet(
+                        notecardKey = "reflow-notecard-1",
+                        title = "Harbor Rules",
+                        loading = false,
+                        error = null,
+                        body = "Welcome to Caledon Harbor. Keep moorings clear.",
+                        embeddedItems = emptyList(),
+                        canEdit = true,
+                        onDismiss = {},
+                        onRetryLoad = {},
+                        onEdit = {},
+                        onTeleportSlurl = {},
+                        onCopyItem = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = DpRect(left = 0.dp, top = 0.dp, right = 320.dp, bottom = 900.dp)
+        for (tag in listOf(
+            "inventory_notecard_close_button",
+            "inventory_notecard_edit_button",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun reportAbuseDialogFooterReflowsWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val target = ViewerHost.AbuseReportTarget(
+            abuserName = "Griefer Resident",
+            objectName = "Loud Particle Emitter",
+            regionName = "Caledon Oxbridge",
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ReportAbuseDialog(
+                        host = app.host,
+                        target = target,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = DpRect(left = 0.dp, top = 0.dp, right = 320.dp, bottom = 900.dp)
+        for (tag in listOf(
+            "report_abuse_cancel_btn",
+            "report_abuse_submit_btn",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun meshUploadFolderSelectorChipsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderId = UUID.fromString("13131313-8888-4888-8888-888888888888")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        AssetUploadScreen(
+                            host = app.host,
+                            initialFolderId = folderId,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        for (tag in listOf("upload_folder_current", "upload_folder_default")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
+        }
+    }
+
+    @Test
+    fun worldMapLandmarksPanelChipsAndActionsReflowWithoutClippingAt320DpAnd2xFontScale() {
+        val landmarkId = UUID.fromString("14141414-9999-4999-8999-999999999999")
+        val landmark = ResolvedLandmark(
+            itemId = landmarkId,
+            assetId = UUID.fromString("15151515-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            name = "Caledon Oxbridge Plaza",
+            description = "Central welcome plaza",
+            isFavorite = true,
+            regionHandle = 1_000_000_000L,
+            regionName = "Caledon Oxbridge",
+            gridX = 1000,
+            gridY = 1000,
+            status = ResolvedLandmark.Status.RESOLVED,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            WorldMapLandmarksPanel(
+                                landmarks = listOf(landmark),
+                                onLocateLandmark = {},
+                                onTeleportLandmark = {},
+                                onRefreshLandmarks = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        for (tag in listOf(
+            "world_map_landmarks_filter_all",
+            "world_map_landmarks_filter_favorites",
+            "world_map_landmark_locate_$landmarkId",
+            "world_map_landmark_tp_$landmarkId",
+        )) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
             assertButtonFitsAndNotClipped(tag, node, viewportBounds)
         }
     }

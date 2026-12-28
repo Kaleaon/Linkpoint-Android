@@ -21,86 +21,32 @@ import java.nio.ByteOrder
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+private const val SRGB_LUT_STEPS = 1024
+
 /**
- * Encodes a 32-bit IEEE-754 float into IEEE-754 binary16 (half-precision) bits without heap
- * allocations. Non-finite inputs are clamped cleanly (`NaN` -> `0.0`, `±Inf` or overflow -> `±65504.0`).
+ * Precomputed float sRGB EOTF lookup table (1,025 entries over `[0, 1]`) with linear
+ * interpolation, eliminating per-channel `Double.pow(2.4)` calls during particle packing
+ * with `< 1e-6` max error relative to the exact IEC 61966-2-1 curve.
  */
-internal fun floatToHalfBits(value: Float): Short {
-    if (value.isNaN()) return 0
-    val bits = java.lang.Float.floatToRawIntBits(value)
-    val sign = (bits ushr 16) and 0x8000
-    val absBits = bits and 0x7FFF_FFFF
-    if (absBits >= 0x477F_E000) {
-        return (sign or 0x7BFF).toShort()
+private val SRGB_TO_LINEAR_LUT: FloatArray = FloatArray(SRGB_LUT_STEPS + 1) { i ->
+    val c = i.toDouble() / SRGB_LUT_STEPS
+    if (c <= 0.04045) {
+        (c / 12.92).toFloat()
+    } else {
+        ((c + 0.055) / 1.055).pow(2.4).toFloat()
     }
-    if (absBits < 0x3300_0000) {
-        return sign.toShort()
-    }
-    val exp = (absBits ushr 23) - 127
-    val mantissa = absBits and 0x007F_FFFF
-    if (exp < -14) {
-        val shift = (-14 - exp) + 13
-        val fullMantissa = mantissa or 0x0080_0000
-        val roundBit = 1 shl (shift - 1)
-        var halfMant = fullMantissa ushr shift
-        val remainder = fullMantissa and ((1 shl shift) - 1)
-        if (remainder > roundBit || (remainder == roundBit && (halfMant and 1) != 0)) {
-            halfMant++
-        }
-        return (sign or halfMant).toShort()
-    }
-    val halfExp = exp + 15
-    var halfMant = mantissa ushr 13
-    val remainder = mantissa and 0x1FFF
-    if (remainder > 0x1000 || (remainder == 0x1000 && (halfMant and 1) != 0)) {
-        halfMant++
-        if (halfMant == 0x400) {
-            halfMant = 0
-            val nextExp = halfExp + 1
-            if (nextExp >= 31) return (sign or 0x7BFF).toShort()
-            return (sign or (nextExp shl 10)).toShort()
-        }
-    }
-    return (sign or (halfExp shl 10) or halfMant).toShort()
-}
-
-/** Decodes IEEE-754 binary16 bits back to a 32-bit float (used for validation and tests). */
-internal fun halfBitsToFloat(bits: Short): Float {
-    val raw = bits.toInt() and 0xFFFF
-    val sign = (raw and 0x8000) shl 16
-    val exp = (raw ushr 10) and 0x1F
-    val mant = raw and 0x03FF
-    val floatBits = when (exp) {
-        0 -> {
-            if (mant == 0) {
-                sign
-            } else {
-                var e = -14
-                var m = mant
-                while ((m and 0x0400) == 0) {
-                    m = m shl 1
-                    e--
-                }
-                m = m and 0x03FF
-                sign or ((e + 127) shl 23) or (m shl 13)
-            }
-        }
-
-        31 -> sign or 0x7F80_0000 or (mant shl 13)
-
-        else -> sign or ((exp - 15 + 127) shl 23) or (mant shl 13)
-    }
-    return java.lang.Float.intBitsToFloat(floatBits)
 }
 
 /** Converts a single sRGB color channel in `[0, 1]` to linear light. */
 internal fun srgbToLinearChannel(c: Float): Float {
-    val clamped = if (c.isFinite()) c.coerceIn(0f, 1f) else 0f
-    return if (clamped <= 0.04045f) {
-        clamped / 12.92f
-    } else {
-        ((clamped + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
-    }
+    if (!c.isFinite() || c <= 0f) return 0f
+    if (c >= 1f) return 1f
+    val scaled = c * SRGB_LUT_STEPS
+    val idx = scaled.toInt()
+    if (idx >= SRGB_LUT_STEPS) return 1f
+    val frac = scaled - idx
+    val lo = SRGB_TO_LINEAR_LUT[idx]
+    return lo + (SRGB_TO_LINEAR_LUT[idx + 1] - lo) * frac
 }
 
 /**
@@ -286,11 +232,23 @@ internal class DirectVertexBufferRing(
  * Canonical precompiled Filament particle blend presets used to map LSL `PSYS_PART_BF_*` pairs
  * onto a compact set of `.filamat` materials without compiling a combinatorial blend matrix.
  */
-internal enum class FilamentParticleBlendPreset {
+enum class FilamentParticleBlendPreset {
     TRANSPARENT,
     ADD,
     MULTIPLY,
     SCREEN,
+    ;
+
+    /**
+     * Whether this blend preset is order-dependent and requires back-to-front sorting
+     * (`TRANSPARENT` and `MULTIPLY`), versus commutative presets (`ADD` and `SCREEN`) that can
+     * bypass sorting.
+     */
+    val requiresBackToFrontSort: Boolean
+        get() = when (this) {
+            TRANSPARENT, MULTIPLY -> true
+            ADD, SCREEN -> false
+        }
 }
 
 /**
@@ -428,10 +386,237 @@ internal fun countRibbonChainSegments(sprites: ParticleSpriteBuffer, chainStart:
 }
 
 /**
+ * Sorts `indices[0 until count]` and `distSq[0 until count]` in-place in descending squared
+ * camera-distance order (farthest first), breaking ties deterministically by ascending sprite
+ * index. Uses insertion sort for small batches and in-place heapsort for larger batches so
+ * sorting allocates zero heap objects and guarantees `O(n log n)` worst-case time.
+ */
+internal fun sortBillboardSpritesBackToFront(
+    indices: IntArray,
+    distSq: FloatArray,
+    count: Int,
+) {
+    if (count <= 1) return
+    if (count <= BILLBOARD_INSERTION_SORT_THRESHOLD) {
+        for (i in 1 until count) {
+            val keyIdx = indices[i]
+            val keyDist = distSq[i]
+            var j = i - 1
+            while (j >= 0 && comesAfterBackToFront(distSq[j], indices[j], keyDist, keyIdx)) {
+                indices[j + 1] = indices[j]
+                distSq[j + 1] = distSq[j]
+                j--
+            }
+            indices[j + 1] = keyIdx
+            distSq[j + 1] = keyDist
+        }
+        return
+    }
+    // Build a max-heap under comesAfterBackToFront so the nearest sprite (last in draw order) sits
+    // at the root and is popped to the tail on each extraction step.
+    for (start in (count ushr 1) - 1 downTo 0) {
+        siftDownBackToFront(indices, distSq, start, count)
+    }
+    for (end in count - 1 downTo 1) {
+        val tmpIdx = indices[0]
+        indices[0] = indices[end]
+        indices[end] = tmpIdx
+        val tmpDist = distSq[0]
+        distSq[0] = distSq[end]
+        distSq[end] = tmpDist
+        siftDownBackToFront(indices, distSq, 0, end)
+    }
+}
+
+private const val BILLBOARD_INSERTION_SORT_THRESHOLD = 24
+
+private fun comesAfterBackToFront(
+    distA: Float,
+    idxA: Int,
+    distB: Float,
+    idxB: Int,
+): Boolean = distA < distB || (distA == distB && idxA > idxB)
+
+private fun siftDownBackToFront(
+    indices: IntArray,
+    distSq: FloatArray,
+    start: Int,
+    heapSize: Int,
+) {
+    var root = start
+    while (true) {
+        val left = (root shl 1) + 1
+        if (left >= heapSize) break
+        var target = root
+        if (comesAfterBackToFront(distSq[left], indices[left], distSq[target], indices[target])) {
+            target = left
+        }
+        val right = left + 1
+        if (right < heapSize &&
+            comesAfterBackToFront(distSq[right], indices[right], distSq[target], indices[target])
+        ) {
+            target = right
+        }
+        if (target == root) break
+        val tmpIdx = indices[root]
+        indices[root] = indices[target]
+        indices[target] = tmpIdx
+        val tmpDist = distSq[root]
+        distSq[root] = distSq[target]
+        distSq[target] = tmpDist
+        root = target
+    }
+}
+
+/**
+ * Applies tight world-space `[minX, minY, minZ, maxX, maxY, maxZ]` bounds to a reusable Filament
+ * [Box] via `setCenter` and `setHalfExtent`. Returns `false` if [minMaxBounds] has fewer than 6
+ * elements or contains non-finite or inverted coordinates.
+ */
+internal fun applyParticleBatchBoundsToBox(
+    minMaxBounds: FloatArray,
+    targetBox: Box,
+): Boolean {
+    if (minMaxBounds.size < 6) return false
+    val minX = minMaxBounds[0]
+    val minY = minMaxBounds[1]
+    val minZ = minMaxBounds[2]
+    val maxX = minMaxBounds[3]
+    val maxY = minMaxBounds[4]
+    val maxZ = minMaxBounds[5]
+    if (!minX.isFinite() || !minY.isFinite() || !minZ.isFinite() ||
+        !maxX.isFinite() || !maxY.isFinite() || !maxZ.isFinite() ||
+        minX > maxX || minY > maxY || minZ > maxZ
+    ) {
+        return false
+    }
+    targetBox.setCenter(
+        (minX + maxX) * 0.5f,
+        (minY + maxY) * 0.5f,
+        (minZ + maxZ) * 0.5f,
+    )
+    targetBox.setHalfExtent(
+        ((maxX - minX) * 0.5f).coerceAtLeast(0f),
+        ((maxY - minY) * 0.5f).coerceAtLeast(0f),
+        ((maxZ - minZ) * 0.5f).coerceAtLeast(0f),
+    )
+    return true
+}
+
+private fun expandParticleBounds(
+    bounds: FloatArray,
+    x: Float,
+    y: Float,
+    z: Float,
+) {
+    if (x < bounds[0]) bounds[0] = x
+    if (y < bounds[1]) bounds[1] = y
+    if (z < bounds[2]) bounds[2] = z
+    if (x > bounds[3]) bounds[3] = x
+    if (y > bounds[4]) bounds[4] = y
+    if (z > bounds[5]) bounds[5] = z
+}
+
+private fun emitBillboardQuad(
+    sprites: ParticleSpriteBuffer,
+    spriteIndex: Int,
+    effectiveAlpha: Float,
+    outData: ByteBuffer,
+    rx: Float,
+    ry: Float,
+    rz: Float,
+    ux: Float,
+    uy: Float,
+    uz: Float,
+    irradianceR: Float,
+    irradianceG: Float,
+    irradianceB: Float,
+    basisScratch: FloatArray,
+    outBounds: FloatArray?,
+) {
+    val flags = sprites.flags(spriteIndex)
+    val sx = sprites.x(spriteIndex)
+    val sy = sprites.y(spriteIndex)
+    val sz = sprites.z(spriteIndex)
+    val hx = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(spriteIndex)) * 0.5f
+    val hy = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeY(spriteIndex)) * 0.5f
+    val emissive = ParticleSpriteBuffer.isEmissiveFlag(flags)
+    val followVelocity = ParticleSpriteBuffer.isFollowVelocityFlag(flags)
+    val glow = sprites.glow(spriteIndex)
+    val rHalf = floatToHalfBits(computeParticleHdrChannel(sprites.r(spriteIndex), emissive, irradianceR, glow))
+    val gHalf = floatToHalfBits(computeParticleHdrChannel(sprites.g(spriteIndex), emissive, irradianceG, glow))
+    val bHalf = floatToHalfBits(computeParticleHdrChannel(sprites.b(spriteIndex), emissive, irradianceB, glow))
+    val aHalf = floatToHalfBits(effectiveAlpha)
+
+    resolveParticleBillboardBasis(
+        followVelocity = followVelocity,
+        vx = sprites.vx(spriteIndex),
+        vy = sprites.vy(spriteIndex),
+        vz = sprites.vz(spriteIndex),
+        rx = rx,
+        ry = ry,
+        rz = rz,
+        ux = ux,
+        uy = uy,
+        uz = uz,
+        outBasis = basisScratch,
+    )
+    val rxH = basisScratch[0] * hx
+    val ryH = basisScratch[1] * hx
+    val rzH = basisScratch[2] * hx
+    val uxH = basisScratch[3] * hy
+    val uyH = basisScratch[4] * hy
+    val uzH = basisScratch[5] * hy
+
+    val x0 = sx - rxH - uxH
+    val y0 = sy - ryH - uyH
+    val z0 = sz - rzH - uzH
+    val x1 = sx + rxH - uxH
+    val y1 = sy + ryH - uyH
+    val z1 = sz + rzH - uzH
+    val x2 = sx + rxH + uxH
+    val y2 = sy + ryH + uyH
+    val z2 = sz + rzH + uzH
+    val x3 = sx - rxH + uxH
+    val y3 = sy - ryH + uyH
+    val z3 = sz - rzH + uzH
+
+    if (outBounds != null) {
+        expandParticleBounds(outBounds, x0, y0, z0)
+        expandParticleBounds(outBounds, x1, y1, z1)
+        expandParticleBounds(outBounds, x2, y2, z2)
+        expandParticleBounds(outBounds, x3, y3, z3)
+    }
+
+    // Bottom-left (-1, -1, 0, 0)
+    outData.putFloat(x0).putFloat(y0).putFloat(z0)
+        .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+        .putFloat(0f).putFloat(0f)
+    // Bottom-right (+1, -1, 1, 0)
+    outData.putFloat(x1).putFloat(y1).putFloat(z1)
+        .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+        .putFloat(1f).putFloat(0f)
+    // Top-right (+1, +1, 1, 1)
+    outData.putFloat(x2).putFloat(y2).putFloat(z2)
+        .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+        .putFloat(1f).putFloat(1f)
+    // Top-left (-1, +1, 0, 1)
+    outData.putFloat(x3).putFloat(y3).putFloat(z3)
+        .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
+        .putFloat(0f).putFloat(1f)
+}
+
+/**
  * Packs visible camera-facing particle quads and connected ribbon quad segments from a packed
  * [ParticleSpriteBuffer] into [outData] using Filament's vertex layout (`FLOAT3 position +
  * HALF4 linear HDR color + FLOAT2 uv`), clamping runaway sizes and softly fading particles near
  * the camera lens.
+ *
+ * When [sortBackToFront] is `true`, visible non-ribbon billboard sprites are sorted in descending
+ * squared camera-distance order (farthest first) using [sortIndicesScratch] and [sortDistSqScratch]
+ * while connected ribbon chains preserve contiguous node ordering. When [outBounds] (length >= 6)
+ * is provided, receives tight world-space `[minX, minY, minZ, maxX, maxY, maxZ]` of all written
+ * quad vertices (or all zeros when no quads are written).
  *
  * @return Number of visible particle quads written into [outData].
  */
@@ -452,12 +637,52 @@ internal fun packFilamentParticleBatch(
     irradianceG: Float = 1f,
     irradianceB: Float = 1f,
     basisScratch: FloatArray = FloatArray(6),
+    sortBackToFront: Boolean = false,
+    sortIndicesScratch: IntArray? = null,
+    sortDistSqScratch: FloatArray? = null,
+    outBounds: FloatArray? = null,
 ): Int {
     outData.clear()
-    var written = 0
+    val bounds = if (outBounds != null && outBounds.size >= 6) outBounds else null
+    if (bounds != null) {
+        bounds[0] = Float.POSITIVE_INFINITY
+        bounds[1] = Float.POSITIVE_INFINITY
+        bounds[2] = Float.POSITIVE_INFINITY
+        bounds[3] = Float.NEGATIVE_INFINITY
+        bounds[4] = Float.NEGATIVE_INFINITY
+        bounds[5] = Float.NEGATIVE_INFINITY
+    }
     val count = sprites.size
+    if (capacity <= 0 || count <= 0) {
+        if (bounds != null) {
+            for (k in 0..5) bounds[k] = 0f
+        }
+        outData.flip()
+        return 0
+    }
+
+    var written = 0
     var activeRibbonStart = -1
     var activeRibbonSegments = 0
+    var cachedRibbonEndIndex = -1
+    var cachedEndRHalf: Short = 0
+    var cachedEndGHalf: Short = 0
+    var cachedEndBHalf: Short = 0
+    var cachedEndAHalf: Short = 0
+
+    var sortIndices: IntArray? = null
+    var sortDistSq: FloatArray? = null
+    var maxSortable = 0
+    var billboardCount = 0
+    if (sortBackToFront) {
+        val fallbackSize = minOf(count, capacity)
+        val indices = sortIndicesScratch ?: IntArray(fallbackSize)
+        val dists = sortDistSqScratch ?: FloatArray(fallbackSize)
+        sortIndices = indices
+        sortDistSq = dists
+        maxSortable = minOf(indices.size, dists.size)
+    }
+
     for (i in 0 until count) {
         if (written >= capacity) break
         val flags = sprites.flags(i)
@@ -465,8 +690,12 @@ internal fun packFilamentParticleBatch(
             if (activeRibbonStart < 0 || ParticleSpriteBuffer.isRibbonStartFlag(flags)) {
                 activeRibbonStart = i
                 activeRibbonSegments = countRibbonChainSegments(sprites, i)
+                cachedRibbonEndIndex = -1
             }
-            if (!isRibbonSegmentStart(sprites, i)) continue
+            if (!isRibbonSegmentStart(sprites, i)) {
+                cachedRibbonEndIndex = -1
+                continue
+            }
             val j = i + 1
             val sx0 = sprites.x(i)
             val sy0 = sprites.y(i)
@@ -485,7 +714,10 @@ internal fun packFilamentParticleBatch(
             val nearFade1 = FilamentRenderPolicy.particleNearCameraAlphaFactor(sqrt(d1x * d1x + d1y * d1y + d1z * d1z))
             val alpha0 = sprites.a(i).coerceIn(0f, 1f) * nearFade0
             val alpha1 = sprites.a(j).coerceIn(0f, 1f) * nearFade1
-            if (alpha0 <= 0.004f && alpha1 <= 0.004f) continue
+            if (alpha0 <= 0.004f && alpha1 <= 0.004f) {
+                cachedRibbonEndIndex = -1
+                continue
+            }
 
             val hw0 = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(i)) * 0.5f
             val hw1 = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(j)) * 0.5f
@@ -498,38 +730,74 @@ internal fun packFilamentParticleBatch(
             val side1y = basisScratch[4] * hw1
             val side1z = basisScratch[5] * hw1
 
-            val emissive0 = ParticleSpriteBuffer.isEmissiveFlag(flags)
+            val r0Half: Short
+            val g0Half: Short
+            val b0Half: Short
+            val a0Half: Short
+            if (cachedRibbonEndIndex == i) {
+                r0Half = cachedEndRHalf
+                g0Half = cachedEndGHalf
+                b0Half = cachedEndBHalf
+                a0Half = cachedEndAHalf
+            } else {
+                val emissive0 = ParticleSpriteBuffer.isEmissiveFlag(flags)
+                val glow0 = sprites.glow(i)
+                r0Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive0, irradianceR, glow0))
+                g0Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive0, irradianceG, glow0))
+                b0Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive0, irradianceB, glow0))
+                a0Half = floatToHalfBits(alpha0)
+            }
             val emissive1 = ParticleSpriteBuffer.isEmissiveFlag(sprites.flags(j))
-            val glow0 = sprites.glow(i)
             val glow1 = sprites.glow(j)
-            val r0Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive0, irradianceR, glow0))
-            val g0Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive0, irradianceG, glow0))
-            val b0Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive0, irradianceB, glow0))
-            val a0Half = floatToHalfBits(alpha0)
             val r1Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(j), emissive1, irradianceR, glow1))
             val g1Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(j), emissive1, irradianceG, glow1))
             val b1Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(j), emissive1, irradianceB, glow1))
             val a1Half = floatToHalfBits(alpha1)
+            cachedRibbonEndIndex = j
+            cachedEndRHalf = r1Half
+            cachedEndGHalf = g1Half
+            cachedEndBHalf = b1Half
+            cachedEndAHalf = a1Half
 
             val segIndex = i - activeRibbonStart
             val invSegs = 1f / activeRibbonSegments.coerceAtLeast(1).toFloat()
             val v0 = segIndex * invSegs
             val v1 = (segIndex + 1) * invSegs
 
+            val x0 = sx0 - side0x
+            val y0 = sy0 - side0y
+            val z0 = sz0 - side0z
+            val x1 = sx0 + side0x
+            val y1 = sy0 + side0y
+            val z1 = sz0 + side0z
+            val x2 = sx1 + side1x
+            val y2 = sy1 + side1y
+            val z2 = sz1 + side1z
+            val x3 = sx1 - side1x
+            val y3 = sy1 - side1y
+            val z3 = sz1 - side1z
+
+            if (bounds != null) {
+                expandParticleBounds(bounds, x0, y0, z0)
+                expandParticleBounds(bounds, x1, y1, z1)
+                expandParticleBounds(bounds, x2, y2, z2)
+                expandParticleBounds(bounds, x3, y3, z3)
+            }
+
             // Start-left (0, v0)
-            outData.putFloat(sx0 - side0x).putFloat(sy0 - side0y).putFloat(sz0 - side0z)
+            outData.putFloat(x0).putFloat(y0).putFloat(z0)
                 .putShort(r0Half).putShort(g0Half).putShort(b0Half).putShort(a0Half)
                 .putFloat(0f).putFloat(v0)
             // Start-right (1, v0)
-            outData.putFloat(sx0 + side0x).putFloat(sy0 + side0y).putFloat(sz0 + side0z)
+            outData.putFloat(x1).putFloat(y1).putFloat(z1)
                 .putShort(r0Half).putShort(g0Half).putShort(b0Half).putShort(a0Half)
                 .putFloat(1f).putFloat(v0)
             // End-right (1, v1)
-            outData.putFloat(sx1 + side1x).putFloat(sy1 + side1y).putFloat(sz1 + side1z)
+            outData.putFloat(x2).putFloat(y2).putFloat(z2)
                 .putShort(r1Half).putShort(g1Half).putShort(b1Half).putShort(a1Half)
                 .putFloat(1f).putFloat(v1)
             // End-left (0, v1)
-            outData.putFloat(sx1 - side1x).putFloat(sy1 - side1y).putFloat(sz1 - side1z)
+            outData.putFloat(x3).putFloat(y3).putFloat(z3)
                 .putShort(r1Half).putShort(g1Half).putShort(b1Half).putShort(a1Half)
                 .putFloat(0f).putFloat(v1)
             written++
@@ -537,6 +805,7 @@ internal fun packFilamentParticleBatch(
         }
         activeRibbonStart = -1
         activeRibbonSegments = 0
+        cachedRibbonEndIndex = -1
 
         val sx = sprites.x(i)
         val sy = sprites.y(i)
@@ -544,58 +813,87 @@ internal fun packFilamentParticleBatch(
         val dx = sx - camX
         val dy = sy - camY
         val dz = sz - camZ
-        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        val distSq = dx * dx + dy * dy + dz * dz
+        val dist = sqrt(distSq)
         val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(dist)
         val effectiveAlpha = (sprites.a(i).coerceIn(0f, 1f) * nearFade)
         if (effectiveAlpha <= 0.004f) continue
 
-        val hx = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(i)) * 0.5f
-        val hy = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeY(i)) * 0.5f
-        val emissive = ParticleSpriteBuffer.isEmissiveFlag(flags)
-        val followVelocity = ParticleSpriteBuffer.isFollowVelocityFlag(flags)
-        val glow = sprites.glow(i)
-        val rHalf = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive, irradianceR, glow))
-        val gHalf = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive, irradianceG, glow))
-        val bHalf = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive, irradianceB, glow))
-        val aHalf = floatToHalfBits(effectiveAlpha)
+        if (sortBackToFront) {
+            if (billboardCount < maxSortable) {
+                sortIndices!![billboardCount] = i
+                sortDistSq!![billboardCount] = if (distSq.isFinite()) distSq else Float.MAX_VALUE
+                billboardCount++
+            }
+            continue
+        }
 
-        resolveParticleBillboardBasis(
-            followVelocity = followVelocity,
-            vx = sprites.vx(i),
-            vy = sprites.vy(i),
-            vz = sprites.vz(i),
+        emitBillboardQuad(
+            sprites = sprites,
+            spriteIndex = i,
+            effectiveAlpha = effectiveAlpha,
+            outData = outData,
             rx = rx,
             ry = ry,
             rz = rz,
             ux = ux,
             uy = uy,
             uz = uz,
-            outBasis = basisScratch,
+            irradianceR = irradianceR,
+            irradianceG = irradianceG,
+            irradianceB = irradianceB,
+            basisScratch = basisScratch,
+            outBounds = bounds,
         )
-        val rxH = basisScratch[0] * hx
-        val ryH = basisScratch[1] * hx
-        val rzH = basisScratch[2] * hx
-        val uxH = basisScratch[3] * hy
-        val uyH = basisScratch[4] * hy
-        val uzH = basisScratch[5] * hy
-        // Bottom-left (-1, -1, 0, 0)
-        outData.putFloat(sx - rxH - uxH).putFloat(sy - ryH - uyH).putFloat(sz - rzH - uzH)
-            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-            .putFloat(0f).putFloat(0f)
-        // Bottom-right (+1, -1, 1, 0)
-        outData.putFloat(sx + rxH - uxH).putFloat(sy + ryH - uyH).putFloat(sz + rzH - uzH)
-            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-            .putFloat(1f).putFloat(0f)
-        // Top-right (+1, +1, 1, 1)
-        outData.putFloat(sx + rxH + uxH).putFloat(sy + ryH + uyH).putFloat(sz + rzH + uzH)
-            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-            .putFloat(1f).putFloat(1f)
-        // Top-left (-1, +1, 0, 1)
-        outData.putFloat(sx - rxH + uxH).putFloat(sy - ryH + uyH).putFloat(sz - rzH + uzH)
-            .putShort(rHalf).putShort(gHalf).putShort(bHalf).putShort(aHalf)
-            .putFloat(0f).putFloat(1f)
         written++
     }
+
+    if (sortBackToFront && billboardCount > 0 && written < capacity) {
+        val indices = sortIndices!!
+        val dists = sortDistSq!!
+        sortBillboardSpritesBackToFront(indices, dists, billboardCount)
+        val remaining = capacity - written
+        val toEmit = minOf(billboardCount, remaining)
+        for (k in 0 until toEmit) {
+            val spriteIdx = indices[k]
+            val dSq = dists[k]
+            val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(sqrt(dSq))
+            val effectiveAlpha = sprites.a(spriteIdx).coerceIn(0f, 1f) * nearFade
+            emitBillboardQuad(
+                sprites = sprites,
+                spriteIndex = spriteIdx,
+                effectiveAlpha = effectiveAlpha,
+                outData = outData,
+                rx = rx,
+                ry = ry,
+                rz = rz,
+                ux = ux,
+                uy = uy,
+                uz = uz,
+                irradianceR = irradianceR,
+                irradianceG = irradianceG,
+                irradianceB = irradianceB,
+                basisScratch = basisScratch,
+                outBounds = bounds,
+            )
+            written++
+        }
+    }
+
+    if (bounds != null &&
+        (
+            written == 0 ||
+                !bounds[0].isFinite() ||
+                !bounds[1].isFinite() ||
+                !bounds[2].isFinite() ||
+                !bounds[3].isFinite() ||
+                !bounds[4].isFinite() ||
+                !bounds[5].isFinite()
+            )
+    ) {
+        for (k in 0..5) bounds[k] = 0f
+    }
+
     outData.flip()
     return written
 }
@@ -609,6 +907,7 @@ class ParticleBatch(
     private val scene: Scene,
     material: MaterialInstance,
     private val capacity: Int = DEFAULT_CAPACITY,
+    val blendPreset: FilamentParticleBlendPreset = FilamentParticleBlendPreset.TRANSPARENT,
 ) {
     private val stride = VERTEX_STRIDE_BYTES // position (12) + linear HDR HALF4 color (8) + uv (8)
     private val vb: VertexBuffer
@@ -616,7 +915,13 @@ class ParticleBatch(
     private val entity: Int
     private val dataRing: DirectVertexBufferRing
     private val quadBasis = FloatArray(6)
+    private val sortIndices = IntArray(capacity.coerceAtLeast(0))
+    private val sortDistSq = FloatArray(capacity.coerceAtLeast(0))
+    private val batchBoundsMinMax = FloatArray(6)
+    private val batchBoundsBox = Box()
     private val rm get() = engine.renderableManager
+
+    val sortBackToFront: Boolean = blendPreset.requiresBackToFrontSort
 
     var activeQuadCount: Int = 0
         private set
@@ -624,10 +929,18 @@ class ParticleBatch(
     val activeDrawCalls: Int get() = if (activeQuadCount > 0) 1 else 0
     val activeTriangleCount: Int get() = activeQuadCount * 2
 
+    /** Resident GPU vertex and index buffer bytes owned by this batch (excluding CPU staging ring). */
+    @Volatile
+    var estimatedGpuBytes: Long = 0L
+        private set
+
+    val estimatedGeometryBytes: Long get() = estimatedGpuBytes
+
     init {
         require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
             "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"
         }
+        estimatedGpuBytes = estimatedGpuBytes(capacity)
         vb = VertexBuffer.Builder().bufferCount(1).vertexCount(capacity * VERTICES_PER_QUAD)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
             .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.HALF4, 12, stride)
@@ -701,15 +1014,26 @@ class ParticleBatch(
             irradianceG = irradianceG,
             irradianceB = irradianceB,
             basisScratch = quadBasis,
+            sortBackToFront = sortBackToFront,
+            sortIndicesScratch = sortIndices,
+            sortDistSqScratch = sortDistSq,
+            outBounds = batchBoundsMinMax,
         )
-        if (written > 0) vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
+        val ri = rm.getInstance(entity)
+        if (written > 0) {
+            vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
+            if (applyParticleBatchBoundsToBox(batchBoundsMinMax, batchBoundsBox)) {
+                rm.setAxisAlignedBoundingBox(ri, batchBoundsBox)
+            }
+        }
         activeQuadCount = written
-        rm.setGeometryAt(rm.getInstance(entity), 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, written * 6)
+        rm.setGeometryAt(ri, 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, written * 6)
         return written
     }
 
     fun destroy() {
         activeQuadCount = 0
+        estimatedGpuBytes = 0L
         dataRing.release()
         scene.remove(entity)
         engine.destroyEntity(entity)
@@ -726,6 +1050,12 @@ class ParticleBatch(
         const val VERTICES_PER_QUAD: Int = 4
         const val INDICES_PER_QUAD: Int = 6
         const val INDEX_BYTES: Int = 2
+
+        /** Pure-Kotlin GPU vertex + index buffer byte estimate for a [ParticleBatch] of [capacity] quads. */
+        fun estimatedGpuBytes(capacity: Int): Long {
+            val safeCapacity = capacity.coerceAtLeast(0).toLong()
+            return safeCapacity * (VERTICES_PER_QUAD * VERTEX_STRIDE_BYTES + INDICES_PER_QUAD * INDEX_BYTES).toLong()
+        }
         const val MAX_UNSIGNED_SHORT_QUADS: Int = 65_535 / VERTICES_PER_QUAD
         const val PARTICLE_GLOW_BLOOM_GAIN: Float = 2.5f
         const val MIN_NON_EMISSIVE_IRRADIANCE: Float = 0.08f

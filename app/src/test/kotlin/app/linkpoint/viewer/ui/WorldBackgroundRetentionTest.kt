@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.Prefs
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -143,11 +144,7 @@ private class BackgroundRetentionSharedPreferences : SharedPreferences {
 }
 
 class WorldBackgroundRetentionTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun `keepWorldSceneInBackground defaults to true and persists updates`() {
@@ -165,27 +162,26 @@ class WorldBackgroundRetentionTest {
 
     @Test
     fun `root keeps WorldScreen warm in background via movableContentOf and pauses cleanly on hidden tabs`() {
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val worldSrc =
-            listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt",
-            ).joinToString("\n") { resolveAppFile(it).readText() }
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val graphicsSrc =
             resolveAppFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
             ).readText()
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
-        assertTrue(Regex("""val worldViewport\s*=\s*remember\(host\)""").containsMatchIn(rootSrc))
-        assertTrue(rootSrc.contains("movableContentOf"))
+        assertTrue(
+            "The real viewport must be remembered by host and optional test override, not destination",
+            Regex("""val worldViewport\s*=\s*remember\(host,\s*worldViewportOverride\)\s*\{\s*movableContentOf""")
+                .containsMatchIn(rootSrc),
+        )
         assertTrue(rootSrc.contains("if (currentDestination != NavDestination.WORLD && mountWorldViewport)"))
         assertTrue(rootSrc.contains("worldViewport(false, false, toggleZen)"))
 
         assertTrue(worldSrc.contains("isActive: Boolean = true"))
         assertTrue(worldSrc.contains("if (isActive) View.VISIBLE else View.GONE"))
-        assertTrue(worldSrc.contains("BackHandler(enabled = isActive &&"))
+        assertTrue(worldSrc.contains("PredictiveBackHandler(enabled = isActive &&"))
         assertTrue(
             worldSrc.contains("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)"),
         )

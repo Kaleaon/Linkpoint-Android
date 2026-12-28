@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -207,16 +208,27 @@ class VipFriendDirectReplyAndDndUiRobolectricTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            composeRule.onAllNodesWithTag("sound_notif_vip_friend_im_dnd_required")
+            composeRule.onAllNodesWithTag("sound_notif_vip_dnd_status")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        val requiredBanner = composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required")
-        val openSettingsButton = composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_open_settings")
-        val _ = requiredBanner.performScrollTo()
-        val _ = requiredBanner.assertIsDisplayed()
+        val statusNode = composeRule.onNodeWithTag("sound_notif_vip_dnd_status")
+        val openSettingsButton = composeRule.onNodeWithTag("sound_notif_vip_dnd_settings_button")
+        val _ = statusNode.performScrollTo()
+        val _ = statusNode.assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = statusNode.assertTextContains("Off", substring = true)
+                true
+            }.getOrDefault(false)
+        }
         val _ = openSettingsButton.performScrollTo()
         val _ = openSettingsButton.assertIsDisplayed()
         assertTrue(openSettingsButton.getUnclippedBoundsInRoot().height >= 48.dp)
+
+        // Duplicate VipDndOverrideStatusBanner must not render alongside VipDndOverrideStatusSection.
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_open_settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_active").assertDoesNotExist()
 
         // Tapping the one-tap button launches Android channel settings for vip_friend_im_v1.
         val _ = openSettingsButton.performClick()
@@ -238,10 +250,15 @@ class VipFriendDirectReplyAndDndUiRobolectricTest {
             owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            composeRule.onAllNodesWithTag("sound_notif_vip_friend_im_dnd_active")
-                .fetchSemanticsNodes().isNotEmpty()
+            runCatching {
+                val _ = statusNode.assertTextContains("Enabled", substring = true)
+                true
+            }.getOrDefault(false)
         }
-        val _ = composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_active").assertIsDisplayed()
+        val _ = statusNode.assertIsDisplayed()
+        openSettingsButton.assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_required").assertDoesNotExist()
+        composeRule.onNodeWithTag("sound_notif_vip_friend_im_dnd_active").assertDoesNotExist()
     }
 
     @Test

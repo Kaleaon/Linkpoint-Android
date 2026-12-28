@@ -11,6 +11,7 @@ package app.linkpoint.core.scene
 class LightSyncGate {
     private var synced = false
     private var lastSceneVersion = Long.MIN_VALUE
+    private var lastDynamicLightRevision = Long.MIN_VALUE
     private var lastCamX = Float.NaN
     private var lastCamY = Float.NaN
     private var lastCamZ = Float.NaN
@@ -22,8 +23,15 @@ class LightSyncGate {
     private var lastAllowProjectorPrefetch = false
     private var lastEffectiveSpotShadowDetail = -1
     private var lastSpotShadowMapSize = -1
+    private var lastMaxPointShadows = -1
+    private var lastPointShadowMapSize = -1
     private var lastEffectiveBatterySaver = false
     private var lastGpuOverloaded = false
+    private var lastThermalThrottling = false
+    private var lastFovYDegrees = Float.NaN
+    private var lastAspect = Float.NaN
+    private var lastStereoPreviewActive = false
+    private var lastCubemapCaptureActive = false
 
     /** True when the last sync observed at least one textured spotlight awaiting texture decode. */
     var hasPendingProjectorTextures: Boolean = false
@@ -49,10 +57,19 @@ class LightSyncGate {
         hasActiveFades: Boolean,
         allowPendingProjectorRetry: Boolean,
         spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+        maxPointShadows: Int = 0,
+        pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
+        thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ): Boolean {
         if (!synced || hasActiveFades) return true
         if (hasPendingProjectorTextures && allowPendingProjectorRetry) return true
         return sceneVersion != lastSceneVersion ||
+            dynamicLightRevision != lastDynamicLightRevision ||
             camX != lastCamX ||
             camY != lastCamY ||
             camZ != lastCamZ ||
@@ -64,8 +81,15 @@ class LightSyncGate {
             allowProjectorPrefetch != lastAllowProjectorPrefetch ||
             effectiveSpotShadowDetail != lastEffectiveSpotShadowDetail ||
             spotShadowMapSize != lastSpotShadowMapSize ||
+            maxPointShadows != lastMaxPointShadows ||
+            pointShadowMapSize != lastPointShadowMapSize ||
             effectiveBatterySaver != lastEffectiveBatterySaver ||
-            gpuOverloaded != lastGpuOverloaded
+            gpuOverloaded != lastGpuOverloaded ||
+            thermalThrottling != lastThermalThrottling ||
+            fovYDegrees != lastFovYDegrees ||
+            aspect != lastAspect ||
+            stereoPreviewActive != lastStereoPreviewActive ||
+            cubemapCaptureActive != lastCubemapCaptureActive
     }
 
     /** Records the inputs from a completed light sync pass. */
@@ -85,9 +109,18 @@ class LightSyncGate {
         gpuOverloaded: Boolean,
         hasPendingProjectorTextures: Boolean,
         spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+        maxPointShadows: Int = 0,
+        pointShadowMapSize: Int = POINT_SHADOW_MAP_SIZE_MIN,
+        thermalThrottling: Boolean = false,
+        dynamicLightRevision: Long = 0L,
+        fovYDegrees: Float = 60f,
+        aspect: Float = 1f,
+        stereoPreviewActive: Boolean = false,
+        cubemapCaptureActive: Boolean = false,
     ) {
         synced = true
         lastSceneVersion = sceneVersion
+        lastDynamicLightRevision = dynamicLightRevision
         lastCamX = camX
         lastCamY = camY
         lastCamZ = camZ
@@ -99,8 +132,15 @@ class LightSyncGate {
         lastAllowProjectorPrefetch = allowProjectorPrefetch
         lastEffectiveSpotShadowDetail = effectiveSpotShadowDetail
         lastSpotShadowMapSize = spotShadowMapSize
+        lastMaxPointShadows = maxPointShadows
+        lastPointShadowMapSize = pointShadowMapSize
         lastEffectiveBatterySaver = effectiveBatterySaver
         lastGpuOverloaded = gpuOverloaded
+        lastThermalThrottling = thermalThrottling
+        lastFovYDegrees = fovYDegrees
+        lastAspect = aspect
+        lastStereoPreviewActive = stereoPreviewActive
+        lastCubemapCaptureActive = cubemapCaptureActive
         this.hasPendingProjectorTextures = hasPendingProjectorTextures
     }
 

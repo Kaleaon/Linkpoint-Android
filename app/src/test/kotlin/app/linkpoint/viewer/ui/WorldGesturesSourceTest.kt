@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Guardrails for the in-world Gestures entry in the 3D view: a single theme-matched chip in
@@ -12,29 +12,29 @@ import java.io.File
  */
 class WorldGesturesSourceTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun worldScreenHasThemedGesturesChipOpeningQuickPlaySheet() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val sheet = readAppSource(
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt",
-        )
+        // Routing was extracted from WorldScreen: the chip lives in
+        // WorldToolsMenuSheet, the sheet host in WorldOverlaySheetHost.
+        val toolsMenu = loadPackage("app", "app.linkpoint.viewer.ui")
+        val overlayHost = loadPackage("app", "app.linkpoint.viewer.ui")
+        val sheet = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // Routing contract only; row behaviour, the manager link, and localized
         // labels are covered behaviourally by WorldGesturesSheetComposeRobolectricTest.
         assertTrue(
             "Gestures chip must open the in-world quick-play sheet tool",
-            world.contains("onSelectTool(ActiveWorldTool.GESTURES)"),
+            toolsMenu.contains("onSelectTool(ActiveWorldTool.GESTURES)"),
+        )
+        assertTrue(
+            "Overlay host must render WorldGesturesSheet for the GESTURES tool",
+            "ActiveWorldTool.GESTURES -> WorldGesturesSheet(" in overlayHost,
         )
         assertTrue(
             "Sheet must link through to the canonical MoreScreen GESTURES destination",
-            world.contains("onOpenMoreDestination(\"GESTURES\")"),
+            overlayHost.contains("onOpenMoreDestination(\"GESTURES\")"),
         )
         assertTrue(
             "Sheet must expose the localized manager link",
@@ -44,9 +44,7 @@ class WorldGesturesSourceTest {
 
     @Test
     fun themedChromeCoversEveryNavChromeStyle() {
-        val chrome = readAppSource(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-        )
+        val chrome = loadPackage("app", "app.linkpoint.viewer.ui.components")
         // ThemedHudChip + ThemedToolPanel are the theming contract for the Gestures button
         // and sheet: each of the 8 layout styles must be handled explicitly.
         for (style in listOf(

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -262,4 +263,63 @@ class StaticCandidateCacheBenchmarkTest {
         assertEquals(0, optimizedTransforms)
         assertTrue("Expected optimized path to be faster than baseline", optimizedAvgNs < baselineAvgNs)
     }
+}
+
+private data class PreparedStaticCandidateFaceSummary(
+    val matSig: Int,
+    val shaderPaths: Array<String>,
+    val referencedTextures: Set<UUID>,
+    val eligibleForStaticInstancing: Boolean,
+)
+
+private fun prepareStaticCandidateFaceSummary(
+    obj: SimObject,
+    faceCount: Int,
+    allowSecondaryMaps: Boolean,
+): PreparedStaticCandidateFaceSummary {
+    val shaderPaths = Array(faceCount) { "prim_lit" }
+    val referencedTextures = HashSet<UUID>(faceCount)
+    var matSig = faceCount
+    val te = obj.textures
+    for (faceIdx in 0 until faceCount) {
+        val app = te?.face(faceIdx)
+        val faceTexId = if (app?.hasTexture == true) app.textureId else null
+        val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(faceTexId, hasOwnerAvatar = false)
+        val faceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
+        val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
+            hud = false,
+            isInvisibleTexture = resolvedBase.isInvisible,
+            alpha = faceAlpha,
+            isBom = resolvedBase.isBom,
+            pbrAlphaMode = null,
+            textureFullyTransparent = false,
+            legacyAlphaMode = null,
+        )
+        val shaderLabel = if (staticHidden) {
+            "hidden"
+        } else {
+            val effectiveId = resolvedBase.textureId
+            if (effectiveId != null) {
+                val _ = referencedTextures.add(effectiveId)
+                matSig = matSig * 31 + effectiveId.hashCode()
+            }
+            if (allowSecondaryMaps) {
+                val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+                val secondaryId = AvatarAppearanceResolver.resolveSecondaryTexture(legacyId, hasOwnerAvatar = false)
+                if (secondaryId != null) {
+                    val _ = referencedTextures.add(secondaryId)
+                    matSig = matSig * 31 + secondaryId.hashCode()
+                }
+            }
+            if (app?.fullbright == true) "prim_unlit" else "prim_lit"
+        }
+        shaderPaths[faceIdx] = shaderLabel
+        matSig = matSig * 31 + shaderLabel.hashCode()
+    }
+    return PreparedStaticCandidateFaceSummary(
+        matSig = matSig,
+        shaderPaths = shaderPaths,
+        referencedTextures = referencedTextures,
+        eligibleForStaticInstancing = StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths),
+    )
 }

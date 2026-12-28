@@ -7,12 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
@@ -23,19 +28,24 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -44,26 +54,73 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
+import app.linkpoint.viewer.world.ViewportHoverTarget
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+import java.util.UUID
+import kotlin.math.PI
+
+object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "MacAquaVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpMacAquaGelControlsDark",
+        "compactPhone360dpMacAquaGelControlsHighContrastDark",
+        "compactPhone360dpMacAquaGelControlsHighContrastLight",
+        "compactPhone360dpMacAquaGelControlsLight",
+        "compactPhone360dpMacAquaLoginDark",
+        "compactPhone360dpMacAquaLoginLight",
+        "compactPhone360dpMacAquaMoreScreenDark",
+        "compactPhone360dpMacAquaMoreScreenLight",
+        "compactPhone360dpMacAquaReducedEffectsDark",
+        "compactPhone360dpMacAquaReducedEffectsDialogDark",
+        "compactPhone360dpMacAquaReducedEffectsDialogLight",
+        "compactPhone360dpMacAquaReducedEffectsLight",
+        "compactPhone360dpMacAquaShellDark",
+        "compactPhone360dpMacAquaShellFontScale150Light",
+        "compactPhone360dpMacAquaShellLight",
+        "desktop1440dpMacAquaMenuBarViewDropdownDark",
+        "desktop1440dpMacAquaMenuBarViewDropdownLight",
+        "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersDark",
+        "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight",
+        "desktop1440dpMacAquaWorkspaceWithShadedFloaterDark",
+        "desktop1440dpMacAquaWorkspaceWithShadedFloaterLight",
+        "tablet1024dpMacAquaHudAndChatDark",
+        "tablet1024dpMacAquaHudAndChatLight",
+        "tablet1024dpMacAquaPorcelainOverlaysDark",
+        "tablet1024dpMacAquaPorcelainOverlaysLight",
+        "tablet1024dpMacAquaShellWideDark",
+        "tablet1024dpMacAquaShellWideLight",
+        "tablet1024dpMacAquaWorldOverlaysDark",
+        "tablet1024dpMacAquaWorldOverlaysLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Mac OS X Aqua ([LayoutPacks.MAC_AQUA])
@@ -97,6 +154,9 @@ class MacAquaVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first { !it.light } }
@@ -132,7 +192,26 @@ class MacAquaVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
+    }
+
+    private fun captureDialogOrRootSnapshot(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 300L,
+    ) {
+        advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
+        val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     private fun seedDeterministicHost(
@@ -150,6 +229,7 @@ class MacAquaVisualSnapshotTest {
     private fun seedCanonicalDesktopFloaters(
         desktopHost: ViewerHost,
         palette: PaletteDef = aquaPinstripePalette,
+        shadeRadar: Boolean = false,
     ) {
         seedDeterministicHost(desktopHost, palette = palette)
         desktopHost.updateLayoutViewport(1440, 828)
@@ -161,6 +241,9 @@ class MacAquaVisualSnapshotTest {
         desktopHost.floatLayoutPanel("friends", LpRect(xDp = 16, yDp = 16, widthDp = 340, heightDp = 380))
         desktopHost.floatLayoutPanel("chat", LpRect(xDp = 16, yDp = 420, widthDp = 460, heightDp = 320))
         desktopHost.floatLayoutPanel("radar", LpRect(xDp = 520, yDp = 16, widthDp = 340, heightDp = 340))
+        if (shadeRadar && "radar" !in desktopHost.shadedLayoutPanels.value) {
+            desktopHost.toggleLayoutPanelShaded("radar")
+        }
         desktopHost.floatLayoutPanel("inventory", LpRect(xDp = 1056, yDp = 16, widthDp = 346, heightDp = 400))
         desktopHost.floatLayoutPanel("diagnostics", LpRect(xDp = 1056, yDp = 432, widthDp = 346, heightDp = 360))
         desktopHost.minimiseLayoutPanel("diagnostics")
@@ -236,6 +319,7 @@ class MacAquaVisualSnapshotTest {
         palette: PaletteDef = aquaPinstripePalette,
         fontScale: Float = 1.0f,
         glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -245,7 +329,11 @@ class MacAquaVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalGlassEffectsEnabled provides glassEffectsEnabled,
         ) {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.MAC_AQUA,
+                highContrastOverride = highContrastOverride,
+            ) {
                 content()
             }
         }
@@ -258,6 +346,7 @@ class MacAquaVisualSnapshotTest {
         palette: PaletteDef = aquaPinstripePalette,
         fontScale: Float = 1.0f,
         glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         selectedDestination: NavDestination = NavDestination.CHAT,
         title: String = "Local Chat",
         subtitle: String = "Welcome Island · 128,128",
@@ -267,6 +356,7 @@ class MacAquaVisualSnapshotTest {
             palette = palette,
             fontScale = fontScale,
             glassEffectsEnabled = glassEffectsEnabled,
+            highContrastOverride = highContrastOverride,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -443,6 +533,658 @@ class MacAquaVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaShellWideDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaShellFixture(
+                host = host,
+                isWide = true,
+                palette = darkPalette,
+                selectedDestination = NavDestination.WORLD,
+                title = "Welcome Island",
+                subtitle = "Welcome Island · 128,128",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Aqua Wide Workspace",
+                        subtitle = "Sidebar Rail · Dark Baseline",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Active Avatars: 14 · Parcel Audio: Connected · Balance: L$1,250",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Dark palette baseline with wide Aqua navigation rail.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ThemedHudSurface(
+                        showTopStrip = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "REGION TELEMETRY",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Camera: Orbit · Fly: Off · Voice: Ready",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Composable
+    private fun MacAquaGelControlsContent() {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = "Mac Aqua Gel Controls",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            ThemedToolPanel(
+                title = "Switches, Checkboxes & Radios",
+                subtitle = "Enabled vs Disabled",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkinSwitchIndicator(checked = true, enabled = true)
+                    SkinSwitchIndicator(checked = false, enabled = true)
+                    SkinSwitchIndicator(checked = true, enabled = false)
+                    SkinSwitchIndicator(checked = false, enabled = false)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkinCheckboxIndicator(checked = true, enabled = true)
+                    SkinCheckboxIndicator(checked = false, enabled = true)
+                    SkinCheckboxIndicator(checked = true, enabled = false)
+                    SkinCheckboxIndicator(checked = false, enabled = false)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkinRadioIndicator(selected = true, enabled = true)
+                    SkinRadioIndicator(selected = false, enabled = true)
+                    SkinRadioIndicator(selected = true, enabled = false)
+                    SkinRadioIndicator(selected = false, enabled = false)
+                }
+            }
+            ThemedToolPanel(
+                title = "Aqua Gel Sliders",
+                subtitle = "Enabled (65%) & Disabled (35%)",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SkinSlider(
+                    value = 0.65f,
+                    onValueChange = {},
+                    enabled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SkinSlider(
+                    value = 0.35f,
+                    onValueChange = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            ThemedToolPanel(
+                title = "HUD Chips",
+                subtitle = "Active / Inactive · Enabled / Disabled",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Active On",
+                        active = true,
+                        enabled = true,
+                        onClick = {},
+                    )
+                    ThemedHudChip(
+                        label = "Idle On",
+                        active = false,
+                        enabled = true,
+                        onClick = {},
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Active Off",
+                        active = true,
+                        enabled = false,
+                        onClick = {},
+                    )
+                    ThemedHudChip(
+                        label = "Idle Off",
+                        active = false,
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MacAquaHudAndChatContent(host: ViewerHost) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                )
+                ThemedHudSurface(
+                    showTopStrip = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "MAC AQUA HUD SURFACE",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Camera: Orbit · Altitude: 25m · Region: Welcome Island",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                ThemedToolPanel(
+                    title = "Aqua Tool Panel",
+                    subtitle = "Welcome Island · 128, 128 · 45.0 FPS",
+                    onClose = {},
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Porcelain tool panel body with Aqua pinstripe header and traffic lights.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            WorldChatBar(
+                host = host,
+                focusRequester = remember { FocusRequester() },
+                onOpenFullChat = {},
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            )
+        }
+    }
+
+    @Composable
+    private fun MacAquaReducedEffectsShellContent(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        MacAquaShellFixture(
+            host = host,
+            isWide = false,
+            palette = palette,
+            glassEffectsEnabled = false,
+            selectedDestination = NavDestination.WORLD,
+            title = "Reduced Effects",
+            subtitle = "Glass Shaders Disabled",
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTabRow(selectedTabIndex = 0) {
+                    ThemedTab(
+                        selected = true,
+                        onClick = {},
+                        text = { Text("Controls") },
+                    )
+                    ThemedTab(
+                        selected = false,
+                        onClick = {},
+                        text = { Text("Chat") },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                    ) {
+                        Text("Apply")
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text("Reset")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        label = { Text("Local") },
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        selected = false,
+                        label = { Text("Objects") },
+                    )
+                }
+                ThemedHudSurface(
+                    showTopStrip = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedHudChip(
+                            label = "Active",
+                            active = true,
+                            enabled = true,
+                            onClick = {},
+                        )
+                        ThemedHudChip(
+                            label = "Idle",
+                            active = false,
+                            enabled = true,
+                            onClick = {},
+                        )
+                        SkinSwitchIndicator(checked = true, enabled = true)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(144.dp),
+                ) {
+                    FloaterWindowFrame(
+                        panelId = "reduced_effects_floater",
+                        title = "Region Info",
+                        rect = LpRect(xDp = 0, yDp = 0, widthDp = 340, heightDp = 140),
+                        viewport = LpViewport(widthDp = 340, heightDp = 144),
+                        stackIndex = 0,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(
+                            text = "Opaque Mac Aqua floater fallback.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+                ThemedToolPanel(
+                    title = "Fallback Porcelain Panel",
+                    subtitle = "LocalGlassEffectsEnabled = false",
+                    onClose = {},
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Surfaces remain legible without glass shaders.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                WorldChatBar(
+                    host = host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MacAquaReducedEffectsDialogContent(palette: PaletteDef) {
+        MacAquaDeterministicFixture(
+            palette = palette,
+            glassEffectsEnabled = false,
+        ) {
+            ThemedDialog(
+                title = "Reduced Effects Dialog",
+                subtitle = "LocalGlassEffectsEnabled = false",
+                onDismissRequest = {},
+                playTransitionSound = false,
+                dismissButton = {
+                    ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                        Text("Cancel")
+                    }
+                },
+                confirmButton = {
+                    ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                        Text("Confirm")
+                    }
+                },
+            ) {
+                Text(
+                    text = "Dialog chrome and Aqua gel actions stay opaque and legible when glass shaders are disabled.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MacAquaWorldOverlaysContent() {
+        val look = LocalLinkpointLook.current
+        val activeToasts = remember {
+            listOf(
+                NearbyChatToastItem(
+                    entry = ChatEntry(
+                        id = 201L,
+                        timestampMs = 1_700_000_000_000L,
+                        kind = ChatKind.LOCAL,
+                        fromId = null,
+                        fromName = "Alice",
+                        text = "Welcome to Ahern Plaza!",
+                    ),
+                    expiresAtMs = 1_700_000_010_000L,
+                ),
+                NearbyChatToastItem(
+                    entry = ChatEntry(
+                        id = 202L,
+                        timestampMs = 1_700_000_001_000L,
+                        kind = ChatKind.LOCAL,
+                        fromId = null,
+                        fromName = "Bob",
+                        text = "Aqua gel toast stack looks crisp.",
+                    ),
+                    expiresAtMs = 1_700_000_011_000L,
+                ),
+                NearbyChatToastItem(
+                    entry = ChatEntry(
+                        id = 203L,
+                        timestampMs = 1_700_000_002_000L,
+                        kind = ChatKind.LOCAL,
+                        fromId = null,
+                        fromName = "Clara",
+                        text = "Ready to explore the harbour.",
+                    ),
+                    expiresAtMs = 1_700_000_012_000L,
+                ),
+            )
+        }
+        val pieSlices = remember {
+            resolveRadialPieSlices(
+                isAvatar = false,
+                hasTargetId = true,
+                isSelfAvatar = false,
+                hasOwnerProfileId = true,
+                canPerformWorldInventoryActions = true,
+                isMuted = false,
+                touchBlockedByRlva = false,
+                sitBlockedByRlva = false,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(24.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .width(420.dp),
+            ) {
+                NearbyChatOverlayStripForTest(
+                    toasts = activeToasts,
+                    translationStates = emptyMap(),
+                    privacyShieldActive = false,
+                    shape = look.feedShape,
+                    onTapToast = {},
+                )
+            }
+            VirtualTouchJoystick(
+                horizontalMode = JoystickHorizontalMode.TURN,
+                onStateChanged = {},
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 12.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(440.dp),
+            ) {
+                WorldRadialPieMenuContent(
+                    targetName = "Harbour Beacon",
+                    anchorXPx = null,
+                    anchorYPx = null,
+                    slices = pieSlices,
+                    onSelectAction = {},
+                    onMoreActions = {},
+                    onDismiss = {},
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MacAquaPorcelainOverlaysContent() {
+        val hoverFlow = remember {
+            MutableStateFlow<ViewportHoverTarget?>(
+                ViewportHoverTarget(
+                    label = "Aqua Fountain",
+                    screenX = 220f,
+                    screenY = 170f,
+                ),
+            )
+        }
+        val labelsFlow = remember {
+            MutableStateFlow(
+                listOf(
+                    ProjectedWorldLabel(
+                        kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                        localId = 101L,
+                        avatarFullId = UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                        text = "Alice Resident",
+                        secondaryText = "6m",
+                        screenX = 810f,
+                        screenY = 210f,
+                        distanceMeters = 6f,
+                    ),
+                    ProjectedWorldLabel(
+                        kind = ProjectedWorldLabelKind.HOVER_TEXT,
+                        localId = 102L,
+                        text = "Click to inspect fountain",
+                        textColorArgb = 0xFFFFFFFF.toInt(),
+                        screenX = 810f,
+                        screenY = 340f,
+                        distanceMeters = 8f,
+                    ),
+                ),
+            )
+        }
+        val blipsFlow = remember {
+            MutableStateFlow(
+                listOf(
+                    SoundRadarBlip(
+                        id = "voice:1",
+                        kind = SoundRadarBlipKind.VOICE,
+                        azimuthRad = 0f,
+                        elevationRad = (PI / 3.0).toFloat(),
+                        distanceMeters = 6f,
+                        intensity = 0.85f,
+                        label = "Harbour Radio",
+                    ),
+                ),
+            )
+        }
+        val snackbarHostState = remember { SnackbarHostState() }
+        LaunchedEffect(snackbarHostState) {
+            val _ = snackbarHostState.showSnackbar(
+                message = "Landmark saved to Aqua Places",
+                actionLabel = "Undo",
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            SoundRadarOverlay(
+                blipsFlow = blipsFlow,
+                visible = true,
+                hudTopClearance = 80.dp,
+                hudBottomClearance = 140.dp,
+            )
+            ViewportHoverTooltipOverlay(
+                hoveredTargetFlow = hoverFlow,
+                visible = true,
+            )
+            ProjectedWorldLabelOverlay(
+                labelsFlow = labelsFlow,
+                visible = true,
+                allowAvatarNames = true,
+            )
+            LinkpointSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp),
+            )
+        }
+    }
+
+    private fun captureDesktopFloatersSnapshot(
+        palette: PaletteDef,
+        shadeRadar: Boolean = false,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            seedCanonicalDesktopFloaters(
+                desktopHost,
+                palette = palette,
+                shadeRadar = shadeRadar,
+            )
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                MacAquaDesktopWorkspaceFixture(
+                    desktopHost = desktopHost,
+                    palette = palette,
+                )
+            }
+            captureRootSnapshot()
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    private fun captureDesktopMenuBarViewDropdownSnapshot(palette: PaletteDef) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            seedCanonicalDesktopFloaters(desktopHost, palette = palette)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                MacAquaDesktopWorkspaceFixture(
+                    desktopHost = desktopHost,
+                    palette = palette,
+                )
+            }
+            advanceDeterministicFrames(frameCount = 4)
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+            advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
+            val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = configName,
+                configName = configName,
+                targetNode = composeRule.onNode(isPopup()),
+                invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+                interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+            )
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMacAquaLoginLight() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
@@ -458,117 +1200,67 @@ class MacAquaVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaLoginDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                LoginScreen(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMacAquaGelControlsLight() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = "Mac Aqua Gel Controls",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    ThemedToolPanel(
-                        title = "Switches, Checkboxes & Radios",
-                        subtitle = "Enabled vs Disabled",
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SkinSwitchIndicator(checked = true, enabled = true)
-                            SkinSwitchIndicator(checked = false, enabled = true)
-                            SkinSwitchIndicator(checked = true, enabled = false)
-                            SkinSwitchIndicator(checked = false, enabled = false)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SkinCheckboxIndicator(checked = true, enabled = true)
-                            SkinCheckboxIndicator(checked = false, enabled = true)
-                            SkinCheckboxIndicator(checked = true, enabled = false)
-                            SkinCheckboxIndicator(checked = false, enabled = false)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SkinRadioIndicator(selected = true, enabled = true)
-                            SkinRadioIndicator(selected = false, enabled = true)
-                            SkinRadioIndicator(selected = true, enabled = false)
-                            SkinRadioIndicator(selected = false, enabled = false)
-                        }
-                    }
-                    ThemedToolPanel(
-                        title = "Aqua Gel Sliders",
-                        subtitle = "Enabled (65%) & Disabled (35%)",
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        SkinSlider(
-                            value = 0.65f,
-                            onValueChange = {},
-                            enabled = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SkinSlider(
-                            value = 0.35f,
-                            onValueChange = {},
-                            enabled = false,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    ThemedToolPanel(
-                        title = "HUD Chips",
-                        subtitle = "Active / Inactive · Enabled / Disabled",
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedHudChip(
-                                label = "Active On",
-                                active = true,
-                                enabled = true,
-                                onClick = {},
-                            )
-                            ThemedHudChip(
-                                label = "Idle On",
-                                active = false,
-                                enabled = true,
-                                onClick = {},
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedHudChip(
-                                label = "Active Off",
-                                active = true,
-                                enabled = false,
-                                onClick = {},
-                            )
-                            ThemedHudChip(
-                                label = "Idle Off",
-                                active = false,
-                                enabled = false,
-                                onClick = {},
-                            )
-                        }
-                    }
-                }
+                MacAquaGelControlsContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaGelControlsDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaGelControlsContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaGelControlsHighContrastLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(
+                palette = aquaPinstripePalette,
+                highContrastOverride = true,
+            ) {
+                MacAquaGelControlsContent()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaGelControlsHighContrastDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(
+                palette = darkPalette,
+                highContrastOverride = true,
+            ) {
+                MacAquaGelControlsContent()
             }
         }
         captureRootSnapshot()
@@ -582,65 +1274,21 @@ class MacAquaVisualSnapshotTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DesktopCameraHud(
-                            camMode = CameraMode.ORBIT,
-                            onAction = {},
-                            onClose = {},
-                        )
-                        ThemedHudSurface(
-                            showTopStrip = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "MAC AQUA HUD SURFACE",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = "Camera: Orbit · Altitude: 25m · Region: Welcome Island",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        ThemedToolPanel(
-                            title = "Aqua Tool Panel",
-                            subtitle = "Welcome Island · 128, 128 · 45.0 FPS",
-                            onClose = {},
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Porcelain tool panel body with Aqua pinstripe header and traffic lights.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                    WorldChatBar(
-                        host = host,
-                        focusRequester = remember { FocusRequester() },
-                        onOpenFullChat = {},
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                    )
-                }
+                MacAquaHudAndChatContent(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaHudAndChatDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaHudAndChatContent(host = host)
             }
         }
         captureRootSnapshot(frameCount = 6)
@@ -653,63 +1301,135 @@ class MacAquaVisualSnapshotTest {
         seedDeterministicHost(host, palette = aquaPinstripePalette)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            MacAquaShellFixture(
+            MacAquaReducedEffectsShellContent(
                 host = host,
-                isWide = false,
                 palette = aquaPinstripePalette,
-                glassEffectsEnabled = false,
-                selectedDestination = NavDestination.WORLD,
-                title = "Reduced Effects",
-                subtitle = "Glass Shaders Disabled",
-            ) {
-                Column(
+            )
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaReducedEffectsDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaReducedEffectsShellContent(
+                host = host,
+                palette = darkPalette,
+            )
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaReducedEffectsDialogLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaReducedEffectsDialogContent(palette = aquaPinstripePalette)
+        }
+        captureDialogOrRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaReducedEffectsDialogDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaReducedEffectsDialogContent(palette = darkPalette)
+        }
+        captureDialogOrRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaMoreScreenLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = aquaPinstripePalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .background(MaterialTheme.colorScheme.background),
                 ) {
-                    ThemedToolPanel(
-                        title = "Fallback Porcelain Panel",
-                        subtitle = "LocalGlassEffectsEnabled = false",
-                        onClose = {},
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Surfaces and controls remain legible without glass shaders.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    ThemedHudSurface(
-                        showTopStrip = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedHudChip(
-                                label = "Active",
-                                active = true,
-                                enabled = true,
-                                onClick = {},
-                            )
-                            ThemedHudChip(
-                                label = "Idle",
-                                active = false,
-                                enabled = true,
-                                onClick = {},
-                            )
-                            SkinSwitchIndicator(checked = true, enabled = true)
-                        }
-                    }
+                    MoreScreen(host = host)
                 }
             }
         }
-        captureRootSnapshot()
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMacAquaMoreScreenDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicHost(host, palette = darkPalette)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaWorldOverlaysLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
+                MacAquaWorldOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaWorldOverlaysDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaWorldOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaPorcelainOverlaysLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = aquaPinstripePalette) {
+                MacAquaPorcelainOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMacAquaPorcelainOverlaysDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MacAquaDeterministicFixture(palette = darkPalette) {
+                MacAquaPorcelainOverlaysContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
     }
 
     @Test
@@ -754,51 +1474,42 @@ class MacAquaVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val desktopHost = ViewerHost(app)
-        try {
-            seedCanonicalDesktopFloaters(desktopHost, palette = aquaPinstripePalette)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                MacAquaDesktopWorkspaceFixture(
-                    desktopHost = desktopHost,
-                    palette = aquaPinstripePalette,
-                )
-            }
-            captureRootSnapshot()
-        } finally {
-            desktopHost.close()
-        }
+        captureDesktopFloatersSnapshot(palette = aquaPinstripePalette)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithCanonicalFloatersDark() {
+        captureDesktopFloatersSnapshot(palette = darkPalette)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithShadedFloaterLight() {
+        captureDesktopFloatersSnapshot(
+            palette = aquaPinstripePalette,
+            shadeRadar = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaWorkspaceWithShadedFloaterDark() {
+        captureDesktopFloatersSnapshot(
+            palette = darkPalette,
+            shadeRadar = true,
+        )
     }
 
     @Test
     @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktop1440dpMacAquaMenuBarViewDropdownLight() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val desktopHost = ViewerHost(app)
-        try {
-            seedCanonicalDesktopFloaters(desktopHost, palette = aquaPinstripePalette)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                MacAquaDesktopWorkspaceFixture(
-                    desktopHost = desktopHost,
-                    palette = aquaPinstripePalette,
-                )
-            }
-            advanceDeterministicFrames(frameCount = 4)
-            val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
-            advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
-            composeRule.onNode(isPopup()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
-        } finally {
-            desktopHost.close()
-        }
+        captureDesktopMenuBarViewDropdownSnapshot(palette = aquaPinstripePalette)
     }
 
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpMacAquaMenuBarViewDropdownDark() {
+        captureDesktopMenuBarViewDropdownSnapshot(palette = darkPalette)
     }
 }

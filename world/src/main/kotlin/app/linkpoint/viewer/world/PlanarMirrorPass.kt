@@ -1,13 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.CameraPose
-import app.linkpoint.core.scene.FilamentRenderPolicy
-import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.WaterRenderLayers
-import com.google.android.filament.Camera
 import com.google.android.filament.Engine
-import com.google.android.filament.EntityManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
@@ -27,70 +23,37 @@ import kotlin.math.max
  * [render], [resize], or [releaseTarget].
  */
 class PlanarMirrorPass(
-    private val engine: Engine,
+    engine: Engine,
     scene: Scene,
     textureDestroyer: FilamentTextureDestroyer? = null,
-    private val gpuMipmapsSupported: Boolean = true,
+    gpuMipmapsSupported: Boolean = true,
 ) {
-    private val cameraEntity: Int = EntityManager.get().create()
-    private val camera: Camera = engine.createCamera(cameraEntity)
-    private val view: View = engine.createView()
-    private val target = OffscreenRenderTarget2D(
+    private val delegate = OffscreenPlanarReflectionPass(
         engine = engine,
-        view = view,
+        scene = scene,
         textureDestroyer = textureDestroyer,
-        mipmapped = gpuMipmapsSupported,
+        gpuMipmapsSupported = gpuMipmapsSupported,
+        renderWaterLayer = true,
+        shadowType = View.ShadowType.PCF,
     )
-    private val standardProjMatrixBuf = DoubleArray(16)
-    private val obliqueProjMatrixBuf = DoubleArray(16)
-    private val projMatrixBuf = DoubleArray(16)
-    private val viewMatrixBuf = DoubleArray(16)
-    private val mirrorMatrixBuf = FloatArray(16)
-    private var shadowingEnabled: Boolean = false
 
     /** Sampleable offscreen linear mirror reflection texture, or `null` before first [render]. */
-    val texture: Texture? get() = target.texture
+    val texture: Texture? get() = delegate.texture
 
     /** True once an offscreen target is currently allocated. */
-    val isReady: Boolean get() = target.isReady
+    val isReady: Boolean get() = delegate.isReady
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
-    val hasViewportSize: Boolean get() = target.hasViewportSize
+    val hasViewportSize: Boolean get() = delegate.hasViewportSize
 
     /** Maximum valid `textureLod` mip index for [texture] (`0f` on single-level fallback). */
-    val maxLod: Float get() = target.maxLod
+    val maxLod: Float get() = delegate.maxLod
 
     /** True when [texture] has a hardware-generated mipmap chain (`mipLevels > 1`). */
-    val isMipmapped: Boolean get() = target.isMipmapped
+    val isMipmapped: Boolean get() = delegate.isMipmapped
 
     /** True when PCF directional shadowing is currently enabled on the offscreen mirror [View]. */
-    val isShadowingEnabled: Boolean get() = shadowingEnabled
-
-    init {
-        view.scene = scene
-        view.camera = camera
-        // Keep the mirror capture camera fixed at Linkpoint's calibrated 1.0 exposure baseline
-        // so uMirrorMap stores scene-referred linear radiance; prim_mirror.mat applies the main
-        // camera exposure once via getExposure() when compositing postLightingColor.
-        camera.setExposure(
-            FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
-            FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
-            FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
-        )
-        // Render default world geometry, water, and non-shadow-casting effects/sky,
-        // but exclude MIRROR_LAYER so planar mirrors never reflect themselves and
-        // SCREEN_OVERLAY_LAYER so mono screen-space god rays never stamp onto mirrors.
-        view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
-        view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
-        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
-        view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
-        view.isPostProcessingEnabled = false
-        view.shadowType = View.ShadowType.PCF
-        view.isShadowingEnabled = false
-        view.isScreenSpaceRefractionEnabled = false
-        view.antiAliasing = View.AntiAliasing.NONE
-        view.dithering = View.Dithering.NONE
-    }
+    val isShadowingEnabled: Boolean get() = delegate.isShadowingEnabled
 
     /**
      * Enable or disable PCF directional shadowing on the offscreen planar mirror [View].
@@ -98,13 +61,7 @@ class PlanarMirrorPass(
      * Returns `true` when the shadowing state changed so callers can mark the cached mirror target
      * dirty for redraw on the next visible frame.
      */
-    fun setShadowingEnabled(enabled: Boolean): Boolean {
-        if (shadowingEnabled == enabled) return false
-        shadowingEnabled = enabled
-        view.shadowType = View.ShadowType.PCF
-        view.isShadowingEnabled = enabled
-        return true
-    }
+    fun setShadowingEnabled(enabled: Boolean): Boolean = delegate.setShadowingEnabled(enabled)
 
     /**
      * Record the half-resolution (capped at 512 px) target size without allocating GPU textures.
@@ -112,8 +69,7 @@ class PlanarMirrorPass(
      * [resize].
      */
     fun resize(viewportWidth: Int, viewportHeight: Int) {
-        val (w, h) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
-        target.setRequestedSize(w, h)
+        delegate.resize(viewportWidth, viewportHeight)
     }
 
     /**
@@ -132,73 +88,23 @@ class PlanarMirrorPass(
         mirror: ResolvedPlanarMirror,
         cameraNear: Float,
         cameraFar: Float,
-    ): FloatArray? {
-        if (!target.ensureTarget()) return null
-        val reflected = PlanarMirrorMath.reflectCameraPose(
-            cameraPose = mainCameraPose,
-            planePoint = mirror.planePoint,
-            planeNormal = mirror.planeNormal,
-        )
-        val clampedFov = fovYDegrees.coerceIn(10.0, 150.0)
-        val clampedAspect = aspect.coerceIn(0.2, 5.0)
-        val near = max(mirror.clipDistance, cameraNear).coerceAtLeast(MIN_MIRROR_NEAR)
-        val far = max(cameraFar, near + 1f)
-        val standardProj = PlanarMirrorMath.buildPerspectiveProjectionMatrix(
-            fovYDegrees = clampedFov,
-            aspect = clampedAspect,
-            near = near.toDouble(),
-            far = far.toDouble(),
-            out = standardProjMatrixBuf,
-        )
-        val obliqueProj = PlanarMirrorMath.buildObliqueProjectionMatrix(
-            reflectedPose = reflected,
-            planePoint = mirror.planePoint,
-            planeNormal = mirror.planeNormal,
-            standardProjection = standardProj,
-            out = obliqueProjMatrixBuf,
-        )
-        if (obliqueProj != null) {
-            camera.setCustomProjection(
-                obliqueProj,
-                standardProj,
-                near.toDouble(),
-                far.toDouble(),
-            )
-        } else {
-            camera.setProjection(
-                clampedFov,
-                clampedAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
-        }
-        camera.lookAt(
-            reflected.eye.x.toDouble(),
-            reflected.eye.y.toDouble(),
-            reflected.eye.z.toDouble(),
-            reflected.center.x.toDouble(),
-            reflected.center.y.toDouble(),
-            reflected.center.z.toDouble(),
-            reflected.up.x.toDouble(),
-            reflected.up.y.toDouble(),
-            reflected.up.z.toDouble(),
-        )
-        renderer.render(view)
-        if (gpuMipmapsSupported && target.isMipmapped) {
-            target.texture?.generateMipmaps(engine)
-        }
-        val proj = camera.getProjectionMatrix(projMatrixBuf)
-        val viewMat = camera.getViewMatrix(viewMatrixBuf)
-        return ProjectorShadowPass.multiplyMatrices4x4(proj, viewMat, mirrorMatrixBuf)
-    }
+    ): FloatArray? = delegate.renderPlane(
+        renderer = renderer,
+        mainCameraPose = mainCameraPose,
+        fovYDegrees = fovYDegrees,
+        aspect = aspect,
+        planePoint = mirror.planePoint,
+        planeNormal = mirror.planeNormal,
+        effectiveNear = max(mirror.clipDistance, cameraNear),
+        cameraFar = cameraFar,
+    )
 
     /**
      * Release the offscreen color, depth, and render-target handles while preserving recorded
      * viewport dimensions for lazy reallocation. Callers MUST unbind [texture] first.
      */
     fun releaseTarget() {
-        target.destroyTarget()
+        delegate.releaseTarget()
     }
 
     /**
@@ -206,37 +112,6 @@ class PlanarMirrorPass(
      * live `MaterialInstance` still references [texture].
      */
     fun destroy() {
-        target.destroyTarget()
-        engine.destroyView(view)
-        engine.destroyCameraComponent(cameraEntity)
-        EntityManager.get().destroy(cameraEntity)
-    }
-
-    companion object {
-        private const val MIN_MIRROR_NEAR: Float = 0.05f
-    }
-}
-
-/**
- * Scopes planar mirror reflection texture binding to mono camera passes so non-mono
- * renders (360° panorama cubemap captures and stereoscopic dual-eye previews) unbind
- * any stale mono mirror reflection map and fall back to glossy metallic IBL instead of
- * projecting a frozen mono frame.
- */
-internal object PlanarMirrorPassScope {
-    inline fun renderPanoramaPass(
-        unbindPlanarMirror: () -> Unit,
-        renderPanoramaView: () -> Unit,
-    ) {
-        unbindPlanarMirror()
-        renderPanoramaView()
-    }
-
-    inline fun renderStereoPass(
-        unbindPlanarMirror: () -> Unit,
-        renderStereoEyes: () -> Unit,
-    ) {
-        unbindPlanarMirror()
-        renderStereoEyes()
+        delegate.destroy()
     }
 }

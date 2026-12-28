@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import kotlin.math.sqrt
 
 /*
  * Spot shadow-map assignment (design §6, E-3 spot shadows; pinned official
@@ -162,5 +163,196 @@ fun selectSpotShadowLights(
         }
         .take(MAX_SPOT_SHADOWS)
         .map { it.localId }
+        .toSet()
+}
+
+/**
+ * Hard ceiling on concurrent shadow-casting local point lights (2 × 6 = 12 cube-face passes),
+ * keeping total shadow maps well within Filament 1.82.0's 128-shadowmap / 64-layer atlas ceiling
+ * alongside up to 4 sun cascades and [MAX_SPOT_SHADOWS] spotlights.
+ */
+const val MAX_POINT_SHADOWS: Int = 2
+
+/** Point-light shadows turn on at `RenderShadowDetail` >= 2. */
+const val POINT_SHADOW_DETAIL_MIN: Int = 2
+
+/** Minimum power-of-two per-face cube shadow-map resolution (px) for point lights. */
+const val POINT_SHADOW_MAP_SIZE_MIN: Int = 256
+
+/** Maximum power-of-two per-face cube shadow-map resolution (px) for point lights on mobile GPUs. */
+const val POINT_SHADOW_MAP_SIZE_MAX: Int = 512
+
+/** Physical bulb radius (meters) for local shadow-casting point lights under Filament PCSS. */
+const val POINT_SHADOW_BULB_RADIUS_METERS: Float = 0.05f
+
+/**
+ * Stronger priority multiplier granted to active shadow-casting point lights so small camera
+ * movements do not thrash 6-face cube shadow allocations.
+ */
+const val POINT_SHADOW_HYSTERESIS_FACTOR: Float = 1.25f
+
+/**
+ * Maximum camera distance (meters) at which a local point light is eligible for 6-face shadow
+ * casting so distant exterior lights never consume 6 shadow passes.
+ */
+const val POINT_SHADOW_MAX_DISTANCE_METERS: Float = 32f
+
+/** Upper bound on candela fed into [pointShadowPriority] so extreme values remain finite. */
+private const val POINT_SHADOW_MAX_INTENSITY_CANDELA: Float = 1_000_000f
+
+/**
+ * Resolve the maximum number of concurrent shadow-casting point lights (`0`, `1`, or `2`)
+ * gated by [deviceTier], [shadowDetail], [allowSpotShadows] (governor `BudgetTier.FULL`),
+ * and [powerPolicy] (Battery Saver, GPU overload, thermal throttling, and `CONSERVE` mode).
+ */
+fun resolveMaxPointShadowLights(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    shadowDetail: Int = SHADOW_DETAIL_DEFAULT,
+    allowSpotShadows: Boolean = true,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+): Int {
+    if (deviceTier == DeviceTier.CONSTRAINED ||
+        shadowDetail < POINT_SHADOW_DETAIL_MIN ||
+        !allowSpotShadows ||
+        !powerPolicy.allowPointLightShadows
+    ) {
+        return 0
+    }
+    val tierCap = RenderTierPolicy.forTier(deviceTier).maxPointLightShadows.coerceIn(0, MAX_POINT_SHADOWS)
+    val detailCap = if (shadowDetail >= 3) MAX_POINT_SHADOWS else 1
+    return minOf(tierCap, detailCap)
+}
+
+/**
+ * Resolve a Filament-valid power-of-two per-face cube shadow-map dimension (`256` or `512` px;
+ * never `1024` px on mobile GPUs) bounded by [deviceTier], [shadowDetail],
+ * [shadowResolutionScale], [gpuOverloaded], [batterySaverEnabled], and [thermalThrottling].
+ */
+fun resolvePointShadowMapSize(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    shadowDetail: Int = SHADOW_DETAIL_DEFAULT,
+    shadowResolutionScale: Float = SHADOW_RESOLUTION_SCALE_DEFAULT,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+): Int {
+    val tierMax = RenderTierPolicy.forTier(deviceTier).maxPointShadowMapSize
+        .coerceIn(POINT_SHADOW_MAP_SIZE_MIN, POINT_SHADOW_MAP_SIZE_MAX)
+    val maxAllowed = if (
+        gpuOverloaded ||
+        batterySaverEnabled ||
+        thermalThrottling ||
+        deviceTier != DeviceTier.HIGH_END ||
+        shadowDetail < 3
+    ) {
+        POINT_SHADOW_MAP_SIZE_MIN
+    } else {
+        tierMax
+    }
+    if (maxAllowed <= POINT_SHADOW_MAP_SIZE_MIN) {
+        return POINT_SHADOW_MAP_SIZE_MIN
+    }
+    val safeScale = if (shadowResolutionScale.isFinite()) {
+        shadowResolutionScale.coerceIn(0.25f, 2.0f)
+    } else {
+        SHADOW_RESOLUTION_SCALE_DEFAULT
+    }
+    val scaled = (POINT_SHADOW_MAP_SIZE_MAX * safeScale).toInt()
+    val quantized = if (scaled < 384) POINT_SHADOW_MAP_SIZE_MIN else POINT_SHADOW_MAP_SIZE_MAX
+    return quantized.coerceIn(POINT_SHADOW_MAP_SIZE_MIN, maxAllowed)
+}
+
+/**
+ * Returns whether local shadow-casting point lights should enable Filament's screen-space
+ * contact shadows: requires [shadowDetail] >= [POINT_SHADOW_DETAIL_MIN] on non-constrained
+ * tiers while neither GPU-overloaded, in Battery Saver, nor thermally throttled.
+ */
+fun resolvePointShadowContactShadows(
+    shadowDetail: Int = SHADOW_DETAIL_DEFAULT,
+    gpuOverloaded: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Boolean = shadowDetail >= POINT_SHADOW_DETAIL_MIN &&
+    !gpuOverloaded &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    deviceTier != DeviceTier.CONSTRAINED
+
+/**
+ * Priority score for one local point light as seen from [camera] looking along [cameraAt].
+ *
+ * Combines:
+ * - camera-relative projected prominence `(radius / distance)²`
+ * - luminous intensity weight `sqrt(intensityCandela)`
+ * - smooth forward view weight (`0.25` directly behind camera to `1.0` directly ahead)
+ *
+ * Returns `0f` for spotlights, non-positive/non-finite radius or intensity, or lights farther
+ * than [maxDistanceMeters] from [camera].
+ */
+fun pointShadowPriority(
+    spec: FilamentLightSpec,
+    camera: Vec3,
+    cameraAt: Vec3,
+    maxDistanceMeters: Float = POINT_SHADOW_MAX_DISTANCE_METERS,
+): Float {
+    if (spec.isSpot || !spec.radius.isFinite() || spec.radius <= 0f) return 0f
+    if (!spec.intensityCandela.isFinite() || spec.intensityCandela <= 0f) return 0f
+    val delta = spec.position - camera
+    val rawDistance = delta.length()
+    if (!rawDistance.isFinite()) return 0f
+    val safeMaxDistance = if (maxDistanceMeters.isFinite() && maxDistanceMeters > 0f) {
+        maxDistanceMeters
+    } else {
+        POINT_SHADOW_MAX_DISTANCE_METERS
+    }
+    if (rawDistance > safeMaxDistance) return 0f
+    val distance = rawDistance.coerceAtLeast(MIN_SHADOW_DISTANCE)
+    val projected = (spec.radius / distance).let { it * it }
+    val intensityWeight = sqrt(spec.intensityCandela.coerceAtMost(POINT_SHADOW_MAX_INTENSITY_CANDELA))
+    val forwardDot = if (rawDistance > MIN_SHADOW_DISTANCE) {
+        val toLight = delta * (1f / rawDistance)
+        toLight.dot(cameraAt.normalized()).coerceIn(-1f, 1f)
+    } else {
+        1f
+    }
+    val forwardWeight = 0.25f + 0.75f * ((forwardDot + 1f) * 0.5f)
+    val score = projected * intensityWeight * forwardWeight
+    return if (score.isFinite() && score > 0f) score else 0f
+}
+
+/**
+ * The localIds of the point lights that cast 6-face cube shadows this frame: point lights only,
+ * up to `maxPointShadows.coerceIn(0, MAX_POINT_SHADOWS)` highest priorities within
+ * [maxDistanceMeters]. Ties preserve input order via Kotlin's stable sort.
+ *
+ * Active winners in [previousWinners] receive a [POINT_SHADOW_HYSTERESIS_FACTOR] (`1.25×`) bonus
+ * so small camera orbits do not thrash 6-face shadow allocations. Candidates with zero priority
+ * (beyond [maxDistanceMeters], zero radius, or zero intensity) are excluded even if incumbent.
+ */
+fun selectPointShadowLights(
+    specs: List<FilamentLightSpec>,
+    camera: Vec3,
+    cameraAt: Vec3,
+    maxPointShadows: Int,
+    previousWinners: Set<Long> = emptySet(),
+    maxDistanceMeters: Float = POINT_SHADOW_MAX_DISTANCE_METERS,
+): Set<Long> {
+    val cap = maxPointShadows.coerceIn(0, MAX_POINT_SHADOWS)
+    if (cap <= 0) return emptySet()
+    return specs.asSequence()
+        .filter { !it.isSpot }
+        .mapNotNull { spec ->
+            val base = pointShadowPriority(spec, camera, cameraAt, maxDistanceMeters)
+            if (base <= 0f) {
+                null
+            } else {
+                val effective = if (spec.localId in previousWinners) base * POINT_SHADOW_HYSTERESIS_FACTOR else base
+                spec.localId to effective
+            }
+        }
+        .sortedByDescending { it.second }
+        .take(cap)
+        .map { it.first }
         .toSet()
 }

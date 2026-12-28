@@ -24,6 +24,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class OutfitLookbookStoreTest {
@@ -613,6 +617,21 @@ class OutfitLookbookStoreTest {
         assertTrue(byId[legacyTwoColId]?.tags.orEmpty().isEmpty())
         assertEquals("Legacy Three Col", byId[legacyThreeColId]?.name)
         assertEquals(14, byId[legacyThreeColId]?.itemCount)
+        assertTrue(
+            CachedOutfitMetadataCodec.decode("00000000-0000-0000-0000-000000000000|Nil Outfit|3").isEmpty(),
+        )
+        assertEquals(
+            "",
+            CachedOutfitMetadataCodec.encode(
+                listOf(
+                    CachedOutfitMetadata(
+                        folderId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                        name = "Nil Outfit",
+                        itemCount = 3,
+                    ),
+                ),
+            ),
+        )
         assertTrue(byId[legacyThreeColId]?.tags.orEmpty().isEmpty())
 
         val taggedId = UUID.randomUUID()
@@ -775,5 +794,300 @@ class OutfitLookbookStoreTest {
         assertFalse(store.hasThumbnail(defaultDirect, outfit1))
         assertFalse(store.hasThumbnail(defaultAccount, outfit2))
         assertTrue(store.hasThumbnail(agniAccount, outfit3))
+    }
+
+    @Test
+    fun metadataCodecRemainsBackwardCompatibleAndRoundTripsColorsAndWearHistory() {
+        val idLegacy2 = UUID.randomUUID()
+        val idLegacy3 = UUID.randomUUID()
+        val idLegacy4 = UUID.randomUUID()
+        val idFull = UUID.randomUUID()
+
+        val raw = listOf(
+            "$idLegacy2|Legacy Two",
+            "$idLegacy3|Legacy Three|7",
+            "$idLegacy4|Legacy Four|9|style:formal,style:evening",
+        ).joinToString("\n")
+        val decodedLegacy = CachedOutfitMetadataCodec.decode(raw)
+        assertEquals(3, decodedLegacy.size)
+        assertEquals("Legacy Two", decodedLegacy[0].name)
+        assertNull(decodedLegacy[0].itemCount)
+        assertTrue(decodedLegacy[0].dominantColors.isEmpty())
+        assertEquals(0, decodedLegacy[0].wearCount)
+        assertNull(decodedLegacy[0].lastWornAtMs)
+        assertEquals(7, decodedLegacy[1].itemCount)
+        assertEquals(
+            listOf(OutfitTag(OutfitTagFacet.STYLE, "formal"), OutfitTag(OutfitTagFacet.STYLE, "evening")),
+            decodedLegacy[2].tags,
+        )
+
+        val fullEntry = CachedOutfitMetadata(
+            folderId = idFull,
+            name = "Emerald Gala",
+            itemCount = 14,
+            tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "formal"), OutfitTag(OutfitTagFacet.BRAND, "Addams")),
+            dominantColors = listOf(0xFF00A572.toInt(), 0xFF333538.toInt()),
+            wearCount = 5,
+            lastWornAtMs = 1_700_000_000_000L,
+        )
+        val roundTripped = CachedOutfitMetadataCodec.decode(
+            CachedOutfitMetadataCodec.encode(listOf(fullEntry)),
+        )
+        assertEquals(1, roundTripped.size)
+        assertEquals(fullEntry, roundTripped.first())
+    }
+
+    @Test
+    fun thumbnailSaveExtractsDominantColorsAndMetadataSyncPreservesColorsAndWearHistory() {
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Color Resident")
+        val outfitId = UUID.randomUUID()
+        store.saveOutfitMetadata(
+            scope,
+            listOf(CachedOutfitMetadata(folderId = outfitId, name = "Emerald Look", itemCount = 10)),
+        )
+
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(0, 165, 114))
+        }
+        try {
+            assertTrue(store.saveThumbnail(scope, outfitId, bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        val extractedColors = store.loadOutfitDominantColors(scope)[outfitId].orEmpty()
+        assertTrue("Thumbnail save must index dominant colors", extractedColors.isNotEmpty())
+        assertTrue(
+            "Extracted color must be close to emerald",
+            (OutfitColorPalette.minCieLabDistance(Color.rgb(0, 165, 114), extractedColors) ?: Double.POSITIVE_INFINITY) < 12.0,
+        )
+
+        val recorded = store.recordOutfitWear(
+            accountScope = scope,
+            folderId = outfitId,
+            fallbackName = "Emerald Look",
+            wornAtMs = 1_750_000_000_000L,
+        )
+        assertEquals(1, recorded.wearCount)
+        assertEquals(1_750_000_000_000L, recorded.lastWornAtMs)
+
+        val secondWear = store.recordOutfitWear(
+            accountScope = scope,
+            folderId = outfitId,
+            fallbackName = "Emerald Look",
+            wornAtMs = 1_750_000_100_000L,
+        )
+        assertEquals(2, secondWear.wearCount)
+        assertEquals(1_750_000_100_000L, secondWear.lastWornAtMs)
+
+        val synced = store.syncOutfitMetadataPreservingTags(
+            accountScope = scope,
+            entries = listOf(CachedOutfitMetadata(folderId = outfitId, name = "Emerald Gala Renamed", itemCount = 11)),
+        )
+        assertEquals(1, synced.size)
+        assertEquals("Emerald Gala Renamed", synced.first().name)
+        assertEquals(11, synced.first().itemCount)
+        assertEquals(extractedColors, synced.first().dominantColors)
+        assertEquals(2, synced.first().wearCount)
+        assertEquals(1_750_000_100_000L, synced.first().lastWornAtMs)
+
+        val offline = store.loadOfflineOutfits(scope).first { it.folderId == outfitId }
+        assertEquals(extractedColors, offline.dominantColors)
+        assertEquals(2, offline.wearCount)
+        assertEquals(1_750_000_100_000L, offline.lastWornAtMs)
+    }
+
+    private fun makeAppearanceSnapshot(folderId: UUID, gridKey: String): OutfitAppearanceSnapshot = OutfitAppearanceSnapshot(
+        folderId = folderId,
+        gridKey = gridKey,
+        capturedAtMs = 1_700_000_000_000L,
+        avatarId = UUID.randomUUID(),
+        avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+        hoverHeight = SnapshotVec3(0f, 0f, 0f),
+        visualParams = byteArrayOf(1, 2, 3),
+    )
+
+    @Test
+    fun staleWriteEpochsRejectAppearanceSnapshotsAndMetadataSyncAfterClears() {
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Epoch Alice")
+        val aditiScope = prefs.canonicalAccountScope(Grid.ADITI.key, "Epoch Bob")
+        val outfitId = UUID.randomUUID()
+        val metadata = listOf(
+            CachedOutfitMetadata(
+                folderId = outfitId,
+                name = "Stale Look",
+                itemCount = 4,
+                tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "Casual")),
+            ),
+        )
+        val agniSnapshot = makeAppearanceSnapshot(outfitId, Grid.AGNI.key)
+        val aditiSnapshot = makeAppearanceSnapshot(outfitId, Grid.ADITI.key)
+
+        // 1. clearAccount invalidates captured epoch
+        val accountEpoch = store.currentWriteEpoch(agniScope)
+        val _ = store.clearAccount(agniScope)
+        assertFalse(store.saveAppearanceSnapshot(agniScope, agniSnapshot, expectedEpoch = accountEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(agniScope, metadata, expectedEpoch = accountEpoch))
+        assertTrue(store.syncOutfitMetadataPreservingTags(agniScope, metadata, expectedEpoch = accountEpoch).isEmpty())
+        assertFalse(store.hasAppearanceSnapshot(agniScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(agniScope).isEmpty())
+        assertFalse(store.accountDirectory(agniScope).exists())
+
+        // 2. clearGrid invalidates captured epoch for accounts on that grid only
+        val gridEpoch = store.currentWriteEpoch(agniScope)
+        val otherGridEpoch = store.currentWriteEpoch(aditiScope)
+        val _ = store.clearGrid(Grid.AGNI.key)
+        assertFalse(store.saveAppearanceSnapshot(agniScope, agniSnapshot, expectedEpoch = gridEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(agniScope, metadata, expectedEpoch = gridEpoch))
+        assertFalse(store.hasAppearanceSnapshot(agniScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(agniScope).isEmpty())
+        assertTrue(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = otherGridEpoch))
+        assertTrue(store.hasAppearanceSnapshot(aditiScope, outfitId))
+
+        // 3. clearAllGrids invalidates captured epoch across all grids
+        val globalEpoch = store.currentWriteEpoch(aditiScope)
+        val _ = store.clearAllGrids()
+        assertFalse(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = globalEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(aditiScope, metadata, expectedEpoch = globalEpoch))
+        assertFalse(store.hasAppearanceSnapshot(aditiScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(aditiScope).isEmpty())
+
+        // 4. Fresh epoch captured after clear succeeds normally
+        val freshEpoch = store.currentWriteEpoch(aditiScope)
+        assertTrue(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = freshEpoch))
+        val synced = store.syncOutfitMetadataPreservingTagsOrNull(aditiScope, metadata, expectedEpoch = freshEpoch)
+        assertNotNull(synced)
+        assertEquals("Stale Look", synced!!.single().name)
+        assertTrue(store.hasAppearanceSnapshot(aditiScope, outfitId))
+        assertEquals(1, store.loadOutfitMetadata(aditiScope).size)
+    }
+
+    @Test
+    fun matchesGridRecognizesCanonicalAndDirectScopes() {
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Match Alice")
+        val aditiScope = prefs.canonicalAccountScope(Grid.ADITI.key, "Match Alice")
+
+        assertTrue(OutfitLookbookStore.matchesGrid(agniScope, Grid.AGNI.key))
+        assertFalse(OutfitLookbookStore.matchesGrid(agniScope, Grid.ADITI.key))
+        assertTrue(OutfitLookbookStore.matchesGrid(aditiScope, Grid.ADITI.key))
+        assertTrue(OutfitLookbookStore.matchesGrid("default", "default"))
+        assertFalse(OutfitLookbookStore.matchesGrid("", Grid.AGNI.key))
+        assertFalse(OutfitLookbookStore.matchesGrid(agniScope, ""))
+    }
+
+    @Test
+    fun concurrentClearAccountAndStaleLookbookWritesNeverRecreateDeletedEntries() {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Concurrent Alice")
+            val outfitId = UUID.randomUUID()
+            val snapshot = makeAppearanceSnapshot(outfitId, Grid.AGNI.key)
+            val metadata = listOf(CachedOutfitMetadata(folderId = outfitId, name = "Race Look", itemCount = 3))
+
+            repeat(25) {
+                assertTrue(store.saveAppearanceSnapshot(scope, snapshot))
+                val _ = store.syncOutfitMetadataPreservingTags(scope, metadata)
+                val staleEpoch = store.currentWriteEpoch(scope)
+
+                val clearedLatch = CountDownLatch(1)
+                val snapshotWrote = AtomicBoolean(true)
+                val metadataWrote = AtomicBoolean(true)
+
+                val f1 = executor.submit {
+                    assertTrue(clearedLatch.await(5, TimeUnit.SECONDS))
+                    snapshotWrote.set(store.saveAppearanceSnapshot(scope, snapshot, expectedEpoch = staleEpoch))
+                }
+                val f2 = executor.submit {
+                    assertTrue(clearedLatch.await(5, TimeUnit.SECONDS))
+                    metadataWrote.set(store.syncOutfitMetadataPreservingTagsOrNull(scope, metadata, expectedEpoch = staleEpoch) != null)
+                }
+
+                val _ = store.clearAccount(scope)
+                clearedLatch.countDown()
+
+                val _ = f1.get(5, TimeUnit.SECONDS)
+                val _ = f2.get(5, TimeUnit.SECONDS)
+
+                assertFalse("Stale snapshot write must be rejected after clearAccount", snapshotWrote.get())
+                assertFalse("Stale metadata sync must be rejected after clearAccount", metadataWrote.get())
+                assertFalse("Deleted account directory must not be recreated", store.accountDirectory(scope).exists())
+                assertTrue("Deleted metadata prefs must not be recreated", store.loadOutfitMetadata(scope).isEmpty())
+            }
+        } finally {
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun partialLoadSyncRetainsUnloadedNestedOutfitsAndStripsExcludedCategoryFolders() {
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Nested Sync Alice")
+        val topLevelOutfitId = UUID.randomUUID()
+        val nestedOutfitId = UUID.randomUUID()
+        val deletedOutfitId = UUID.randomUUID()
+        val staleCategoryId = UUID.randomUUID()
+
+        val nestedTags = listOf(OutfitTag(OutfitTagFacet.STYLE, "Formal"))
+        val nestedColors = listOf(0xFF1A2B3C.toInt(), 0xFFD4AF37.toInt())
+
+        // Seed existing cache with a top-level outfit, a nested outfit with tags/colors/wear history,
+        // a deleted outfit, and a stale organizing category folder from an earlier build.
+        store.saveOutfitMetadata(
+            scope,
+            listOf(
+                CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday", itemCount = 5),
+                CachedOutfitMetadata(
+                    folderId = nestedOutfitId,
+                    name = "Evening Gown",
+                    itemCount = 9,
+                    tags = nestedTags,
+                    dominantColors = nestedColors,
+                    wearCount = 4,
+                    lastWornAtMs = 1_760_000_000_000L,
+                ),
+                CachedOutfitMetadata(folderId = deletedOutfitId, name = "Old Outfit", itemCount = 3),
+                CachedOutfitMetadata(folderId = staleCategoryId, name = "Formal", itemCount = 0),
+            ),
+        )
+
+        // Partial load: Formal category is unloaded, so only Everyday is in incoming entries.
+        val partialMerged = store.syncOutfitMetadataPreservingTagsOrNull(
+            accountScope = scope,
+            entries = listOf(CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday Updated", itemCount = null)),
+            pruneMissing = false,
+            excludedFolderIds = setOf(staleCategoryId),
+        )
+        assertNotNull(partialMerged)
+        val partialById = partialMerged!!.associateBy { it.folderId }
+        assertEquals(setOf(topLevelOutfitId, nestedOutfitId, deletedOutfitId), partialById.keys)
+        assertEquals("Everyday Updated", partialById[topLevelOutfitId]?.name)
+        assertEquals(5, partialById[topLevelOutfitId]?.itemCount)
+        assertEquals("Evening Gown", partialById[nestedOutfitId]?.name)
+        assertEquals(9, partialById[nestedOutfitId]?.itemCount)
+        assertEquals(nestedTags, partialById[nestedOutfitId]?.tags)
+        assertEquals(nestedColors, partialById[nestedOutfitId]?.dominantColors)
+        assertEquals(4, partialById[nestedOutfitId]?.wearCount)
+        assertEquals(1_760_000_000_000L, partialById[nestedOutfitId]?.lastWornAtMs)
+        assertFalse("Stale category folder must be stripped even on partial load", staleCategoryId in partialById)
+
+        // Full load: all categories loaded; Evening Gown is present, Old Outfit is genuinely deleted.
+        val fullMerged = store.syncOutfitMetadataPreservingTagsOrNull(
+            accountScope = scope,
+            entries = listOf(
+                CachedOutfitMetadata(folderId = topLevelOutfitId, name = "Everyday Updated", itemCount = 6),
+                CachedOutfitMetadata(folderId = nestedOutfitId, name = "Evening Gown", itemCount = 10),
+            ),
+            pruneMissing = true,
+            excludedFolderIds = setOf(staleCategoryId),
+        )
+        assertNotNull(fullMerged)
+        val fullById = fullMerged!!.associateBy { it.folderId }
+        assertEquals(setOf(topLevelOutfitId, nestedOutfitId), fullById.keys)
+        assertEquals(6, fullById[topLevelOutfitId]?.itemCount)
+        assertEquals(10, fullById[nestedOutfitId]?.itemCount)
+        assertEquals(nestedTags, fullById[nestedOutfitId]?.tags)
+        assertEquals(nestedColors, fullById[nestedOutfitId]?.dominantColors)
+        assertEquals(4, fullById[nestedOutfitId]?.wearCount)
+        assertEquals(1_760_000_000_000L, fullById[nestedOutfitId]?.lastWornAtMs)
+        assertFalse("Deleted outfit must be pruned once full tree is loaded", deletedOutfitId in fullById)
     }
 }

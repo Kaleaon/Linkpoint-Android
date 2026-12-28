@@ -715,8 +715,11 @@ class LocalTextureHotReloadBomTest {
             val (bomOnly, _) = session.localTextures.register("BoMOnlyUpload", 16, 16, solidRgba(16, 16), true)
             assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, bomOnly.id))
             val revBeforePromote = session.scene.appearanceRevision.value
-            val updatedObjects = session.promoteLocalTextureToServerAsset(bomOnly.id, UUID.randomUUID())
-            assertEquals(0, updatedObjects)
+            val dispatch = session.promoteLocalTextureToServerAsset(bomOnly.id, UUID.randomUUID())
+            assertEquals(PromotionDispatchKind.NOTHING_BOUND, dispatch.kind)
+            assertEquals(0, dispatch.boundPrims)
+            assertEquals(0, dispatch.dispatchedPrims)
+            assertFalse(dispatch.shouldClaimPromoted)
             assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
             assertEquals(revBeforePromote + 1L, session.scene.appearanceRevision.value)
         } finally {
@@ -763,6 +766,43 @@ class LocalTextureHotReloadBomTest {
             val rev5 = session.scene.appearanceRevision.value
             session.handleStudioLocalTexturesEvicted(listOf(t5.id))
             assertEquals(rev5 + 1L, session.scene.appearanceRevision.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `promotion dispatch status classifies bound versus dispatched prims`() {
+        // Nothing bound: no claim, even though nothing failed.
+        assertEquals(PromotionDispatchKind.NOTHING_BOUND, PromotionDispatchStatus.of(0, 0).kind)
+        assertFalse(PromotionDispatchStatus.of(0, 0).shouldClaimPromoted)
+        // Fully dispatched is the only claimable outcome.
+        assertEquals(PromotionDispatchKind.FULLY_DISPATCHED, PromotionDispatchStatus.of(3, 3).kind)
+        assertTrue(PromotionDispatchStatus.of(3, 3).shouldClaimPromoted)
+        // Partial and none surface the shortfall instead of claiming promotion.
+        assertEquals(PromotionDispatchKind.PARTIALLY_DISPATCHED, PromotionDispatchStatus.of(3, 1).kind)
+        assertFalse(PromotionDispatchStatus.of(3, 1).shouldClaimPromoted)
+        assertEquals(PromotionDispatchKind.NONE_DISPATCHED, PromotionDispatchStatus.of(2, 0).kind)
+        assertFalse(PromotionDispatchStatus.of(2, 0).shouldClaimPromoted)
+        // Untrusted counts are clamped to a coherent range.
+        assertEquals(0, PromotionDispatchStatus.of(-1, 5).boundPrims)
+        assertEquals(0, PromotionDispatchStatus.of(-1, 5).dispatchedPrims)
+        assertEquals(2, PromotionDispatchStatus.of(2, 9).dispatchedPrims)
+        assertEquals(0, PromotionDispatchStatus.of(2, -3).dispatchedPrims)
+    }
+
+    @Test
+    fun `promoteLocalTextureToServerAsset reports bound prim missing from scene as none dispatched`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = noopHttp(), scope = scope)
+            val (entry, _) = session.localTextures.register("MissingScenePrim", 16, 16, solidRgba(16, 16), true)
+            assertTrue(session.localTextures.bindFace(999_001L, 0, entry.id, UUID.randomUUID()))
+            val dispatch = session.promoteLocalTextureToServerAsset(entry.id, UUID.randomUUID())
+            assertEquals(1, dispatch.boundPrims)
+            assertEquals(0, dispatch.dispatchedPrims)
+            assertEquals(PromotionDispatchKind.NONE_DISPATCHED, dispatch.kind)
+            assertFalse(dispatch.shouldClaimPromoted)
         } finally {
             scope.cancel()
         }

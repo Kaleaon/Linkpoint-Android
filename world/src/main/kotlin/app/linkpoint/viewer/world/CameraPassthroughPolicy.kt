@@ -61,6 +61,8 @@ enum class CameraPassthroughUnavailableReason {
     NO_CAMERA_HARDWARE,
     PERMISSION_DENIED,
     THERMAL_THROTTLED,
+    BATTERY_SAVER,
+    MEMORY_TRIMMED,
 }
 
 /** Resolved runtime state for ARCore 6DoF or CameraX 2D passthrough preview. */
@@ -188,6 +190,7 @@ object CameraPassthroughPolicy {
         stereoPreviewEnabled: Boolean = false,
         batterySaver: Boolean = false,
         isThermalThrottling: Boolean = false,
+        memoryTrimPaused: Boolean = false,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -308,6 +311,49 @@ object CameraPassthroughPolicy {
                 arCoreTrackingStatus = resolvedTracking,
                 arCoreFallbackReason = ArCoreFallbackReason.NONE,
                 liveLightMatchEnabled = liveLightMatchRequested && !batterySaver && !isThermalThrottling,
+            )
+        }
+
+        if (isThermalThrottling) {
+            return CameraPassthroughState(
+                requested = true,
+                active = false,
+                lens = lens,
+                unavailableReason = CameraPassthroughUnavailableReason.THERMAL_THROTTLED,
+                shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
+            )
+        }
+        if (memoryTrimPaused) {
+            return CameraPassthroughState(
+                requested = true,
+                active = false,
+                lens = lens,
+                unavailableReason = CameraPassthroughUnavailableReason.MEMORY_TRIMMED,
+                shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
+            )
+        }
+        if (batterySaver) {
+            return CameraPassthroughState(
+                requested = true,
+                active = false,
+                lens = lens,
+                unavailableReason = CameraPassthroughUnavailableReason.BATTERY_SAVER,
+                shouldRevertBackdrop = false,
+                backend = CameraPassthroughBackend.NONE,
+                arCoreAvailability = arCoreAvailability,
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
+                arCoreFallbackReason = ArCoreFallbackReason.NONE,
+                liveLightMatchEnabled = false,
             )
         }
 

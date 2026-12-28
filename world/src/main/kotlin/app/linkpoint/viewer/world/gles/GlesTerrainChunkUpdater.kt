@@ -13,6 +13,7 @@ import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.TerrainChunkGrid
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.resolveTerrainEmissiveFactor
+import app.linkpoint.viewer.world.resolveTerrainTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import java.util.UUID
 
@@ -591,7 +592,7 @@ internal fun resolveGlesEs2TerrainLayers(
 ) {
     for (i in 0..3) {
         val matId = if (pbrEnabled) {
-            info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
+            resolveTerrainTextureId(info.materialIds.getOrNull(i))
         } else {
             null
         }
@@ -603,7 +604,7 @@ internal fun resolveGlesEs2TerrainLayers(
         }
         val defFb = TerrainComposition.FALLBACK_COLORS[i]
         if (mat != null) {
-            val baseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
+            val baseTex = resolveTerrainTextureId(mat.textures[TextureSlot.BASE_COLOR])
             val baseR = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(0) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
             val baseG = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(1) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
             val baseB = DynamicSH.linearToSrgb(mat.baseColor.getOrElse(2) { 1f }.toDouble().coerceAtLeast(0.0)).toFloat()
@@ -630,11 +631,13 @@ internal fun resolveGlesEs2TerrainLayers(
             outEmissiveFactors[i][2] = DynamicSH.linearToSrgb(em[2].toDouble().coerceAtLeast(0.0)).toFloat()
         } else {
             val fallbackBase = if (matId != null && resolveMaterialBaseColor != null) {
-                resolveMaterialBaseColor(matId)?.takeIf { it != FaceAppearance.NULL_ID }
+                resolveTerrainTextureId(resolveMaterialBaseColor(matId))
             } else {
                 null
             }
-            outDetailIds[i] = fallbackBase ?: info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
+            outDetailIds[i] = fallbackBase
+                ?: resolveTerrainTextureId(info.detailTextureIds.getOrNull(i))
+                ?: FaceAppearance.NULL_ID
             outFallbacks[i][0] = defFb[0]
             outFallbacks[i][1] = defFb[1]
             outFallbacks[i][2] = defFb[2]

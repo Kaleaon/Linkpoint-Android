@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.float
@@ -195,6 +196,182 @@ class SceneDiagnosticsTest {
         assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = false, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(showAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(hideAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+    }
+
+    @Test
+    fun `renderFriendsOnly hides non-friend avatars and body attachments while preserving self friends HUDs world and isolation`() {
+        val off = RenderDebugFilter()
+        assertFalse(off.hasActiveOverrides)
+
+        val friendsOnly = RenderDebugFilter(renderFriendsOnly = true)
+        assertTrue(friendsOnly.hasActiveOverrides)
+
+        // Self avatar and self body attachment remain visible (outside Mouselook)
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 2L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // Friend avatar and friend body attachment remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 3L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 4L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = true,
+            ),
+        )
+
+        // Non-friend avatar and non-friend body attachment are hidden
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // HUD attachments (e.g. HUD Center 2 = 31) are never hidden by renderFriendsOnly
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 7L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                attachmentPoint = 31,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // World prims/meshes remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 8L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+
+        // Precedence: isolatedLocalId overrides renderFriendsOnly; showSelfAvatar=false and Mouselook still hide self
+        assertTrue(
+            friendsOnly.copy(isolatedLocalId = 5L).shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.copy(showSelfAvatar = false).shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+            ),
+        )
     }
 
     @Test
@@ -1639,29 +1816,33 @@ class SceneDiagnosticsTest {
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
-        val session = createTestViewerSession(
-            http = object : app.linkpoint.core.net.Http {
-                override suspend fun get(
-                    url: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        try {
+            val session = createTestViewerSession(
+                http = object : app.linkpoint.core.net.Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            },
-            scope = sessionScope,
-        )
-        assertNull(session.eventQueueLatencyMs)
-        session.recordEventQueueLatencyForTest(42L)
-        assertEquals(42L, session.eventQueueLatencyMs)
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+                },
+                scope = sessionScope,
+            )
+            assertNull(session.eventQueueLatencyMs)
+            session.recordEventQueueLatencyForTest(42L)
+            assertEquals(42L, session.eventQueueLatencyMs)
+        } finally {
+            sessionScope.cancel()
+        }
     }
 
     @Test
@@ -2200,5 +2381,215 @@ class SceneDiagnosticsTest {
         val streamerJson = root["streamerStats"]!!.jsonObject
         assertEquals(2, streamerJson["workerPoolCoreSize"]!!.jsonPrimitive.int)
         assertEquals(4, streamerJson["workerPoolMaxSize"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `json and markdown formatters export http asset bandwidth, raw texture cache hits, and capped avatar complexity summary`() {
+        val selfId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val reports = (1..7).associate { idx ->
+            val id = java.util.UUID.fromString("00000000-0000-0000-0000-00000000000$idx")
+            id to app.linkpoint.core.scene.AvatarComplexityReport(
+                avatarId = id,
+                localId = idx.toLong(),
+                score = idx * 30_000,
+                attachmentCount = idx * 2,
+                triangleEstimate = idx * 10_000,
+                isJellyDoll = idx >= 6,
+                isCrasherSpike = idx == 7,
+            )
+        }
+        val selfReport = reports[selfId]
+        val arcSummary = app.linkpoint.core.diagnostics.AvatarComplexitySummary.fromReports(
+            nearbyReports = reports,
+            selfReport = selfReport,
+            maxComplexityLimit = 120_000,
+        )!!
+
+        assertEquals(7, arcSummary.nearbyAvatarCount)
+        assertEquals(840_000L, arcSummary.totalNearbyArc)
+        assertEquals(30_000, arcSummary.selfArc)
+        assertEquals(2, arcSummary.jellyDollCount)
+        assertEquals(3, arcSummary.overLimitCount) // scores 150k, 180k, 210k > 120k
+        assertEquals(120_000, arcSummary.maxComplexityLimit)
+        assertEquals(5, arcSummary.topHeaviestAvatars.size)
+        assertEquals(210_000, arcSummary.topHeaviestAvatars.first().score)
+        assertEquals(90_000, arcSummary.topHeaviestAvatars.last().score)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isCrasherSpike)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isJellyDoll)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isOverLimit)
+
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "BandwidthRegion",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 132f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 10,
+            inSightTotalCount = 10,
+            regionObjectCount = 10,
+            avatarsCount = 7,
+            attachmentsCount = 28,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    ramHits = 10L,
+                    diskHits = 4L,
+                    rawRamHits = 6L,
+                    rawDiskHits = 3L,
+                    misses = 9L,
+                    httpBytesIn = 512_000L,
+                    httpInKbps = 409.6f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    ramHits = 5L,
+                    httpBytesIn = 128_000L,
+                    httpInKbps = 102.4f,
+                ),
+            ),
+            avatarComplexity = arcSummary,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(640_000L, assetJson["totalHttpBytesIn"]!!.jsonPrimitive.content.toLong())
+        assertEquals(512.0f, assetJson["totalHttpInKbps"]!!.jsonPrimitive.float, 0.1f)
+        val texJson = assetJson["textures"]!!.jsonObject
+        assertEquals(6L, texJson["rawRamHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, texJson["rawDiskHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(512_000L, texJson["httpBytesIn"]!!.jsonPrimitive.content.toLong())
+        assertEquals(409.6f, texJson["httpInKbps"]!!.jsonPrimitive.float, 0.1f)
+
+        val arcJson = root["avatarComplexity"]!!.jsonObject
+        assertEquals(7, arcJson["nearbyAvatarCount"]!!.jsonPrimitive.int)
+        assertEquals(840_000L, arcJson["totalNearbyArc"]!!.jsonPrimitive.content.toLong())
+        assertEquals(30_000, arcJson["selfArc"]!!.jsonPrimitive.int)
+        assertEquals(2, arcJson["jellyDollCount"]!!.jsonPrimitive.int)
+        assertEquals(3, arcJson["overLimitCount"]!!.jsonPrimitive.int)
+        assertEquals(120_000, arcJson["maxComplexityLimit"]!!.jsonPrimitive.int)
+        val topArray = arcJson["topHeaviestAvatars"] as kotlinx.serialization.json.JsonArray
+        assertEquals(5, topArray.size)
+
+        val fullMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(snap)
+        assertTrue("Expected HTTP asset bandwidth in full scene markdown", fullMd.contains("512.00 kbps"))
+        assertTrue("Expected ARC summary in full scene markdown", fullMd.contains("Avatar Complexity (ARC)"))
+        assertTrue("Expected JellyDoll count in full scene markdown", fullMd.contains("2"))
+    }
+
+    @Test
+    fun `frameTelemetry serializes distinct Filament and GLES GPU duration sources`() {
+        val sources = setOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+        )
+        assertEquals(4, sources.size)
+
+        for (source in listOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )) {
+            val snap = SceneDiagnosticsSnapshot(
+                regionName = "GpuSourceRegion",
+                cameraEye = Vec3(128f, 128f, 25f),
+                cameraLookAt = Vec3(128f, 138f, 25f),
+                cameraMode = "ORBIT",
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = 20f,
+                drawnCount = 10,
+                inSightTotalCount = 10,
+                regionObjectCount = 10,
+                avatarsCount = 1,
+                attachmentsCount = 0,
+                particlesCount = 0,
+                lightsCount = 0,
+                skyEnabled = true,
+                cloudsActive = false,
+                starsActive = false,
+                terrainActive = true,
+                waterActive = true,
+                filter = RenderDebugFilter(),
+                frameTelemetry = FramePerformanceTelemetry(
+                    fps = 60,
+                    targetFps = 60,
+                    meanFrameMs = 16.0f,
+                    cpuFrameMs = 5.0f,
+                    gpuFrameMs = 6.5f,
+                    p50FrameMs = 16.0f,
+                    p95FrameMs = 17.0f,
+                    p99FrameMs = 18.0f,
+                    jankFrames = 0,
+                    sampleCount = 60,
+                    gpuDurationMeanMs = 6.5f,
+                    gpuDurationP50Ms = 6.0f,
+                    gpuDurationP95Ms = 9.0f,
+                    gpuDurationSampleCount = 60,
+                    gpuDurationSource = source,
+                ),
+                materialStatuses = emptyList(),
+                objects = emptyList(),
+            )
+            val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+            val gpuObj = root["frameTelemetry"]!!.jsonObject["gpu"]!!.jsonObject
+            assertEquals(source, gpuObj["source"]!!.jsonPrimitive.content)
+            val markdown = SceneDiagnosticsFormatter.toMarkdown(snap)
+            assertTrue("Expected markdown to contain GPU source $source", markdown.contains(source))
+        }
+    }
+
+    @Test
+    fun `asset fetcher and pipeline telemetry hit rates include raw ram and disk hits`() {
+        val emptyFetcher = AssetFetcherTelemetry()
+        assertNull(emptyFetcher.ramHitRate)
+        assertNull(emptyFetcher.diskHitRate)
+        assertNull(emptyFetcher.overallCacheHitRate)
+
+        val emptyPipeline = AssetPipelineTelemetry()
+        assertNull(emptyPipeline.ramHitRate)
+        assertNull(emptyPipeline.diskHitRate)
+        assertNull(emptyPipeline.overallCacheHitRate)
+
+        val textures = AssetFetcherTelemetry(
+            ramHits = 2L,
+            diskHits = 1L,
+            rawRamHits = 3L,
+            rawDiskHits = 2L,
+            misses = 2L,
+        )
+        // Effective RAM hits = 5, effective disk hits = 3, misses = 2, total = 10.
+        assertEquals(0.5f, textures.ramHitRate!!, 1e-4f)
+        assertEquals(0.6f, textures.diskHitRate!!, 1e-4f)
+        assertEquals(0.8f, textures.overallCacheHitRate!!, 1e-4f)
+
+        val rawOnly = AssetFetcherTelemetry(rawRamHits = 2L, rawDiskHits = 1L, misses = 1L)
+        assertEquals(0.5f, rawOnly.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, rawOnly.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, rawOnly.overallCacheHitRate!!, 1e-4f)
+
+        val pipeline = AssetPipelineTelemetry(
+            textures = textures,
+            meshes = AssetFetcherTelemetry(ramHits = 5L, diskHits = 2L, misses = 3L),
+        )
+        // Decoded-only totals remain unchanged.
+        assertEquals(7L, pipeline.totalRamHits)
+        assertEquals(3L, pipeline.totalDiskHits)
+        assertEquals(5L, pipeline.totalMisses)
+        // Effective aggregate: RAM = 7 + 3 = 10, disk = 3 + 2 = 5, misses = 5, total = 20.
+        assertEquals(0.5f, pipeline.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
     }
 }

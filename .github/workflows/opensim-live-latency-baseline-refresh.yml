@@ -2,10 +2,10 @@ name: OpenSim Live Latency Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 06:00 UTC (staggered away from opensim-live.yml at 04:00 UTC,
+    # Mon/Wed/Fri at 06:00 UTC (staggered away from opensim-live.yml at 04:00 UTC,
     # pss-soak-baseline-refresh.yml at 05:00 UTC, and benchmark-baseline-refresh.yml at 07:00 UTC)
     # to generate a fresh candidate OpenSim live latency baseline artifact on main.
-    - cron: '0 6 * * *'
+    - cron: '0 6 * * 1,3,5'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
@@ -28,6 +28,11 @@ on:
         required: false
         default: '0.15'
         type: string
+      samples:
+        description: 'Number of live suite samples to capture and aggregate by median'
+        required: false
+        default: '3'
+        type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate baseline artifact
 # for manual review and PR promotion; it never auto-commits directly to main.
@@ -42,11 +47,12 @@ jobs:
   refresh-opensim-live-latency-baseline:
     name: Generate Candidate OpenSim Live Latency Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Verify executable permissions on gradlew
@@ -72,6 +78,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore OpenSim 0.9.3.0 distribution
         id: restore-opensim-dist
@@ -80,14 +87,30 @@ jobs:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip
           key: opensim-dist-0.9.3.0-r04ca1d9-e224f9bb
 
-      - name: Run OpenSim live test suite
+      - name: Run multi-sample OpenSim live test suite
         id: run-opensim-live
-        timeout-minutes: 50
-        run: python3 tools/opensim/live.py --strict-budgets
+        timeout-minutes: 80
+        env:
+          SAMPLES: ${{ inputs.samples || '3' }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${SAMPLES}" =~ ^([3-9]|10)$ ]]; then
+            echo "Invalid samples count: ${SAMPLES}" >&2
+            exit 1
+          fi
+          rm -rf build/opensim-live-latency-samples
+          for sample_idx in $(seq 1 "${SAMPLES}"); do
+            echo "=== Capturing OpenSim live latency sample=${sample_idx}/${SAMPLES} ==="
+            rm -rf core/build/reports/live-latency
+            python3 tools/opensim/live.py --strict-budgets
+            mkdir -p "build/opensim-live-latency-samples/sample-${sample_idx}"
+            cp -f core/build/reports/live-latency/*.json "build/opensim-live-latency-samples/sample-${sample_idx}/"
+          done
 
       - name: Generate and validate candidate OpenSim live latency baseline JSON
         env:
           STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+          SAMPLES: ${{ inputs.samples || '3' }}
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '50' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
           MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
@@ -98,7 +121,8 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Nightly OpenSim Live Latency Baseline Candidate" \
             --results-dir core/build/test-results/liveTest \
-            --latency-dir core/build/reports/live-latency \
+            --latency-dir build/opensim-live-latency-samples \
+            --require-latency-samples "${SAMPLES}" \
             --latency-baseline tools/ci/opensim_live_latency_baseline.json \
             --write-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
@@ -122,5 +146,5 @@ jobs:
           name: opensim-live-latency-baseline-candidate-${{ github.run_attempt }}
           path: |
             build/reports/opensim_live_latency_baseline_candidate.json
-            core/build/reports/live-latency/**/*.json
+            build/opensim-live-latency-samples/**/*.json
           if-no-files-found: ignore

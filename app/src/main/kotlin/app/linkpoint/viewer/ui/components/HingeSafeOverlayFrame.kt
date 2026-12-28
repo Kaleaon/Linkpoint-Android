@@ -2,7 +2,10 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -25,10 +28,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
+import app.linkpoint.viewer.ui.DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
+import app.linkpoint.viewer.ui.HingeSafeOverlayHorizontalAnchor
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.ModalSafePanePx
+import app.linkpoint.viewer.ui.resolveHingeSafeOverlayConsumedBottomInsetPx
 import app.linkpoint.viewer.ui.resolveHingeSafeOverlayPane
 import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import kotlin.math.roundToInt
@@ -41,54 +47,80 @@ data class HingeSafeOverlayPaneMetrics(
     val safePanePx: ModalSafePanePx,
     val paneWidthDp: Dp,
     val paneHeightDp: Dp,
+    val consumedBottomInsetPx: Int = 0,
 ) {
     val isConstrained: Boolean get() = safePanePx.isConstrained
     val postureKind: DevicePostureKind get() = safePanePx.postureKind
+    val isRelocatedAboveHinge: Boolean get() = safePanePx.isRelocatedAboveHinge
 }
 
 /**
  * Resolves the active [HingeSafeOverlayPaneMetrics] from [LocalWindowPosture],
- * [LocalLayoutDirection], [LocalDensity], and the host container bounds in window coordinates.
+ * [LocalLayoutDirection], [LocalDensity], the host container bounds in window coordinates, and the
+ * raw bottom [WindowInsets.ime] inset.
  */
 @Composable
 internal fun rememberHingeSafeOverlayPaneMetrics(
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     containerWidthPx: Float = LocalWindowInfo.current.containerSize.width.toFloat(),
     containerHeightPx: Float = LocalWindowInfo.current.containerSize.height.toFloat(),
     containerOriginX: Float = 0f,
     containerOriginY: Float = 0f,
+    rawWindowImeBottomPx: Int = WindowInsets.ime.getBottom(LocalDensity.current),
 ): HingeSafeOverlayPaneMetrics {
     val posture = LocalWindowPosture.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
     return remember(
         posture,
         density,
         layoutDirection,
         verticalAnchor,
+        horizontalAnchor,
         containerWidthPx,
         containerHeightPx,
         containerOriginX,
         containerOriginY,
+        windowHeightPx,
+        rawWindowImeBottomPx,
     ) {
         val minHingeGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
         val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
+        val minUsableImePaneHeightPx = with(density) { DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP.dp.toPx() }
+        val containerBottomToWindowBottomPx =
+            (windowHeightPx - (containerOriginY + containerHeightPx)).coerceAtLeast(0f)
+        val localImeBottomPx =
+            (rawWindowImeBottomPx.toFloat() - containerBottomToWindowBottomPx).coerceAtLeast(0f)
         val safePanePx = resolveHingeSafeOverlayPane(
             posture = posture,
             containerWidthPx = containerWidthPx,
             containerHeightPx = containerHeightPx,
             verticalAnchor = verticalAnchor,
+            horizontalAnchor = horizontalAnchor,
             layoutDirection = layoutDirection,
             density = density.density,
             minHingeGapPx = minHingeGapPx,
             minPaneSizePx = minPaneSizePx,
             containerOriginX = containerOriginX,
             containerOriginY = containerOriginY,
+            imeBottomPx = localImeBottomPx,
+            minUsableImePaneHeightPx = minUsableImePaneHeightPx,
+            imeActive = rawWindowImeBottomPx > 0,
+        )
+        val consumedBottomInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
+            safePanePx = safePanePx,
+            verticalAnchor = verticalAnchor,
+            containerHeightPx = containerHeightPx,
+            containerOriginY = containerOriginY,
+            windowHeightPx = windowHeightPx,
         )
         HingeSafeOverlayPaneMetrics(
             safePanePx = safePanePx,
             paneWidthDp = with(density) { safePanePx.widthPx.toDp() },
             paneHeightDp = with(density) { safePanePx.heightPx.toDp() },
+            consumedBottomInsetPx = consumedBottomInsetPx,
         )
     }
 }
@@ -98,8 +130,10 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
  * inline quick-reply cards, status banners, and floating chips).
  *
  * - Never renders a blocking scrim or intercepts pointer events outside its visible child bounds.
- * - In [DevicePostureKind.BOOK] posture, constrains [content] to the trailing half-pane clear of
- *   the vertical hinge (physical right in LTR, physical left in RTL).
+ * - In [DevicePostureKind.BOOK] posture, constrains [content] to the leading half-pane for
+ *   [HingeSafeOverlayHorizontalAnchor.LEADING] (physical left in LTR, physical right in RTL) or
+ *   the trailing half-pane for [HingeSafeOverlayHorizontalAnchor.TRAILING] (physical right in LTR,
+ *   physical left in RTL), clear of the vertical hinge.
  * - In [DevicePostureKind.TABLETOP] posture, constrains [content] to the upper pane for
  *   [HingeSafeOverlayVerticalAnchor.TOP] or the lower pane for
  *   [HingeSafeOverlayVerticalAnchor.BOTTOM].
@@ -113,6 +147,7 @@ internal fun rememberHingeSafeOverlayPaneMetrics(
 fun HingeSafeOverlayFrame(
     modifier: Modifier = Modifier,
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     paneContentAlignment: Alignment = Alignment.TopCenter,
     paneTestTag: String? = null,
     content: @Composable BoxScope.(HingeSafeOverlayPaneMetrics) -> Unit,
@@ -124,6 +159,7 @@ fun HingeSafeOverlayFrame(
     val effectiveSize = hostSize?.takeIf { it.width > 0 && it.height > 0 } ?: windowContainerSize
     val metrics = rememberHingeSafeOverlayPaneMetrics(
         verticalAnchor = verticalAnchor,
+        horizontalAnchor = horizontalAnchor,
         containerWidthPx = effectiveSize.width.toFloat(),
         containerHeightPx = effectiveSize.height.toFloat(),
         containerOriginX = if (hostSize != null) hostOrigin.x.toFloat() else 0f,
@@ -139,6 +175,15 @@ fun HingeSafeOverlayFrame(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (activeMetrics.consumedBottomInsetPx > 0) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets(bottom = activeMetrics.consumedBottomInsetPx),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                     .then(
                         currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ),

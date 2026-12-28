@@ -1,11 +1,12 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,19 +17,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,8 +37,10 @@ import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
@@ -63,7 +66,6 @@ private fun PoseStandStance.labelRes(): Int = when (this) {
  *   (no packets sent), and an optional non-blocking hint if a worn scripted HUD AO is
  *   actively animating the avatar.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PoseStandControlCard(
     host: ViewerHost,
@@ -74,6 +76,8 @@ fun PoseStandControlCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
@@ -86,7 +90,7 @@ fun PoseStandControlCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             FlowRow(
@@ -98,22 +102,27 @@ fun PoseStandControlCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    ThemedClickableSurface(
-                        onClick = host::togglePoseStand,
+                    val toggleInteractionSource = remember { MutableInteractionSource() }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        color = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (poseStand.active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
                         borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                role = Role.Switch
-                                selected = poseStand.active
-                            }
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
+                            .audioToggleable(
+                                value = poseStand.active,
+                                interactionSource = toggleInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Switch,
+                                onValueChange = { host.togglePoseStand() },
+                            )
                             .testTag("${tagPrefix}_pose_stand_toggle"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -122,7 +131,8 @@ fun PoseStandControlCard(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(cs.primary),
+                                        .background(cs.primary)
+                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
                                 )
                             }
                             Text(
@@ -148,7 +158,24 @@ fun PoseStandControlCard(
                 }
 
                 if (showAutoStandToggle) {
+                    val autoStandInteractionSource = remember { MutableInteractionSource() }
+                    val autoStandShape = look.tileShape
                     Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFocusRingIndicator(autoStandInteractionSource, shape = autoStandShape)
+                            .clip(autoStandShape)
+                            .audioToggleable(
+                                value = poseStand.autoStandOnShapeStudio,
+                                interactionSource = autoStandInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Switch,
+                                onValueChange = { next ->
+                                    LinkpointHaptics.performToggle(view, next, hapticsEnabled)
+                                    host.setPoseStandAutoStand(next)
+                                },
+                            )
+                            .testTag("${tagPrefix}_pose_stand_auto_stand"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -159,8 +186,7 @@ fun PoseStandControlCard(
                         )
                         ThemedSwitch(
                             checked = poseStand.autoStandOnShapeStudio,
-                            onCheckedChange = host::setPoseStandAutoStand,
-                            modifier = Modifier.testTag("${tagPrefix}_pose_stand_auto_stand"),
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -169,26 +195,35 @@ fun PoseStandControlCard(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .selectableGroup()
                     .testTag("${tagPrefix}_pose_stand_stances"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(PoseStandStance.entries, key = { it.id }) { stance ->
                     val isSelected = poseStand.selectedStance == stance
-                    ThemedClickableSurface(
-                        onClick = { host.selectPoseStandStance(stance) },
+                    val chipInteractionSource = remember(stance.id) { MutableInteractionSource() }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics { selected = isSelected }
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)
+                            .audioSelectable(
+                                selected = isSelected,
+                                interactionSource = chipInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.RadioButton,
+                                onClick = { host.selectPoseStandStance(stance) },
+                            )
                             .testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         ) {
                             Text(
                                 text = stringResource(stance.labelRes()),
@@ -216,11 +251,20 @@ fun PoseStandControlCard(
             }
 
             if (poseStand.active && aoRuntime.hudAoConflictDetected) {
+                val fallbackExternalName = when (aoRuntime.externalAoConflictKind) {
+                    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+                        stringResource(R.string.world_ao_body_attachment_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+                        stringResource(R.string.world_ao_server_override_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+                        stringResource(R.string.world_pose_stand_hud_ao_default_name)
+                }
                 Text(
                     text = stringResource(
                         R.string.world_pose_stand_hud_ao_hint,
-                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_pose_stand_hud_ao_default_name),
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.tertiary,

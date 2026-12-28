@@ -2,6 +2,9 @@ package app.linkpoint.core.diagnostics
 
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
@@ -23,25 +26,6 @@ import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
-enum class MouselookSelfVisibility(val storageKey: String) {
-    /** Hide the self avatar and all self body attachments in Mouselook. */
-    HIDE_ALL("hide_all"),
-
-    /** Hide the classic head/eyes and the 14 head-region attachment slots while keeping body and held attachments visible. */
-    HIDE_HEAD_ONLY("hide_head_only"),
-
-    /** Render the entire self avatar and all self body attachments in Mouselook. */
-    SHOW_ALL("show_all"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): MouselookSelfVisibility = entries.firstOrNull {
-            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
-        } ?: HIDE_ALL
-    }
-}
-
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
@@ -49,6 +33,8 @@ data class RenderDebugFilter(
     val showSelfAttachments: Boolean = true,
     val showOtherAvatars: Boolean = true,
     val showOtherAttachments: Boolean = true,
+    /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally. */
+    val renderFriendsOnly: Boolean = false,
     val showMeshes: Boolean = true,
     val showSculpts: Boolean = true,
     val showPrims: Boolean = true,
@@ -65,6 +51,8 @@ data class RenderDebugFilter(
     /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
     val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
+    /** CPU software Hi-Z occlusion culling (disabled automatically on DeviceTier.CONSTRAINED). */
+    val enableOcclusionCulling: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
     val showScriptedBeacons: Boolean = false,
@@ -74,11 +62,15 @@ data class RenderDebugFilter(
     val showParticleBeacons: Boolean = false,
     val showMediaBeacons: Boolean = false,
     val highlightTransparent: Boolean = false,
+    val showWireframe: Boolean = false,
+    val showPhysicsShapes: Boolean = false,
     val showPropertyLines: Boolean = false,
     val showLandOwners: Boolean = false,
     val banLineMode: BanLineMode = BanLineMode.HIDE,
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
+    val physicsOverlayRangeMeters: Float = DEFAULT_PHYSICS_OVERLAY_RANGE_METERS,
+    val physicsOverlayOpacity: Float = DEFAULT_PHYSICS_OVERLAY_OPACITY,
 ) {
     /** Backward-compatible boolean accessor: true when Mouselook hides all or head-only self geometry. */
     val hideSelfInMouselook: Boolean
@@ -101,7 +93,7 @@ data class RenderDebugFilter(
         get() = enabledBeaconCategoryMask != 0
 
     val hasActiveDiagnosticOverlays: Boolean
-        get() = hasActiveCategoryBeacons || highlightTransparent
+        get() = hasActiveCategoryBeacons || highlightTransparent || showWireframe || showPhysicsShapes
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
         BeaconCategory.SCRIPTED -> showScriptedBeacons
@@ -129,6 +121,8 @@ data class RenderDebugFilter(
         showParticleBeacons = false,
         showMediaBeacons = false,
         highlightTransparent = false,
+        showWireframe = false,
+        showPhysicsShapes = false,
     )
 
     val hasActiveOverrides: Boolean
@@ -136,6 +130,7 @@ data class RenderDebugFilter(
             !showSelfAttachments ||
             !showOtherAvatars ||
             !showOtherAttachments ||
+            renderFriendsOnly ||
             !showMeshes ||
             !showSculpts ||
             !showPrims ||
@@ -150,10 +145,13 @@ data class RenderDebugFilter(
             !showFilamentBloom ||
             !showFilamentViewFog ||
             !enableDynamicResolution ||
+            !enableOcclusionCulling ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
             hasActiveCategoryBeacons ||
-            highlightTransparent
+            highlightTransparent ||
+            showWireframe ||
+            showPhysicsShapes
 
     companion object {
         const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
@@ -162,6 +160,12 @@ data class RenderDebugFilter(
         const val DEFAULT_BEACON_RANGE_METERS: Float = 128f
         const val MIN_BEACON_RANGE_METERS: Float = 16f
         const val MAX_BEACON_RANGE_METERS: Float = 256f
+        const val DEFAULT_PHYSICS_OVERLAY_RANGE_METERS: Float = 64f
+        const val MIN_PHYSICS_OVERLAY_RANGE_METERS: Float = 8f
+        const val MAX_PHYSICS_OVERLAY_RANGE_METERS: Float = 128f
+        const val DEFAULT_PHYSICS_OVERLAY_OPACITY: Float = 0.35f
+        const val MIN_PHYSICS_OVERLAY_OPACITY: Float = 0.10f
+        const val MAX_PHYSICS_OVERLAY_OPACITY: Float = 0.85f
     }
 
     /**
@@ -192,6 +196,7 @@ data class RenderDebugFilter(
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
+        isFriendAvatar: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -203,7 +208,7 @@ data class RenderDebugFilter(
                 if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
                     return false
                 }
-            } else if (!showOtherAvatars) {
+            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar)) {
                 return false
             }
             return true
@@ -220,7 +225,7 @@ data class RenderDebugFilter(
                 ) {
                     return false
                 }
-            } else if (!showOtherAttachments) {
+            } else if (!showOtherAttachments || (renderFriendsOnly && !isFriendAvatar && !AttachmentPoint.isHud(attachmentPoint))) {
                 return false
             }
         }
@@ -404,7 +409,7 @@ data class FramePerformanceTelemetry(
     val gpuDurationP95Ms: Float? = null,
     /** Number of GPU duration samples in the active rolling telemetry window. */
     val gpuDurationSampleCount: Int = 0,
-    /** Explicit measurement source distinguishing Activity Window `FrameMetrics` from 3D `SurfaceView` render-loop GPU wait. */
+    /** Explicit measurement source distinguishing Activity Window `FrameMetrics`, Filament swapchain completion wall time, OpenGL ES `GL_TIME_ELAPSED_EXT`, and legacy 3D render-loop GPU wait. */
     val gpuDurationSource: String? = null,
 ) {
     companion object {
@@ -414,6 +419,9 @@ data class FramePerformanceTelemetry(
         const val SOURCE_RENDER_LOOP_FALLBACK: String = "render_loop_fallback"
         const val GPU_SOURCE_WINDOW_FRAME_METRICS: String = "activity_window_frame_metrics"
         const val GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP: String = "surface_view_render_loop_gpu_wait"
+        const val GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME: String = "filament_swapchain_completion_wall_time"
+        const val GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK: String = "filament_swap_phase_wall_fallback"
+        const val GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED: String = "gles_ext_timer_query_gpu_elapsed"
     }
 }
 
@@ -514,6 +522,8 @@ object DiagnosticsTrace {
 data class AssetFetcherTelemetry(
     val ramHits: Long = 0L,
     val diskHits: Long = 0L,
+    val rawRamHits: Long = 0L,
+    val rawDiskHits: Long = 0L,
     val misses: Long = 0L,
     val coalescedJoins: Long = 0L,
     val httpErrors: Long = 0L,
@@ -530,26 +540,31 @@ data class AssetFetcherTelemetry(
     val httpFetchAvgMs: Float = 0f,
     val httpFetchMaxMs: Float = 0f,
     val httpFetchLastMs: Float = 0f,
+    val httpBytesIn: Long = 0L,
+    val httpInKbps: Float = 0f,
 ) {
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) (ramHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = ramHits + rawRamHits
+            val total = effectiveRamHits + diskHits + rawDiskHits + misses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Fraction of RAM-missed lookups resolved from disk cache in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = diskHits + misses
-            return if (total > 0L) (diskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = diskHits + rawDiskHits
+            val total = effectiveDiskHits + misses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) ((ramHits + diskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = ramHits + rawRamHits + diskHits + rawDiskHits
+            val total = hits + misses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 }
 
@@ -595,6 +610,16 @@ data class AssetPipelineTelemetry(
     val totalCoalescedJoins: Long get() = textures.coalescedJoins + meshes.coalescedJoins + materials.coalescedJoins + sculpts.coalescedJoins
     val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors + sculpts.httpErrors
     val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests + sculpts.activeHttpRequests
+    val totalHttpBytesIn: Long get() = textures.httpBytesIn + meshes.httpBytesIn + materials.httpBytesIn + sculpts.httpBytesIn
+    val totalHttpInKbps: Float get() = textures.httpInKbps + meshes.httpInKbps + materials.httpInKbps + sculpts.httpInKbps
+    val hasHttpBandwidthActivity: Boolean
+        get() = totalHttpBytesIn > 0L ||
+            totalHttpInKbps > 0f ||
+            totalActiveHttp > 0 ||
+            textures.httpFetchCount > 0L ||
+            meshes.httpFetchCount > 0L ||
+            materials.httpFetchCount > 0L ||
+            sculpts.httpFetchCount > 0L
 
     /** Aggregate sliding-window HTTP error rate across all asset fetchers in `[0f, 1f]`. */
     val windowHttpErrorRate: Float
@@ -611,34 +636,43 @@ data class AssetPipelineTelemetry(
             ).coerceIn(0f, 1f)
         }
 
+    private val totalRawRamHits: Long get() = textures.rawRamHits + meshes.rawRamHits + materials.rawRamHits + sculpts.rawRamHits
+    private val totalRawDiskHits: Long get() = textures.rawDiskHits + meshes.rawDiskHits + materials.rawDiskHits + sculpts.rawDiskHits
+
     /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
     val ramHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) (totalRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = totalRamHits + totalRawRamHits
+            val total = effectiveRamHits + totalDiskHits + totalRawDiskHits + totalMisses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Aggregate disk hit ratio on RAM misses in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = totalDiskHits + totalMisses
-            return if (total > 0L) (totalDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = totalDiskHits + totalRawDiskHits
+            val total = effectiveDiskHits + totalMisses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) ((totalRamHits + totalDiskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = totalRamHits + totalRawRamHits + totalDiskHits + totalRawDiskHits
+            val total = hits + totalMisses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     val hasAnyActivity: Boolean
         get() = totalRamHits > 0L ||
             totalDiskHits > 0L ||
+            textures.rawRamHits > 0L ||
+            textures.rawDiskHits > 0L ||
             totalMisses > 0L ||
             totalCoalescedJoins > 0L ||
             totalHttpErrors > 0L ||
             totalActiveHttp > 0 ||
+            totalHttpBytesIn > 0L ||
             textures.decodeCount > 0L ||
             meshes.decodeCount > 0L ||
             materials.decodeCount > 0L ||
@@ -714,6 +748,92 @@ data class ThermalGovernorTelemetry(
     val gpuOverloaded: Boolean,
 )
 
+/** Immutable summary entry for one heavy avatar in [AvatarComplexitySummary]. */
+data class AvatarComplexityEntry(
+    val avatarId: UUID,
+    val score: Int,
+    val attachmentCount: Int,
+    val triangleEstimate: Int,
+    val isJellyDoll: Boolean,
+    val isOverLimit: Boolean,
+    val isCrasherSpike: Boolean = false,
+    val isSelf: Boolean = false,
+)
+
+/**
+ * Immutable snapshot of nearby and self Avatar Rendering Cost (ARC) telemetry,
+ * including capped/JellyDoll counts and a bounded list of the heaviest avatars.
+ */
+data class AvatarComplexitySummary(
+    val nearbyAvatarCount: Int = 0,
+    val totalNearbyArc: Long = 0L,
+    val selfArc: Int? = null,
+    val jellyDollCount: Int = 0,
+    val overLimitCount: Int = 0,
+    val maxComplexityLimit: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+    val topHeaviestAvatars: List<AvatarComplexityEntry> = emptyList(),
+) {
+    val hasAnyData: Boolean
+        get() = nearbyAvatarCount > 0 || selfArc != null || topHeaviestAvatars.isNotEmpty()
+
+    companion object {
+        const val DEFAULT_TOP_HEAVIEST_LIMIT: Int = 5
+
+        /**
+         * Builds an immutable [AvatarComplexitySummary] from evaluated [nearbyReports] and
+         * optional [selfReport]. Returns `null` when neither nearby nor self reports exist.
+         */
+        fun fromReports(
+            nearbyReports: Map<UUID, AvatarComplexityReport>,
+            selfReport: AvatarComplexityReport?,
+            maxComplexityLimit: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            topLimit: Int = DEFAULT_TOP_HEAVIEST_LIMIT,
+        ): AvatarComplexitySummary? {
+            if (nearbyReports.isEmpty() && selfReport == null) return null
+            var totalNearbyArc = 0L
+            var jellyDollCount = 0
+            var overLimitCount = 0
+            for (report in nearbyReports.values) {
+                totalNearbyArc += report.score.coerceAtLeast(0).toLong()
+                if (report.isJellyDoll) jellyDollCount++
+                if (AvatarComplexity.isHeavy(report, maxComplexityLimit)) overLimitCount++
+            }
+            val safeLimit = topLimit.coerceAtLeast(0)
+            val topHeaviest = if (safeLimit == 0 || nearbyReports.isEmpty()) {
+                emptyList()
+            } else {
+                nearbyReports.values
+                    .sortedWith(
+                        compareByDescending<AvatarComplexityReport> { it.score }
+                            .thenBy { it.avatarId.toString() },
+                    )
+                    .take(safeLimit)
+                    .map { report ->
+                        AvatarComplexityEntry(
+                            avatarId = report.avatarId,
+                            score = report.score,
+                            attachmentCount = report.attachmentCount,
+                            triangleEstimate = report.triangleEstimate,
+                            isJellyDoll = report.isJellyDoll,
+                            isOverLimit = AvatarComplexity.isHeavy(report, maxComplexityLimit),
+                            isCrasherSpike = report.isCrasherSpike,
+                            isSelf = selfReport != null && report.avatarId == selfReport.avatarId,
+                        )
+                    }
+            }
+            return AvatarComplexitySummary(
+                nearbyAvatarCount = nearbyReports.size,
+                totalNearbyArc = totalNearbyArc,
+                selfArc = selfReport?.score,
+                jellyDollCount = jellyDollCount,
+                overLimitCount = overLimitCount,
+                maxComplexityLimit = maxComplexityLimit,
+                topHeaviestAvatars = topHeaviest,
+            )
+        }
+    }
+}
+
 data class SceneDiagnosticsSnapshot(
     val timestampMs: Long = System.currentTimeMillis(),
     val regionName: String,
@@ -749,6 +869,7 @@ data class SceneDiagnosticsSnapshot(
     val streamerStats: TextureStreamerTelemetry? = null,
     val simTelemetry: SimTelemetry? = null,
     val thermalGovernor: ThermalGovernorTelemetry? = null,
+    val avatarComplexity: AvatarComplexitySummary? = null,
     val gpuTextureEvictions: Long = 0L,
     val gpuTextureEvictedBytes: Long = 0L,
 )
@@ -1315,6 +1436,8 @@ object SceneDiagnosticsFormatter {
                 fun mapFetcher(f: AssetFetcherTelemetry) = JsonAssetFetcherTelemetry(
                     ramHits = f.ramHits,
                     diskHits = f.diskHits,
+                    rawRamHits = f.rawRamHits,
+                    rawDiskHits = f.rawDiskHits,
                     misses = f.misses,
                     coalescedJoins = f.coalescedJoins,
                     httpErrors = f.httpErrors,
@@ -1329,6 +1452,8 @@ object SceneDiagnosticsFormatter {
                     httpFetchAvgMs = cleanFloat(f.httpFetchAvgMs),
                     httpFetchMaxMs = cleanFloat(f.httpFetchMaxMs),
                     httpFetchLastMs = cleanFloat(f.httpFetchLastMs),
+                    httpBytesIn = f.httpBytesIn.coerceAtLeast(0L),
+                    httpInKbps = cleanFloat(f.httpInKbps).coerceAtLeast(0f),
                     ramHitRate = f.ramHitRate?.let(::cleanFloat),
                     diskHitRate = f.diskHitRate?.let(::cleanFloat),
                 )
@@ -1343,6 +1468,8 @@ object SceneDiagnosticsFormatter {
                     totalMisses = at.totalMisses,
                     totalCoalescedJoins = at.totalCoalescedJoins,
                     totalHttpErrors = at.totalHttpErrors,
+                    totalHttpBytesIn = at.totalHttpBytesIn.coerceAtLeast(0L),
+                    totalHttpInKbps = cleanFloat(at.totalHttpInKbps).coerceAtLeast(0f),
                     ramHitRate = at.ramHitRate?.let(::cleanFloat),
                     diskHitRate = at.diskHitRate?.let(::cleanFloat),
                     overallCacheHitRate = at.overallCacheHitRate?.let(::cleanFloat),
@@ -1415,6 +1542,28 @@ object SceneDiagnosticsFormatter {
                     androidGameMode = cleanStr(tg.androidGameMode),
                     preferPowerEfficiency = tg.preferPowerEfficiency,
                     gpuOverloaded = tg.gpuOverloaded,
+                )
+            },
+            avatarComplexity = snapshot.avatarComplexity?.let { arc ->
+                JsonAvatarComplexitySummary(
+                    nearbyAvatarCount = arc.nearbyAvatarCount.coerceAtLeast(0),
+                    totalNearbyArc = arc.totalNearbyArc.coerceAtLeast(0L),
+                    selfArc = arc.selfArc?.coerceAtLeast(0),
+                    jellyDollCount = arc.jellyDollCount.coerceAtLeast(0),
+                    overLimitCount = arc.overLimitCount.coerceAtLeast(0),
+                    maxComplexityLimit = arc.maxComplexityLimit.coerceAtLeast(0),
+                    topHeaviestAvatars = arc.topHeaviestAvatars.take(AvatarComplexitySummary.DEFAULT_TOP_HEAVIEST_LIMIT).map { entry ->
+                        JsonAvatarComplexityEntry(
+                            avatarId = entry.avatarId.toString(),
+                            score = entry.score.coerceAtLeast(0),
+                            attachmentCount = entry.attachmentCount.coerceAtLeast(0),
+                            triangleEstimate = entry.triangleEstimate.coerceAtLeast(0),
+                            isJellyDoll = entry.isJellyDoll,
+                            isOverLimit = entry.isOverLimit,
+                            isCrasherSpike = entry.isCrasherSpike,
+                            isSelf = entry.isSelf,
+                        )
+                    },
                 )
             },
             gpuTextureEvictions = snapshot.gpuTextureEvictions,
@@ -1631,6 +1780,18 @@ object SceneDiagnosticsFormatter {
                             "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount}), " +
                             "sculpt=`avg ${f2(at.sculpts.httpFetchAvgMs)} ms / max ${f2(at.sculpts.httpFetchMaxMs)} ms / last ${f2(at.sculpts.httpFetchLastMs)} ms` (n=${at.sculpts.httpFetchCount})",
                     )
+                    appendLine(
+                        "- **HTTP Asset Bandwidth:** total=`${f2(at.totalHttpInKbps)} kbps` (`${at.totalHttpBytesIn}` bytes) · " +
+                            "tex=`${f2(at.textures.httpInKbps)} kbps` (`${at.textures.httpBytesIn}` B), " +
+                            "mesh=`${f2(at.meshes.httpInKbps)} kbps` (`${at.meshes.httpBytesIn}` B), " +
+                            "mat=`${f2(at.materials.httpInKbps)} kbps` (`${at.materials.httpBytesIn}` B), " +
+                            "sculpt=`${f2(at.sculpts.httpInKbps)} kbps` (`${at.sculpts.httpBytesIn}` B)",
+                    )
+                    if (at.textures.rawRamHits > 0L || at.textures.rawDiskHits > 0L) {
+                        appendLine(
+                            "- **Raw J2K Byte Cache Hits:** ram=`${at.textures.rawRamHits}`, disk=`${at.textures.rawDiskHits}`",
+                        )
+                    }
                 }
                 if (snapshot.gpuTextureEvictions > 0L || snapshot.gpuTextureEvictedBytes > 0L) {
                     val evictedMb = f2(snapshot.gpuTextureEvictedBytes / (1024f * 1024f))
@@ -1697,6 +1858,28 @@ object SceneDiagnosticsFormatter {
                         "(tier=`${tg.thermalHeadroomTier}`), batterySaver=`${tg.effectiveBatterySaver}`, " +
                         "gameMode=`${tg.androidGameMode}`, preferPowerEfficiency=`${tg.preferPowerEfficiency}`",
                 )
+            }
+            snapshot.avatarComplexity?.let { arc ->
+                appendLine()
+                appendLine("## Avatar Complexity (ARC) Telemetry")
+                val selfArcLabel = arc.selfArc?.toString() ?: "—"
+                val limitLabel = if (arc.maxComplexityLimit > 0) arc.maxComplexityLimit.toString() else "unlimited"
+                appendLine(
+                    "- **Summary:** nearbyAvatars=`${arc.nearbyAvatarCount}`, totalNearbyArc=`${arc.totalNearbyArc}`, " +
+                        "selfArc=`$selfArcLabel`, overLimit=`${arc.overLimitCount}`, jellyDolls=`${arc.jellyDollCount}`, " +
+                        "maxComplexityLimit=`$limitLabel`",
+                )
+                if (arc.topHeaviestAvatars.isNotEmpty()) {
+                    val topSummary = arc.topHeaviestAvatars.joinToString(", ") { entry ->
+                        val flags = buildList {
+                            if (entry.isSelf) add("self")
+                            if (entry.isJellyDoll) add("jelly")
+                            if (entry.isOverLimit) add("over")
+                        }.joinToString("/").let { if (it.isNotEmpty()) " [$it]" else "" }
+                        "${entry.avatarId}=${entry.score} (att=${entry.attachmentCount}, tris=${entry.triangleEstimate})$flags"
+                    }
+                    appendLine("- **Top Heaviest Avatars:** $topSummary")
+                }
             }
             appendLine()
 
@@ -2090,6 +2273,8 @@ object SceneDiagnosticsFormatter {
     private data class JsonAssetFetcherTelemetry(
         val ramHits: Long,
         val diskHits: Long,
+        val rawRamHits: Long = 0L,
+        val rawDiskHits: Long = 0L,
         val misses: Long,
         val coalescedJoins: Long = 0L,
         val httpErrors: Long,
@@ -2104,6 +2289,8 @@ object SceneDiagnosticsFormatter {
         val httpFetchAvgMs: Float,
         val httpFetchMaxMs: Float,
         val httpFetchLastMs: Float,
+        val httpBytesIn: Long = 0L,
+        val httpInKbps: Float = 0f,
         val ramHitRate: Float?,
         val diskHitRate: Float?,
     )
@@ -2116,6 +2303,8 @@ object SceneDiagnosticsFormatter {
         val sculpts: JsonAssetFetcherTelemetry = JsonAssetFetcherTelemetry(
             ramHits = 0L,
             diskHits = 0L,
+            rawRamHits = 0L,
+            rawDiskHits = 0L,
             misses = 0L,
             coalescedJoins = 0L,
             httpErrors = 0L,
@@ -2130,6 +2319,8 @@ object SceneDiagnosticsFormatter {
             httpFetchAvgMs = 0f,
             httpFetchMaxMs = 0f,
             httpFetchLastMs = 0f,
+            httpBytesIn = 0L,
+            httpInKbps = 0f,
             ramHitRate = null,
             diskHitRate = null,
         ),
@@ -2139,6 +2330,8 @@ object SceneDiagnosticsFormatter {
         val totalMisses: Long = 0L,
         val totalCoalescedJoins: Long = 0L,
         val totalHttpErrors: Long = 0L,
+        val totalHttpBytesIn: Long = 0L,
+        val totalHttpInKbps: Float = 0f,
         val ramHitRate: Float?,
         val diskHitRate: Float?,
         val overallCacheHitRate: Float?,
@@ -2214,6 +2407,29 @@ object SceneDiagnosticsFormatter {
     )
 
     @Serializable
+    private data class JsonAvatarComplexityEntry(
+        val avatarId: String,
+        val score: Int,
+        val attachmentCount: Int,
+        val triangleEstimate: Int,
+        val isJellyDoll: Boolean,
+        val isOverLimit: Boolean,
+        val isCrasherSpike: Boolean = false,
+        val isSelf: Boolean = false,
+    )
+
+    @Serializable
+    private data class JsonAvatarComplexitySummary(
+        val nearbyAvatarCount: Int,
+        val totalNearbyArc: Long,
+        val selfArc: Int?,
+        val jellyDollCount: Int,
+        val overLimitCount: Int,
+        val maxComplexityLimit: Int,
+        val topHeaviestAvatars: List<JsonAvatarComplexityEntry> = emptyList(),
+    )
+
+    @Serializable
     private data class JsonSceneDiagnosticsReport(
         val schemaVersion: Int,
         val timestampMs: Long,
@@ -2233,6 +2449,7 @@ object SceneDiagnosticsFormatter {
         val streamerStats: JsonTextureStreamerStats? = null,
         val simTelemetry: JsonSimTelemetry? = null,
         val thermalGovernor: JsonThermalGovernorTelemetry? = null,
+        val avatarComplexity: JsonAvatarComplexitySummary? = null,
         val gpuTextureEvictions: Long = 0L,
         val gpuTextureEvictedBytes: Long = 0L,
         val materialStatuses: List<JsonMaterialStatus>,

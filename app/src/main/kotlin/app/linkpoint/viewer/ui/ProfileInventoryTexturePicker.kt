@@ -5,13 +5,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -32,18 +31,19 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -51,7 +51,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -200,36 +199,50 @@ internal fun InventoryTexturePickerDialog(
     onDismiss: () -> Unit,
     titleOverride: String? = null,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
+    onFetchFolder: suspend (UUID, Boolean) -> Unit = { folderId, force ->
+        host.session.fetchInventoryFolder(folderId, force = force)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
-    var loadingFolder by remember { mutableStateOf(false) }
+    val fetchState = rememberInventoryPickerFetchState(effectiveUseLibrary)
     var attemptedFolderIds by remember(effectiveUseLibrary) { mutableStateOf(emptySet<UUID>()) }
 
     val texturesRootFolderId = remember(inventory.folders, inventory.libraryRootId, effectiveUseLibrary) {
         selectProfileTexturesRootFolderId(inventory, useLibrary = effectiveUseLibrary)
     }
 
-    LaunchedEffect(texturesRootFolderId, effectiveUseLibrary, inventory.folders, inventory.loaded) {
-        val unloaded = collectUnloadedProfileTextureFolderIds(inventory, useLibrary = effectiveUseLibrary)
-            .filterNot { it in attemptedFolderIds }
+    LaunchedEffect(texturesRootFolderId, effectiveUseLibrary, inventory.folders, inventory.loaded, fetchState.retryNonce) {
+        val isManualRetry = fetchState.consumeManualRefresh()
+        if (texturesRootFolderId == null) {
+            fetchState.clearError()
+            return@LaunchedEffect
+        }
+        val rawUnloaded = collectUnloadedProfileTextureFolderIds(inventory, useLibrary = effectiveUseLibrary)
+        val unloaded = if (isManualRetry) {
+            rawUnloaded
+        } else {
+            rawUnloaded.filterNot { it in attemptedFolderIds }
+        }
         if (unloaded.isNotEmpty()) {
-            attemptedFolderIds = attemptedFolderIds + unloaded
-            loadingFolder = true
-            try {
-                host.session.fetchInventoryFolders(unloaded)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort folder load; empty state remains actionable.
-            } finally {
-                loadingFolder = false
+            val succeeded = fetchState.runFetch(context = context, logTag = "InventoryTexturePicker") {
+                onFetchFolders(unloaded)
             }
+            if (succeeded) {
+                attemptedFolderIds = attemptedFolderIds + unloaded
+            }
+        } else if (isManualRetry) {
+            val _ = fetchState.runFetch(context = context, logTag = "InventoryTexturePicker") {
+                onFetchFolder(texturesRootFolderId, true)
+            }
+        } else if (rawUnloaded.isEmpty()) {
+            fetchState.clearError()
         }
     }
 
@@ -287,7 +300,8 @@ internal fun InventoryTexturePickerDialog(
     // an async update that finishes before the dialog window first composes.
     val currentFilteredTextures = filteredTextures
     val currentHasLoadedTextures = hasLoadedTextures
-    val currentLoadingFolder = loadingFolder
+    val currentLoadingFolder = fetchState.isLoading
+    val currentFetchError = fetchState.errorMessage
 
     ThemedDialog(
         title = title,
@@ -297,6 +311,26 @@ internal fun InventoryTexturePickerDialog(
         maxHeight = 600.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = { onSelectTexture(null) },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_texture_picker_clear_btn"),
+            ) {
+                Text(stringResource(R.string.social_profile_portrait_clear))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.social_info_cancel))
+            }
+        },
     ) {
         ThemedTextField(
             value = query,
@@ -310,7 +344,7 @@ internal fun InventoryTexturePickerDialog(
                         onClick = { query = "" },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
+                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
                     }
                 }
             },
@@ -322,12 +356,13 @@ internal fun InventoryTexturePickerDialog(
         )
 
         if (inventory.libraryRootId != null) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profile_texture_picker_scope_switcher"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
                     selected = !effectiveUseLibrary,
@@ -344,25 +379,33 @@ internal fun InventoryTexturePickerDialog(
             }
         }
 
+        InventoryPickerFetchErrorBanner(
+            fetchState = fetchState,
+            testTag = "profile_texture_picker_error_banner",
+        )
+
         when {
             (currentLoadingFolder || !currentHasLoadedTextures) && currentFilteredTextures.isEmpty() -> {
-                LinkpointLoadingState(
-                    modifier = Modifier.fillMaxWidth(),
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.social_texture_picker_loading),
-                    // Bounded: this loader sits beside the interactive search field while
-                    // filtering runs on a background dispatcher; an unbounded crystal loop
-                    // recomposes every frame indefinitely (and never lets Compose idle)
-                    // until the result lands.
-                    boundedAnimation = true,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SkeletonCardList(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentDescription = stringResource(R.string.social_texture_picker_loading),
+                    )
+                }
             }
 
-            currentFilteredTextures.isEmpty() -> {
+            currentFilteredTextures.isEmpty() && currentFetchError == null -> {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
@@ -372,29 +415,7 @@ internal fun InventoryTexturePickerDialog(
                     )
                     if (texturesRootFolderId != null) {
                         ThemedButton(
-                            onClick = {
-                                scope.launch {
-                                    loadingFolder = true
-                                    try {
-                                        val unloaded = collectUnloadedProfileTextureFolderIds(
-                                            inventory,
-                                            useLibrary = effectiveUseLibrary,
-                                        )
-                                        if (unloaded.isNotEmpty()) {
-                                            attemptedFolderIds = attemptedFolderIds + unloaded
-                                            host.session.fetchInventoryFolders(unloaded)
-                                        } else {
-                                            host.session.fetchInventoryFolder(texturesRootFolderId, force = true)
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        // Best-effort folder load; empty state remains actionable.
-                                    } finally {
-                                        loadingFolder = false
-                                    }
-                                }
-                            },
+                            onClick = { fetchState.retry() },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -408,7 +429,7 @@ internal fun InventoryTexturePickerDialog(
                 }
             }
 
-            else -> {
+            currentFilteredTextures.isNotEmpty() -> {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -433,7 +454,7 @@ internal fun InventoryTexturePickerDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -470,30 +491,6 @@ internal fun InventoryTexturePickerDialog(
                         }
                     }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { onSelectTexture(null) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_texture_picker_clear_btn"),
-            ) {
-                Text(stringResource(R.string.social_profile_portrait_clear))
-            }
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(stringResource(R.string.social_info_cancel))
             }
         }
     }
@@ -584,9 +581,9 @@ internal fun EditDisplayNameDialog(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) {
             ThemedButton(
                 onClick = onDismiss,
@@ -678,17 +675,36 @@ internal fun ProfileGroupInspectorDialog(
         maxHeight = 520.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("profile_group_inspector_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_group_inspector_close_btn"),
+            ) {
+                Text(stringResource(R.string.social_info_close))
+            }
+        },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f, fill = false)
+                .then(
+                    if (groupState !is AsyncLoadState.Loaded) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             LinkpointAsyncStateContainer(
                 state = groupState,
                 modifier = Modifier.fillMaxWidth(),
                 loadingLabel = loadingLabel,
                 loadingLayout = LinkpointLoadingLayout.Block,
+                loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
                 errorMessage = unavailableMsg,
                 onRetry = { groupLoadAttempt++ },
                 testTagPrefix = "profile_group_inspector",
@@ -757,20 +773,6 @@ internal fun ProfileGroupInspectorDialog(
                         )
                     }
                 }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_group_inspector_close_btn"),
-            ) {
-                Text(stringResource(R.string.social_info_close))
             }
         }
     }

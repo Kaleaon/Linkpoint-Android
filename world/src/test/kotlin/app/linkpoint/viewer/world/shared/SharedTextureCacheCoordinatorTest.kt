@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
@@ -13,6 +14,8 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -34,6 +37,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -45,6 +49,7 @@ class SharedTextureCacheCoordinatorTest {
         val height: Int,
         val targetMaxDimension: Int = maxOf(width, height),
         val requiresShaderSrgbDecode: Boolean = false,
+        val hasAlpha: Boolean? = null,
     )
 
     private data class DestroyEvent(
@@ -66,6 +71,8 @@ class SharedTextureCacheCoordinatorTest {
         override fun isPreviewMip(texture: FakeHandle): Boolean = texture.isPreview
 
         override fun targetMaxDimension(texture: FakeHandle): Int = texture.targetMaxDimension
+
+        override fun hasAlpha(texture: FakeHandle): Boolean? = texture.hasAlpha
 
         override fun supportsFormat(format: TexturePixelFormat): Boolean = format in supportedFormats
 
@@ -186,10 +193,11 @@ class SharedTextureCacheCoordinatorTest {
         isPreviewMip: Boolean = false,
         targetMaxDimension: Int = size,
         pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+        hasAlpha: Boolean = false,
     ): TextureData = TextureData(
         width = size,
         height = size,
-        hasAlpha = false,
+        hasAlpha = hasAlpha,
         levels = listOf(ByteArray(pixelFormat.mipLevelBytes(size, size).toInt()) { 0x7F }),
         isFullyTransparent = false,
         isPreviewMip = isPreviewMip,
@@ -209,6 +217,112 @@ class SharedTextureCacheCoordinatorTest {
         dirtyHeight = height,
         rgba = ByteArray(width * height * 4) { 0x40 },
     )
+
+    @Test
+    fun `bom sentinel fails closed across coordinator asset paths but media still works`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                )
+            for (bomId in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER)) {
+                // Even a stale residency mark must not make a sentinel look live.
+                coordinator.markResidentFullForTest(bomId, resident = true)
+                assertFalse(coordinator.isResidentFull(bomId))
+                assertFalse(coordinator.isResidentFull(bomId, TextureColorSpace.SRGB))
+                assertNull(coordinator.get(bomId))
+                assertNull(coordinator.peekResident(bomId))
+                assertNull(coordinator.peekAnyResident(bomId))
+                assertFalse(coordinator.warmPreviewMip(bomId))
+                assertFalse(coordinator.failed(bomId))
+                coordinator.recordHint(bomId)
+                coordinator.enqueuePriorityLocal(
+                    id = bomId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                )
+                assertFalse(coordinator.hasQueuedHints(bomId))
+                // Unbind touch must not resurrect/protect a sentinel asset entry.
+                coordinator.touch(bomId)
+                assertNull(coordinator.peekResident(bomId))
+                assertFalse(coordinator.isResidentFull(bomId))
+                coordinator.markResidentFullForTest(bomId, resident = false)
+            }
+            assertEquals(0, coordinator.queuedHintCount)
+            // Ordinary ids are unaffected.
+            val ordinaryId = UUID.randomUUID()
+            coordinator.markResidentFullForTest(ordinaryId, resident = true)
+            assertTrue(coordinator.isResidentFull(ordinaryId))
+            // Media keyed by a sentinel id keeps working (null-only media rule).
+            val mediaId = AvatarTextureSlots.BOM_HEAD
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            assertNotNull(coordinator.peekResident(mediaId))
+            assertNotNull(coordinator.getResidentMedia(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            // Touching a sentinel-keyed media surface keeps the media resident.
+            coordinator.touch(mediaId)
+            assertNotNull(coordinator.peekResident(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `active ids do not protect stale bom asset entries but protect bom media and ordinary assets`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val bomId = AvatarTextureSlots.BOM_HEAD
+            val ordinaryId = UUID.randomUUID()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    collectActiveTextureIds = { setOf(bomId, ordinaryId) },
+                )
+            // Stale sentinel asset entry (pre-guard/race residue) plus a live
+            // sentinel-keyed media texture and an ordinary active asset.
+            coordinator.insertResidentAssetForTest(ordinaryId, FakeHandle(100, false, 16, 16), 4096L)
+            assertTrue(coordinator.updateMediaFrame(bomId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+
+            fun evictedBomAssets(): Int = backend.destroyEvents.count { it.kind == "evicted" && it.id == bomId }
+            fun assertProtectedSurvive() {
+                assertNotNull(coordinator.peekResident(ordinaryId))
+                assertNotNull(coordinator.getResidentMedia(bomId))
+                assertEquals(0, backend.destroyEvents.count { it.kind == "evicted" && it.id == ordinaryId })
+                assertEquals(0, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == bomId })
+            }
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(101, false, 16, 16), 4096L)
+            coordinator.evictInactiveOnRegionChange()
+            assertEquals(1, evictedBomAssets())
+            assertProtectedSurvive()
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(102, false, 16, 16), 4096L)
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(2, evictedBomAssets())
+            assertProtectedSurvive()
+
+            coordinator.insertResidentAssetForTest(bomId, FakeHandle(103, false, 16, 16), 4096L)
+            coordinator.applyBudgetBytes(1L)
+            assertEquals(3, evictedBomAssets())
+            assertProtectedSurvive()
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun `upload budgeting defers excess textures and resets on beginFrameBudget`() {
@@ -551,7 +665,10 @@ class SharedTextureCacheCoordinatorTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(50) { round ->
                             val add = round % 2 == 0
                             for (id in ids) {
@@ -566,7 +683,10 @@ class SharedTextureCacheCoordinatorTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             repeat(50) {
                                 for (id in ids) {
                                     coordinator.isResidentFull(id)
@@ -624,7 +744,10 @@ class SharedTextureCacheCoordinatorTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(20) { round ->
                             val frame = if (round % 2 == 0) smallFrame else largeFrame
                             for (id in ids) {
@@ -656,7 +779,10 @@ class SharedTextureCacheCoordinatorTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             while (!writerDone.get()) {
                                 for (id in ids) {
                                     val _ = coordinator.isResidentFull(id, TextureColorSpace.SRGB)
@@ -3947,6 +4073,109 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `resetAfterContextLoss detaches completion listener and clears state without backend teardown`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val failId = UUID.randomUUID()
+            val j2k = J2kEncoder.encodeCodestream(ByteArray(16 * 16 * 3) { 0x55 }, 16, 16, components = 3, levels = 1)
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = if (url.contains(failId.toString())) {
+                    HttpResponse(404, ByteArray(0))
+                } else {
+                    HttpResponse(200, j2k)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+            )
+            val backend = FakeBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            // Populate resident asset texture, resident media texture, queued hint, and pending ready event.
+            val assetId = UUID.randomUUID()
+            val mediaId = UUID.randomUUID()
+            val pendingId = UUID.randomUUID()
+            coordinator.insertResidentAssetForTest(
+                id = assetId,
+                texture = FakeHandle(handleId = 10, isPreview = false, width = 16, height = 16),
+                byteSize = 1024L,
+            )
+            assertTrue(
+                coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true),
+            )
+            coordinator.recordHint(pendingId, TextureColorSpace.SRGB, allowCompactRgb565 = false, usage = TextureUsage.SRGB_COLOR)
+            assertTrue(fetcher.request(pendingId, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "pre-reset decode")
+            assertTrue(coordinator.readyEventQueueSizeForTest >= 1)
+            assertTrue(coordinator.textureBytesUsed > 0L)
+            assertTrue(coordinator.mediaTextureBytesUsed > 0L)
+
+            // Context-loss reset clears CPU-side maps and detaches listener without calling destroyOnTeardown.
+            coordinator.resetAfterContextLoss()
+            assertTrue(
+                "resetAfterContextLoss must not invoke backend teardown callbacks",
+                backend.destroyEvents.isEmpty(),
+            )
+            assertEquals(0, coordinator.readyEventQueueSizeForTest)
+            assertEquals(0, coordinator.failedEventQueueSizeForTest)
+            assertEquals(0, coordinator.queuedHintCount)
+            assertNull(coordinator.peekResident(assetId))
+            assertNull(coordinator.getResidentMedia(mediaId))
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+
+            // Trigger subsequent success and failure fetches and confirm listener was detached.
+            val postResetOkId = UUID.randomUUID()
+            assertTrue(fetcher.request(postResetOkId, usage = TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.request(failId, usage = TextureUsage.LINEAR_DATA))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "post-reset fetches")
+            assertEquals(
+                "Reset coordinator must receive zero ready events",
+                0,
+                coordinator.readyEventQueueSizeForTest,
+            )
+            assertEquals(
+                "Reset coordinator must receive zero failed events",
+                0,
+                coordinator.failedEventQueueSizeForTest,
+            )
+
+            // Repeated resetAfterContextLoss and subsequent destroy remain idempotent with zero backend calls.
+            coordinator.resetAfterContextLoss()
+            coordinator.destroy()
+            assertTrue(
+                "Subsequent destroy after resetAfterContextLoss must not invoke backend teardown on cleared entries",
+                backend.destroyEvents.isEmpty(),
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `evictInactiveOnRegionChange reclaims departed textures below budget and in usedLastFrame while preserving active textures`() {
         val scope = CoroutineScope(SupervisorJob())
         val pool = SharedRenderResourcePool()
@@ -4025,6 +4254,434 @@ class SharedTextureCacheCoordinatorTest {
             assertTrue(coordinator.gpuTextureEvictedBytes > 0L)
 
             coordinator.destroy()
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nullUuidFailsClosedAcrossCoordinatorCaches() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val backend = FakeBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = TextureFetcher(dummyHttp(), scope, { null }),
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 4,
+            )
+            val nullId = FaceAppearance.NULL_ID
+            coordinator.recordHint(nullId)
+            coordinator.recordPrefetchHint(nullId, PredictiveTextureUsageHint.SRGB_COLOR)
+            coordinator.enqueuePriorityLocal(
+                id = nullId,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 1f,
+                targetMaxDimension = 512,
+                highPriority = true,
+            )
+            assertFalse(coordinator.hasQueuedHints(nullId))
+            assertEquals(0, coordinator.queuedHintCount)
+            assertFalse(coordinator.warmPreviewMip(nullId, PredictiveTextureUsageHint.SRGB_COLOR))
+            assertFalse(coordinator.warmPreviewMip(nullId))
+            assertFalse(
+                coordinator.updateMediaFrame(nullId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true),
+            )
+            assertTrue(backend.mediaSubRectUploads.isEmpty())
+            assertNull(coordinator.get(nullId))
+            assertNull(coordinator.peekResident(nullId))
+            assertNull(coordinator.peekAnyResident(nullId))
+            assertNull(coordinator.getResidentMedia(nullId))
+            assertFalse(coordinator.isResidentFull(nullId))
+            assertFalse(coordinator.isResidentFull(nullId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.failed(nullId))
+            coordinator.touch(nullId)
+            assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 4).isEmpty())
+            assertNull(coordinator.peekHasAlpha(nullId))
+            coordinator.destroy()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaTracksUploadsPromotionEvictionFlushTeardownMediaAndSentinels() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val backend = FakeBackend()
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                initialBudgetBytes = 64L * 1024L,
+                maxUploadTimeBudgetNs = 0L,
+            )
+            coordinator.beginFrameBudget()
+
+            val opaqueId = UUID(0xA100L, 1L)
+            val alphaId = UUID(0xA100L, 2L)
+            val promotedId = UUID(0xA100L, 3L)
+            val mediaId = UUID(0xA100L, 4L)
+            val bomId = AvatarTextureSlots.BOM_HEAD
+
+            assertNull(coordinator.peekHasAlpha(FaceAppearance.NULL_ID))
+            assertNull(coordinator.peekHasAlpha(bomId))
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+
+            // Opaque upload -> false
+            val _ = pool.putTexture(opaqueId, sampleTexture(32, hasAlpha = false))
+            assertNotNull(coordinator.get(opaqueId))
+            assertEquals(false, coordinator.peekHasAlpha(opaqueId))
+
+            // Alpha upload -> true
+            val _ = pool.putTexture(alphaId, sampleTexture(32, hasAlpha = true))
+            assertNotNull(coordinator.get(alphaId))
+            assertEquals(true, coordinator.peekHasAlpha(alphaId))
+
+            // Preview upload (opaque) promoted to full (alpha) -> updates to true
+            val _ = pool.putTexture(promotedId, sampleTexture(16, isPreviewMip = true, targetMaxDimension = 64, hasAlpha = false))
+            assertNotNull(coordinator.get(promotedId))
+            assertEquals(false, coordinator.peekHasAlpha(promotedId))
+            val _ = pool.putTexture(promotedId, sampleTexture(64, isPreviewMip = false, targetMaxDimension = 64, hasAlpha = true))
+            assertNotNull(coordinator.get(promotedId))
+            assertEquals(true, coordinator.peekHasAlpha(promotedId))
+
+            // Media texture -> always true
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Explicit eviction clears alpha entry
+            assertTrue(coordinator.evictTexture(opaqueId))
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+
+            // LRU eviction clears alpha entry when budget shrinks after it ages out of recent-use protection
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.applyBudgetBytes(1L)
+            assertNull(coordinator.peekHasAlpha(alphaId))
+
+            // Flush clears resident asset alpha entries while preserving resident media
+            val _ = pool.putTexture(opaqueId, sampleTexture(32, hasAlpha = false))
+            coordinator.applyBudgetBytes(64L * 1024L)
+            assertNotNull(coordinator.get(opaqueId))
+            assertEquals(false, coordinator.peekHasAlpha(opaqueId))
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+            coordinator.flushCachedTextures()
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Teardown clears everything including media
+            coordinator.destroy()
+            assertNull(coordinator.peekHasAlpha(mediaId))
+            assertNull(coordinator.peekHasAlpha(promotedId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaTracksAssetsPromotionMediaEvictionAndFlush() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val alphaById = java.util.concurrent.ConcurrentHashMap<UUID, Boolean>()
+            val backend = object : FakeBackend() {
+                override fun upload(
+                    id: UUID,
+                    data: TextureData,
+                    entry: SharedTextureEntry?,
+                ): FakeHandle = super.upload(id, data, entry).copy(
+                    hasAlpha = alphaById[id] ?: data.hasAlpha,
+                )
+
+                override fun createMediaTexture(
+                    width: Int,
+                    height: Int,
+                    backgroundColorArgb: Int,
+                ): FakeHandle = super.createMediaTexture(width, height, backgroundColorArgb).copy(hasAlpha = true)
+            }
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            var nowMs = 1_000L
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                clockMs = { nowMs },
+                initialBudgetBytes = 4L * 1024L * 1024L,
+            )
+
+            val opaqueId = UUID(0xAA01L, 1L)
+            val alphaId = UUID(0xAA01L, 2L)
+            val promotedId = UUID(0xAA01L, 3L)
+            val mediaId = UUID(0xAA01L, 4L)
+
+            assertNull(coordinator.peekHasAlpha(FaceAppearance.NULL_ID))
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+
+            val opaqueData = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0xFF.toByte() }),
+                isPreviewMip = false,
+                targetMaxDimension = 512,
+            )
+            val alphaData = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = true,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0x80.toByte() }),
+                isPreviewMip = false,
+                targetMaxDimension = 512,
+            )
+            val previewOpaqueData = TextureData(
+                width = 2,
+                height = 2,
+                hasAlpha = false,
+                levels = listOf(ByteArray(2 * 2 * 4) { 0xFF.toByte() }),
+                isPreviewMip = true,
+                targetMaxDimension = 64,
+            )
+
+            pool.putTexture(opaqueId, opaqueData)
+            pool.putTexture(alphaId, alphaData)
+            pool.putTexture(promotedId, previewOpaqueData)
+
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(opaqueId, colorSpace = TextureColorSpace.SRGB))
+            assertNotNull(coordinator.get(alphaId, colorSpace = TextureColorSpace.SRGB))
+            assertNotNull(coordinator.get(promotedId, colorSpace = TextureColorSpace.SRGB))
+            assertEquals(false, coordinator.peekHasAlpha(opaqueId))
+            assertEquals(true, coordinator.peekHasAlpha(alphaId))
+            assertEquals(false, coordinator.peekHasAlpha(promotedId))
+
+            // Promote preview mip (opaque) to full mip (alpha) and verify peekHasAlpha updates.
+            pool.putTexture(promotedId, alphaData)
+            assertNotNull(coordinator.get(promotedId, targetMaxDimension = 512, colorSpace = TextureColorSpace.SRGB))
+            assertEquals(true, coordinator.peekHasAlpha(promotedId))
+
+            // Media upload populates peekHasAlpha and pruneMediaTextures clears it.
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Explicit evictTexture removes alpha metadata.
+            assertTrue(coordinator.evictTexture(alphaId))
+            assertNull(coordinator.peekHasAlpha(alphaId))
+
+            // flushCachedTextures clears asset alpha entries while preserving resident media.
+            coordinator.flushCachedTextures()
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+            assertNull(coordinator.peekHasAlpha(promotedId))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Pruning media clears its alpha entry.
+            nowMs += ObjectMediaPlayback.MAX_INACTIVE_MS + 1_000L
+            coordinator.pruneMediaTextures(nowMs)
+            assertNull(coordinator.peekHasAlpha(mediaId))
+
+            // LRU eviction clears alpha entry.
+            val lruIdA = UUID(0xAA02L, 1L)
+            val lruIdB = UUID(0xAA02L, 2L)
+            val bigOpaque = TextureData(
+                width = 64,
+                height = 64,
+                hasAlpha = false,
+                levels = listOf(ByteArray(64 * 64 * 4) { 0xFF.toByte() }),
+                isPreviewMip = false,
+                targetMaxDimension = 512,
+            )
+            coordinator.budgetBytes = TextureEviction.gpuBytes(bigOpaque)
+            pool.putTexture(lruIdA, bigOpaque)
+            pool.putTexture(lruIdB, bigOpaque)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(lruIdA, colorSpace = TextureColorSpace.SRGB))
+            assertEquals(false, coordinator.peekHasAlpha(lruIdA))
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(lruIdB, colorSpace = TextureColorSpace.SRGB))
+            assertNull("LRU-evicted texture must clear peekHasAlpha", coordinator.peekHasAlpha(lruIdA))
+            assertEquals(false, coordinator.peekHasAlpha(lruIdB))
+
+            coordinator.destroy()
+            assertNull("destroy() must clear peekHasAlpha", coordinator.peekHasAlpha(lruIdB))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaIsThreadSafeUnderConcurrentUploadsAndEvictions() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val backend = FakeBackend()
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 64,
+                initialBudgetBytes = 16L * 1024L,
+                maxUploadTimeBudgetNs = 0L,
+            )
+            val ids = List(32) { i -> UUID(0xB200L, i.toLong() + 1L) }
+            for ((idx, id) in ids.withIndex()) {
+                val _ = pool.putTexture(id, sampleTexture(16, hasAlpha = (idx % 2 == 1)))
+            }
+
+            val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+            val start = CountDownLatch(1)
+            val done = CountDownLatch(4)
+
+            val writer = Thread {
+                try {
+                    assertTrue(
+                        "Timed out waiting for start latch",
+                        start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    )
+                    for (iter in 0 until 250) {
+                        val id = ids[iter % ids.size]
+                        coordinator.beginFrameBudget()
+                        val _ = coordinator.get(id)
+                        if (iter % 11 == 0) {
+                            val _ = coordinator.evictTexture(ids[(iter + 3) % ids.size])
+                        }
+                        if (iter % 40 == 39) {
+                            coordinator.flushCachedTextures()
+                        }
+                    }
+                } catch (t: Throwable) {
+                    val _ = failure.compareAndSet(null, t)
+                } finally {
+                    done.countDown()
+                }
+            }
+            val readers = List(3) { r ->
+                Thread {
+                    try {
+                        assertTrue(
+                            "Timed out waiting for start latch",
+                            start.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
+                        for (iter in 0 until 1000) {
+                            val idx = (iter + r * 7) % ids.size
+                            val expectedAlpha = idx % 2 == 1
+                            val observed = coordinator.peekHasAlpha(ids[idx])
+                            if (observed != null) {
+                                assertEquals(expectedAlpha, observed)
+                            }
+                            assertNull(coordinator.peekHasAlpha(FaceAppearance.NULL_ID))
+                            assertNull(coordinator.peekHasAlpha(AvatarTextureSlots.BOM_HEAD))
+                        }
+                    } catch (t: Throwable) {
+                        val _ = failure.compareAndSet(null, t)
+                    } finally {
+                        done.countDown()
+                    }
+                }
+            }
+
+            writer.start()
+            readers.forEach { it.start() }
+            start.countDown()
+            assertTrue(
+                "Timed out waiting for concurrent workers to finish",
+                done.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+            )
+            assertNull("Concurrent peekHasAlpha must not throw", failure.get())
+            coordinator.destroy()
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaIsThreadSafeUnderConcurrentReadsAndWrites() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val backend = object : FakeBackend() {
+                override fun upload(
+                    id: UUID,
+                    data: TextureData,
+                    entry: SharedTextureEntry?,
+                ): FakeHandle = super.upload(id, data, entry).copy(hasAlpha = data.hasAlpha)
+            }
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = TextureFetcher(dummyHttp(), scope, { null }),
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 64,
+            )
+            val ids = List(32) { i -> UUID(0xBB01L, i.toLong()) }
+            val opaqueData = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0xFF.toByte() }),
+                isPreviewMip = false,
+                targetMaxDimension = 512,
+            )
+            val alphaData = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = true,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0x80.toByte() }),
+                isPreviewMip = false,
+                targetMaxDimension = 512,
+            )
+
+            val running = AtomicBoolean(true)
+            val failure = CopyOnWriteArrayList<Throwable>()
+            val started = CountDownLatch(2)
+            val readers = List(2) {
+                Thread {
+                    started.countDown()
+                    try {
+                        while (running.get()) {
+                            for (id in ids) {
+                                val _ = coordinator.peekHasAlpha(id)
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        failure += t
+                    }
+                }.apply { start() }
+            }
+            assertTrue(
+                "Timed out waiting for reader threads to start",
+                started.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+            )
+            try {
+                repeat(40) { round ->
+                    coordinator.beginFrameBudget()
+                    for ((idx, id) in ids.withIndex()) {
+                        pool.putTexture(id, if ((idx + round) % 2 == 0) opaqueData else alphaData)
+                        val _ = coordinator.get(id, colorSpace = TextureColorSpace.SRGB)
+                    }
+                    if (round % 3 == 0) {
+                        coordinator.flushCachedTextures()
+                    } else {
+                        for (id in ids) {
+                            val _ = coordinator.evictTexture(id)
+                        }
+                    }
+                }
+            } finally {
+                running.set(false)
+                readers.forEach { it.join(2_000L) }
+                coordinator.destroy()
+            }
+            assertTrue("Concurrent peekHasAlpha threw: $failure", failure.isEmpty())
         } finally {
             pool.shutdown()
             scope.cancel()

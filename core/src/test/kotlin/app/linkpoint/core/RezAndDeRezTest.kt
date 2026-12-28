@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -18,6 +19,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -325,7 +328,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -438,7 +441,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, ""))
@@ -514,7 +517,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = CopyOnWriteArrayList<ViewerNotice>()
         val noticeJob = scope.launch(Dispatchers.Unconfined) {
@@ -642,7 +645,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val errorNoticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
             session.notices.filterIsInstance<ViewerNotice.Error>().take(2).toList()
@@ -850,7 +853,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim, "https://sim.test/seed")
@@ -987,7 +990,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
@@ -1104,7 +1107,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
@@ -1359,7 +1362,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1515,7 +1518,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1664,7 +1667,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1728,7 +1731,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -2021,6 +2024,351 @@ class RezAndDeRezTest {
             val _ = session.inventory.awaitState(what = "Lost and Found loaded after DeRezAck") { lostAndFoundId in it.loaded }
             assertTrue("Expected Lost and Found (type 16) to be fetched", lostAndFoundId in fetchedFolders)
             assertFalse("Objects (type 6) must not be fetched", objectsId in fetchedFolders)
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun restoreToWorldBlocksNoCopyOnSecondLifeByDefaultAndAllowsOnOpenSimWithReconcile() = runBlocking {
+        val sim = FakeSim()
+        val copyableId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val noCopyId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000002")
+        val trashedId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000003")
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
+                )
+
+                "https://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to copyableId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Skybridge Courtyard Gazebo",
+                                            "desc" to "Copyable build",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000001"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x0008E000, // copy + mod + transfer
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00082000,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to noCopyId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Artisan Sculpted Fountain",
+                                            "desc" to "No-copy build",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000002"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x00084000,
+                                                "owner_mask" to 0x00084000, // no-copy (bit 0x8000 unset)
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00002000,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                mapOf(
+                                    "folder_id" to trashId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to trashedId,
+                                            "parent_id" to trashId,
+                                            "name" to "Trashed Crate",
+                                            "desc" to "",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000003"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x0008E000,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00082000,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val collectedNotices = CopyOnWriteArrayList<ViewerNotice>()
+        val noticeCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { collectedNotices.add(it) }
+        }
+        try {
+            session.setActiveGrid(Grid.AGNI)
+            val login = buildLogin(sim, "https://sim.test/seed")
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+            session.fetchInventoryFolder(trashId)
+
+            val copyableItem = session.inventory.value.findItem(copyableId)!!
+            val noCopyItem = session.inventory.value.findItem(noCopyId)!!
+            val trashedItem = session.inventory.value.findItem(trashedId)!!
+
+            // 1. Second Life blocks no-copy restore by default and emits RestoreToWorldNoCopyBlocked
+            val slNoCopyRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected Second Life no-copy restore to be blocked, got $slNoCopyRes", slNoCopyRes is OutfitActionResult.Failed)
+            yield()
+            assertTrue(
+                "Expected RestoreToWorldNoCopyBlocked notice",
+                collectedNotices.filterIsInstance<ViewerNotice.Error>().any {
+                    it.typedReason is SessionNoticeReason.RestoreToWorldNoCopyBlocked
+                },
+            )
+            assertEquals(0, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 2. Trashed items are never restored to world
+            val trashedRes = session.restoreInventoryItemToWorldResult(trashedItem)
+            assertTrue("Expected trashed item restore to fail, got $trashedRes", trashedRes is OutfitActionResult.Failed)
+            assertEquals(0, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 3. Copyable item restores cleanly on Second Life via RezRestoreToWorld (Low 425)
+            val slCopyRes = session.restoreInventoryItemToWorldResult(copyableItem)
+            assertTrue("Expected copyable restore to succeed, got $slCopyRes", slCopyRes is OutfitActionResult.Success)
+            val firstPacket = sim.awaitState(what = "1 RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            val r = WireReader(firstPacket.second)
+            assertEquals(sim.agent, r.uuid())
+            assertEquals(UUID.fromString(login.sessionId), r.uuid())
+            assertEquals(copyableId, r.uuid())
+
+            // 4. Bulk restore on Second Life restores copyable and skips no-copy, reporting progress
+            sim.receivedPackets.clear()
+            val progressEvents = mutableListOf<Pair<Int, Int>>()
+            val bulkResult = session.restoreInventoryItemsToWorldResult(
+                items = listOf(copyableItem, noCopyItem),
+                onProgress = { done, total -> progressEvents.add(done to total) },
+            )
+            assertEquals(1, bulkResult.succeeded)
+            assertEquals(1, bulkResult.failed)
+            assertTrue(noCopyId in bulkResult.failedIds)
+            assertEquals(listOf(1 to 2, 2 to 2), progressEvents)
+            val _ = sim.awaitState(what = "1 bulk RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            assertEquals(1, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 5. OpenSim allows no-copy restore, sends RezRestoreToWorld, and schedules no-copy reconcile
+            sim.receivedPackets.clear()
+            session.setActiveGrid(Grid.OSGRID)
+            val osNoCopyRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected OpenSim no-copy restore to succeed, got $osNoCopyRes", osNoCopyRes is OutfitActionResult.Success)
+            val _ = sim.awaitState(what = "OpenSim no-copy RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            assertTrue(
+                "Parent folder must be marked stale by scheduleNoCopyRezReconcile",
+                objectsId !in session.inventory.value.loaded,
+            )
+            // Duplicate in-flight no-copy restore is rejected while reconcile is pending
+            val dupRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected duplicate in-flight no-copy restore to fail, got $dupRes", dupRes is OutfitActionResult.Failed)
+
+            // 6. Simulator AlertMessage (region mismatch / parcel permission) surfaces clearly
+            val alertText = "Unable to restore object to last position: you are not in the original region."
+            session.onAlertMessage(message = alertText, modal = false)
+            assertTrue(
+                "Expected simulator AlertMessage to surface in notifications",
+                session.notifications.value.any { it.body.contains("original region") },
+            )
+        } finally {
+            noticeCollector.cancel()
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun rezFoliageEncodesObjectAddPcodeStateScaleAndActiveGroup() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val expectedGroup = UUID.randomUUID()
+            val activeGroupField = ViewerSession::class.java.getDeclaredField("_activeGroupId")
+            activeGroupField.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            (activeGroupField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<UUID?>).value = expectedGroup
+
+            data class DecodedObjectAdd(
+                val groupId: UUID,
+                val pcode: Int,
+                val scaleX: Float,
+                val scaleY: Float,
+                val scaleZ: Float,
+                val state: Int,
+            )
+
+            fun decodeObjectAdd(body: ByteArray): DecodedObjectAdd {
+                val r = WireReader(body)
+                val _ = r.uuid() // agentId
+                val _ = r.uuid() // sessionId
+                val groupId = r.uuid()
+                val pcode = r.u8()
+                val _ = r.u8() // material
+                val _ = r.u32() // addFlags
+                val _ = r.u8() // pathCurve
+                val _ = r.u8() // profileCurve
+                val _ = r.u16() // pathBegin
+                val _ = r.u16() // pathEnd
+                val _ = r.u8() // pathScaleX
+                val _ = r.u8() // pathScaleY
+                val _ = r.u8() // pathShearX
+                val _ = r.u8() // pathShearY
+                val _ = r.u8() // pathTwist
+                val _ = r.u8() // pathTwistBegin
+                val _ = r.u8() // pathRadiusOffset
+                val _ = r.u8() // pathTaperX
+                val _ = r.u8() // pathTaperY
+                val _ = r.u8() // pathRevolutions
+                val _ = r.u8() // pathSkew
+                val _ = r.u16() // profileBegin
+                val _ = r.u16() // profileEnd
+                val _ = r.u16() // profileHollow
+                val _ = r.u8() // bypassRaycast
+                val _ = r.vec3() // rayStart
+                val _ = r.vec3() // rayEnd
+                val _ = r.uuid() // rayTargetId
+                val _ = r.u8() // rayEndIsIntersection
+                val scaleX = r.f32()
+                val scaleY = r.f32()
+                val scaleZ = r.f32()
+                val _ = r.f32() // rotX
+                val _ = r.f32() // rotY
+                val _ = r.f32() // rotZ
+                val state = r.u8()
+                return DecodedObjectAdd(groupId, pcode, scaleX, scaleY, scaleZ, state)
+            }
+
+            // 1. Rez Oak tree (speciesId = 1)
+            sim.packets.clear()
+            assertTrue(session.rezFoliage(PCode.TREE, speciesId = 1))
+            val oakPacket = sim.awaitPacket(Msg.ObjectAdd)
+            val oak = decodeObjectAdd(oakPacket)
+            assertEquals(expectedGroup, oak.groupId)
+            assertEquals(PCode.TREE, oak.pcode)
+            assertEquals(1, oak.state)
+
+            // 2. Rez Random grass (speciesId = null) -> PCode.GRASS, state in 0..5, scale 10x10x1.5
+            sim.packets.clear()
+            assertTrue(session.rezFoliage(PCode.GRASS, speciesId = null))
+            val grassPacket = sim.awaitPacket(Msg.ObjectAdd)
+            val grass = decodeObjectAdd(grassPacket)
+            assertEquals(expectedGroup, grass.groupId)
+            assertEquals(PCode.GRASS, grass.pcode)
+            assertTrue("Expected grass species in 0..5, got ${grass.state}", grass.state in 0..5)
+            assertEquals(10.0f, grass.scaleX, 1e-4f)
+            assertEquals(10.0f, grass.scaleY, 1e-4f)
+            assertEquals(1.5f, grass.scaleZ, 1e-4f)
+
+            // 3. updateObjectShape must never transmit ObjectShape for foliage objects
+            sim.packets.clear()
+            session.scene.putObject(SimObject(localId = 777L, fullId = UUID.randomUUID(), pcode = PCode.TREE, treeSpecies = 1))
+            session.scene.putObject(SimObject(localId = 778L, fullId = UUID.randomUUID(), pcode = PCode.GRASS, treeSpecies = 2))
+            session.updateObjectShape(777L, PrimParams())
+            session.updateObjectShape(778L, PrimParams())
+            assertTrue(
+                "No ObjectShape packet should be sent for foliage objects",
+                sim.packets.none { it.first == Msg.ObjectShape },
+            )
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun rezFoliageBlocksWhenRlvaRezRestricted() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
+
+            val noticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(2).toList()
+            }
+            try {
+                sim.packets.clear()
+                assertFalse(session.rezFoliage(PCode.TREE, speciesId = 1))
+                assertFalse(session.rezFoliage(PCode.GRASS, speciesId = null))
+                assertTrue(
+                    "No ObjectAdd packet should be sent under @rez=n",
+                    sim.packets.none { it.first == Msg.ObjectAdd },
+                )
+                val emittedNotices = withTimeout(2_000L) { noticesDeferred.await() }
+                assertEquals(
+                    listOf(SessionNoticeReason.RlvaRezRestricted, SessionNoticeReason.RlvaRezRestricted),
+                    emittedNotices.map { it.typedReason },
+                )
+            } finally {
+                noticesDeferred.cancel()
+            }
         } finally {
             try {
                 session.logout()

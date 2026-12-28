@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,9 +22,12 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -71,7 +72,7 @@ internal fun RadarPresenceAlertsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Text(
@@ -233,7 +234,7 @@ internal fun RadarElevationBadge(
         }
 
         deltaMeters > 0 -> {
-            containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY)
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
             val effectiveBg = ColorContrast.compositeOver(containerColor, parentSurface)
             borderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = cs.outlineVariant,
@@ -285,61 +286,86 @@ internal fun RadarElevationBadge(
     }
 }
 
+@Immutable
+internal data class RadarDistanceChipColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val textColor: Color,
+    val effectiveBackground: Color,
+)
+
+internal fun resolveRadarDistanceChipColors(
+    distanceBand: RadarDistanceBand,
+    parentSurface: Color,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): RadarDistanceChipColors {
+    val tintSource = when (distanceBand) {
+        RadarDistanceBand.WHISPER -> colorScheme.primary
+        RadarDistanceBand.CHAT -> linkpointColors.ok
+        RadarDistanceBand.SHOUT -> colorScheme.tertiary
+        RadarDistanceBand.OUT_OF_RANGE -> null
+    }
+    if (tintSource != null) {
+        val badgeColors = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+            parentSurface = parentSurface,
+            tintSource = tintSource,
+            blendFraction = 0.14f,
+        )
+        return RadarDistanceChipColors(
+            containerColor = badgeColors.containerColor,
+            borderColor = badgeColors.borderColor,
+            textColor = badgeColors.textTint,
+            effectiveBackground = badgeColors.effectiveBackground,
+        )
+    }
+    val bgColor = colorScheme.surfaceContainerLow
+    val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = parentSurface,
+        bg2 = bgColor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val textColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onSurface,
+        bg = bgColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return RadarDistanceChipColors(
+        containerColor = bgColor,
+        borderColor = borderColor,
+        textColor = textColor,
+        effectiveBackground = bgColor,
+    )
+}
+
 @Composable
 internal fun RadarDistanceChip(
     distanceMeters: Float,
-    inChatRange: Boolean,
+    distanceBand: RadarDistanceBand,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val parentSurface = LocalLinkpointLook.current.cardContrastSurface
-    val bgColor: Color
-    val borderColor: Color
-    val textColor: Color
-    if (inChatRange) {
-        val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
-            tone = StatusBadgeTone.POSITIVE,
-            surface = parentSurface,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
-            blendFraction = 0.14f,
-        )
-        bgColor = badgeColors.containerColor
-        borderColor = badgeColors.borderColor
-        textColor = badgeColors.textTint
-    } else {
-        bgColor = cs.surfaceContainerLow
-        borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-            fg = cs.outlineVariant,
-            bg1 = parentSurface,
-            bg2 = bgColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-        textColor = ColorContrast.ensureMinContrast(
-            fg = cs.onSurface,
-            bg = bgColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
+    val chipColors = resolveRadarDistanceChipColors(
+        distanceBand = distanceBand,
+        parentSurface = parentSurface,
+        colorScheme = cs,
+        linkpointColors = lp,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_distance_chip"),
         shape = MaterialTheme.shapes.small,
-        containerColor = bgColor,
-        borderColor = borderColor,
+        containerColor = chipColors.containerColor,
+        borderColor = chipColors.borderColor,
     ) {
         Text(
             text = RadarAccessibility.displayRoundedMeters(distanceMeters)
                 ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = textColor,
+            color = chipColors.textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -353,6 +379,7 @@ internal fun RadarMarkerIcon(
     color: Color,
     outlineColor: Color,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
 ) {
     Canvas(modifier = modifier.size(16.dp)) {
         val c = Offset(size.width / 2f, size.height / 2f)
@@ -366,7 +393,11 @@ internal fun RadarMarkerIcon(
                     lineTo(c.x - r, c.y)
                     close()
                 }
-                drawPath(diamond, color = color)
+                if (filled) {
+                    drawPath(diamond, color = color)
+                } else {
+                    drawPath(diamond, color = outlineColor, style = Stroke(width = 1.75f))
+                }
             }
 
             RadarMarkerKind.BLOCKED -> {
@@ -501,7 +532,7 @@ internal fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
+    val barBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,
@@ -512,12 +543,12 @@ internal fun RadarModerationBar(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = barBg,
-        borderColor = cs.error.copy(alpha = 0.45f),
+        borderColor = cs.error,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -525,7 +556,7 @@ internal fun RadarModerationBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Gavel,
+                    imageVector = LinkpointIcons.System.Moderation,
                     contentDescription = null,
                     tint = headerColor,
                     modifier = Modifier.size(14.dp),

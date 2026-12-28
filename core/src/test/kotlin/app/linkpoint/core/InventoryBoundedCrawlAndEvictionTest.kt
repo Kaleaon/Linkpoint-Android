@@ -11,7 +11,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -25,6 +24,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -208,7 +208,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchedIds = MutableStateFlow<List<UUID>>(emptyList())
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -273,7 +273,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchedCount = MutableStateFlow(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // 5 items per folder, ceiling = 20 items -> crawl must stop after ~4 folders instead of all 21.
                 val session = buildConnectedSession(
@@ -359,7 +359,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         skeleton.forEach { fetchCounts[it.id] = AtomicInteger(0) }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // Allow 20 items across at most 6 loaded folders; 4 essential + activeFolder = 5 pinned folders.
                 val session = buildConnectedSession(
@@ -477,7 +477,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -607,7 +607,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         lateinit var session: ViewerSession
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
                 session = buildConnectedSession(
@@ -684,7 +684,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -755,7 +755,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -824,7 +824,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         lateinit var session: ViewerSession
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 session = buildConnectedSession(
                     sim = sim,
@@ -894,7 +894,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val totalFetched = AtomicInteger(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -960,7 +960,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = folders.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(
                     sim = sim,
@@ -1395,6 +1395,422 @@ class InventoryBoundedCrawlAndEvictionTest {
                 )
 
                 session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fetching destination folder strips externally moved item from prior loaded folder and keeps InventoryItemIndex consistent across LRU eviction`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val priorFolder = UUID(81, 1)
+        val destFolder = UUID(81, 2)
+        val otherFolder = UUID(81, 3)
+        val movedItemId = UUID(810, 1)
+        val otherItemId = UUID(810, 2)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(priorFolder, rootId, "Prior Folder", typeDefault = -1, version = 1),
+            InventoryFolder(destFolder, rootId, "Destination Folder", typeDefault = -1, version = 1),
+            InventoryFolder(otherFolder, rootId, "Other Folder", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 20,
+                    inventoryMaxLoadedFolders = 2,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val items = when (fid) {
+                            priorFolder -> listOf(
+                                llsdItemRecord(id = movedItemId, parentId = priorFolder, name = "Moved Object"),
+                            )
+
+                            destFolder -> listOf(
+                                llsdItemRecord(id = movedItemId, parentId = destFolder, name = "Moved Object"),
+                            )
+
+                            otherFolder -> listOf(
+                                llsdItemRecord(id = otherItemId, parentId = otherFolder, name = "Other Object"),
+                            )
+
+                            else -> emptyList()
+                        }
+                        llsdFolderRecord(fid, items)
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Pin priorFolder so LRU eviction drops destFolder when otherFolder is fetched.
+                session.setActiveInventoryPath(listOf(rootId, priorFolder))
+                session.fetchInventoryFolder(priorFolder)
+                val afterPrior = session.inventory.value
+                assertTrue(priorFolder in afterPrior.loaded)
+                assertEquals(listOf(movedItemId), afterPrior.items[priorFolder].orEmpty().map { it.id })
+                // Materialize InventoryItemIndex before the external move so delta updates are exercised.
+                assertEquals(priorFolder, afterPrior.findItem(movedItemId)?.parentId)
+                assertEquals(priorFolder, itemParentIndexOf(session)[movedItemId])
+
+                // Fetch destFolder containing the externally moved item.
+                session.fetchInventoryFolder(destFolder)
+                val afterMove = session.inventory.value
+                assertTrue("Prior folder must stay loaded when its last item moves out", priorFolder in afterMove.loaded)
+                assertEquals("Moved item must be stripped from prior folder", emptyList<UUID>(), afterMove.items[priorFolder].orEmpty().map { it.id })
+                assertEquals(listOf(movedItemId), afterMove.items[destFolder].orEmpty().map { it.id })
+                assertEquals(destFolder, afterMove.findItem(movedItemId)?.parentId)
+                assertEquals(destFolder, itemParentIndexOf(session)[movedItemId])
+
+                // Fetch otherFolder to exceed the 2-folder cap and evict destFolder.
+                session.fetchInventoryFolder(otherFolder)
+                val afterEvict = session.inventory.value
+                assertFalse("destFolder should be evicted by LRU", destFolder in afterEvict.loaded)
+                assertFalse("destFolder items should be removed on eviction", destFolder in afterEvict.items)
+                assertTrue("Pinned priorFolder must remain loaded", priorFolder in afterEvict.loaded)
+                assertEquals("No ghost copy may remain in priorFolder after eviction", emptyList<UUID>(), afterEvict.items[priorFolder].orEmpty().map { it.id })
+                assertNull("InventoryItemIndex must not return evicted moved item", afterEvict.findItem(movedItemId))
+                assertFalse("itemParentIndex must not contain evicted moved item", movedItemId in itemParentIndexOf(session))
+                assertEquals(otherFolder, afterEvict.findItem(otherItemId)?.parentId)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `stripping moved item from prior folder preserves LRU eviction order`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val priorFolder = UUID(82, 1)
+        val middleFolder = UUID(82, 2)
+        val destFolder = UUID(82, 3)
+        val triggerFolder = UUID(82, 4)
+        val movedItemId = UUID(820, 1)
+        val keptItemId = UUID(820, 2)
+        val middleItemId = UUID(820, 3)
+        val triggerItemId = UUID(820, 4)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(priorFolder, rootId, "Prior Cold", typeDefault = -1, version = 1),
+            InventoryFolder(middleFolder, rootId, "Middle Cold", typeDefault = -1, version = 1),
+            InventoryFolder(destFolder, rootId, "Dest Cold", typeDefault = -1, version = 1),
+            InventoryFolder(triggerFolder, rootId, "Trigger Cold", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 20,
+                    inventoryMaxLoadedFolders = 3,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val items = when (fid) {
+                            priorFolder -> listOf(
+                                llsdItemRecord(id = movedItemId, parentId = priorFolder, name = "Moved Item"),
+                                llsdItemRecord(id = keptItemId, parentId = priorFolder, name = "Kept Item"),
+                            )
+
+                            middleFolder -> listOf(
+                                llsdItemRecord(id = middleItemId, parentId = middleFolder, name = "Middle Item"),
+                            )
+
+                            destFolder -> listOf(
+                                llsdItemRecord(id = movedItemId, parentId = destFolder, name = "Moved Item"),
+                            )
+
+                            triggerFolder -> listOf(
+                                llsdItemRecord(id = triggerItemId, parentId = triggerFolder, name = "Trigger Item"),
+                            )
+
+                            else -> emptyList()
+                        }
+                        llsdFolderRecord(fid, items)
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Load priorFolder (oldest), then middleFolder, then destFolder (which strips movedItemId from priorFolder).
+                session.fetchInventoryFolder(priorFolder)
+                session.fetchInventoryFolder(middleFolder)
+                session.fetchInventoryFolder(destFolder)
+
+                val afterStrip = session.inventory.value
+                assertEquals(listOf(keptItemId), afterStrip.items[priorFolder].orEmpty().map { it.id })
+                assertEquals(listOf(movedItemId), afterStrip.items[destFolder].orEmpty().map { it.id })
+                assertEquals(keptItemId, afterStrip.findItem(keptItemId)?.id)
+                assertEquals(destFolder, afterStrip.findItem(movedItemId)?.parentId)
+
+                // Fetching triggerFolder exceeds the 3-folder cap. Because stripping must not bump priorFolder
+                // in LRU order, priorFolder (not middleFolder) must be evicted.
+                session.fetchInventoryFolder(triggerFolder)
+                val afterEvict = session.inventory.value
+                assertFalse("priorFolder should remain oldest in LRU and be evicted first", priorFolder in afterEvict.loaded)
+                assertTrue("middleFolder should remain loaded", middleFolder in afterEvict.loaded)
+                assertTrue("destFolder should remain loaded", destFolder in afterEvict.loaded)
+                assertTrue("triggerFolder should remain loaded", triggerFolder in afterEvict.loaded)
+                assertNull(afterEvict.findItem(keptItemId))
+                assertFalse(keptItemId in itemParentIndexOf(session))
+                assertEquals(destFolder, afterEvict.findItem(movedItemId)?.parentId)
+                assertEquals(destFolder, itemParentIndexOf(session)[movedItemId])
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `same-batch duplicate item across two fetched folders retains item only in winning folder`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(83, 1)
+        val folderB = UUID(83, 2)
+        val dupItemId = UUID(830, 1)
+        val folderAOnlyId = UUID(830, 2)
+        val folderBOnlyId = UUID(830, 3)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(folderA, rootId, "Folder A", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, rootId, "Folder B", typeDefault = -1, version = 1),
+        )
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val items = when (fid) {
+                            folderA -> listOf(
+                                llsdItemRecord(id = dupItemId, parentId = folderA, name = "Duplicate Item"),
+                                llsdItemRecord(id = folderAOnlyId, parentId = folderA, name = "Folder A Item"),
+                            )
+
+                            folderB -> listOf(
+                                llsdItemRecord(id = dupItemId, parentId = folderB, name = "Duplicate Item"),
+                                llsdItemRecord(id = folderBOnlyId, parentId = folderB, name = "Folder B Item"),
+                            )
+
+                            else -> emptyList()
+                        }
+                        llsdFolderRecord(fid, items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Load root first so folderA and folderB are fetched together in one batch.
+                session.fetchInventoryFolder(rootId)
+                session.startInventoryCrawl(batchSize = 4, maxConcurrentBatches = 1, batchDelayMs = 0L)
+                val _ = combine(session.inventoryCrawlProgress, session.inventory) { progress, inventory ->
+                    progress to inventory
+                }.awaitFirst(timeoutMs = 5_000L, what = "same-batch duplicate crawl to finish") { (progress, inventory) ->
+                    !progress.isCrawling && folderA in inventory.loaded && folderB in inventory.loaded
+                }
+
+                val inv = session.inventory.value
+                val winningFolder = itemParentIndexOf(session)[dupItemId]
+                assertTrue(
+                    "Duplicate item must be indexed under one of the two fetched folders, was $winningFolder",
+                    winningFolder == folderA || winningFolder == folderB,
+                )
+                val losingFolder = if (winningFolder == folderA) folderB else folderA
+                val winningOwnItem = if (winningFolder == folderA) folderAOnlyId else folderBOnlyId
+                val losingOwnItem = if (losingFolder == folderA) folderAOnlyId else folderBOnlyId
+                assertEquals(
+                    "Duplicate item must be stripped from the losing folder in the same batch",
+                    listOf(losingOwnItem),
+                    inv.items[losingFolder].orEmpty().map { it.id },
+                )
+                assertEquals(
+                    "Winning folder must retain the duplicate item alongside its own item",
+                    setOf(dupItemId, winningOwnItem),
+                    inv.items[winningFolder].orEmpty().map { it.id }.toSet(),
+                )
+                assertEquals(winningFolder, inv.findItem(dupItemId)?.parentId)
+                val totalOccurrences = inv.items.values.sumOf { list -> list.count { it.id == dupItemId } }
+                assertEquals("Duplicate item must appear in exactly one folder", 1, totalOccurrences)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `per-pane active inventory paths protect all visible panes during eviction and trim until each pane clears`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val sharedAncestor = UUID(84, 1)
+        val folderA = UUID(84, 2)
+        val folderB = UUID(84, 3)
+        val cold1 = UUID(84, 4)
+        val cold2 = UUID(84, 5)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(sharedAncestor, rootId, "Shared Ancestor", typeDefault = -1, version = 1),
+            InventoryFolder(folderA, sharedAncestor, "Pane A Folder", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, sharedAncestor, "Pane B Folder", typeDefault = -1, version = 1),
+            InventoryFolder(cold1, rootId, "Cold 1", typeDefault = -1, version = 1),
+            InventoryFolder(cold2, rootId, "Cold 2", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                    inventoryMaxLoadedFolders = 4,
+                    inventoryMaxLoadedItems = 200,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        llsdFolderRecord(
+                            fid,
+                            listOf(
+                                llsdItemRecord(
+                                    id = UUID(fid.mostSignificantBits + 1000L, fid.leastSignificantBits),
+                                    parentId = fid,
+                                    name = "Item_${fid.leastSignificantBits}",
+                                ),
+                            ),
+                        )
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Pin paneA (including NULL_UUID which must be ignored) and paneB sharing rootId + sharedAncestor.
+                session.setActiveInventoryPath("paneA", listOf(rootId, sharedAncestor, folderA, app.linkpoint.core.net.Messages.NULL_UUID))
+                session.setActiveInventoryPath("paneB", listOf(rootId, sharedAncestor, folderB))
+                assertEquals(setOf(rootId, sharedAncestor, folderA, folderB), session.activeInventoryPath.toSet())
+                assertFalse(app.linkpoint.core.net.Messages.NULL_UUID in session.activeInventoryPath)
+
+                // Load sharedAncestor, folderA, folderB, and cold1 (4 loaded = cap), then cold2 (triggers evictColdFoldersLocked).
+                session.fetchInventoryFolder(sharedAncestor)
+                session.fetchInventoryFolder(folderA)
+                session.fetchInventoryFolder(folderB)
+                session.fetchInventoryFolder(cold1)
+                session.fetchInventoryFolder(cold2)
+
+                val afterEvict = session.inventory.value
+                assertFalse("Cold folder should be evicted at folder cap", cold1 in afterEvict.loaded)
+                assertTrue("Shared ancestor must remain loaded", sharedAncestor in afterEvict.loaded)
+                assertTrue("Pane A folder must remain loaded", folderA in afterEvict.loaded)
+                assertTrue("Pane B folder must remain loaded", folderB in afterEvict.loaded)
+
+                // Aggressive memory trim evicts cold2 while keeping both panes' paths pinned.
+                val evictedWhileBothOpen = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Aggressive trim should evict unpinned cold2", evictedWhileBothOpen >= 1)
+                val afterFirstTrim = session.inventory.value
+                assertFalse(cold2 in afterFirstTrim.loaded)
+                assertTrue(sharedAncestor in afterFirstTrim.loaded)
+                assertTrue(folderA in afterFirstTrim.loaded)
+                assertTrue(folderB in afterFirstTrim.loaded)
+
+                // Closing paneB removes only folderB; sharedAncestor and folderA stay pinned and lastOpenedFolderId is preserved.
+                session.clearActiveInventoryPath("paneB")
+                assertEquals(setOf(rootId, sharedAncestor, folderA), session.activeInventoryPath.toSet())
+                assertNotNull("lastOpenedFolderId must remain set while another pane is pinned", session.lastOpenedFolderId)
+
+                val evictedAfterPaneBClose = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Closing paneB should allow folderB to be evicted", evictedAfterPaneBClose >= 1)
+                val afterPaneBTrim = session.inventory.value
+                assertFalse("Closed paneB folder must be evicted", folderB in afterPaneBTrim.loaded)
+                assertTrue("Shared ancestor must stay pinned for paneA", sharedAncestor in afterPaneBTrim.loaded)
+                assertTrue("Surviving paneA folder must stay pinned", folderA in afterPaneBTrim.loaded)
+
+                // Closing the last pane clears activeInventoryPath and lastOpenedFolderId, allowing full eviction.
+                session.clearActiveInventoryPath("paneA")
+                assertTrue(session.activeInventoryPath.isEmpty())
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertNull("lastOpenedFolderId must clear once all panes close", session.lastOpenedFolderId)
+
+                val evictedAfterAllClose = session.trimInventoryMemory(aggressive = true)
+                assertTrue("Closing last pane should allow remaining folders to evict", evictedAfterAllClose >= 2)
+                val afterFinalTrim = session.inventory.value
+                assertFalse(folderA in afterFinalTrim.loaded)
+                assertFalse(sharedAncestor in afterFinalTrim.loaded)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `legacy empty setActiveInventoryPath and session logout clear all per-pane pins`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(85, 1)
+        val folderB = UUID(85, 2)
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(folderA, rootId, "Folder A", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, rootId, "Folder B", typeDefault = -1, version = 1),
+        )
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    mapOf("folders" to requestedIds.map { fid -> llsdFolderRecord(fid, emptyList()) })
+                }
+
+                session.fetchInventoryFolder(folderA)
+                session.setActiveInventoryPath("paneA", listOf(rootId, folderA))
+                session.setActiveInventoryPath("paneB", listOf(rootId, folderB))
+                assertEquals(2, session.activeInventoryPathsByPane.size)
+                assertEquals(setOf(rootId, folderA, folderB), session.activeInventoryPath.toSet())
+
+                // Single-argument overload with emptyList clears all panes and lastOpenedFolderId.
+                session.setActiveInventoryPath(emptyList())
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertTrue(session.activeInventoryPath.isEmpty())
+                assertNull(session.lastOpenedFolderId)
+
+                // Disconnecting / resetting the session also clears both the per-pane map and union set.
+                session.setActiveInventoryPath("paneA", listOf(rootId, folderA))
+                session.setActiveInventoryPath("paneB", listOf(rootId, folderB))
+                session.logout()
+                assertTrue(session.activeInventoryPathsByPane.isEmpty())
+                assertTrue(session.activeInventoryPath.isEmpty())
             } finally {
                 scope.cancel()
             }

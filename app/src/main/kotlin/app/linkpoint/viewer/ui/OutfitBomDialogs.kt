@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,18 +56,21 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -87,6 +89,7 @@ internal fun SaveOutfitDialogHost(
     scope: CoroutineScope,
     onDismiss: () -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    confirmEnabled: Boolean = true,
 ) {
     if (!visible) return
     val context = LocalContext.current
@@ -94,8 +97,10 @@ internal fun SaveOutfitDialogHost(
     SaveOutfitDialog(
         host = host,
         candidateThumbnail = pendingThumb,
+        confirmEnabled = confirmEnabled,
         onDismiss = onDismiss,
         onSave = { outfitName, saveThumb ->
+            if (!confirmEnabled) return@SaveOutfitDialog
             onDismiss()
             scope.launch {
                 try {
@@ -137,6 +142,7 @@ fun SaveOutfitDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, saveThumbnail: Boolean) -> Unit,
     candidateThumbnail: Bitmap? = null,
+    confirmEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
@@ -149,8 +155,13 @@ fun SaveOutfitDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim(), saveThumbnail && imageBitmap != null) },
+                enabled = confirmEnabled && name.trim().isNotEmpty(),
+                onClick = {
+                    val trimmed = name.trim()
+                    if (confirmEnabled && trimmed.isNotEmpty()) {
+                        onSave(trimmed, saveThumbnail && imageBitmap != null)
+                    }
+                },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
@@ -179,7 +190,7 @@ fun SaveOutfitDialog(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    modifier = Modifier.padding(12.dp).testTag("save_outfit_thumbnail_fallback"),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding).testTag("save_outfit_thumbnail_fallback"),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Avatar.Outfit,
@@ -264,12 +275,16 @@ fun RenameOutfitDialog(
 /**
  * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
  * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ * Optional [pointBlockReason] disables restricted destination points and displays their lock
+ * explanation for the active Add or Replace mode.
  */
 @Composable
 fun AttachmentPointPickerDialog(
     itemName: String,
     onDismiss: () -> Unit,
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+    pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
+    selectionEnabled: Boolean = true,
 ) {
     var addMode by remember { mutableStateOf(true) }
     ThemedDialog(
@@ -284,31 +299,25 @@ fun AttachmentPointPickerDialog(
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_lookbook_add),
-                selected = addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_add"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_replace_chip),
-                selected = !addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = false },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_replace"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.world_outfit_lookbook_add),
+                    testTag = "attach_picker_mode_add",
+                ),
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.world_outfit_replace_chip),
+                    testTag = "attach_picker_mode_replace",
+                ),
+            ),
+            selectedValue = addMode,
+            onSelect = { addMode = it },
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
         Text(
             text = stringResource(
                 if (addMode) {
@@ -327,11 +336,18 @@ fun AttachmentPointPickerDialog(
                 .heightIn(max = 300.dp),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                val pointEnabled = selectionEnabled && blockReason == null
                 SafeListItem(
                     headlineContent = { Text(ptName) },
+                    supportingContent = blockReason?.let { reason ->
+                        { Text(reason) }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
+                        .themedEnabledState(pointEnabled)
+                        .audioClickable(enabled = pointEnabled, role = Role.Button) {
+                            if (!pointEnabled) return@audioClickable
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }
@@ -410,13 +426,13 @@ internal fun AppearanceSyncStatusBanner(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .linkpointPoliteStatus(statusMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -459,15 +475,15 @@ internal fun AppearanceSyncStatusBanner(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                    Icon(LinkpointIcons.Status.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
                     Text(
                         text = failedMessage,
                         style = MaterialTheme.typography.labelMedium,
@@ -508,6 +524,8 @@ internal fun resolveBomHiddenClassicSlots(
     scene: SceneStore,
     peekBaseColorMaterial: (UUID) -> UUID?,
     faceCountLookup: ((SimObject) -> Int?)? = null,
+    pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+    isRiggedLookup: ((SimObject) -> Boolean)? = null,
 ): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
     attachments = attachments,
     baseColorResolver = { obj, faceIndex ->
@@ -519,6 +537,8 @@ internal fun resolveBomHiddenClassicSlots(
     },
     hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
     faceCountLookup = faceCountLookup,
+    pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+    isRiggedLookup = isRiggedLookup,
 )
 
 internal fun resolveBomHiddenClassicSlots(
@@ -531,6 +551,15 @@ internal fun resolveBomHiddenClassicSlots(
     scene = scene,
     peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
     faceCountLookup = meshes?.let { m -> { obj -> resolveBomAttachmentFaceCount(obj, m::peekFaceCount) } },
+    pbrFaceVisibleResolver = { obj, faceIndex ->
+        val matOverride = scene.overridesFor(obj.localId)?.get(faceIndex)
+        val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val base = matId?.let { materials.peek(it) }
+        AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+    },
+    isRiggedLookup = meshes?.let { m ->
+        { obj -> obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { m.peekIsRigged(it.assetId) } == true }
+    },
 )
 
 @Composable
@@ -541,6 +570,7 @@ fun BomWearablesStatusCard(
     modifier: Modifier = Modifier,
     showSyncBanner: Boolean = true,
 ) {
+    LocalOutfitsRecompositionObserver.current?.onBomWearablesStatusCardComposed()
     val cs = MaterialTheme.colorScheme
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val liveWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -549,14 +579,14 @@ fun BomWearablesStatusCard(
 
     val selfId = host.session.selfId
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
     val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
-    val selfAttachments = remember(selfId, structuralRevision, appearanceRevision) {
+    val selfAttachments = remember(selfId, selfAttachmentRevision, appearanceRevision) {
         val me = selfId?.let { host.session.scene.findByFullId(it) } ?: return@remember emptyList()
         host.session.scene.bodyAttachmentsOf(me.localId)
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, selfAttachmentRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
@@ -589,11 +619,11 @@ fun BomWearablesStatusCard(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

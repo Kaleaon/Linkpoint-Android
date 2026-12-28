@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,12 +40,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -415,7 +413,7 @@ private fun SavedOutfitContentItemRow(
             ) {
                 when (actionState.primaryAction) {
                     SavedOutfitItemPrimaryAction.ADD -> {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = addLabel,
                             icon = LinkpointIcons.Action.Add,
                             active = false,
@@ -433,7 +431,7 @@ private fun SavedOutfitContentItemRow(
                     }
 
                     SavedOutfitItemPrimaryAction.WEAR -> {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = wearLabel,
                             icon = LinkpointIcons.Avatar.Outfit,
                             active = true,
@@ -452,9 +450,9 @@ private fun SavedOutfitContentItemRow(
 
                     SavedOutfitItemPrimaryAction.TAKE_OFF -> {
                         val primaryEnabled = mutationsEnabled && actionState.canTakeOffOrDetach
-                        ThemedHudChip(
+                        ThemedChip(
                             label = takeOffLabel,
-                            icon = Icons.Filled.RemoveCircleOutline,
+                            icon = LinkpointIcons.Action.RemoveCircle,
                             active = actionState.canTakeOffOrDetach,
                             enabled = primaryEnabled,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -471,9 +469,9 @@ private fun SavedOutfitContentItemRow(
                     }
 
                     SavedOutfitItemPrimaryAction.DETACH -> {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = detachLabel,
-                            icon = Icons.Filled.RemoveCircleOutline,
+                            icon = LinkpointIcons.Action.RemoveCircle,
                             active = true,
                             enabled = mutationsEnabled && actionState.canTakeOffOrDetach,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -589,7 +587,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(unequipLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.RemoveCircleOutline,
+                                            imageVector = LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                         )
                                     },

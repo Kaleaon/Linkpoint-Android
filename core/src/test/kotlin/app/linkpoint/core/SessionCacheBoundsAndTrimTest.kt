@@ -20,9 +20,6 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.ResolvedLandmark
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -137,8 +134,8 @@ class SessionCacheBoundsAndTrimTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = when {
-            url.endsWith("/agent-experiences") -> {
-                val payload = mapOf("allowed" to allowedExperiences, "blocked" to emptyList<UUID>())
+            url.endsWith("/get-experiences") -> {
+                val payload = mapOf("experiences" to allowedExperiences, "blocked" to emptyList<UUID>())
                 HttpResponse(200, Llsd.toXml(payload).toByteArray())
             }
 
@@ -146,8 +143,8 @@ class SessionCacheBoundsAndTrimTest {
                 val requested = url.substringAfter("?", "")
                     .split("&")
                     .mapNotNull { param ->
-                        if (param.startsWith("experience_id=")) {
-                            runCatching { UUID.fromString(param.removePrefix("experience_id=")) }.getOrNull()
+                        if (param.startsWith("public_id=")) {
+                            runCatching { UUID.fromString(param.removePrefix("public_id=")) }.getOrNull()
                         } else {
                             null
                         }
@@ -177,8 +174,8 @@ class SessionCacheBoundsAndTrimTest {
                 val caps = mapOf(
                     "EventQueueGet" to "https://caps.test/eq",
                     "ChatSessionRequest" to "https://caps.test/chat-session",
-                    "AgentExperiences" to "https://caps.test/agent-experiences",
-                    "UpdateAgentExperiences" to "https://caps.test/update-agent-experiences",
+                    "GetExperiences" to "https://caps.test/get-experiences",
+                    "ExperiencePreferences" to "https://caps.test/experience-preferences",
                     "GetExperienceInfo" to "https://caps.test/experience-info",
                 )
                 HttpResponse(200, Llsd.toXml(caps).toByteArray())
@@ -359,7 +356,7 @@ class SessionCacheBoundsAndTrimTest {
         val experienceIds = List(40) { UUID(0xE000L, it.toLong() + 1L) }
         MinimalSessionSim().use { sim ->
             val http = FakeSessionHttp(allowedExperiences = experienceIds)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -423,7 +420,7 @@ class SessionCacheBoundsAndTrimTest {
                     )
                 }
                 val _ = session.capabilities.awaitState(what = "experience capabilities loaded") {
-                    "AgentExperiences" in it && "GetExperienceInfo" in it
+                    "GetExperiences" in it && "GetExperienceInfo" in it
                 }
                 val _ = session.refreshAgentExperiences()
 
@@ -490,7 +487,7 @@ class SessionCacheBoundsAndTrimTest {
 
         MinimalSessionSim().use { sim ->
             val http = FakeSessionHttp(allowedExperiences = experienceIds)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -588,7 +585,7 @@ class SessionCacheBoundsAndTrimTest {
                     )
                 }
                 val _ = session.capabilities.awaitState(what = "experience capabilities loaded") {
-                    "AgentExperiences" in it && "GetExperienceInfo" in it
+                    "GetExperiences" in it && "GetExperienceInfo" in it
                 }
                 val _ = session.refreshAgentExperiences()
 
@@ -678,7 +675,7 @@ class SessionCacheBoundsAndTrimTest {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
 
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,
@@ -808,7 +805,7 @@ class SessionCacheBoundsAndTrimTest {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
 
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,
@@ -887,7 +884,7 @@ class SessionCacheBoundsAndTrimTest {
     @Test
     fun `trimNavigationCaches evicts cold metadata, landmarks, and names while preserving active self and nearby residents`() = runBlocking {
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,

@@ -118,29 +118,6 @@ internal fun buildClampedFlexiAabb(
     ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
 )
 
-internal fun mergeFlexiFaceBounds(boxes: List<Box?>): Box? {
-    var minX = Float.MAX_VALUE
-    var minY = Float.MAX_VALUE
-    var minZ = Float.MAX_VALUE
-    var maxX = -Float.MAX_VALUE
-    var maxY = -Float.MAX_VALUE
-    var maxZ = -Float.MAX_VALUE
-    var any = false
-    for (box in boxes) {
-        if (box == null) continue
-        val ctr = box.center
-        val h = box.halfExtent
-        minX = minOf(minX, ctr[0] - h[0])
-        minY = minOf(minY, ctr[1] - h[1])
-        minZ = minOf(minZ, ctr[2] - h[2])
-        maxX = maxOf(maxX, ctr[0] + h[0])
-        maxY = maxOf(maxY, ctr[1] + h[1])
-        maxZ = maxOf(maxZ, ctr[2] + h[2])
-        any = true
-    }
-    return if (any) buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ) else null
-}
-
 /**
  * Pure per-face upload-matching check used by [WorldRenderer.drawnNeedsTextureRefresh].
  * Returns true when any face has an applied or pending desired texture UUID in [uploaded],

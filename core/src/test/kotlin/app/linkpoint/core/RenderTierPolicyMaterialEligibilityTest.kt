@@ -14,6 +14,9 @@ class RenderTierPolicyMaterialEligibilityTest {
         RenderTierPolicy.MATERIAL_GOD_RAYS,
         "weather_precip",
         RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
     )
 
     private val allStageableMaterials = allOptionalMaterials + listOf(
@@ -31,15 +34,23 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AURORA_SKY))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_GOD_RAYS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS))
+        assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_MIRROR))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND))
         assertFalse(policy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS))
+        assertFalse(policy.allowScreenSpaceRefraction)
+        assertFalse(policy.allowAvatarSkinSubsurface)
         assertTrue(policy.isMaterialEnabled("beacon"))
         assertTrue(policy.isMaterialEnabled("weather_precip"))
         assertTrue(policy.isMaterialEnabled("prim_blend"))
         assertEquals(0, policy.maxLitBlendMaterialInstances)
+        assertEquals(0, policy.maxLitRefractMaterialInstances)
+        assertEquals(0, policy.maxAvatarSkinSssMaterialInstances)
+        assertEquals(0, policy.maxAvatarSkinSssMaskMaterialInstances)
         assertEquals(0, policy.maxMirrorMaterialInstances)
 
         assertEquals(
@@ -57,6 +68,14 @@ class RenderTierPolicyMaterialEligibilityTest {
             }
             assertEquals(RenderTierPolicy.STANDARD_MAX_MIRROR_INSTANCES, policy.maxMirrorMaterialInstances)
             assertTrue(policy.maxMirrorMaterialInstances > 0)
+            assertTrue(policy.allowScreenSpaceRefraction)
+            assertEquals(RenderTierPolicy.STANDARD_MAX_LIT_REFRACT_INSTANCES, policy.maxLitRefractMaterialInstances)
+            assertTrue(policy.maxLitRefractMaterialInstances > 0)
+            assertTrue(policy.allowAvatarSkinSubsurface)
+            assertEquals(RenderTierPolicy.STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES, policy.maxAvatarSkinSssMaterialInstances)
+            assertTrue(policy.maxAvatarSkinSssMaterialInstances > 0)
+            assertEquals(RenderTierPolicy.STANDARD_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES, policy.maxAvatarSkinSssMaskMaterialInstances)
+            assertTrue(policy.maxAvatarSkinSssMaskMaterialInstances > 0)
             assertEquals(allOptionalMaterials, policy.filterOptionalMaterialNames(allOptionalMaterials))
         }
     }
@@ -128,6 +147,9 @@ class RenderTierPolicyMaterialEligibilityTest {
                 RenderTierPolicy.MATERIAL_AURORA_SKY,
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
                 RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
