@@ -70,7 +70,6 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
-import app.linkpoint.core.model.LandmarkDestinationFolder
 import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.RegionInfo
@@ -120,8 +119,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton

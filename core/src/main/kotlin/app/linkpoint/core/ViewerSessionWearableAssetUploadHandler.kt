@@ -150,11 +150,6 @@ internal fun ViewerSession.commitWearableUpdateAndTransmit(
     }
 }
 
-internal fun ViewerSession.resolveSelfPreviewVisualParams(
-    avatarId: UUID,
-    incoming: ByteArray,
-): ByteArray = resolvePreviewVisualParams(avatarId, incoming)
-
 private fun ViewerSession.resolveWornWearable(wearableType: WearableType, itemId: UUID? = null): WornWearable? {
     val layers = wornWearables.value[wearableType].orEmpty()
     return if (itemId != null) {

@@ -67,6 +67,7 @@ internal data class WorldHudBaseMetrics(
     val extraHudPadH: Dp,
     val extraHudPadTop: Dp,
     val extraHudPadBottom: Dp,
+    val extraHudEndClearance: Dp,
     val chatBarMaxWidth: Dp,
     val isCompactChatBar: Boolean,
     val joystickDiameter: Dp,
@@ -374,6 +375,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 bottomClearanceDp = bottomClearance,
                 edgePaddingDp = edgePadding,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
+                extraEndClearanceDp = base.extraHudEndClearance,
             )
             WorldHudSideToolbarDockRail(
                 edge = HudToolbarDockEdge.RIGHT,
@@ -453,6 +455,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
     val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
         LocalWorldHudExtraBottomClearance.current
+    val extraHudEndClearance = LocalWorldHudExtraEndClearance.current
     val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
         if (measured > 0.dp) measured else Dp.Unspecified
     }
@@ -616,6 +619,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         extraHudPadH = extraHudPadH,
         extraHudPadTop = extraHudPadTop,
         extraHudPadBottom = extraHudPadBottom,
+        extraHudEndClearance = extraHudEndClearance,
         chatBarMaxWidth = chatBarMaxWidth,
         isCompactChatBar = isCompactChatBar,
         joystickDiameter = joystickDiameter,
