@@ -13,6 +13,16 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.View
 
+/**
+ * User-configurable power and frame-pacing settings forwarded from [app.linkpoint.viewer.ViewerHost]
+ * to standalone studio renderers ([OfflineBuildStudioRenderer] and [ArSpatialInspectorRenderer]).
+ */
+data class StudioRenderSettings(
+    val batterySaverEnabled: Boolean = false,
+    val frameRateCap: FrameRateCap = FrameRateCap.AUTO,
+    val vsyncMode: VSyncMode = VSyncMode.ADAPTIVE,
+)
+
 /** Shared pre-flight decision for standalone Filament studio renderers. */
 data class StudioPreFlightDecision(
     val activeBackend: RenderEngineBackend,

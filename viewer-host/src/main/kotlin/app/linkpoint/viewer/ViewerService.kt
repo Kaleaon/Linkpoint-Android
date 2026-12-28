@@ -653,7 +653,7 @@ open class ViewerService : Service() {
     open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.let { it.hasActiveCompanionSessions() || it.hasActiveAutoReconnect() } ?: (lastCompanionCount > 0)
 
     open fun invokeHostLogout() {
-        resolveHost()?.logout()
+        resolveHost()?.disconnectAllSessions()
     }
 
     open fun invokeHostForegroundServiceTimeout(
@@ -1130,12 +1130,6 @@ open class ViewerService : Service() {
                 }
             }
             scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
-                if (hasActiveCompanionSessions()) {
-                    logWarning(
-                        "Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
-                    )
-                    return@scheduleDisconnectFallback
-                }
                 logWarning("Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
                 publishOfflinePresence()
                 releaseLocks()
@@ -1917,6 +1911,11 @@ open class ViewerService : Service() {
                 disconnectIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            val disconnectActionLabel = localized.getString(
+                ViewerHostBridge.stringRes(
+                    if (companionCount > 0) ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL else ViewerHostStringKey.SERVICE_ACTION_DISCONNECT,
+                ),
+            )
             val statusOverride = statusText?.takeIf {
                 it.isNotBlank() && it != DEFAULT_STATUS && it != DISCONNECTING_STATUS
             }
@@ -2011,7 +2010,7 @@ open class ViewerService : Service() {
                         )
                         .addAction(
                             android.R.drawable.ic_menu_close_clear_cancel,
-                            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                            disconnectActionLabel,
                             disconnectPending,
                         )
                 }
@@ -2034,7 +2033,7 @@ open class ViewerService : Service() {
                         )
                         .addAction(
                             android.R.drawable.ic_menu_close_clear_cancel,
-                            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                            disconnectActionLabel,
                             disconnectPending,
                         )
                 }
@@ -2072,7 +2071,7 @@ open class ViewerService : Service() {
                             .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
                             .addAction(
                                 android.R.drawable.ic_menu_close_clear_cancel,
-                                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                                disconnectActionLabel,
                                 disconnectPending,
                             )
                     } else {
@@ -2085,7 +2084,7 @@ open class ViewerService : Service() {
                             )
                             .addAction(
                                 android.R.drawable.ic_menu_close_clear_cancel,
-                                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                                disconnectActionLabel,
                                 disconnectPending,
                             )
                     }
@@ -2194,8 +2193,9 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = effectiveMedia
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
+                val previousCompanionCount = instance.lastCompanionCount
                 instance.lastCompanionCount = resolvedCompanionCount
-                if (resolvedCompanionCount > 0 ||
+                if (resolvedCompanionCount > previousCompanionCount ||
                     (resolvedState != ConnectionState.DISCONNECTED && resolvedState != ConnectionState.LOGGING_OUT)
                 ) {
                     instance.cancelDisconnectFallback()
