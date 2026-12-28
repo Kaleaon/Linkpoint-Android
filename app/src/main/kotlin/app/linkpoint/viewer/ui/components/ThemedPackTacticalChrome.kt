@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -1358,8 +1359,45 @@ fun ThemedTelemetryCard(
 fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
+ * Resolves a separate [ArtDecoMetallicStyle] calibrated against [topSurfaceBackground] (composited
+ * over [surfaceBackground] when translucent) whenever the effective top surface differs from
+ * [surfaceBackground], or returns `null` when single-surface calibration suffices.
+ */
+internal fun resolveArtDecoSteppedFrameTopStyle(
+    metallic: MetallicEffect?,
+    fallbackAccent: Color,
+    reducedMotion: Boolean,
+    highContrast: Boolean,
+    isFocused: Boolean,
+    surfaceBackground: Color,
+    topSurfaceBackground: Color?,
+): ArtDecoMetallicStyle? {
+    val specifiedTop = topSurfaceBackground?.takeIf { it != Color.Unspecified } ?: return null
+    val opaqueBody = surfaceBackground.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
+    val effectiveTop = if (opaqueBody != null) {
+        ColorContrast.compositeOver(foreground = specifiedTop, background = opaqueBody)
+    } else {
+        specifiedTop.copy(alpha = 1f)
+    }
+    if (effectiveTop == opaqueBody) return null
+    return resolveArtDecoMetallicStyle(
+        metallic = metallic,
+        fallbackAccent = fallbackAccent,
+        reducedMotion = reducedMotion,
+        highContrast = highContrast,
+        isFocused = isFocused,
+        surfaceBackground = effectiveTop,
+    )
+}
+
+/**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline
  * highlights around a surface without intruding into content or touch targets.
+ *
+ * When [topStyle] is non-null and differs from [style], the top outer perimeter, the two top
+ * stepped corners, and the vertical side segments within [topZoneHeight] are painted with
+ * [topStyle], while the bottom perimeter, bottom stepped corners, and lower vertical side
+ * segments use [style].
  */
 fun Modifier.artDecoSteppedFrame(
     style: ArtDecoMetallicStyle,
@@ -1369,6 +1407,8 @@ fun Modifier.artDecoSteppedFrame(
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
     drawOuterPerimeter: Boolean = true,
+    topStyle: ArtDecoMetallicStyle? = null,
+    topZoneHeight: Dp = 0.dp,
 ): Modifier = drawWithContent {
     drawContent()
     drawArtDecoSteppedFrame(
@@ -1379,12 +1419,19 @@ fun Modifier.artDecoSteppedFrame(
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
         drawOuterPerimeter = drawOuterPerimeter,
+        topStyle = topStyle,
+        topZoneHeight = topZoneHeight,
     )
 }
 
 /**
  * Theme-aware convenience overload for [artDecoSteppedFrame] reading [LocalLinkpoint],
  * [LocalLinkpointMotion], reduced motion, and high-contrast accessibility state.
+ *
+ * When [topSurfaceBackground] is provided and differs from [surfaceBackground] (after compositing
+ * any translucency over [surfaceBackground]), a separate top [ArtDecoMetallicStyle] is calibrated
+ * against [topSurfaceBackground] and applied to the top border, top stepped corners, and vertical
+ * side segments inside [topZoneHeight].
  */
 @Composable
 fun Modifier.artDecoSteppedFrame(
@@ -1398,6 +1445,8 @@ fun Modifier.artDecoSteppedFrame(
     isFocused: Boolean = true,
     drawOuterPerimeter: Boolean = true,
     surfaceBackground: Color = MaterialTheme.colorScheme.surface,
+    topSurfaceBackground: Color? = null,
+    topZoneHeight: Dp = 0.dp,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
@@ -1411,6 +1460,25 @@ fun Modifier.artDecoSteppedFrame(
             surfaceBackground = surfaceBackground,
         )
     }
+    val topStyle = remember(
+        metallic,
+        fallbackAccent,
+        reducedMotion,
+        highContrast,
+        isFocused,
+        surfaceBackground,
+        topSurfaceBackground,
+    ) {
+        resolveArtDecoSteppedFrameTopStyle(
+            metallic = metallic,
+            fallbackAccent = fallbackAccent,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+            isFocused = isFocused,
+            surfaceBackground = surfaceBackground,
+            topSurfaceBackground = topSurfaceBackground,
+        )
+    }
     return artDecoSteppedFrame(
         style = style,
         outerStrokeWidth = outerStrokeWidth,
@@ -1419,6 +1487,8 @@ fun Modifier.artDecoSteppedFrame(
         stepInnerLength = stepInnerLength,
         stepInset = stepInset,
         drawOuterPerimeter = drawOuterPerimeter,
+        topStyle = topStyle,
+        topZoneHeight = topZoneHeight,
     )
 }
 
@@ -1430,6 +1500,8 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     stepInnerLength: Dp,
     stepInset: Dp,
     drawOuterPerimeter: Boolean = true,
+    topStyle: ArtDecoMetallicStyle? = null,
+    topZoneHeight: Dp = 0.dp,
 ) {
     val w = size.width
     val h = size.height
@@ -1437,17 +1509,75 @@ private fun DrawScope.drawArtDecoSteppedFrame(
 
     val outerPx = outerStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
-    val brush = style.strokeBrush(size)
+    val hasDistinctTopStyle = topStyle != null && topStyle != style
+    val splitY = if (hasDistinctTopStyle) topZoneHeight.toPx().coerceIn(0f, h) else 0f
+    val bodyBrush = style.strokeBrush(size)
+    val topBrush = if (hasDistinctTopStyle) {
+        topStyle.strokeBrush(Size(w, splitY.coerceAtLeast(1f)))
+    } else {
+        bodyBrush
+    }
 
     // 1. Thin outer hairline perimeter using the calibrated perimeter color at full alpha
     if (drawOuterPerimeter) {
         val halfOuter = outerPx / 2f
-        drawRect(
-            color = style.perimeterColor ?: style.subtleColor,
-            topLeft = Offset(halfOuter, halfOuter),
-            size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
-            style = Stroke(width = outerPx),
-        )
+        val bodyPerimeterColor = style.perimeterColor ?: style.subtleColor
+        if (!hasDistinctTopStyle) {
+            drawRect(
+                color = bodyPerimeterColor,
+                topLeft = Offset(halfOuter, halfOuter),
+                size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
+                style = Stroke(width = outerPx),
+            )
+        } else {
+            val topPerimeterColor = topStyle.perimeterColor ?: topStyle.subtleColor
+            // Top horizontal border
+            drawLine(
+                color = topPerimeterColor,
+                start = Offset(0f, halfOuter),
+                end = Offset(w, halfOuter),
+                strokeWidth = outerPx,
+            )
+            // Bottom horizontal border
+            drawLine(
+                color = bodyPerimeterColor,
+                start = Offset(0f, h - halfOuter),
+                end = Offset(w, h - halfOuter),
+                strokeWidth = outerPx,
+            )
+            // Vertical side segments inside the titlebar top zone
+            val topVerticalEnd = splitY.coerceAtMost(h - outerPx)
+            if (topVerticalEnd > outerPx) {
+                drawLine(
+                    color = topPerimeterColor,
+                    start = Offset(halfOuter, outerPx),
+                    end = Offset(halfOuter, topVerticalEnd),
+                    strokeWidth = outerPx,
+                )
+                drawLine(
+                    color = topPerimeterColor,
+                    start = Offset(w - halfOuter, outerPx),
+                    end = Offset(w - halfOuter, topVerticalEnd),
+                    strokeWidth = outerPx,
+                )
+            }
+            // Lower vertical side segments along the window body
+            val bottomVerticalStart = splitY.coerceAtLeast(outerPx)
+            if (bottomVerticalStart < h - outerPx) {
+                drawLine(
+                    color = bodyPerimeterColor,
+                    start = Offset(halfOuter, bottomVerticalStart),
+                    end = Offset(halfOuter, h - outerPx),
+                    strokeWidth = outerPx,
+                )
+                drawLine(
+                    color = bodyPerimeterColor,
+                    start = Offset(w - halfOuter, bottomVerticalStart),
+                    end = Offset(w - halfOuter, h - outerPx),
+                    strokeWidth = outerPx,
+                )
+            }
+        }
     }
 
     // 2. Stepped geometric L-brackets at all 4 corners (outer + recessed inner tier)
@@ -1457,17 +1587,17 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val innerLen = stepInnerLength.toPx().coerceAtMost((maxCornerSpan - insetPx).coerceAtLeast(0f))
     val halfBracket = bracketPx / 2f
 
-    fun drawCorner(cornerX: Float, cornerY: Float, dirX: Float, dirY: Float) {
+    fun drawCorner(cornerX: Float, cornerY: Float, dirX: Float, dirY: Float, cornerBrush: Brush) {
         val ox = cornerX + dirX * halfBracket
         val oy = cornerY + dirY * halfBracket
         drawLine(
-            brush = brush,
+            brush = cornerBrush,
             start = Offset(ox, oy),
             end = Offset(ox + dirX * outerLen, oy),
             strokeWidth = bracketPx,
         )
         drawLine(
-            brush = brush,
+            brush = cornerBrush,
             start = Offset(ox, oy),
             end = Offset(ox, oy + dirY * outerLen),
             strokeWidth = bracketPx,
@@ -1476,13 +1606,13 @@ private fun DrawScope.drawArtDecoSteppedFrame(
             val ix = ox + dirX * insetPx
             val iy = oy + dirY * insetPx
             drawLine(
-                brush = brush,
+                brush = cornerBrush,
                 start = Offset(ix, iy),
                 end = Offset(ix + dirX * innerLen, iy),
                 strokeWidth = outerPx,
             )
             drawLine(
-                brush = brush,
+                brush = cornerBrush,
                 start = Offset(ix, iy),
                 end = Offset(ix, iy + dirY * innerLen),
                 strokeWidth = outerPx,
@@ -1490,10 +1620,10 @@ private fun DrawScope.drawArtDecoSteppedFrame(
         }
     }
 
-    drawCorner(0f, 0f, 1f, 1f)
-    drawCorner(w, 0f, -1f, 1f)
-    drawCorner(0f, h, 1f, -1f)
-    drawCorner(w, h, -1f, -1f)
+    drawCorner(0f, 0f, 1f, 1f, topBrush)
+    drawCorner(w, 0f, -1f, 1f, topBrush)
+    drawCorner(0f, h, 1f, -1f, bodyBrush)
+    drawCorner(w, h, -1f, -1f, bodyBrush)
 }
 
 /**

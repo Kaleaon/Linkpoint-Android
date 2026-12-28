@@ -762,12 +762,19 @@ internal fun FloaterWindowFrame(
                             }
 
                             isGeometricSteppedChrome -> {
+                                val opaqueWindowSurface = chrome.windowSurface.copy(alpha = 1f)
+                                val opaqueTitleBarBackground = ColorContrast.compositeOver(
+                                    foreground = titleBarBackground,
+                                    background = opaqueWindowSurface,
+                                )
                                 Modifier
                                     .artDecoSteppedFrame(
                                         fallbackAccent = artDecoAccentColor,
                                         outerStrokeWidth = chrome.borderWidth,
                                         isFocused = isFocused,
-                                        surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
+                                        surfaceBackground = if (shaded) opaqueTitleBarBackground else opaqueWindowSurface,
+                                        topSurfaceBackground = if (shaded) null else opaqueTitleBarBackground,
+                                        topZoneHeight = if (shaded) 0.dp else headerHeightDp,
                                     )
                                     .testTag("floater_art_deco_frame_$panelId")
                             }
