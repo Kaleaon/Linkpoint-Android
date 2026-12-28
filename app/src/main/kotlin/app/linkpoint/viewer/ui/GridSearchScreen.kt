@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -472,23 +473,22 @@ fun GridSearchScreen(host: ViewerHost) {
         val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
-        val contentWidthPolicy = if (isDestinationsSubView && destinationsUrl.isNotBlank()) {
-            PanelContentWidthPolicy.FULL_WORKSPACE
-        } else {
-            PanelContentWidthPolicy.READING
-        }
+        val contentWidthPolicy =
+            if (isDestinationsSubView && destinationsUrl.isNotBlank()) PanelContentWidthPolicy.FULL_WORKSPACE else PanelContentWidthPolicy.READING
+        val embeddedInFloater = LocalEmbeddedInFloater.current
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = contentWidthPolicy,
-            contentPadding = if (hasShellOverlayBottom) {
-                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-            } else {
-                null
+            contentPadding = when {
+                embeddedInFloater -> PaddingValues(0.dp)
+                hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+                else -> null
             },
         ) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
+                embeddedInFloater = embeddedInFloater,
                 widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {

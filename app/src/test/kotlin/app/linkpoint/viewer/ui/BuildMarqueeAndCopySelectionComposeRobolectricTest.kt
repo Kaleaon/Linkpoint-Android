@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,9 +17,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -156,5 +165,79 @@ class BuildMarqueeAndCopySelectionComposeRobolectricTest {
 
         composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed()
         composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildMarqueeOverlayRendersWithHaloAcrossOledVoidBrutalistAndHighContrastPacks() {
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = activeHighContrast,
+            ) {
+                BuildMarqueeOverlay(
+                    marqueeRect = MarqueeSelectionRect(startX = 40f, startY = 60f, endX = 240f, endY = 260f),
+                    boxSelectEnabled = true,
+                    copySelectionEnabled = false,
+                    selectedCount = 2,
+                )
+            }
+        }
+
+        // OLED Void (LCARS)
+        composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed()
+        composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed()
+
+        // Brutalist
+        activePack = LayoutPacks.BRUTALIST
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed()
+        composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed()
+
+        // High Contrast
+        activePack = LayoutPacks.DEFAULT
+        activeHighContrast = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_marquee_selection_box").assertIsDisplayed()
+        composeRule.onNodeWithTag("build_selection_mode_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun buildMarqueeStrokeHaloMaintainsChromeContrastAcrossAll64PalettesAndPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            Triple("default", LayoutPacks.DEFAULT, false),
+            Triple("oled_void", LayoutPacks.LCARS, false),
+            Triple("brutalist", LayoutPacks.BRUTALIST, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, pack, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val colors = resolveBuildMarqueeStrokeColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    minRatio = look.chromeFloor,
+                )
+                val pairRatio = ColorContrast.contrastRatio(colors.strokeColor, colors.haloColor)
+                if (pairRatio + epsilon < look.chromeFloor) {
+                    failures += "${palette.key}/$modeName: stroke vs halo contrast $pairRatio < ${look.chromeFloor}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Build marquee halo contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }
