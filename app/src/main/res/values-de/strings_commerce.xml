@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">Landkauf blockiert: %1$s</string>
     <string name="commerce_buy_land_sale_price">Verkaufspreis</string>
     <string name="commerce_buy_land_select_group">Wählen Sie berechtigte Gruppe</string>
-    <string name="commerce_buy_land_sent">Paketkaufanfrage für L$ %1$s gesendet.</string>
+    <string name="commerce_buy_land_sent">Parzellenkaufanfrage für L$ %1$s gesendet.</string>
     <string name="commerce_buy_land_shortfall">Unzureichender Saldo: kurz durch L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Kaufland</string>
@@ -234,7 +234,7 @@
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notizkarten-Inhalt</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
     <string name="commerce_inventory_shopping_too_retry">Erneut versuchen</string>
-    <string name="commerce_inventory_shopping_too_saving">Rettung…</string>
+    <string name="commerce_inventory_shopping_too_saving">Speichern…</string>
     <string name="commerce_ledger_amount">Betrag</string>
     <string name="commerce_ledger_projected_balance">Voraussichtliches Guthaben</string>
     <string name="commerce_ledger_projected_balance_on_sale">Voraussichtliches Guthaben nach Verkauf</string>

@@ -5,6 +5,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.TestNetwork
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
@@ -37,7 +38,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -965,7 +965,7 @@ class AndroidConnectivityObserverAndHandoverTest {
 
     @Test
     fun handoverCollectLatestCancellationFollowedByOfflineStillDisconnectsAndReleasesReconnectWakeLock(): Unit = runBlocking {
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sessionScope = liveIoTestScope()
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sessionScope)
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
@@ -1090,8 +1090,8 @@ class AndroidConnectivityObserverAndHandoverTest {
 
     @Test
     fun cancellingDozeExitRecoveryCoordinatorDoesNotStrandSessionInReconnecting(): Unit = runBlocking {
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val dozeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sessionScope = liveIoTestScope()
+        val dozeScope = liveIoTestScope()
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sessionScope)
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
@@ -1160,7 +1160,7 @@ class AndroidConnectivityObserverAndHandoverTest {
     @Test
     fun secondOnlineNetworkGenerationDuringActiveProbeInterruptsStaleProbeAndRebindsWithoutDisconnect(): Unit = runBlocking {
         RebindProbeUdpPeer(ignoreFirstRebinds = 1).use { peer ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sessionScope = liveIoTestScope()
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, sessionScope)
             val handoverWake = FakeWakeLockHandle()

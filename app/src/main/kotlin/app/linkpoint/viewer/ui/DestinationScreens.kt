@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -569,10 +571,11 @@ fun TransactionsScreen(
                 top = 8.dp,
                 bottom = 8.dp,
             )
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("transactions_notices_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()
@@ -1341,6 +1344,8 @@ fun OfflineGridScreen(
     val localStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
     val activeGridCacheKey = host?.activeGridCacheKey?.collectAsStateWithLifecycle()?.value ?: "—"
     val activeGridLabel = host?.activeGridDisplayLabel?.collectAsStateWithLifecycle()?.value ?: activeGridCacheKey
+    val sessionState = host?.session?.state?.collectAsStateWithLifecycle()?.value ?: ConnectionState.DISCONNECTED
+    val isSessionConnected = sessionState != ConnectionState.DISCONNECTED
     val cacheOverview = host?.cacheOverview?.collectAsStateWithLifecycle()?.value
     val cacheOperationState = host?.cacheOperationState?.collectAsStateWithLifecycle()?.value ?: CacheOperationState.Idle
     val isCacheBusy = cacheOperationState is CacheOperationState.Running
@@ -1831,6 +1836,11 @@ fun OfflineGridScreen(
                 host?.clearAllCaches()
             },
             onDismiss = { confirmClearCurrentGrid = false },
+            isSessionConnected = isSessionConnected,
+            onConfirmAndRelog = {
+                confirmClearCurrentGrid = false
+                host?.clearCachesAndRelog(clearAllGrids = false)
+            },
             confirmTestTag = "offline_grid_clear_current_grid_confirm",
             dismissTestTag = "offline_grid_clear_current_grid_dismiss",
         )
@@ -1844,6 +1854,11 @@ fun OfflineGridScreen(
                 host?.clearAllGridCaches()
             },
             onDismiss = { confirmClearAllGrids = false },
+            isSessionConnected = isSessionConnected,
+            onConfirmAndRelog = {
+                confirmClearAllGrids = false
+                host?.clearCachesAndRelog(clearAllGrids = true)
+            },
             confirmTestTag = "offline_grid_clear_all_grids_confirm",
             dismissTestTag = "offline_grid_clear_all_grids_dismiss",
         )
@@ -1854,9 +1869,14 @@ fun OfflineGridScreen(
             target = target,
             host = host,
             customGrids = customGrids,
+            isSessionConnected = isSessionConnected,
             onConfirm = {
                 pendingClearGrid = null
                 host?.clearGridCache(target.gridKey)
+            },
+            onConfirmAndRelog = {
+                pendingClearGrid = null
+                host?.clearCachesAndRelog(clearAllGrids = false, targetGridKey = target.gridKey)
             },
             onDismiss = { pendingClearGrid = null },
         )
@@ -2114,7 +2134,9 @@ private fun OfflineGridClearGridDialog(
     target: GridCacheSummary,
     host: ViewerHost?,
     customGrids: List<Any>,
+    isSessionConnected: Boolean,
     onConfirm: () -> Unit,
+    onConfirmAndRelog: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val targetLabel = remember(target.gridKey, customGrids, host) {
@@ -2125,6 +2147,8 @@ private fun OfflineGridClearGridDialog(
         targetLabel = targetLabel,
         onConfirm = onConfirm,
         onDismiss = onDismiss,
+        isSessionConnected = isSessionConnected,
+        onConfirmAndRelog = onConfirmAndRelog,
         confirmTestTag = "offline_grid_clear_grid_confirm",
         dismissTestTag = "offline_grid_clear_grid_dismiss",
     )
@@ -2459,11 +2483,12 @@ fun GridConsoleScreen(
             }
             val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
 
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("grid_console_log_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()

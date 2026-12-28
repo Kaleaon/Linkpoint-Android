@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -105,6 +106,7 @@ fun ThemedChip(
     accessibilityLabel: String? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     active: Boolean = false,
+    onClickLabel: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = resolveThemedChipAccentLook(LocalLinkpointLook.current, cs, accent)
@@ -200,7 +202,7 @@ fun ThemedChip(
     } else {
         null
     }
-    val frostedChipModifier = buildThemedChipFrostedModifier(
+    val frostedChipModifier = Modifier.buildThemedChipFrostedModifier(
         frostedChipSurface = frostedChipSurface,
         enabled = enabled,
         isActiveVisual = isActiveVisual,
@@ -312,6 +314,16 @@ fun ThemedChip(
         }
     }
 
+    // Tab/radio/selected chips: merge semantics so the caller's testTag, role,
+    // selected state and the chip's OnClick are one node. Without this,
+    // onNodeWithTag(...).performClick() degrades to coordinate touch and
+    // silently misses when the chip is clipped in a scrollable tab strip.
+    val mergeChipSemantics =
+        (selected != null || role == Role.Tab || role == Role.RadioButton) &&
+            trailingContent == null
+    val chipMergeModifier =
+        if (mergeChipSemantics) Modifier.semantics(mergeDescendants = true) {} else Modifier
+
     if (!look.chipsEnabled) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = effectiveSelected ?: if (active) true else null,
@@ -324,7 +336,7 @@ fun ThemedChip(
         ThemedHairlineChipTab(
             onClick = onClick,
             label = if (compactHairline) label else densityPaddedLabel,
-            modifier = modifier.themedInteractiveState(
+            modifier = chipMergeModifier.then(modifier).themedInteractiveState(
                 interactionSource = resolvedInteractionSource,
                 enabled = enabled,
                 shape = hairlineTokens.shape,
@@ -342,14 +354,23 @@ fun ThemedChip(
             horizontalPadding = if (compactHairline) densityTokens.hudChipHorizontalPadding else densityTokens.menuItemHorizontalPadding,
             verticalPadding = if (compactHairline) densityTokens.menuItemVerticalPadding else densityTokens.controlVerticalPadding,
             trailingContent = trailingContent,
-            semanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
+            semanticsModifier = Modifier.resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
             checked = checked,
             role = role,
+            onClickLabel = onClickLabel,
         )
         return
     }
 
-    val chipSemanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, true)
+    val chipSemanticsModifier = Modifier.resolveThemedChipSemanticsModifier(
+        contentDescription = contentDescription,
+        accessibilityLabel = accessibilityLabel,
+        stateDescription = stateDescription,
+        role = role,
+        checked = checked,
+        includeRoleAndToggleState = true,
+        onClickLabel = onClickLabel,
+    )
     val chipTrailingIcon = wrapThemedChipTrailingContent(trailingContent)
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (effectiveSelected != null) {
@@ -363,7 +384,7 @@ fun ThemedChip(
                     onClick()
                 },
                 label = densityPaddedLabel,
-                modifier = sizedModifier.then(chipSemanticsModifier),
+                modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
                 enabled = enabled,
                 leadingIcon = leadingIcon,
                 trailingIcon = chipTrailingIcon,
@@ -437,7 +458,7 @@ fun ThemedChip(
                     onClick()
                 },
                 label = densityPaddedLabel,
-                modifier = sizedModifier.then(chipSemanticsModifier),
+                modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
                 enabled = enabled,
                 leadingIcon = leadingIcon,
                 trailingIcon = chipTrailingIcon,

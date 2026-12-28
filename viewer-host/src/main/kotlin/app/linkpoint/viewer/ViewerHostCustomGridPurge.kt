@@ -20,11 +20,41 @@ internal fun ViewerHost.requireCustomGridUrlChangeAllowed(
     val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
     val newCacheKey = GridCacheKey.fromGrid(updatedGrid)
     if (oldCacheKey == newCacheKey) return
-    if (!isPrimarySessionActiveOrReconnecting()) return
-    val activeSessionCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
-    if (oldCacheKey == caches.activeGridKey() || oldCacheKey == activeSessionCacheKey) {
+    if (isPrimarySessionActiveOrReconnecting()) {
+        val activeSessionCacheKey = GridCacheKey.fromGrid(resolveActiveGrid())
+        if (oldCacheKey == caches.activeGridKey() || oldCacheKey == activeSessionCacheKey) {
+            throw IllegalStateException(
+                "Disconnect or cancel reconnect before changing the login URL of the active custom grid.",
+            )
+        }
+    }
+    if (companionSessionManager.hasActiveOrReconnectingSessionForGrid(existingGrid.key, oldCacheKey)) {
         throw IllegalStateException(
-            "Disconnect or cancel reconnect before changing the login URL of the active custom grid.",
+            "Disconnect or cancel reconnect on companion sessions before changing the login URL of this custom grid.",
+        )
+    }
+}
+
+internal fun ViewerHost.requireCustomGridDeletionAllowed(
+    cleanKey: String,
+    removedCacheKey: String,
+) {
+    if (isPrimarySessionActiveOrReconnecting()) {
+        val activeGridNow = resolveActiveGrid()
+        val activeSessionKey = activeGridNow.key.trim().lowercase(Locale.US)
+        val activeSessionCacheKey = GridCacheKey.fromGrid(activeGridNow)
+        if (activeSessionKey == cleanKey ||
+            activeSessionCacheKey == removedCacheKey ||
+            caches.activeGridKey() == removedCacheKey
+        ) {
+            throw IllegalStateException(
+                "Disconnect or cancel reconnect before deleting an active custom grid.",
+            )
+        }
+    }
+    if (companionSessionManager.hasActiveOrReconnectingSessionForGrid(cleanKey, removedCacheKey)) {
+        throw IllegalStateException(
+            "Disconnect or cancel reconnect on companion sessions before deleting this custom grid.",
         )
     }
 }
@@ -59,6 +89,7 @@ internal suspend fun ViewerHost.drainPendingGridStoragePurgesLocked(): Boolean {
             continue
         }
         if (queuedKey == activeKey) continue
+        if (companionSessionManager.hasActiveOrReconnectingCacheKey(queuedKey)) continue
         purgeUnusedGridStorageLocked(
             gridCacheKey = queuedKey,
             legacyGridKey = null,
@@ -113,7 +144,8 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
                     ) {
                         val _ = switchActiveGridCacheForResolvedGridLocked()
                     }
-                    if (oldCacheKey != caches.activeGridKey()) {
+                    val companionUsingOldCache = companionSessionManager.hasActiveOrReconnectingCacheKey(oldCacheKey)
+                    if (oldCacheKey != caches.activeGridKey() && !companionUsingOldCache) {
                         purgeUnusedGridStorageLocked(
                             gridCacheKey = oldCacheKey,
                             legacyGridKey = null,

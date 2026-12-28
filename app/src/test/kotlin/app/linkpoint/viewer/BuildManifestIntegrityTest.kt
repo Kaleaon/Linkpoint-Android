@@ -86,6 +86,16 @@ class BuildManifestIntegrityTest {
         return stripGradleComments(Files.readString(file.toPath()))
     }
 
+    private fun scanFilesForNoR8Violations(
+        root: File,
+        files: List<File>,
+        policyNote: String,
+        scanner: (String, String, String) -> List<String>,
+    ): List<String> = files.flatMap { file ->
+        val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
+        scanner(rel, Files.readString(file.toPath()), policyNote)
+    }
+
     @Test
     fun settingsIncludesEachModuleOnceAndEveryModuleHasABuildScript() {
         val root = repoRoot()
@@ -833,10 +843,7 @@ class BuildManifestIntegrityTest {
                 .toList()
         assertTrue("Expected Gradle scripts to scan for no-R8 policy", allGradleScripts.isNotEmpty())
 
-        for (script in allGradleScripts) {
-            val rel = script.relativeTo(root).path.replace(File.separatorChar, '/')
-            violations += findGradleNoR8Violations(rel, Files.readString(script.toPath()), policyNote)
-        }
+        violations += scanFilesForNoR8Violations(root, allGradleScripts, policyNote, ::findGradleNoR8Violations)
 
         val allBuildLogicSources = findBuildLogicNoR8SourceFiles(root, skipDirs)
         assertTrue(
@@ -1081,10 +1088,12 @@ class BuildManifestIntegrityTest {
             )
 
             val buildLogicViolations =
-                findBuildLogicNoR8SourceFiles(tempRoot, skipDirs).flatMap { file ->
-                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
-                    findGradleNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
-                }
+                scanFilesForNoR8Violations(
+                    tempRoot,
+                    findBuildLogicNoR8SourceFiles(tempRoot, skipDirs),
+                    policyNote,
+                    ::findGradleNoR8Violations,
+                )
             assertEquals(
                 listOf(
                     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt:5: " +
@@ -1107,10 +1116,12 @@ class BuildManifestIntegrityTest {
             )
 
             val actionViolations =
-                findCompositeActionNoR8YamlFiles(tempRoot, skipDirs).flatMap { file ->
-                    val rel = file.relativeTo(tempRoot).path.replace(File.separatorChar, '/')
-                    findWorkflowNoR8Violations(rel, Files.readString(file.toPath()), policyNote)
-                }
+                scanFilesForNoR8Violations(
+                    tempRoot,
+                    findCompositeActionNoR8YamlFiles(tempRoot, skipDirs),
+                    policyNote,
+                    ::findWorkflowNoR8Violations,
+                )
             assertEquals(
                 listOf(
                     ".github/actions/setup-gradle-config-cache/action.yml:7: " +

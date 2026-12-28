@@ -192,6 +192,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         batterySaverEnabled = effectiveBatterySaver,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
+        thermalThrottling = isThermalThrottling,
         deviceTier = deviceTier,
     )
     val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
@@ -219,6 +220,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         renderTerrain = shadowRenderTerrain,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
+        thermalThrottling = isThermalThrottling,
         deviceTier = deviceTier,
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,

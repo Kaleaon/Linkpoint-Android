@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
@@ -104,6 +107,25 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
+internal val SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+
+internal fun computeSplitWipeHandleExclusionRect(
+    stripSize: IntSize,
+    maxVerticalHalfSpanPx: Float,
+): Rect {
+    if (stripSize.width <= 0 || stripSize.height <= 0 || !maxVerticalHalfSpanPx.isFinite() || maxVerticalHalfSpanPx <= 0f) {
+        return Rect.Zero
+    }
+    val width = stripSize.width.toFloat()
+    val height = stripSize.height.toFloat()
+    val centerY = height * 0.5f
+    val top = (centerY - maxVerticalHalfSpanPx).coerceIn(0f, height)
+    val bottom = (centerY + maxVerticalHalfSpanPx).coerceIn(0f, height)
+    if (bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = 0f, top = top, right = width, bottom = bottom)
+}
 
 /**
  * Compact A/B comparison controls placed beside `Reset Look` in `PhototoolsDrawer`'s Look tab:
@@ -501,6 +523,9 @@ private fun SplitWipeDividerChrome(
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val splitXPx = (widthPx * clampedRatio).roundToInt()
         val handleStripWidthPx = with(density) { 48.dp.roundToPx() }
+        val maxHandleExclusionHalfHeightPx = with(density) {
+            SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT.toPx()
+        }
         val scrimHalfWidthPx = with(density) { 2.dp.roundToPx() }
         val lineHalfWidthPx = with(density) { 1.dp.roundToPx() }
 
@@ -554,6 +579,12 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeSplitWipeHandleExclusionRect(
+                        stripSize = layoutCoordinates.size,
+                        maxVerticalHalfSpanPx = maxHandleExclusionHalfHeightPx,
+                    )
+                }
                 .linkpointDpadCapture(
                     shape = RectangleShape,
                     baseStateDescription = dividerState,

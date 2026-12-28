@@ -821,6 +821,7 @@ fun shouldRetainSessionForegroundService(
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS
 const val BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS = 3_500L
+const val BACKGROUND_RECONNECT_RESCHEDULE_FLOOR_MS = 5_000L
 
 /**
  * Platform abstraction over [AlarmManager] one-shot `ELAPSED_REALTIME_WAKEUP` alarms so
@@ -933,6 +934,7 @@ class BackgroundKeepaliveScheduler(
     private val intervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
     private val pauseTransitionDelayMs: Long = BACKGROUND_PAUSE_TRANSITION_DELAY_MS,
     private val workTimeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+    private val reconnectRescheduleFloorMs: Long = BACKGROUND_RECONNECT_RESCHEDULE_FLOOR_MS,
 ) {
     private enum class ScheduleMode {
         PAUSE_TRANSITION,
@@ -954,6 +956,8 @@ class BackgroundKeepaliveScheduler(
     private var pendingKeepaliveDeadlineElapsedMs: Long? = null
     private var anchoredNullDeadlineReconnectKey: AutoReconnectState.Scheduled? = null
     private var anchoredNullDeadlineReconnectElapsedMs: Long? = null
+    private var postTriggerReconnectFloorKey: AutoReconnectState.Scheduled? = null
+    private var postTriggerReconnectFloorElapsedMs: Long? = null
 
     @Volatile private var stopped = false
     private var activeHeartbeatJob: Job? = null
@@ -990,6 +994,8 @@ class BackgroundKeepaliveScheduler(
         pendingKeepaliveDeadlineElapsedMs = null
         anchoredNullDeadlineReconnectKey = null
         anchoredNullDeadlineReconnectElapsedMs = null
+        postTriggerReconnectFloorKey = null
+        postTriggerReconnectFloorElapsedMs = null
     }
 
     private fun resolveScheduleTarget(
@@ -1000,6 +1006,7 @@ class BackgroundKeepaliveScheduler(
         inForeground: Boolean,
         exact: Boolean,
         nowMs: Long = elapsedRealtimeMs(),
+        applyReconnectRescheduleFloor: Boolean = false,
     ): ScheduleTarget? {
         if (stopped || !online || inForeground || state == ConnectionState.LOGGING_OUT) {
             clearAnchoredDeadlinesLocked()
@@ -1044,7 +1051,7 @@ class BackgroundKeepaliveScheduler(
         val reconnectCandidate: ScheduleTarget? = if (autoReconnectState is AutoReconnectState.Scheduled) {
             val delayMs = autoReconnectState.delayMs.coerceAtLeast(0L)
             val explicitDeadline = autoReconnectState.scheduledDeadlineElapsedMs
-            val deadline = if (explicitDeadline != null) {
+            val rawDeadline = if (explicitDeadline != null) {
                 anchoredNullDeadlineReconnectKey = null
                 anchoredNullDeadlineReconnectElapsedMs = null
                 explicitDeadline
@@ -1059,6 +1066,31 @@ class BackgroundKeepaliveScheduler(
                     }
                 }
             }
+            val deadline = if (rawDeadline <= nowMs) {
+                if (applyReconnectRescheduleFloor) {
+                    val floored = nowMs + reconnectRescheduleFloorMs.coerceAtLeast(1L)
+                    postTriggerReconnectFloorKey = autoReconnectState
+                    postTriggerReconnectFloorElapsedMs = floored
+                    floored
+                } else {
+                    val activeFloor = postTriggerReconnectFloorElapsedMs
+                    if (
+                        postTriggerReconnectFloorKey == autoReconnectState &&
+                        activeFloor != null &&
+                        activeFloor > nowMs
+                    ) {
+                        activeFloor
+                    } else {
+                        postTriggerReconnectFloorKey = null
+                        postTriggerReconnectFloorElapsedMs = null
+                        rawDeadline
+                    }
+                }
+            } else {
+                postTriggerReconnectFloorKey = null
+                postTriggerReconnectFloorElapsedMs = null
+                rawDeadline
+            }
             ScheduleTarget(
                 mode = ScheduleMode.RECONNECT_BACKOFF,
                 delayMs = delayMs,
@@ -1068,6 +1100,8 @@ class BackgroundKeepaliveScheduler(
         } else {
             anchoredNullDeadlineReconnectKey = null
             anchoredNullDeadlineReconnectElapsedMs = null
+            postTriggerReconnectFloorKey = null
+            postTriggerReconnectFloorElapsedMs = null
             null
         }
 
@@ -1239,6 +1273,7 @@ class BackgroundKeepaliveScheduler(
                                 inForeground = isInForegroundProvider(),
                                 exact = nextCanScheduleExact,
                                 nowMs = finalNowMs,
+                                applyReconnectRescheduleFloor = true,
                             )
                             if (nextTarget != null) {
                                 val scheduledExact = scheduleOneShotLocked(nextTarget, nowMs = finalNowMs)

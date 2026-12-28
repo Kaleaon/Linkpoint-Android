@@ -242,17 +242,40 @@ class ViewerSessionResetTest {
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "meanCollisionCooldowns").isEmpty())
     }
 
+    // Decomposition moved fields (profileWaits -> socialState,
+    // landmarkAssetCache -> inventoryState); resolve through *State
+    // delegates when the field no longer lives on the session itself.
+    // `by lazy` state fields (displayNameCache) have only a
+    // `<name>$delegate` JVM field; match either spelling.
+    private fun findField(owner: Any, name: String) = runCatching { owner.javaClass.getDeclaredField(name) }.getOrNull()
+        ?: runCatching { owner.javaClass.getDeclaredField(name + '$' + "delegate") }.getOrNull()
+
+    private fun resolveFieldOwner(target: Any, name: String): Any = if (findField(target, name) != null) {
+        target
+    } else {
+        target.javaClass.declaredFields
+            .filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(target)
+                if (findField(delegate, name) != null) delegate else null
+            }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
-        val field = target.javaClass.getDeclaredField(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
-        return field.get(target) as T
+        val value = field.get(owner)
+        return (if (value is Lazy<*>) value.value else value) as T
     }
 
     private fun setPrivateField(target: Any, name: String, value: Any?) {
-        val field = target.javaClass.getDeclaredField(name)
+        val owner = resolveFieldOwner(target, name)
+        val field = findField(owner, name)!!
         field.isAccessible = true
-        field.set(target, value)
+        field.set(owner, value)
     }
 
     @Test
@@ -321,7 +344,7 @@ class ViewerSessionResetTest {
             getPrivateField<MutableStateFlow<Map<UUID, String>>>(session, "_knownNames").value = mapOf(peerId to "Peer Resident")
             getPrivateField<MutableStateFlow<Map<UUID, AvatarName>>>(session, "_avatarNames").value = mapOf(peerId to AvatarName.fromLegacy(peerId, "Peer", "Resident", 10_000L))
             getPrivateField<MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>>(session, "_avatarGroups").value = mapOf(peerId to listOf(AvatarGroupEntry(groupId, "Test Group", "", UUID(0, 0))))
-            val dnCache = getPrivateField<DisplayNameCache>(session, "displayNameCache")
+            val dnCache = session.socialState.displayNameCache
             val _ = dnCache.seedFromLegacyName(peerId, "Peer", "Resident")
             assertNotNull(dnCache.getEvenIfExpired(peerId))
             getPrivateField<MutableStateFlow<List<MuteEntry>>>(session, "_muteList").value = listOf(muteEntry)
@@ -578,7 +601,7 @@ class ViewerSessionResetTest {
                 ),
                 loaded = setOf(favFolderId),
             )
-            val dnCache = getPrivateField<DisplayNameCache>(session, "displayNameCache")
+            val dnCache = session.socialState.displayNameCache
             val _ = dnCache.seedFromLegacyName(peerId, "Blocked", "Resident")
             session.scene.putForTest(SimObject(localId = 42L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(5f, 5f, 22f)))
             session.heightmap.put(TerrainPatch(0, 0, FloatArray(256) { 20f }))

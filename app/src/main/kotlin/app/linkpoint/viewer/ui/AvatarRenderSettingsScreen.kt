@@ -90,6 +90,16 @@ internal fun AvatarRenderSettingsScreen(
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val safetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
+        displayTelemetry.powerState.isThermalProtectionActive ||
+        app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = batterySaver,
+            telemetry = displayTelemetry,
+        )
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
@@ -248,7 +258,8 @@ internal fun AvatarRenderSettingsScreen(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .testTag("avatar_render_list"),
                     contentPadding = if (foldFooterIntoList) {
                         PaddingValues(vertical = cardPadding).withShellOverlayBottom()
                     } else {
@@ -278,6 +289,13 @@ internal fun AvatarRenderSettingsScreen(
                                     Text(stringResource(R.string.avatar_render_settings_add_resident))
                                 }
                             }
+
+                            MaxNonImpostorAvatarsSliderCard(
+                                maxNonImpostorAvatars = maxNonImpostorAvatars,
+                                onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
+                                safetyCeilingActive = safetyCeilingActive,
+                                sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
+                            )
 
                             ThemedCard(
                                 containerColor = cs.surfaceContainer,

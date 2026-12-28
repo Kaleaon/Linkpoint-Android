@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
-media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ that previously
+Runs fast static checks across app/src/main/kotlin/, wear/src/main/kotlin/,
+world/src/main/kotlin/, viewer-contracts/src/main/kotlin/,
+viewer-data/src/main/kotlin/, media-audio/src/main/kotlin/, and
+viewer-host/src/main/kotlin/ (plus app and wear Kotlin test roots) that previously
 lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
@@ -117,7 +118,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_top_level_default_value as _strip_top_level_default_value,
 )
 from ui_semantic_token_invariants import (  # noqa: E402
-    THEME_KOTLIN_REL_PATH,
+    THEME_KOTLIN_REL_PATHS,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     UiTokenExemptionManifest,
     check_ui_semantic_token_invariants,
@@ -172,12 +173,16 @@ from ui_semantic_token_invariants import (  # noqa: E402
 )
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+WEAR_MAIN_KOTLIN_REL_PATH = Path("wear/src/main/kotlin")
 TEST_KOTLIN_REL_PATH = Path("app/src/test/kotlin")
 ANDROID_TEST_KOTLIN_REL_PATH = Path("app/src/androidTest/kotlin")
-APP_TEST_KOTLIN_REL_PATHS = (
+WEAR_TEST_KOTLIN_REL_PATH = Path("wear/src/test/kotlin")
+TEST_KOTLIN_REL_PATHS = (
     TEST_KOTLIN_REL_PATH,
     ANDROID_TEST_KOTLIN_REL_PATH,
+    WEAR_TEST_KOTLIN_REL_PATH,
 )
+APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
@@ -196,6 +201,7 @@ NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
+    WEAR_MAIN_KOTLIN_REL_PATH,
     *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
 )
 STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
@@ -1868,7 +1874,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
                 "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
             (profile_extras, main_sources.get(profile_extras, ""), (
-                "R.string.loading_profile", "LinkpointLoadingState(",
+                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
                 "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
@@ -1897,6 +1903,11 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
                 f"or BoxWithConstraints instead): {raw_line}"
             )
     return violations
+
+
+def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
+    """Return True when LookResolver.kt exists under any candidate theme source path."""
+    return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
 
 
 def check_repo(
@@ -2017,7 +2028,7 @@ def check_repo(
             manifest_path
         )
         violations.extend(manifest_errors)
-        strict_manifest_checks = (repo_root / THEME_KOTLIN_REL_PATH / "LookResolver.kt").is_file()
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
     else:
         effective_ui_token_manifest = default_ui_token_exemption_manifest()
         strict_manifest_checks = False
@@ -2106,9 +2117,16 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
         return 1
 
+    test_count = sum(
+        1
+        for rel_path in TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+        for p in (repo_root / rel_path).rglob("*.kt")
+        if p.is_file()
+    )
     print(
         f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
-        f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
+        f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.viewer.MemoryTrimTier
@@ -43,8 +44,6 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.evaluatePlanetPreFlight
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -649,7 +648,7 @@ class PlanetScreenTest {
         app.host.worldSession.value = session
         app.host.mcpPolicy.setPermission("rez_prim", McpToolPermission.ASK)
 
-        val approvalScope = CoroutineScope(Dispatchers.IO)
+        val approvalScope = liveIoTestScope()
         val _ = approvalScope.launch {
             val _ = app.host.mcpPolicy.authorizeAndExecuteTool(
                 clientName = "Test Agent",

@@ -93,4 +93,120 @@ class SharedCrowdBudgetPolicyTest {
             assertEquals(RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY, resolved.exemptMaxAvatarComplexity)
         }
     }
+
+    @Test
+    fun `user maxNonImpostorAvatars respects AUTO, numeric caps, UNLIMITED, and clamps against CONSTRAINED and CONSERVE ceilings`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val standardGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD)
+        val fullSnap = standardGov.currentSnapshot
+
+        // AUTO (-1) and UNLIMITED (0) preserve unrestricted cap on STANDARD under FULL.
+        assertEquals(
+            RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                fullSnap,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                fullSnap,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            ).maxNonImpostorAvatars,
+        )
+        // Numeric caps (1..65) apply directly on STANDARD under FULL.
+        assertEquals(
+            12,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                fullSnap,
+                userMaxNonImpostorAvatars = 12,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            RenderSettingBounds.MAX_MAX_NON_IMPOSTOR_AVATARS,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                fullSnap,
+                userMaxNonImpostorAvatars = 999,
+            ).maxNonImpostorAvatars,
+        )
+
+        // Under CONSERVE on STANDARD, ceilings clamp higher numeric caps and UNLIMITED, while lower caps win.
+        val conserveSnap = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 16_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                conserveSnap,
+                userMaxNonImpostorAvatars = 40,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                conserveSnap,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            5,
+            SharedCrowdBudgetPolicy.resolve(
+                standardPolicy,
+                conserveSnap,
+                userMaxNonImpostorAvatars = 5,
+            ).maxNonImpostorAvatars,
+        )
+
+        // On CONSTRAINED, higher numeric caps and UNLIMITED stay clamped to BALANCED (6) and CONSERVE (4).
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED)
+        val constrainedBalanced = constrainedGov.currentSnapshot
+        assertEquals(
+            6,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedBalanced,
+                userMaxNonImpostorAvatars = 30,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            6,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedBalanced,
+                userMaxNonImpostorAvatars = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
+            ).maxNonImpostorAvatars,
+        )
+        assertEquals(
+            3,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedBalanced,
+                userMaxNonImpostorAvatars = 3,
+            ).maxNonImpostorAvatars,
+        )
+        val constrainedConserve = constrainedGov.recordFrameTimeNanos(
+            frameDurationNanos = 16_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(
+            4,
+            SharedCrowdBudgetPolicy.resolve(
+                constrainedPolicy,
+                constrainedConserve,
+                userMaxNonImpostorAvatars = 20,
+            ).maxNonImpostorAvatars,
+        )
+    }
 }

@@ -514,6 +514,7 @@ internal fun PipBoyInventoryCommandBar(
                 value = filterQuery,
                 onValueChange = onFilterQueryChange,
                 enabled = !mutationBusy,
+                accessibilityLabel = stringResource(R.string.offline_hub_inventory_search_label),
                 placeholder = {
                     val allFoldersIndexed = !crawlProgress.isCrawling &&
                         crawlProgress.totalFolders > 0 &&
@@ -1887,6 +1888,8 @@ internal class InventoryUiState(
     private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
     initialAlwaysSortFoldersByName: Boolean = true,
     private val onPersistAlwaysSortFoldersByName: (Boolean) -> Unit = {},
+    initialEmptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
+    private val onPersistEmptyFolderVisibility: (EmptyFolderVisibility) -> Unit = {},
 ) {
     private var layoutModeState by mutableStateOf(initialLayoutMode)
     var layoutMode: InventoryLayoutMode
@@ -1929,6 +1932,16 @@ internal class InventoryUiState(
             if (alwaysSortFoldersByNameState != value) {
                 alwaysSortFoldersByNameState = value
                 onPersistAlwaysSortFoldersByName(value)
+            }
+        }
+
+    private var emptyFolderVisibilityState by mutableStateOf(initialEmptyFolderVisibility)
+    var emptyFolderVisibility: EmptyFolderVisibility
+        get() = emptyFolderVisibilityState
+        set(value) {
+            if (emptyFolderVisibilityState != value) {
+                emptyFolderVisibilityState = value
+                onPersistEmptyFolderVisibility(value)
             }
         }
 
@@ -2718,6 +2731,7 @@ internal fun InventorySearchInputAndUtilityRow(
                 onFilterQueryChange(it)
             },
             enabled = !mutationBusy,
+            accessibilityLabel = stringResource(R.string.offline_hub_inventory_search_label),
             placeholder = {
                 val allFoldersIndexed = !crawlProgress.isCrawling &&
                     crawlProgress.totalFolders > 0 &&

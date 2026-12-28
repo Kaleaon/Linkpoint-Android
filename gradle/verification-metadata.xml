@@ -63,6 +63,7 @@
             <trusting group="com.google.android.gms"/>
             <trusting group="com.google.ar"/>
             <trusting group="com.google.gms"/>
+            <trusting group="com.google.gms.google-services"/>
             <trusting group="com.google.mediapipe"/>
             <trusting group="^androidx[.]compose($|([.].*))" regex="true"/>
             <trusting group="^androidx[.]wear($|([.].*))" regex="true"/>

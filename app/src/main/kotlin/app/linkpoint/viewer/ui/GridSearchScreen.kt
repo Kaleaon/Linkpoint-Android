@@ -1358,9 +1358,9 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val screenPadding = look.densityTokens.screenPadding
         val listSpacing = look.densityTokens.listSpacing
         val headerExtraBottomSpace = (listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("grid_search_results_list"),
             contentPadding = if (hasShellOverlayBottom) {

@@ -203,6 +203,7 @@
     <string name="chat_im_compose_meta_friend_offline">Amigo · Offline</string>
     <string name="chat_im_compose_meta_friend_online">Amigo · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente próximo</string>
+    <string name="chat_im_compose_search_people_label">Pesquisar residentes</string>
     <string name="chat_im_compose_search_people_placeholder">Nome do residente (mín. 2 caracteres)</string>
     <string name="chat_im_compose_searching">Pesquisando no diretório da grade…</string>
     <string name="chat_im_compose_subtitle">Escolha um amigo, um residente próximo ou pesquise no diretório da grade</string>
@@ -387,12 +388,17 @@
     <string name="inventory_filter_date_hours">Horas</string>
     <string name="inventory_filter_date_newer_than">Mais recente que</string>
     <string name="inventory_filter_date_older_than">Mais antigo que</string>
+    <string name="inventory_filter_empty_folders_always_show">Sempre mostrar</string>
+    <string name="inventory_filter_empty_folders_hide_empty">Ocultar vazias</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">Mostrar pastas do sistema vazias</string>
+    <string name="inventory_filter_empty_folders_summary">Escolha como pastas vazias aparecem ao navegar ou filtrar.</string>
     <string name="inventory_filter_links_hide">Ocultar links</string>
     <string name="inventory_filter_links_only">Apenas links</string>
     <string name="inventory_filter_links_show">Mostrar links</string>
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>
     <string name="inventory_filter_section_date">Data</string>
+    <string name="inventory_filter_section_empty_folders">Pastas vazias</string>
     <string name="inventory_filter_section_folder_sorting">Ordenação de pastas</string>
     <string name="inventory_filter_section_links">Vínculos</string>
     <string name="inventory_filter_section_more_types">Mais tipos (seleção múltipla)</string>
@@ -1620,6 +1626,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Perfil de grupo indisponível para %1$s.</string>
     <string name="social_profile_groups_empty">Nenhum grupo público listado.</string>
+    <string name="social_profile_groups_empty_title">Nenhum grupo público</string>
     <string name="social_profile_groups_header">Grupos Públicos (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">Toque para inspecionar o grupo.</string>
     <string name="social_profile_hidden_from_search">Oculto na busca</string>

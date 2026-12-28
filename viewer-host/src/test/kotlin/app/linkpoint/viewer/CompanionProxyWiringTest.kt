@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -16,16 +17,25 @@ import app.linkpoint.core.net.Socks5Protocol
 import app.linkpoint.core.net.Socks5ProxyEndpoint
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
+import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
+import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
+import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -536,6 +546,300 @@ class CompanionProxyWiringTest {
             }
             host.scope.cancel()
         }
+    }
+
+    @Test
+    fun viewerHostCompanionScopeRejectsPrimaryCollisionWhilePreservingHashedStorageKey() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs(app)
+        prefs.gridKey = Grid.AGNI.key
+        prefs.rememberedName = "Aria.Trader"
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            initialEndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            scopeDispatcher = Dispatchers.Unconfined,
+            renderBackendProbeDispatcher = Dispatchers.Unconfined,
+        )
+
+        val altProfile = SavedAccountProfile(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Aria.Trader",
+            startLocation = "last",
+        )
+        val localBlockedGrid = Grid(
+            key = Grid.AGNI.key,
+            label = Grid.AGNI.label,
+            loginUrl = "http://127.0.0.1:1/cgi-bin/login.cgi",
+        )
+        val startedScope = AtomicReference<String?>(null)
+
+        try {
+            // While idle, activePrimaryCompanionScope() is empty so companion start is allowed,
+            // while activeAccountKey() remains the hashed storage scope.
+            assertEquals("", host.activePrimaryCompanionScope())
+            assertEquals(prefs.canonicalAccountScope(Grid.AGNI.key, "Aria.Trader"), host.activeAccountKey())
+            assertNotEquals(altProfile.normalizedIdentity(), host.activeAccountKey())
+
+            val idleStart = host.companionSessionManager.startCompanion(
+                profile = altProfile,
+                grid = localBlockedGrid,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion start while idle, got $idleStart", idleStart is CompanionStartResult.Started)
+            startedScope.set((idleStart as CompanionStartResult.Started).accountScope)
+            runBlocking { host.companionSessionManager.disconnectCompanion(idleStart.accountScope) }
+            startedScope.set(null)
+
+            // While primary login is in progress (LoginUi.Working), retainedGrid/retainedName guard against collision.
+            host.retainedGrid = Grid.AGNI
+            host.retainedName = "Aria.Trader"
+            host.loginUi.value = LoginUi.Working
+            assertEquals(altProfile.normalizedIdentity(), host.activePrimaryCompanionScope())
+            assertEquals(
+                CompanionStartResult.MatchesPrimaryAccount,
+                host.companionSessionManager.startCompanion(
+                    profile = altProfile.copy(gridKey = "  AGNI ", residentName = "  aria.trader "),
+                    grid = localBlockedGrid,
+                    password = "secret",
+                    mfaHash = "",
+                    tosAccepted = true,
+                ),
+            )
+
+            // While primary session is connected, normalized scope matches and hashed storage key is preserved.
+            host.loginUi.value = LoginUi.Idle
+            host.activeSessionGridKey = Grid.AGNI.key
+            host.activeSessionResidentName = "Aria.Trader"
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            assertEquals(altProfile.normalizedIdentity(), host.activePrimaryCompanionScope())
+            assertEquals(prefs.canonicalAccountScope(Grid.AGNI.key, "Aria.Trader"), host.activeAccountKey())
+            assertEquals(
+                CompanionStartResult.MatchesPrimaryAccount,
+                host.companionSessionManager.startCompanion(
+                    profile = altProfile,
+                    grid = localBlockedGrid,
+                    password = "secret",
+                    mfaHash = "",
+                    tosAccepted = true,
+                ),
+            )
+        } finally {
+            startedScope.get()?.let { scopeKey ->
+                runBlocking { host.companionSessionManager.disconnectCompanion(scopeKey) }
+            }
+            host.scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerHostLoginPreservesCompanionSessionWhenTosNotAccepted() {
+        ViewerHostBridge.install(
+            stringProvider = ViewerHostStringResourceProvider { android.R.string.ok },
+            pluralProvider = ViewerHostPluralResourceProvider { android.R.string.ok },
+            drawableProvider = ViewerHostDrawableResourceProvider { android.R.drawable.ic_dialog_info },
+            mipmapProvider = ViewerHostMipmapResourceProvider { android.R.drawable.sym_def_app_icon },
+        )
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs(app)
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            initialEndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            scopeDispatcher = Dispatchers.Unconfined,
+            renderBackendProbeDispatcher = Dispatchers.Unconfined,
+        )
+
+        val customGrid = Grid(
+            key = "custom-tos-grid",
+            label = "Custom ToS Grid",
+            loginUrl = "http://127.0.0.1:1/cgi-bin/login.cgi",
+            allowCleartextCaps = true,
+        )
+        val altProfile = SavedAccountProfile(
+            gridKey = customGrid.key,
+            gridLabel = customGrid.label,
+            residentName = "Tos.Alt",
+            startLocation = "last",
+        )
+        val expectedScope = altProfile.normalizedIdentity()
+
+        try {
+            val startResult = host.companionSessionManager.startCompanion(
+                profile = altProfile,
+                grid = customGrid,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected Started, got $startResult", startResult is CompanionStartResult.Started)
+            assertTrue(host.companionSessionManager.isMonitoring(expectedScope))
+
+            host.login(
+                grid = customGrid,
+                name = altProfile.residentName,
+                password = "secret",
+                remember = false,
+                start = "last",
+                mfaToken = "",
+                tosAccepted = false,
+            )
+
+            val ui = host.loginUi.value
+            assertTrue("Expected LoginUi.Failed for unaccepted ToS, got $ui", ui is LoginUi.Failed)
+            assertEquals("terms", (ui as LoginUi.Failed).code)
+            assertTrue(
+                "Companion session must remain active when primary login fails ToS check",
+                host.companionSessionManager.isMonitoring(expectedScope),
+            )
+        } finally {
+            runBlocking { host.companionSessionManager.disconnectCompanion(expectedScope) }
+            host.scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerHostLoginAwaitsCompanionDisconnectBeforeCallingLoginClient() = runBlocking {
+        val loginRequestsReceived = AtomicInteger(0)
+        val loginServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val loginServerThread = thread(isDaemon = true, name = "test-primary-login-order") {
+            while (!loginServer.isClosed) {
+                val client = try {
+                    loginServer.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                client.use { sock ->
+                    val _ = loginRequestsReceived.incrementAndGet()
+                    val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                    }
+                    val body = """<?xml version="1.0"?><methodResponse><params><param><value><struct>""" +
+                        """<member><name>login</name><value><string>false</string></value></member>""" +
+                        """<member><name>reason</name><value><string>test</string></value></member>""" +
+                        """<member><name>message</name><value><string>test-stop</string></value></member>""" +
+                        """</struct></value></param></params></methodResponse>"""
+                    val resp = "HTTP/1.1 200 OK\r\n" +
+                        "Content-Type: text/xml\r\n" +
+                        "Content-Length: ${body.length}\r\n" +
+                        "Connection: close\r\n\r\n$body"
+                    sock.getOutputStream().write(resp.toByteArray(Charsets.ISO_8859_1))
+                    sock.getOutputStream().flush()
+                }
+            }
+        }
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs(app)
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            scopeDispatcher = Dispatchers.Default,
+            renderBackendProbeDispatcher = Dispatchers.Unconfined,
+        )
+
+        val gridKey = "order-test-grid"
+        val companionGrid = Grid(
+            key = gridKey,
+            label = "Order Test Grid",
+            loginUrl = "http://127.0.0.1:1/cgi-bin/login.cgi",
+            allowCleartextCaps = true,
+        )
+        val primaryGrid = Grid(
+            key = gridKey,
+            label = "Order Test Grid",
+            loginUrl = "http://127.0.0.1:${loginServer.localPort}/cgi-bin/login.cgi",
+            allowCleartextCaps = true,
+        )
+        val altProfile = SavedAccountProfile(
+            gridKey = gridKey,
+            gridLabel = "Order Test Grid",
+            residentName = "Order.Alt",
+            startLocation = "last",
+        )
+        val expectedScope = altProfile.normalizedIdentity()
+
+        try {
+            val startResult = host.companionSessionManager.startCompanion(
+                profile = altProfile,
+                grid = companionGrid,
+                password = "secret",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected Started, got $startResult", startResult is CompanionStartResult.Started)
+            val companionSession = requireNotNull(host.companionSessionManager.sessionFor(expectedScope))
+            // Wait for the companion's initial unreachable login attempt to settle, then simulate a live session.
+            withTimeout(5_000L) {
+                while (host.companionSessionManager.companionAlts.value.firstOrNull { it.accountScope == expectedScope }?.connectionState != ConnectionState.DISCONNECTED) {
+                    delay(20L)
+                }
+            }
+            setSessionFlow(companionSession, "_state", ConnectionState.CONNECTED)
+
+            host.login(
+                grid = primaryGrid,
+                name = altProfile.residentName,
+                password = "secret",
+                remember = false,
+                start = "last",
+                mfaToken = "",
+                tosAccepted = true,
+            )
+
+            // Wait until loginJob enters companionSession.logout() and suspends on logoutDone.
+            withTimeout(5_000L) {
+                while (companionSession.state.value != ConnectionState.LOGGING_OUT || readSessionLogoutDone(companionSession) == null) {
+                    delay(20L)
+                }
+            }
+            assertFalse(host.companionSessionManager.isMonitoring(expectedScope))
+            assertEquals(0, loginRequestsReceived.get())
+            delay(150L)
+            assertEquals(
+                "LoginClient.login must not start until disconnectCompanion finishes logout",
+                0,
+                loginRequestsReceived.get(),
+            )
+
+            // Release the companion logout handshake and verify primary login proceeds immediately.
+            val _ = requireNotNull(readSessionLogoutDone(companionSession)).complete(Unit)
+            withTimeout(5_000L) {
+                while (loginRequestsReceived.get() < 1) {
+                    delay(20L)
+                }
+            }
+            assertEquals(1, loginRequestsReceived.get())
+            assertEquals(ConnectionState.DISCONNECTED, companionSession.state.value)
+        } finally {
+            runBlocking { host.companionSessionManager.disconnectCompanion(expectedScope) }
+            host.scope.cancel()
+            loginServer.close()
+            loginServerThread.join(1_000L)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readSessionLogoutDone(session: ViewerSession): CompletableDeferred<Unit>? {
+        val worldStateField = ViewerSession::class.java.getDeclaredField("worldState")
+        worldStateField.isAccessible = true
+        val worldState = worldStateField.get(session) ?: return null
+        val logoutDoneField = worldState.javaClass.getDeclaredField("logoutDone")
+        logoutDoneField.isAccessible = true
+        return logoutDoneField.get(worldState) as? CompletableDeferred<Unit>
     }
 
     @Suppress("UNCHECKED_CAST")

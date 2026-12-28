@@ -6,6 +6,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.security.findActivity
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -119,6 +122,13 @@ class LinkpointFirebaseAccountRepository(
             throw cancelled
         } catch (cancelled: GetCredentialCancellationException) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.CANCELLED)
+        } catch (_: NoCredentialException) {
+            // No Google credential exists on this device to sign in with;
+            // that is not a user cancellation, so it is not CANCELLED.
+            return FirebaseAccountResult.Failure(
+                FirebaseAccountError.UNKNOWN,
+                "No Google credential is available on this device",
+            )
         } catch (_: Exception) {
             return FirebaseAccountResult.Failure(FirebaseAccountError.UNKNOWN)
         }
@@ -205,18 +215,18 @@ class LinkpointFirebaseAccountRepository(
         const val USERS_COLLECTION: String = "users"
         private const val PROFILE_SYNC_TIMEOUT_MS = 5_000L
         private val firestoreSettingsLock = Any()
-        private var configuredFirestore: FirebaseFirestore? = null
+        private var configuredFirestore: WeakReference<FirebaseFirestore>? = null
 
         /** This profile mirror has no offline reads; do not persist its account PII. */
         private fun memoryOnlyFirestore(app: FirebaseApp): FirebaseFirestore = synchronized(firestoreSettingsLock) {
             val firestore = FirebaseFirestore.getInstance(app)
-            if (configuredFirestore !== firestore) {
+            if (configuredFirestore?.get() !== firestore) {
                 // Firestore permits changing cache settings only before the instance is used.
                 // If configuration fails, skip mirroring rather than using the disk cache.
                 firestore.firestoreSettings = FirebaseFirestoreSettings.Builder()
                     .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                     .build()
-                configuredFirestore = firestore
+                configuredFirestore = WeakReference(firestore)
             }
             firestore
         }
@@ -228,16 +238,8 @@ class LinkpointFirebaseAccountRepository(
          */
         fun create(context: Context): LinkpointFirebaseAccountRepository {
             val appContext = context.applicationContext
-            val resourceId = appContext.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                appContext.packageName,
-            )
-            val webClientId = if (resourceId != 0) {
-                appContext.getString(resourceId)
-            } else {
-                null
-            }
+            val webClientId = appContext.getString(R.string.default_web_client_id)
+                .takeIf { it.isNotBlank() }
             return LinkpointFirebaseAccountRepository(appContext, webClientId)
         }
     }

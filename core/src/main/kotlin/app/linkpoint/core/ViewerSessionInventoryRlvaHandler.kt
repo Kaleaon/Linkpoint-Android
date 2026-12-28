@@ -2597,31 +2597,41 @@ internal fun ViewerSession.deleteObjectImpl(localId: Long) {
     circuit!!.send(Messages.objectDelete(agentId, sessionId, listOf(target.localId)))
 }
 
-/** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
-internal fun ViewerSession.takeObjectImpl(localId: Long) {
+private fun ViewerSession.deRezObjectToFolder(
+    localId: Long,
+    action: String,
+    folderType: Int,
+    destination: Int,
+) {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, "take") ?: return
-    val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
+    val target = resolveWorldObjectTarget(localId, action) ?: return
+    val activeCircuit = circuit ?: return
+    val destFolder = _inventory.value.personalSystemFolderId(folderType) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
     pendingDeRezFolders[txId] = PendingDeRez(
-        destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
-        destFolderType = 6,
+        destFolderId = destFolder.takeIf { it != Messages.NULL_UUID },
+        destFolderType = folderType,
     )
-    if (objFolder != Messages.NULL_UUID) {
-        markInventoryFolderStale(objFolder)
+    if (destFolder != Messages.NULL_UUID) {
+        markInventoryFolderStale(destFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
             localIds = listOf(target.localId),
-            destination = Messages.DEST_TAKE_TO_INVENTORY,
-            destFolderId = objFolder,
+            destination = destination,
+            destFolderId = destFolder,
             groupId = activeGroup,
             transactionId = txId,
         ),
     )
+}
+
+/** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
+internal fun ViewerSession.takeObjectImpl(localId: Long) {
+    deRezObjectToFolder(localId, "take", 6, Messages.DEST_TAKE_TO_INVENTORY)
 }
 
 /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
@@ -2675,35 +2685,14 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 
 /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long) {
-    requireConnected()
-    val target = resolveWorldObjectTarget(localId, "take a copy of") ?: return
-    val objFolder = _inventory.value.personalSystemFolderId(6) ?: UUID(0, 0)
-    val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-    val txId = UUID.randomUUID()
-    pendingDeRezFolders[txId] = PendingDeRez(
-        destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
-        destFolderType = 6,
-    )
-    if (objFolder != Messages.NULL_UUID) {
-        markInventoryFolderStale(objFolder)
-    }
-    circuit!!.send(
-        Messages.deRezObject(
-            agentId = agentId,
-            sessionId = sessionId,
-            localIds = listOf(target.localId),
-            destination = Messages.DEST_TAKE_COPY,
-            destFolderId = objFolder,
-            groupId = activeGroup,
-            transactionId = txId,
-        ),
-    )
+    deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 }
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
 internal fun ViewerSession.returnObjectImpl(localId: Long) {
     requireConnected()
     val target = resolveWorldObjectTarget(localId, "return") ?: return
+    val activeCircuit = circuit ?: return
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2718,7 +2707,7 @@ internal fun ViewerSession.returnObjectImpl(localId: Long) {
     if (refreshLocalFolder && lostAndFoundFolder != null) {
         markInventoryFolderStale(lostAndFoundFolder)
     }
-    circuit!!.send(
+    activeCircuit.send(
         Messages.deRezObject(
             agentId = agentId,
             sessionId = sessionId,
@@ -2733,29 +2722,7 @@ internal fun ViewerSession.returnObjectImpl(localId: Long) {
 
 /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
 internal fun ViewerSession.trashObjectImpl(localId: Long) {
-    requireConnected()
-    val target = resolveWorldObjectTarget(localId, "trash") ?: return
-    val trashFolder = _inventory.value.personalSystemFolderId(14) ?: UUID(0, 0)
-    val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-    val txId = UUID.randomUUID()
-    pendingDeRezFolders[txId] = PendingDeRez(
-        destFolderId = trashFolder.takeIf { it != Messages.NULL_UUID },
-        destFolderType = 14,
-    )
-    if (trashFolder != Messages.NULL_UUID) {
-        markInventoryFolderStale(trashFolder)
-    }
-    circuit!!.send(
-        Messages.deRezObject(
-            agentId = agentId,
-            sessionId = sessionId,
-            localIds = listOf(target.localId),
-            destination = Messages.DEST_TRASH,
-            destFolderId = trashFolder,
-            groupId = activeGroup,
-            transactionId = txId,
-        ),
-    )
+    deRezObjectToFolder(localId, "trash", 14, Messages.DEST_TRASH)
 }
 
 /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
@@ -2796,17 +2763,6 @@ internal fun ViewerSession.editObjectTransformsBatchImpl(updates: List<Messages.
             )
         }
     }
-}
-
-/** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
-internal fun ViewerSession.inspectObjectImpl(localId: Long) {
-    requireConnected()
-    circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
-}
-
-internal fun ViewerSession.deselectObjectImpl(localId: Long) {
-    if (_state.value != ConnectionState.CONNECTED) return
-    circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
 }
 
 /** Resolve the preferred shopping delivery parent folder (Received Items `typeDefault == 50`, Objects `6`, or root). */
@@ -2951,6 +2907,3 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     }
     return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
 }
-
-/** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
-internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)

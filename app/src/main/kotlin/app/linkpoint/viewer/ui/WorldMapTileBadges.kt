@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -184,9 +185,13 @@ internal fun BoxScope.WorldMapTileBadges(
                 .align(Alignment.TopStart)
                 .padding(microSpacing),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(microSpacing),
+            // Stack name over the status pill: in a Row the name was the only
+            // weighted child beside the unweighted pill inside a fixed-112px
+            // tile, so it ellipsized at every viewport/font scale (catalog
+            // Ahern cluster). Full badge width fits the name; long names
+            // still ellipsize by design.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(microSpacing),
                 modifier = Modifier.padding(horizontal = microSpacing, vertical = 2.dp),
             ) {
                 Text(
@@ -196,7 +201,6 @@ internal fun BoxScope.WorldMapTileBadges(
                     color = mapPalette.overlayInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +227,7 @@ internal fun BoxScope.WorldMapTileBadges(
                         fontWeight = FontWeight.SemiBold,
                         color = statusAccent,
                         maxLines = 1,
-                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
