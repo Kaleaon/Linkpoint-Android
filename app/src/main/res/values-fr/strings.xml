@@ -5502,6 +5502,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">Les droits de parcelle, le Land Impact ou RLVa bloquent cette construction.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Vous n\'êtes pas dans la région cible de cette construction.</string>
     <string name="offline_outbox_sync_error_generic">Échec de la synchronisation. Réessayez lorsque votre connexion sera stable.</string>
+    <string name="offline_outbox_sync_error_im_rlva">Ce message instantané est actuellement restreint par RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Ce dossier de tenue n\'est plus valide.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">Ce message en file a un destinataire invalide.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">L\'inventaire est encore en cours de chargement. Patientez et réessayez.</string>
@@ -5996,6 +5997,10 @@
     <string name="phototools_offscreen_disabled_thermal">L\'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_pin_reference_a">Épingler A</string>
     <string name="phototools_pin_reference_a_cd">Épingler le rendu actuel comme référence A pour la comparaison A/B</string>
+    <string name="phototools_show_hud_label">Afficher les HUD</string>
+    <string name="phototools_show_hud_summary">Inclure les accessoires HUD 3D portés dans les instantanés</string>
+    <string name="phototools_show_ui_label">Afficher l\'interface</string>
+    <string name="phototools_show_ui_summary">Inclure les superpositions du visualiseur et le solde L$ dans les instantanés 2D</string>
     <string name="phototools_split_compare">Diviser</string>
     <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
     <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
@@ -10552,6 +10557,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="snapshot_preview_animated_webp_failed">Impossible d\'exporter la boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_label">Boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_summary">Exporter un WebP en boucle à 15 ips (3 s max, 5 Mo max) pour Discord et messagerie</string>
+    <string name="snapshot_preview_capture_layers_title">Calques de capture</string>
     <string name="snapshot_preview_capturing">Capturer le port de vue…</string>
     <string name="snapshot_preview_close_cd">Fermer Aperçu instantané</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
@@ -10616,8 +10622,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="snapshot_preview_flickr_verify_action">Terminer la connexion</string>
     <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
     <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
-    <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
-    <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
     <string name="snapshot_preview_include_location_label">Inclure lieu et SLURL</string>
     <string name="snapshot_preview_include_location_summary">Intégrer région, parcelle et SLURL aux métadonnées et à la légende</string>
@@ -10660,6 +10664,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
     <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
     <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_show_hud_label">Afficher les HUD portés</string>
+    <string name="snapshot_preview_show_hud_summary">Inclure les accessoires HUD 3D portés dans les instantanés</string>
+    <string name="snapshot_preview_show_ui_360_summary">Désactivé pour les panoramas à 360°</string>
+    <string name="snapshot_preview_show_ui_label">Afficher l\'interface du visualiseur</string>
+    <string name="snapshot_preview_show_ui_summary">Inclure les superpositions du visualiseur et le solde L$</string>
     <string name="snapshot_preview_split_compare_cd">Basculer le rideau de comparaison avant/après</string>
     <string name="snapshot_preview_split_compare_toggle">Division A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Impossible d’exporter le sticker WebP transparent</string>

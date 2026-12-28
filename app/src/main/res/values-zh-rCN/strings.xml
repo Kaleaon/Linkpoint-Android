@@ -5180,6 +5180,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
+    <string name="offline_outbox_sync_error_im_rlva">此即时消息当前受 RLVa 限制。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">此服装文件夹已失效。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">此排队消息的收件人无效。</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">库存仍在加载中，请稍候重试。</string>
@@ -5640,6 +5641,10 @@
     <string name="phototools_offscreen_disabled_thermal">温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_pin_reference_a">固定 A</string>
     <string name="phototools_pin_reference_a_cd">将当前调色固定为 A/B 对比参考 A</string>
+    <string name="phototools_show_hud_label">显示 HUD</string>
+    <string name="phototools_show_hud_summary">在快照中包含已穿戴的 3D HUD 附着物</string>
+    <string name="phototools_show_ui_label">显示界面</string>
+    <string name="phototools_show_ui_summary">在 2D 快照中包含查看器界面和 L$ 余额</string>
     <string name="phototools_split_compare">分屏</string>
     <string name="phototools_split_compare_cd">切换实时分屏对比</string>
     <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
@@ -9954,6 +9959,7 @@
     <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
+    <string name="snapshot_preview_capture_layers_title">拍摄图层</string>
     <string name="snapshot_preview_capturing">正在控制视图…</string>
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
@@ -10018,8 +10024,6 @@
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
     <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
-    <string name="snapshot_preview_hide_hud_label">抓取前隐藏 HUD</string>
-    <string name="snapshot_preview_hide_hud_summary">在重新拍摄时暂时隐藏了覆被</string>
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
     <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
@@ -10062,6 +10066,11 @@
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
     <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
     <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_show_hud_label">显示已穿戴的 HUD</string>
+    <string name="snapshot_preview_show_hud_summary">在快照中包含已穿戴的 3D HUD 附着物</string>
+    <string name="snapshot_preview_show_ui_360_summary">360° 全景图不支持此选项</string>
+    <string name="snapshot_preview_show_ui_label">显示查看器界面</string>
+    <string name="snapshot_preview_show_ui_summary">包含查看器界面和 L$ 余额</string>
     <string name="snapshot_preview_split_compare_cd">切换调整前后分屏对比幕帘</string>
     <string name="snapshot_preview_split_compare_toggle">A/B 分屏</string>
     <string name="snapshot_preview_sticker_webp_failed">无法导出透明 WebP 贴纸</string>

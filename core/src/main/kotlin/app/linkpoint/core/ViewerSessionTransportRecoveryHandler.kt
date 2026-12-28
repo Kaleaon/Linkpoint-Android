@@ -45,13 +45,12 @@ internal suspend fun ViewerSession.enterSimulator(
         )
         var attachmentTransitionScheduled = false
         try {
-            var releasedRlvaOnRegionChange = false
-            val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
+            val (survivingFollowCamIds, survivingPromptObjectIds, departedRlvaObjectIds) = synchronized(sitStateLock) {
                 val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-                // Release RLVa restrictions from objects that do not travel with the local avatar
-                // (including unstreamed or culled world objects) before wiping the old region,
-                // preserving worn attachments and (on region crossings) the seated linkset.
-                releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
+                // Capture pre-transition non-surviving RLVa object IDs before clearing the old scene,
+                // deferring actual release until the destination handshake commits so rollbacks preserve
+                // pre-transition locks and destination objects issuing commands during handshake survive.
+                val departedRlvaIds = rlva.trackedObjectIds().filterNotTo(LinkedHashSet()) { it in survivingObjectIds }
                 val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
                 val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
                 scene.clear()
@@ -61,13 +60,9 @@ internal suspend fun ViewerSession.enterSimulator(
                 localOneShotAnimationCoordinator.reset()
                 advanceSimulatorAnimationEpoch()
                 resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
-                keepFollowCamIds to keepPromptIds
+                Triple(keepFollowCamIds, keepPromptIds, departedRlvaIds)
             }
             resetAppearanceEditingDirty()
-            if (releasedRlvaOnRegionChange) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
-            }
             resetObjectMetadataState(clearKnownNames = false)
             requestedObjectProps.clear()
             clearTaskInventoryCaches()
@@ -156,6 +151,7 @@ internal suspend fun ViewerSession.enterSimulator(
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
                             syncSimulatorAlwaysRun()
+                            reconcileAttachmentLifecycle()
                             flushDeferredCofRemovals()
                         }
                         onMessage(rx)
@@ -305,6 +301,10 @@ internal suspend fun ViewerSession.enterSimulator(
                 previous?.close(sendCloseCircuit = true)
                 if (previous != null) {
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
+                }
+                if (departedRlvaObjectIds.isNotEmpty() && rlva.releaseObjects(departedRlvaObjectIds)) {
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
                 teleportAskedAt = 0
                 arrivedAt = monotonicClock()
@@ -464,6 +464,7 @@ private fun ViewerSession.restorePreviousCircuit(
                         errorRecoveryManager?.clearActiveError()
                         syncAgentPauseOnConnected()
                         syncSimulatorAlwaysRun()
+                        reconcileAttachmentLifecycle()
                         flushDeferredCofRemovals()
                     }
                     onMessage(rx)
@@ -538,6 +539,7 @@ private fun ViewerSession.launchOrJoinTransportRecovery(
                     }
                     if (done) break
                 }
+                reconcileAttachmentLifecycle()
                 flushDeferredCofRemovals()
             } catch (ce: CancellationException) {
                 throw ce
@@ -807,6 +809,7 @@ private fun ViewerSession.markTransportRecovered() {
         errorRecoveryManager?.clearActiveError()
         syncAgentPauseOnConnected()
         syncSimulatorAlwaysRun()
+        reconcileAttachmentLifecycle()
     }
 }
 

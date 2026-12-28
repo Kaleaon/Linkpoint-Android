@@ -190,3 +190,49 @@ internal fun Modifier.adaptiveNavBarEdgeFadeMaskModifier(
             }
         }
 }
+
+/**
+ * Computes the available horizontal text width budget (in [Dp]) for each equal-weight compact
+ * navigation tab slot after deducting outer bar padding, any leading Start control width,
+ * inter-item spacing, and per-tab horizontal padding.
+ */
+internal fun computeCompactNavBarSlotTextBudgetDp(
+    availableWidthDp: Dp,
+    itemCount: Int,
+    barHorizontalPadding: Dp,
+    interTabSpacing: Dp,
+    tabHorizontalPadding: Dp,
+    leadingReservedWidthDp: Dp = 0.dp,
+): Dp {
+    if (itemCount <= 0 || availableWidthDp <= 0.dp) return 0.dp
+    val reservedLeadingDp = leadingReservedWidthDp.coerceAtLeast(0.dp)
+    val interItemGapCount = if (reservedLeadingDp > 0.dp) itemCount else (itemCount - 1)
+    val slotWidthDp = (
+        availableWidthDp -
+            barHorizontalPadding * 2 -
+            reservedLeadingDp -
+            interTabSpacing * interItemGapCount
+        ) / itemCount
+    return (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp)
+}
+
+internal fun <T> extractCompactNavDestinations(items: List<T>): List<NavDestination> = if (items.isNotEmpty() && items.all { it is NavDestination }) {
+    items.filterIsInstance<NavDestination>()
+} else {
+    emptyList()
+}
+
+internal fun PaddingValues.averageHorizontalPadding(layoutDirection: LayoutDirection): Dp = (calculateStartPadding(layoutDirection) + calculateEndPadding(layoutDirection)) / 2f
+
+internal fun resolveAdaptiveCompactNavBarScrollable(
+    forceScroll: Boolean,
+    forceNonScroll: Boolean,
+    preferNonScrollWhenLabelsFit: Boolean,
+    thresholdScroll: Boolean,
+    needsOverflowScroll: Boolean,
+): Boolean = when {
+    forceScroll -> true
+    forceNonScroll -> false
+    preferNonScrollWhenLabelsFit -> needsOverflowScroll
+    else -> thresholdScroll || needsOverflowScroll
+}

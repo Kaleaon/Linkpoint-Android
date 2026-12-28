@@ -5341,6 +5341,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
+    <string name="offline_outbox_sync_error_im_rlva">Diese Sofortnachricht wird derzeit durch RLVa eingeschränkt.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Dieser Outfit-Ordner ist nicht mehr gültig.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">Diese vorgemerkte Nachricht hat einen ungültigen Empfänger.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Inventar wird noch geladen. Bitte kurz warten und erneut versuchen.</string>
@@ -5818,6 +5819,10 @@
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_pin_reference_a">A anheften</string>
     <string name="phototools_pin_reference_a_cd">Aktuellen Look als Referenz A für den A/B-Vergleich anheften</string>
+    <string name="phototools_show_hud_label">HUDs anzeigen</string>
+    <string name="phototools_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="phototools_show_ui_label">Benutzeroberfläche anzeigen</string>
+    <string name="phototools_show_ui_summary">Viewer-Overlays und L$-Guthaben in 2D-Schnappschüssen einschließen</string>
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
@@ -10253,6 +10258,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
+    <string name="snapshot_preview_capture_layers_title">Aufnahmeebenen</string>
     <string name="snapshot_preview_capturing">Sichtport einfangen…</string>
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
@@ -10317,8 +10323,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
     <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Einrichten des Bildausschnitts pausieren</string>
-    <string name="snapshot_preview_hide_hud_label">HUD vor dem Einfangen ausblenden</string>
-    <string name="snapshot_preview_hide_hud_summary">Versteckt vorübergehend Overlays beim Wiederholen eines Schusses</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
     <string name="snapshot_preview_include_location_label">Ort &amp; SLURL einschließen</string>
     <string name="snapshot_preview_include_location_summary">Region, Parzelle und SLURL in Fotometadaten und Text einbetten</string>
@@ -10361,6 +10365,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_show_hud_label">Getragene HUDs anzeigen</string>
+    <string name="snapshot_preview_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="snapshot_preview_show_ui_360_summary">Für 360°-Panoramen deaktiviert</string>
+    <string name="snapshot_preview_show_ui_label">Viewer-Oberfläche anzeigen</string>
+    <string name="snapshot_preview_show_ui_summary">Viewer-Overlays und L$-Guthaben einschließen</string>
     <string name="snapshot_preview_split_compare_cd">Vorher-Nachher-Trennvorhang umschalten</string>
     <string name="snapshot_preview_split_compare_toggle">A/B-Split</string>
     <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>

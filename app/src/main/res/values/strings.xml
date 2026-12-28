@@ -5387,6 +5387,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
+    <string name="offline_outbox_sync_error_im_rlva">This instant message is currently restricted by RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">This outfit folder is no longer valid.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">This queued message has an invalid recipient.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Inventory is still loading. Wait a moment and retry.</string>
@@ -5899,6 +5900,10 @@
     <string name="phototools_offscreen_disabled_thermal">Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_pin_reference_a">Pin A</string>
     <string name="phototools_pin_reference_a_cd">Pin current look as reference A for A/B comparison</string>
+    <string name="phototools_show_hud_label">Show HUDs</string>
+    <string name="phototools_show_hud_summary">Include worn 3D HUD attachments in snapshots</string>
+    <string name="phototools_show_ui_label">Show UI</string>
+    <string name="phototools_show_ui_summary">Include viewer overlays and L$ balance in 2D snapshots</string>
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
@@ -10380,6 +10385,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
+    <string name="snapshot_preview_capture_layers_title">Capture Layers</string>
     <string name="snapshot_preview_capturing">Capturing viewport…</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirm Upload (L$%1$d)</string>
@@ -10444,8 +10450,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_flickr_verify_action">Complete sign-in</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
     <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
-    <string name="snapshot_preview_hide_hud_label">Hide HUD before capture</string>
-    <string name="snapshot_preview_hide_hud_summary">Temporarily hides overlays when retaking a shot</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
     <string name="snapshot_preview_include_location_label">Include location &amp; SLURL</string>
     <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
@@ -10488,6 +10492,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_preview_share_chooser_title">Share snapshot</string>
     <string name="snapshot_preview_share_failed">Could not prepare snapshot for sharing.</string>
     <string name="snapshot_preview_sharing">Sharing…</string>
+    <string name="snapshot_preview_show_hud_label">Show worn HUDs</string>
+    <string name="snapshot_preview_show_hud_summary">Include 3D worn HUD attachments in snapshots</string>
+    <string name="snapshot_preview_show_ui_360_summary">Disabled for 360° panoramas</string>
+    <string name="snapshot_preview_show_ui_label">Show viewer UI</string>
+    <string name="snapshot_preview_show_ui_summary">Include viewer overlays and L$ balance</string>
     <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
     <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Could not export transparent WebP sticker</string>

@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -616,12 +617,40 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
+    overflowLabelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    overflowLabelCasing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
+    overflowTabHorizontalPadding: Dp = 2.dp,
+    overflowActivePrefix: String = "",
+    leadingReservedWidthDp: Dp = 0.dp,
+    preferNonScrollWhenLabelsFit: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
     val thresholdScroll = rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
-    val isScrollable = forceScroll || (!forceNonScroll && thresholdScroll)
+    val navDestinationItems = remember(items) { extractCompactNavDestinations(items) }
+    val needsOverflowScroll = if (!forceScroll && !forceNonScroll && navDestinationItems.isNotEmpty() && (preferNonScrollWhenLabelsFit || !thresholdScroll)) {
+        rememberCompactNavBarNeedsOverflowScroll(
+            items = navDestinationItems,
+            labelStyle = overflowLabelStyle,
+            casing = overflowLabelCasing,
+            barHorizontalPadding = contentPadding.averageHorizontalPadding(LocalLayoutDirection.current),
+            interTabSpacing = horizontalArrangement.spacing,
+            tabHorizontalPadding = overflowTabHorizontalPadding,
+            activePrefix = overflowActivePrefix,
+            availableWidthDp = resolvedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp(),
+            leadingReservedWidthDp = leadingReservedWidthDp,
+        )
+    } else {
+        false
+    }
+    val isScrollable = resolveAdaptiveCompactNavBarScrollable(
+        forceScroll = forceScroll,
+        forceNonScroll = forceNonScroll,
+        preferNonScrollWhenLabelsFit = preferNonScrollWhenLabelsFit,
+        thresholdScroll = thresholdScroll,
+        needsOverflowScroll = needsOverflowScroll,
+    )
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val initialScrollSnap = rememberAdaptiveCompactNavBarInitialScrollSnap(

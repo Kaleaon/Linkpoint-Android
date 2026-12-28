@@ -5180,6 +5180,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
+    <string name="offline_outbox_sync_error_im_rlva">このインスタントメッセージは現在 RLVa により制限されています。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">この衣装フォルダは無効になっています。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">この予約メッセージの宛先が無効です。</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">持ち物を読み込み中です。少し待ってから再試行してください。</string>
@@ -5640,6 +5641,10 @@
     <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_pin_reference_a">Aを固定</string>
     <string name="phototools_pin_reference_a_cd">現在のルックをA/B比較の基準Aとして固定</string>
+    <string name="phototools_show_hud_label">HUDを表示</string>
+    <string name="phototools_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="phototools_show_ui_label">UIを表示</string>
+    <string name="phototools_show_ui_summary">2DスナップショットにビューアーのオーバーレイとL$残高を含める</string>
     <string name="phototools_split_compare">分割</string>
     <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
     <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
@@ -9954,6 +9959,7 @@
     <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
     <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
     <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>
+    <string name="snapshot_preview_capture_layers_title">キャプチャレイヤー</string>
     <string name="snapshot_preview_capturing">ビューポートをキャプチャ…</string>
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
@@ -10018,8 +10024,6 @@
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
-    <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
-    <string name="snapshot_preview_hide_hud_summary">ショットを取り戻すときに、オーバーレイを一時的に隠します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
     <string name="snapshot_preview_include_location_label">場所と SLURL を含める</string>
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
@@ -10062,6 +10066,11 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_show_hud_label">装着中のHUDを表示</string>
+    <string name="snapshot_preview_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="snapshot_preview_show_ui_360_summary">360°パノラマでは無効です</string>
+    <string name="snapshot_preview_show_ui_label">ビューアーUIを表示</string>
+    <string name="snapshot_preview_show_ui_summary">ビューアーのオーバーレイとL$残高を含める</string>
     <string name="snapshot_preview_split_compare_cd">変更前後の分割カーテンを切り替え</string>
     <string name="snapshot_preview_split_compare_toggle">A/B分割</string>
     <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>

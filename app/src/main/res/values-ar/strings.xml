@@ -5985,6 +5985,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
     <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
+    <string name="offline_outbox_sync_error_im_rlva">هذه الرسالة الفورية مقيدة حالياً بواسطة RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">مجلد الزي لم يعد صالحاً.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">المستلم في هذه الرسالة غير صالح.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">لا يزال المخزون قيد التحميل. انتظر لحظة وأعد المحاولة.</string>
@@ -6530,6 +6531,10 @@
     <string name="phototools_offscreen_disabled_thermal">تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_pin_reference_a">تثبيت أ</string>
     <string name="phototools_pin_reference_a_cd">تثبيت المظهر الحالي كمرجع أ للمقارنة</string>
+    <string name="phototools_show_hud_label">إظهار شاشات HUD</string>
+    <string name="phototools_show_hud_summary">تضمين ملحقات HUD ثلاثية الأبعاد المرتداة في اللقطات</string>
+    <string name="phototools_show_ui_label">إظهار الواجهة</string>
+    <string name="phototools_show_ui_summary">تضمين تراكبات العارض ورصيد ⁦L$⁩ في اللقطات ثنائية الأبعاد</string>
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
@@ -11449,6 +11454,7 @@
     <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
     <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
     <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>
+    <string name="snapshot_preview_capture_layers_title">طبقات الالتقاط</string>
     <string name="snapshot_preview_capturing">جارٍ التقاط منفذ العرض…</string>
     <string name="snapshot_preview_close_cd">اغلقي \"سنابشوت بريفيو\"</string>
     <string name="snapshot_preview_confirm_upload_fee">حمولة مؤكدة (⁦L$%1$d⁩)</string>
@@ -11513,8 +11519,6 @@
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
-    <string name="snapshot_preview_hide_hud_label">اختبئ قبل القبض</string>
-    <string name="snapshot_preview_hide_hud_summary">تخفي بشكل مؤقت الإفراط عندما تُعيد إطلاق النار</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
     <string name="snapshot_preview_include_location_label">تضمين الموقع ورابط SLURL</string>
     <string name="snapshot_preview_include_location_summary">تضمين المنطقة والقطعة ورابط SLURL في بيانات الصورة ونص المشاركة</string>
@@ -11557,6 +11561,11 @@
     <string name="snapshot_preview_share_chooser_title">مشاركة اللقطة</string>
     <string name="snapshot_preview_share_failed">تعذّر تجهيز اللقطة للمشاركة.</string>
     <string name="snapshot_preview_sharing">جارٍ المشاركة…</string>
+    <string name="snapshot_preview_show_hud_label">إظهار شاشات HUD المرتداة</string>
+    <string name="snapshot_preview_show_hud_summary">تضمين ملحقات HUD ثلاثية الأبعاد المرتداة في اللقطات</string>
+    <string name="snapshot_preview_show_ui_360_summary">معطّل للقطات البانوراما بزاوية 360°</string>
+    <string name="snapshot_preview_show_ui_label">إظهار واجهة العارض</string>
+    <string name="snapshot_preview_show_ui_summary">تضمين تراكبات العارض ورصيد ⁦L$⁩</string>
     <string name="snapshot_preview_split_compare_cd">تبديل ستارة المقارنة قبل وبعد</string>
     <string name="snapshot_preview_split_compare_toggle">تقسيم أ/ب</string>
     <string name="snapshot_preview_sticker_webp_failed">تعذر تصدير ملصق WebP الشفاف</string>

@@ -5663,6 +5663,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
+    <string name="offline_outbox_sync_error_im_rlva">Это личное сообщение сейчас ограничено RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Эта папка наряда больше недоступна.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">У этого сообщения указан некорректный получатель.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Инвентарь ещё загружается. Подождите немного и повторите.</string>
@@ -6174,6 +6175,10 @@
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_pin_reference_a">Закрепить A</string>
     <string name="phototools_pin_reference_a_cd">Закрепить текущий стиль как эталон A для сравнения A/B</string>
+    <string name="phototools_show_hud_label">Показывать HUD</string>
+    <string name="phototools_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="phototools_show_ui_label">Показывать интерфейс</string>
+    <string name="phototools_show_ui_summary">Включать элементы интерфейса и баланс L$ в 2D-снимки</string>
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
@@ -10851,6 +10856,7 @@
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
+    <string name="snapshot_preview_capture_layers_title">Слои съёмки</string>
     <string name="snapshot_preview_capturing">Захват экрана…</string>
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -10915,8 +10921,6 @@
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
-    <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
-    <string name="snapshot_preview_hide_hud_summary">Временно скрывает наложения при повторной съёмке</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
@@ -10959,6 +10963,11 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_show_hud_label">Показывать надетые HUD</string>
+    <string name="snapshot_preview_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="snapshot_preview_show_ui_360_summary">Отключено для панорам 360°</string>
+    <string name="snapshot_preview_show_ui_label">Показывать интерфейс клиента</string>
+    <string name="snapshot_preview_show_ui_summary">Включать элементы интерфейса и баланс L$</string>
     <string name="snapshot_preview_split_compare_cd">Переключить шторку сравнения «до и после»</string>
     <string name="snapshot_preview_split_compare_toggle">Шторка A/B</string>
     <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>

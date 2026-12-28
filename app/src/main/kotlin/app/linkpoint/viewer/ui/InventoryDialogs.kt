@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -59,10 +57,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -291,6 +291,7 @@ internal fun ResidentPickerDialog(
         title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 196.dp,
         modifier = Modifier.testTag("inventory_resident_picker_dialog"),
         confirmButton = if (selectedTab == 2 && parsedFallbackUuid != null) {
             {
@@ -329,10 +330,11 @@ internal fun ResidentPickerDialog(
             }
         },
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (isVerifyingShare) {
@@ -449,49 +451,56 @@ internal fun ResidentPickerDialog(
                     modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding).linkpointPoliteStatus(),
                 )
             } else {
-                LazyColumn(
+                CompactChromeAdaptiveList(
+                    items = activeList,
+                    key = { it.id },
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp),
-                ) {
-                    items(activeList, key = { it.id }) { option ->
-                        val recipientAllowed = canSelectRecipient?.invoke(option.id) != false
-                        val rowEnabled = canConfirmRecipient && recipientAllowed
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = option.displayName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        .then(
+                            if (isUnifiedScroll) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .weight(1f, fill = false)
+                                    .heightIn(max = if (selectedTab == 2) 190.dp else 260.dp)
                             },
-                            supportingContent = {
-                                if (!recipientAllowed && !recipientBlockedLabel.isNullOrBlank()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                                        Text(option.subtitle)
-                                        Text(
-                                            text = recipientBlockedLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                } else {
+                        ),
+                ) { option ->
+                    val recipientAllowed = canSelectRecipient?.invoke(option.id) != false
+                    val rowEnabled = canConfirmRecipient && recipientAllowed
+                    SafeListItem(
+                        headlineContent = {
+                            Text(
+                                text = option.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = {
+                            if (!recipientAllowed && !recipientBlockedLabel.isNullOrBlank()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                                     Text(option.subtitle)
+                                    Text(
+                                        text = recipientBlockedLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
                                 }
+                            } else {
+                                Text(option.subtitle)
+                            }
+                        },
+                        leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(rowEnabled)
+                            .testTag("inventory_share_recipient_${option.id}")
+                            .audioClickable(enabled = rowEnabled, role = Role.Button) {
+                                selectRecipient(option)
                             },
-                            leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(rowEnabled)
-                                .testTag("inventory_share_recipient_${option.id}")
-                                .audioClickable(enabled = rowEnabled, role = Role.Button) {
-                                    selectRecipient(option)
-                                },
-                        )
-                    }
+                    )
                 }
             }
             if (selectedTab == 2) {
