@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
-import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -196,11 +197,8 @@ internal fun InventoryHygieneSheet(
                 onJumpToItem(item)
             },
             onTrashTargetsWithUndo = onTrashTargetsWithUndo,
-            onReplaceLinks = { links, replacement ->
-                host.session.replaceInventoryLinksAsync(
-                    links = links,
-                    replacementTarget = replacement,
-                )
+            onReplaceLinkBatches = { batches ->
+                host.session.replaceInventoryLinkBatchesAsync(batches = batches)
             },
             onDeleteLinks = { links ->
                 host.session.deleteInventoryLinksAsync(links = links)
@@ -224,7 +222,7 @@ internal fun InventoryHygieneSheetContent(
     onJumpToFolder: (InventoryFolder) -> Unit,
     onJumpToItem: (InventoryItem) -> Unit,
     onTrashTargetsWithUndo: (folderIds: List<UUID>, itemIds: List<UUID>) -> Unit,
-    onReplaceLinks: suspend (links: List<InventoryItem>, replacementTarget: InventoryItem) -> LinkBulkOperationResult,
+    onReplaceLinkBatches: suspend (batches: List<LinkReplacementBatch>) -> LinkBulkOperationResult,
     onDeleteLinks: suspend (links: List<InventoryItem>) -> LinkBulkOperationResult,
     onDismiss: () -> Unit = {},
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -822,9 +820,13 @@ internal fun InventoryHygieneSheetContent(
                                     isExecutingAction = true
                                     scope.launch {
                                         try {
-                                            for (batch in action.retargetBatches) {
-                                                val _ = onReplaceLinks(batch.links, batch.replacementTarget)
+                                            val batches = action.retargetBatches.map { batch ->
+                                                LinkReplacementBatch(
+                                                    links = batch.links,
+                                                    replacementTarget = batch.replacementTarget,
+                                                )
                                             }
+                                            val _ = onReplaceLinkBatches(batches)
                                             onTrashTargetsWithUndo(emptyList(), action.itemIds)
                                         } catch (e: CancellationException) {
                                             throw e
@@ -949,19 +951,14 @@ internal fun buildDuplicateRetargetBatches(
     if (selectedIds.isEmpty()) return emptyList()
     val batches = ArrayList<DuplicateLinkRetargetBatch>()
     for (group in groups) {
-        val selectedCopies = group.copies.filter { it.item.id in selectedIds && it.reverseLinkCount > 0 }
+        val selectedCopies = group.copies.filter { it.item.id in selectedIds && it.retargetableLinks.isNotEmpty() }
         if (selectedCopies.isEmpty()) continue
         val keepCopy = group.copies.firstOrNull { it.item.id !in selectedIds && !it.item.isLink }?.item
             ?: inv.findItem(group.recommendedKeepItemId)?.takeUnless { it.isLink }
             ?: continue
         val linksToRetarget = ArrayList<InventoryItem>()
         for (copy in selectedCopies) {
-            val matches = InventoryLinkScanner.findAllLinks(inv, copy.item.id)
-            for (match in matches) {
-                if (match.isMutableInBulk && match.linkItem.assetType == InventoryLinkScanner.ASSET_LINK) {
-                    val _ = linksToRetarget.add(match.linkItem)
-                }
-            }
+            val _ = linksToRetarget.addAll(copy.retargetableLinks)
         }
         if (linksToRetarget.isNotEmpty()) {
             val _ = batches.add(
@@ -1241,20 +1238,12 @@ private fun DuplicateCopyRow(
                         !copy.canCopy -> stringResource(R.string.inventory_hygiene_badge_no_copy_protected)
                         else -> stringResource(R.string.inventory_hygiene_badge_folder_protected)
                     }
-                    ThemedSurface(
-                        shape = look.badgeShape,
-                        containerColor = cs.secondary.copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = lockLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
-                            modifier = Modifier.padding(
-                                horizontal = density.textButtonHorizontalPadding,
-                                vertical = 2.dp,
-                            ),
-                        )
-                    }
+                    ThemedTintedBadge(
+                        text = lockLabel,
+                        tintColor = cs.secondary,
+                        tintAlpha = 0.15f,
+                        useDefaultBorder = true,
+                    )
                 }
 
                 copy.isRecommendedKeep -> {
@@ -1629,20 +1618,12 @@ private fun DemoHygieneRow(
                     } else {
                         stringResource(R.string.inventory_hygiene_badge_folder_protected)
                     }
-                    ThemedSurface(
-                        shape = look.badgeShape,
-                        containerColor = cs.secondary.copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = lockLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
-                            modifier = Modifier.padding(
-                                horizontal = density.textButtonHorizontalPadding,
-                                vertical = 2.dp,
-                            ),
-                        )
-                    }
+                    ThemedTintedBadge(
+                        text = lockLabel,
+                        tintColor = cs.secondary,
+                        tintAlpha = 0.15f,
+                        useDefaultBorder = true,
+                    )
                 }
             }
         }

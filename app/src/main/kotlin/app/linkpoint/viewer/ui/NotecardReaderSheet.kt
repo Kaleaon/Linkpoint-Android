@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -345,7 +346,7 @@ internal fun NotecardReaderBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .compactChromeAdaptiveVerticalScroll(),
                         ) {
                             LinkpointLoadingState(
                                 modifier = Modifier
@@ -361,7 +362,7 @@ internal fun NotecardReaderBottomSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .compactChromeAdaptiveVerticalScroll()
                                 .semantics { liveRegion = LiveRegionMode.Polite },
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {

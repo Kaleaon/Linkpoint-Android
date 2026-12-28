@@ -222,8 +222,15 @@ fun ProjectedWorldLabelOverlay(
             )
         }
     }
-    val budgetSeverityColors = remember(cs, nameplateFill, nameplateTextColor, look, glassEnabled) {
-        resolveProjectedBudgetBadgeColorMap(cs, nameplateFill, nameplateTextColor, look, glassEnabled)
+    val budgetSeverityColors = remember(cs, lp, nameplateFill, nameplateTextColor, look, glassEnabled) {
+        resolveProjectedBudgetBadgeColorMap(
+            colorScheme = cs,
+            lpColors = lp,
+            pillFill = nameplateFill,
+            defaultTextColor = nameplateTextColor,
+            look = look,
+            glassEnabled = glassEnabled,
+        )
     }
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
@@ -789,10 +796,10 @@ fun ProjectedWorldLabelOverlay(
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val budgetColors = budgetSeverityColors[severity]
-                    val severityColor = budgetColors?.borderColor ?: Color(severity.badgeArgb)
-                    val badgeContainer = budgetColors?.containerColor ?: severityColor.copy(alpha = 0.28f)
-                    val badgeTextColor = budgetColors?.textColor ?: nameplateTextColor
+                    val budgetColors = budgetSeverityColors.getValue(severity)
+                    val severityColor = budgetColors.borderColor
+                    val badgeContainer = budgetColors.containerColor
+                    val badgeTextColor = budgetColors.textColor
                     drawProjectedLabelFrame(
                         frameStyle = frameStyle,
                         framePath = framePath,

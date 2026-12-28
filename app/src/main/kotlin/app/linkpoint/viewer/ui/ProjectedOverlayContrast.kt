@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
@@ -110,6 +111,21 @@ internal data class ProjectedBudgetBadgeColors(
     val textColor: Color,
 )
 
+/**
+ * Maps a [ParcelBudgetSeverity] tier to a theme-aware semantic accent color from [colorScheme] and
+ * [lpColors] rather than reading hardcoded Material ARGB literals.
+ */
+internal fun resolveParcelBudgetSeverityAccent(
+    severity: ParcelBudgetSeverity,
+    colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
+): Color = when (severity) {
+    ParcelBudgetSeverity.LOW -> lpColors.ok
+    ParcelBudgetSeverity.MEDIUM -> lpColors.warn
+    ParcelBudgetSeverity.HIGH -> ColorContrast.blend(lpColors.warn, colorScheme.error, 0.5f)
+    ParcelBudgetSeverity.CRITICAL -> colorScheme.error
+}
+
 internal fun resolveProjectedBudgetBadgeColors(
     severityColor: Color,
     surfaceContainer: Color,
@@ -124,25 +140,27 @@ internal fun resolveProjectedBudgetBadgeColors(
         look = look,
         glassEnabled = glassEnabled,
     )
-    val requiresOpaqueContrast = look.highContrast || look.hudOverlaySurfaceAlpha >= 1f
-    val borderColor = if (requiresOpaqueContrast) {
-        resolveProjectedOverlayBorderColor(
-            rawBorder = severityColor,
-            fillColor = pillFill,
-            minRatio = look.chromeFloor,
-        )
+    val borderColor = resolveProjectedOverlayBorderColor(
+        rawBorder = severityColor,
+        fillColor = pillFill,
+        minRatio = look.chromeFloor,
+    )
+    val badgeTextEnvelope = if (containerColor.alpha >= 1f) {
+        emptyList()
     } else {
-        severityColor
+        resolveProjectedOverlayBackdropEnvelope(pillFill).flatMap { pillBg ->
+            listOf(
+                compositeProjectedOverlayOverOpaque(containerColor, pillBg),
+                ColorContrast.compositeOver(containerColor, pillBg),
+            )
+        }
     }
-    val textColor = if (requiresOpaqueContrast) {
-        resolveProjectedOverlayTextColor(
-            rawColor = defaultTextColor,
-            fillColor = containerColor,
-            minRatio = look.textFloor,
-        )
-    } else {
-        defaultTextColor
-    }
+    val textColor = resolveProjectedOverlayTextColor(
+        rawColor = defaultTextColor,
+        fillColor = containerColor,
+        minRatio = look.textFloor,
+        overrideEnvelope = badgeTextEnvelope,
+    )
     return ProjectedBudgetBadgeColors(
         containerColor = containerColor,
         borderColor = borderColor,
@@ -152,18 +170,71 @@ internal fun resolveProjectedBudgetBadgeColors(
 
 internal fun resolveProjectedBudgetBadgeColorMap(
     colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
     pillFill: Color,
     defaultTextColor: Color,
     look: ResolvedLook,
     glassEnabled: Boolean = true,
 ): Map<ParcelBudgetSeverity, ProjectedBudgetBadgeColors> = ParcelBudgetSeverity.entries.associateWith { severity ->
     resolveProjectedBudgetBadgeColors(
-        severityColor = Color(severity.badgeArgb),
+        severityColor = resolveParcelBudgetSeverityAccent(
+            severity = severity,
+            colorScheme = colorScheme,
+            lpColors = lpColors,
+        ),
         surfaceContainer = colorScheme.surfaceContainer,
         pillFill = pillFill,
         defaultTextColor = defaultTextColor,
         look = look,
         glassEnabled = glassEnabled,
+    )
+}
+
+/**
+ * Resolves WCAG 2.2 contrast-safe container, border, and text colors for a [ParcelBudgetSeverity]
+ * badge rendered inside a card surface (such as `ParcelBudgetObjectRowCard`), enforcing
+ * [ResolvedLook.chromeFloor] for borders and [ResolvedLook.textFloor] for text against the
+ * composited card background.
+ */
+internal fun resolveParcelBudgetCardBadgeColors(
+    severity: ParcelBudgetSeverity,
+    colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
+    cardSurface: Color,
+    look: ResolvedLook,
+    tintAlpha: Float = 0.22f,
+): ProjectedBudgetBadgeColors {
+    val accent = resolveParcelBudgetSeverityAccent(
+        severity = severity,
+        colorScheme = colorScheme,
+        lpColors = lpColors,
+    )
+    val clampedAlpha = tintAlpha.coerceIn(0f, 1f)
+    val opaqueCardSurface = ColorContrast.compositeOver(cardSurface, colorScheme.surface)
+    val effectiveBadgeBackground = ColorContrast.compositeOver(
+        foreground = accent.copy(alpha = clampedAlpha),
+        background = opaqueCardSurface,
+    )
+    val containerColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
+        effectiveBadgeBackground
+    } else {
+        accent.copy(alpha = clampedAlpha)
+    }
+    val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = accent,
+        bg1 = opaqueCardSurface,
+        bg2 = effectiveBadgeBackground,
+        minRatio = look.chromeFloor,
+    )
+    val textColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onSurface,
+        bg = effectiveBadgeBackground,
+        minRatio = look.textFloor,
+    )
+    return ProjectedBudgetBadgeColors(
+        containerColor = containerColor,
+        borderColor = borderColor,
+        textColor = textColor,
     )
 }
 
