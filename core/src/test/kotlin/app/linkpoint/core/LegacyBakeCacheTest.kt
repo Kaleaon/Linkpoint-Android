@@ -616,10 +616,12 @@ class LegacyBakeCacheTest {
                     BakedTextureLayer.UPPER to upperEcho,
                     BakedTextureLayer.LOWER to lowerAuthoritative,
                 )
+                val beforeLegacyHoverSeq = session.authoritativeSelfHoverHeight.value?.first ?: 0L
                 sim.inject(buildSelfAvatarAppearancePacket(sim.agent, legacyTeBytes, appearanceVersion = 2, cofVersion = 2))
-                val _ = session.scene.awaitSceneValue(what = "legacy self AvatarAppearance") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion == 2 }
+                val _ = session.authoritativeSelfHoverHeight.awaitState(what = "legacy self AvatarAppearance reconciled") {
+                    (it?.first ?: 0L) > beforeLegacyHoverSeq
                 }
+                assertEquals(2, session.scene.avatarAppearance(sim.agent)?.cofVersion)
 
                 assertEquals("Matching self-echo UPPER must remain cached", upperEcho, session.lastBakedTextures[BakedTextureLayer.UPPER.bakeIndex])
                 assertEquals("Matching self-echo UPPER hash must remain cached", upperHash, session.lastBakeCacheHashes[BakedTextureLayer.UPPER.bakeIndex])
@@ -630,10 +632,12 @@ class LegacyBakeCacheTest {
                 val _ = session.appearanceBakeCoordinator.configureRegion("https://sim.ssa.test/cap/update")
                 session.lastBakedTextures[BakedTextureLayer.UPPER.bakeIndex] = upperEcho
                 session.lastBakeCacheHashes[BakedTextureLayer.UPPER.bakeIndex] = upperHash
+                val beforeSsaHoverSeq = session.authoritativeSelfHoverHeight.value?.first ?: 0L
                 sim.inject(buildSelfAvatarAppearancePacket(sim.agent, legacyTeBytes, appearanceVersion = 3, cofVersion = 3))
-                val _ = session.scene.awaitSceneValue(what = "SSA self AvatarAppearance") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion == 3 }
+                val _ = session.authoritativeSelfHoverHeight.awaitState(what = "SSA self AvatarAppearance reconciled") {
+                    (it?.first ?: 0L) > beforeSsaHoverSeq
                 }
+                assertEquals(3, session.scene.avatarAppearance(sim.agent)?.cofVersion)
                 assertTrue("SSA self AvatarAppearance must clear all lastBakedTextures", session.lastBakedTextures.isEmpty())
                 assertTrue("SSA self AvatarAppearance must clear all lastBakeCacheHashes", session.lastBakeCacheHashes.isEmpty())
             } finally {
