@@ -1007,6 +1007,27 @@ class RlvaEngine(
     }
 
     /**
+     * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
+     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
+     * targeting either prim before evaluating global `@touchhud=n` / `@touchall=n` locks and
+     * `@touchhud:<uuid>=add` exceptions.
+     */
+    fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
+        if (!enabled) return true
+        if (!canShowHud()) return false
+        val hasDistinctRoot = rootId != null && rootId != childId
+        if (!canTouchThis(childId)) return false
+        if (hasDistinctRoot && !canTouchThis(rootId)) return false
+        val childKey = childId?.toString()
+        val rootKey = if (hasDistinctRoot) rootId.toString() else null
+        if (childKey != null && isRestrictedExact("touchhud", childKey)) return false
+        if (rootKey != null && isRestrictedExact("touchhud", rootKey)) return false
+        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
+        return (childKey != null && hasException("touchhud", childKey)) ||
+            (rootKey != null && hasException("touchhud", rootKey))
+    }
+
+    /**
      * True if [objectId] is not blocked by a per-object `@touchthis:<uuid>=n` restriction.
      */
     fun canTouchThis(objectId: UUID?): Boolean {

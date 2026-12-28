@@ -119,6 +119,8 @@ interface OxpImportSession : PrimRezSession {
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
+    val rlvaAllowsEdit: Boolean
+        get() = true
     val inventory: StateFlow<InventoryState>
     val supportsLegacyMaterials: Boolean
         get() = false
@@ -192,6 +194,7 @@ class ViewerSessionOxpImportAdapter(
     override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
     override val groups: StateFlow<List<GroupInfo>> get() = session.groups
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
+    override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
     override val scene: SceneStore get() = session.scene
     override val inventory: StateFlow<InventoryState> get() = session.inventory
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
@@ -346,6 +349,7 @@ class OxpImportCoordinator(
         activeGroupId = session.activeGroupId.value,
         groups = session.groups.value,
         rlvaAllowsRez = session.rlvaAllowsRez,
+        rlvaAllowsEdit = session.rlvaAllowsEdit,
         archive = archive,
         anchorAvailable = anchorOverride != null || session.agentPosition.value != null,
     )
@@ -1547,6 +1551,7 @@ fun evaluateOxpImportPreflight(
     rlvaAllowsRez: Boolean,
     archive: OxpArchive,
     anchorAvailable: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
 ): StudioPlanPreflightResult {
     val base = evaluateStudioPlanPreflight(
         connectionState = connectionState,
@@ -1555,6 +1560,7 @@ fun evaluateOxpImportPreflight(
         activeGroupId = activeGroupId,
         groups = groups,
         rlvaAllowsRez = rlvaAllowsRez,
+        rlvaAllowsEdit = rlvaAllowsEdit,
         anchorAvailable = anchorAvailable,
         plan = StudioPlan(
             name = archive.name,
