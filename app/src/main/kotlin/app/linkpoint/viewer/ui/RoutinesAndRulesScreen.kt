@@ -2788,7 +2788,7 @@ private fun MaturityTierPicker(
 }
 
 @Composable
-private fun ScheduleWindowEditor(
+internal fun ScheduleWindowEditor(
     matchValue: String,
     onMatchValueChange: (String) -> Unit,
     tagPrefix: String,
@@ -2830,10 +2830,10 @@ private fun ScheduleWindowEditor(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedTextField(
                 value = startText,
                 onValueChange = { raw ->
@@ -2845,9 +2845,7 @@ private fun ScheduleWindowEditor(
                 isError = startInvalid,
                 errorMessage = if (startInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
                 singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_start_input"),
+                modifier = itemModifier.testTag("${tagPrefix}_start_input"),
             )
             ThemedTextField(
                 value = endText,
@@ -2860,9 +2858,7 @@ private fun ScheduleWindowEditor(
                 isError = endInvalid,
                 errorMessage = if (endInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
                 singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${tagPrefix}_end_input"),
+                modifier = itemModifier.testTag("${tagPrefix}_end_input"),
             )
         }
         Text(
