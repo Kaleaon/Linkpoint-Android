@@ -1061,15 +1061,25 @@ internal fun Main(
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
+                val showFavoritesBarOnChatPref by host.showFavoritesBarOnChat.collectAsStateWithLifecycle()
                 val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
                 val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
                 val showFavoritesBar =
-                    remember(isZen, showFavoritesBarPref, rlvaEnabled, rlvaRestrictions) {
+                    remember(
+                        isZen,
+                        showFavoritesBarPref,
+                        showFavoritesBarOnChatPref,
+                        currentDestination,
+                        rlvaEnabled,
+                        rlvaRestrictions,
+                    ) {
                         PlacesUiLogic.shouldShowFavoritesBar(
                             isZen = isZen,
                             showFavoritesBarPref = showFavoritesBarPref,
                             rlvaEnabled = rlvaEnabled,
                             canTeleportLandmark = session.rlva.canTeleportLandmark(),
+                            destination = currentDestination,
+                            showFavoritesBarOnChatPref = showFavoritesBarOnChatPref,
                         )
                     }
                 val backdropLook = LocalLinkpointLook.current

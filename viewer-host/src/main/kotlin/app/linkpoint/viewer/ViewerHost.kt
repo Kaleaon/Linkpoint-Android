@@ -1658,6 +1658,9 @@ class ViewerHost(
     /** Persistent toggle controlling whether the global Favorites bar is shown below the top header. */
     val showFavoritesBar = MutableStateFlow(prefs.showFavoritesBar)
 
+    /** Explicit opt-in toggle controlling whether the Favorites bar also appears on Chat. */
+    val showFavoritesBarOnChat = MutableStateFlow(prefs.showFavoritesBarOnChat)
+
     /** Persistent toggle controlling whether `CHAT_TYPE_DEBUG_MSG` messages also mirror into local chat. */
     val scriptDebugMirrorToLocalChat = MutableStateFlow(prefs.scriptDebugMirrorToLocalChat)
 
@@ -1687,6 +1690,14 @@ class ViewerHost(
         prefs.showFavoritesBar = enabled
         showFavoritesBar.value = enabled
         if (enabled) {
+            session.loadPlacesFolders()
+        }
+    }
+
+    fun setShowFavoritesBarOnChat(enabled: Boolean) {
+        prefs.showFavoritesBarOnChat = enabled
+        showFavoritesBarOnChat.value = enabled
+        if (enabled && showFavoritesBar.value) {
             session.loadPlacesFolders()
         }
     }
