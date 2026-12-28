@@ -61,7 +61,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -432,6 +431,16 @@ internal fun OfflineDressingRoomSheet(
                             onToggle2DFallback = { force2DFallback = !force2DFallback },
                         )
 
+                        if (activeRenderer != null) {
+                            DressingRoomCameraControls(
+                                onCameraTransform = { transform ->
+                                    val next = transform(cameraState)
+                                    cameraState = next
+                                    activeRenderer.updateCamera(next)
+                                },
+                            )
+                        }
+
                         if (activeSnapshot != null) {
                             DressingRoomPoseSelector(
                                 selected = posePreset,
@@ -683,32 +692,32 @@ private fun DressingRoomViewport(
                                 } else {
                                     when (event.key) {
                                         Key.DirectionLeft -> {
-                                            onCameraTransform { it.orbit(-24f, 0f) }
+                                            onCameraTransform { it.orbit(-DRESSING_ROOM_ORBIT_STEP_PX, 0f) }
                                             true
                                         }
 
                                         Key.DirectionRight -> {
-                                            onCameraTransform { it.orbit(24f, 0f) }
+                                            onCameraTransform { it.orbit(DRESSING_ROOM_ORBIT_STEP_PX, 0f) }
                                             true
                                         }
 
                                         Key.DirectionUp -> {
-                                            onCameraTransform { it.orbit(0f, -24f) }
+                                            onCameraTransform { it.orbit(0f, -DRESSING_ROOM_ORBIT_STEP_PX) }
                                             true
                                         }
 
                                         Key.DirectionDown -> {
-                                            onCameraTransform { it.orbit(0f, 24f) }
+                                            onCameraTransform { it.orbit(0f, DRESSING_ROOM_ORBIT_STEP_PX) }
                                             true
                                         }
 
                                         Key.Plus, Key.Equals -> {
-                                            onCameraTransform { it.zoom(1.1f) }
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) }
                                             true
                                         }
 
                                         Key.Minus -> {
-                                            onCameraTransform { it.zoom(0.9f) }
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) }
                                             true
                                         }
 
@@ -782,8 +791,16 @@ private fun DressingRoomViewport(
                     }
                 }
                 if (canToggle3d) {
+                    val is3dActive = !showing2DFallback
                     val toggleLabel = stringResource(
-                        if (showing2DFallback) {
+                        if (is3dActive) {
+                            R.string.offline_dressing_room_show_2d
+                        } else {
+                            R.string.offline_dressing_room_show_3d
+                        },
+                    )
+                    val activeModeLabel = stringResource(
+                        if (is3dActive) {
                             R.string.offline_dressing_room_show_3d
                         } else {
                             R.string.offline_dressing_room_show_2d
@@ -791,16 +808,100 @@ private fun DressingRoomViewport(
                     )
                     ThemedChip(
                         label = toggleLabel,
-                        selected = !showing2DFallback,
+                        checked = is3dActive,
                         role = Role.Switch,
+                        stateDescription = activeModeLabel,
                         onClick = onToggle2DFallback,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .semantics { stateDescription = toggleLabel }
                             .testTag("offline_dressing_room_toggle_mode"),
                     )
                 }
             }
+        }
+    }
+}
+
+private const val DRESSING_ROOM_ORBIT_STEP_PX: Float = 24f
+private const val DRESSING_ROOM_ZOOM_IN_FACTOR: Float = 1.1f
+private const val DRESSING_ROOM_ZOOM_OUT_FACTOR: Float = 0.9f
+
+@Composable
+private fun DressingRoomCameraControls(
+    onCameraTransform: ((DressingRoomCameraState) -> DressingRoomCameraState) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_dressing_room_camera_controls"),
+        horizontalSpacing = densityTokens.listSpacing,
+    ) {
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(-DRESSING_ROOM_ORBIT_STEP_PX, 0f) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_left"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_left_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(DRESSING_ROOM_ORBIT_STEP_PX, 0f) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_right"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_right_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(0f, -DRESSING_ROOM_ORBIT_STEP_PX) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_up"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronUp,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_up_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(0f, DRESSING_ROOM_ORBIT_STEP_PX) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_down"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronDown,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_down_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_zoom_in"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Add,
+                contentDescription = stringResource(R.string.offline_dressing_room_zoom_in_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_zoom_out"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Decrease,
+                contentDescription = stringResource(R.string.offline_dressing_room_zoom_out_cd),
+            )
         }
     }
 }
