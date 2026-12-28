@@ -4,9 +4,9 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.parseOverridePayload
-import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.UUID
 
 internal fun ViewerSession.onGenericStreaming(m: Incoming.GenericStreaming) {
     if (m.method != METHOD_GLTF_MATERIAL_OVERRIDE) {

@@ -4,9 +4,9 @@ import app.linkpoint.core.ViewerSession.Companion.UDP_BULK_THROTTLE_MS
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.UUID
 
 private fun ViewerSession.sendRezObjectPacket(
     resolved: InventoryItem,
