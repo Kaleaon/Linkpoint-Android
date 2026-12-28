@@ -55,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -555,8 +556,8 @@ class SpatialPinUiRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "en")
     fun pinCountsAndUntitledImportPackUseQuantityResources() {
+        RuntimeEnvironment.setQualifiers("+en")
         val resources = ApplicationProvider.getApplicationContext<Context>().resources
         assertEquals("1 pin", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 1, 1))
         assertEquals("2 pins", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 2, 2))

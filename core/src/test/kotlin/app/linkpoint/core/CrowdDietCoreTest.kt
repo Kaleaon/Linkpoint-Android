@@ -127,6 +127,7 @@ class CrowdDietCoreTest {
         val unlockedItemId = UUID.randomUUID()
         val lockedItemId = UUID.randomUUID()
         val hudItemId = UUID.randomUUID()
+        val missingItemId = UUID.randomUUID()
         val lockSourceObjectId = UUID.randomUUID()
 
         FakeSim().use { sim ->
@@ -187,11 +188,13 @@ class CrowdDietCoreTest {
                     session.wornAttachmentTracker.recordFallback(unlockedItemId, POINT_SPINE)
                     session.wornAttachmentTracker.recordFallback(lockedItemId, POINT_NECK)
                     session.wornAttachmentTracker.recordFallback(hudItemId, POINT_HUD_CENTER)
+                    session.wornAttachmentTracker.recordFallback(missingItemId, POINT_SPINE)
 
                     // Apply RLVa detach lock on neck slot.
                     session.rlva.enabled = true
                     val _ = session.rlva.processCommand(lockSourceObjectId, "RLVa Collar", "@detach:neck=n")
 
+                    val packetsBefore = sim.packets.size
                     val result = session.shedAttachmentsForCrowdDietResult(
                         listOf(
                             CrowdDietDetachTarget(
@@ -215,10 +218,23 @@ class CrowdDietCoreTest {
                                 pointLabel = "HUD Center",
                                 name = "Mesh Body HUD",
                             ),
+                            CrowdDietDetachTarget(
+                                itemId = null,
+                                localId = 999_123L,
+                                pointId = POINT_SPINE,
+                                name = "Unknown temporary attachment",
+                            ),
+                            CrowdDietDetachTarget(
+                                itemId = missingItemId,
+                                pointId = POINT_SPINE,
+                                name = "Missing inventory item",
+                            ),
                         ),
                     )
 
                     assertEquals(setOf(unlockedItemId), result.detachedItemIds)
+                    assertTrue(result.detachedLocalIds.isEmpty())
+                    assertTrue("Local-only attachment must not send ObjectDetach", sim.packets.drop(packetsBefore).none { it.first == Msg.ObjectDetach })
                     assertEquals(1, result.blockedSlots.size)
                     assertEquals("Neck", result.blockedSlots.single().slotLabel)
                     assertFalse(
@@ -365,6 +381,16 @@ class CrowdDietCoreTest {
 
                     val detachPackets = newPackets.filter { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.ObjectDetach }
                     assertTrue("No detach packet should be sent during Crowd Diet restore", detachPackets.isEmpty())
+
+                    // Selective restore cannot silently succeed for an item absent from its baseline.
+                    val omittedFromSnapshot = UUID.randomUUID()
+                    val missing = session.revertToTryOnSnapshotResult(
+                        snapshot = baseline,
+                        onlyRestoreAttachmentIds = setOf(omittedFromSnapshot),
+                    )
+                    assertFalse(missing.isFullRevert)
+                    assertEquals(listOf(omittedFromSnapshot), missing.unresolvedItems.map { it.itemId })
+                    assertEquals(0, missing.restoredAttachmentCount)
                 } finally {
                     session.logout()
                 }

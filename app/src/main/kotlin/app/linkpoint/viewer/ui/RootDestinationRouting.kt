@@ -324,15 +324,23 @@ internal fun ShellBodyWithOverlayInsets(
     val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
         PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
     }
+    var nonWorldLeadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+    val nonWorldBookMaxWidthDp = rememberSubViewBarBookMaxWidthDp(
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        leadingOffsetDp = nonWorldLeadingOffsetDp,
+    )
     Column(
         Modifier
             .fillMaxSize()
-            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
+            .padding(start = nonWorldStartPadding, top = nonWorldTopPadding)
+            .trackLeadingWindowOffset { if (nonWorldLeadingOffsetDp != it) nonWorldLeadingOffsetDp = it },
     ) {
         if (showParcelAudioBar) {
+            val audioBarModifier = (nonWorldBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                .fillMaxWidth()
             ParcelAudioBar(
                 host = host,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = audioBarModifier,
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {

@@ -2456,6 +2456,7 @@
         <item quantity="other">%1$d من %2$d عنصر مرئي · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">تخطيط التنقل</string>
+    <string name="settings_nav_layout_pivot_preview_title">معاينة الشريط المحوري</string>
     <string name="settings_nav_layout_preset_builder">المُنشئ</string>
     <string name="settings_nav_layout_preset_custom">مخصص</string>
     <string name="settings_nav_layout_preset_default">افتراضي</string>
@@ -2469,12 +2470,16 @@
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
+    <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
+    <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">معاينة الشريط الجانبي العريض</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>

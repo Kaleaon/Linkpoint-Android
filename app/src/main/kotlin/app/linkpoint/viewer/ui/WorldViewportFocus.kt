@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
@@ -195,13 +197,20 @@ internal fun BoxScope.WorldViewportFocusModeHintSlot(
             activeTopBanner = activeTopBanner,
         )
     ) {
-        ViewportFocusModeHintPill(
-            hudFocused = hudFocused,
-            modifier = modifier
-                .align(Alignment.TopCenter)
-                .padding(top = hudTopClearance + LocalLinkpointDensity.current.compactSpacing)
-                .testTag("world_viewport_focus_mode_hint"),
-        )
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            paneContentAlignment = Alignment.TopCenter,
+            paneTestTag = "world_viewport_focus_mode_hint_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ViewportFocusModeHintPill(
+                hudFocused = hudFocused,
+                modifier = modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = hudTopClearance + LocalLinkpointDensity.current.compactSpacing)
+                    .testTag("world_viewport_focus_mode_hint"),
+            )
+        }
     }
 }
 

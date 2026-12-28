@@ -508,6 +508,7 @@ internal fun ViewerHost.loginImpl(
 internal fun ViewerHost.clearSessionTransientStateImpl(
     userInitiated: Boolean,
     clearTransientUserStores: Boolean = userInitiated,
+    clearOutboundChat: Boolean = true,
 ) {
     if (userInitiated) {
         userInitiatedLogout = true
@@ -530,7 +531,9 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         clearAuditLog = true,
     )
     mcpApprovalNotifications.cancelForSessionReset()
-    outboundChatQueue.clear()
+    // Terminal-disconnect teardown already conditionally drained the old queue;
+    // don't clear chat queued by a newer reconnect. Explicit logout always clears.
+    if (userInitiated || clearOutboundChat) outboundChatQueue.clear()
     activeBeacon.value = null
     focusCameraTarget.value = null
     clearDiagnosticOverlays()

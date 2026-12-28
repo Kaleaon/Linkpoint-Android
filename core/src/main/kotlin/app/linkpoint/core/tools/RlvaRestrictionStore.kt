@@ -152,6 +152,176 @@ internal class RlvaRestrictionStore {
         return false
     }
 
+    fun hasExceptionForObject(objectId: UUID, behaviour: String, normOption: String): Boolean {
+        if (normOption.isEmpty()) return false
+        val exact = "${behaviour.lowercase()}:$normOption"
+        return exceptionsByObject[objectId]?.contains(exact) == true
+    }
+
+    fun isPermissiveRestricted(): Boolean = hasRestrictionKey("permissive")
+
+    /**
+     * Evaluate an exception-capable behaviour with RLVa 2.4.2 per-object security scoping:
+     * 1. Directional denials (`@<directionalDenyBehaviour>:<target>=n`) and exact targeted denials
+     *    (`@<behaviour>:<target>=n`) always deny the matching target before any allow check.
+     * 2. For any object holding `@<b_sec>=n` (for [behaviour] or any [compositeRestrictBehaviours]),
+     *    or holding plain `@<b>=n` while `@permissive=n` is active, require that same object to
+     *    hold a matching exception (`@<e>:<target>=add`) for at least one key in [targetKeys].
+     * 3. When `@permissive=n` is inactive and any plain `@<b>=n` is active, fall back to global
+     *    exception matching across all objects.
+     */
+    fun canPerformExceptable(
+        behaviour: String,
+        targetKeys: List<String>,
+        directionalDenyBehaviour: String? = null,
+        compositeRestrictBehaviours: List<String> = emptyList(),
+        additionalExceptionBehaviours: List<String> = emptyList(),
+    ): Boolean {
+        val base = behaviour.lowercase()
+        val dirDeny = directionalDenyBehaviour?.lowercase()
+        if (targetKeys.isNotEmpty()) {
+            for (target in targetKeys) {
+                if (target.isEmpty()) continue
+                if (dirDeny != null && hasRestrictionExact(dirDeny, target)) return false
+                if (hasRestrictionExact(base, target)) return false
+            }
+        }
+        if (restrictionsByObject.isEmpty()) return true
+        val permissiveRestricted = isPermissiveRestricted()
+        var hasPlainGlobalLock = false
+        for ((objId, set) in restrictionsByObject) {
+            val holdsSecLock = "${base}_sec" in set ||
+                compositeRestrictBehaviours.any { "${it.lowercase()}_sec" in set }
+            val holdsPlainLock = base in set ||
+                compositeRestrictBehaviours.any { it.lowercase() in set }
+            if (holdsSecLock || (permissiveRestricted && holdsPlainLock)) {
+                if (!objectHasAnyException(objId, base, additionalExceptionBehaviours, targetKeys)) {
+                    return false
+                }
+            } else if (holdsPlainLock) {
+                hasPlainGlobalLock = true
+            }
+        }
+        if (hasPlainGlobalLock) {
+            return hasAnyGlobalException(base, additionalExceptionBehaviours, targetKeys)
+        }
+        return true
+    }
+
+    /**
+     * Evaluate `@sendchannel`, `@sendchannel_sec`, `@sendchannel:<ch>=add`, and
+     * `@sendchannel_except:<ch>=n/add` with per-object scoping for `*_sec` and `@permissive=n`.
+     */
+    fun canSendChannel(channel: Int): Boolean {
+        if (restrictionsByObject.isEmpty()) return true
+        val ch = channel.toString()
+        val permissiveRestricted = isPermissiveRestricted()
+        var hasPlainGlobalLock = false
+        for ((objId, set) in restrictionsByObject) {
+            val holdsSec = "sendchannel_sec" in set
+            val holdsPlain = "sendchannel" in set
+            if (holdsSec || (permissiveRestricted && holdsPlain)) {
+                val allowedByObj = hasExceptionForObject(objId, "sendchannel", ch) ||
+                    hasExceptionForObject(objId, "sendchannel_except", ch) ||
+                    hasRestrictionKeyForObject(objId, "sendchannel_except:$ch")
+                if (!allowedByObj) return false
+            } else if (holdsPlain) {
+                hasPlainGlobalLock = true
+            }
+        }
+        if (hasPlainGlobalLock) {
+            return hasException("sendchannel", ch) ||
+                hasException("sendchannel_except", ch) ||
+                hasRestrictionExact("sendchannel_except", ch)
+        }
+        return true
+    }
+
+    /**
+     * Evaluate `@accepttp` / `@accepttp_sec` (paired with `tplure`) or `@accepttprequest` /
+     * `@accepttprequest_sec` (paired with `tprequest`) with per-object security scoping.
+     */
+    fun shouldAutoAccept(
+        acceptBehaviour: String,
+        restrictBehaviour: String,
+        senderKey: String,
+    ): Boolean {
+        val acceptBase = acceptBehaviour.lowercase()
+        val acceptSec = "${acceptBase}_sec"
+        val restrictBase = restrictBehaviour.lowercase()
+        val restrictSec = "${restrictBase}_sec"
+        val permissiveRestricted = isPermissiveRestricted()
+
+        val acceptSecHolders = objectIdsHoldingRestrictionKey(acceptSec)
+        val hasAcceptGrant = if (acceptSecHolders.isNotEmpty()) {
+            acceptSecHolders.all { objId -> hasExceptionForObject(objId, acceptBase, senderKey) }
+        } else {
+            hasRestriction(acceptBase, "") || hasException(acceptBase, senderKey)
+        }
+        if (!hasAcceptGrant) return false
+
+        // An object holding @<restrict>_sec=n (or @<restrict>=n under @permissive=n) must itself
+        // grant either @<restrict>:<sender>=add or @<accept>:<sender>=add (or bare @<accept>=n).
+        for ((objId, set) in restrictionsByObject) {
+            val holdsStrictLock = restrictSec in set || (permissiveRestricted && restrictBase in set)
+            if (holdsStrictLock) {
+                val permittedByLocker = hasExceptionForObject(objId, restrictBase, senderKey) ||
+                    hasExceptionForObject(objId, acceptBase, senderKey) ||
+                    acceptBase in set
+                if (!permittedByLocker) return false
+            }
+        }
+        return true
+    }
+
+    fun uuidExceptionTargets(behaviour: String): Set<UUID> {
+        val prefix = "${behaviour.lowercase()}:"
+        val out = LinkedHashSet<UUID>()
+        for (set in exceptionsByObject.values) {
+            for (key in set) {
+                if (!key.startsWith(prefix)) continue
+                val option = key.substringAfter(':')
+                if (option.isNotEmpty()) {
+                    runCatching { UUID.fromString(option) }.getOrNull()?.let { val _ = out.add(it) }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun objectHasAnyException(
+        objectId: UUID,
+        base: String,
+        additionalExceptionBehaviours: List<String>,
+        targetKeys: List<String>,
+    ): Boolean {
+        if (targetKeys.isEmpty()) return false
+        for (target in targetKeys) {
+            if (target.isEmpty()) continue
+            if (hasExceptionForObject(objectId, base, target)) return true
+            for (extra in additionalExceptionBehaviours) {
+                if (hasExceptionForObject(objectId, extra, target)) return true
+            }
+        }
+        return false
+    }
+
+    private fun hasAnyGlobalException(
+        base: String,
+        additionalExceptionBehaviours: List<String>,
+        targetKeys: List<String>,
+    ): Boolean {
+        if (targetKeys.isEmpty()) return false
+        for (target in targetKeys) {
+            if (target.isEmpty()) continue
+            if (hasException(base, target)) return true
+            for (extra in additionalExceptionBehaviours) {
+                if (hasException(extra, target)) return true
+            }
+        }
+        return false
+    }
+
     fun hasUuidException(behaviour: String): Boolean {
         val prefix = "${behaviour.lowercase()}:"
         for (set in exceptionsByObject.values) {
@@ -258,13 +428,16 @@ internal class RlvaRestrictionStore {
     companion object {
         val EXCEPTION_CAPABLE_BEHAVIOURS: Set<String> = setOf(
             "accepttp",
+            "accepttprequest",
             "tplure",
+            "tprequest",
             "sendchannel",
             "sendchannel_except",
             "recvchat",
             "recvemote",
             "sendim",
             "recvim",
+            "startim",
             "share",
             "touchhud",
             "touchworld",
