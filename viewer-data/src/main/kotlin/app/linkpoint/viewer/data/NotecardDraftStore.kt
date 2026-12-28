@@ -193,7 +193,7 @@ class NotecardDraftStore(
                 val legacy = target.legacyFile
                 if (legacy != null && legacy.exists()) {
                     val _ = runCatching { legacy.delete() }
-                    pruneEmptyParents(legacy.parentFile)
+                    AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
                 }
                 enforceLimitsLocked(protectedFile = target.primaryFile)
             }
@@ -210,13 +210,13 @@ class NotecardDraftStore(
         return synchronized(lock) {
             val primaryOk = runCatching { !target.primaryFile.exists() || target.primaryFile.delete() }.getOrDefault(false)
             if (primaryOk) {
-                pruneEmptyParents(target.primaryFile.parentFile)
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, target.primaryFile.parentFile)
             }
             val legacy = target.legacyFile
             val legacyOk = if (legacy != null) {
                 val deleted = runCatching { !legacy.exists() || legacy.delete() }.getOrDefault(false)
                 if (deleted) {
-                    pruneEmptyParents(legacy.parentFile)
+                    AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
                 }
                 deleted
             } else {
@@ -234,15 +234,10 @@ class NotecardDraftStore(
             val canonical = ChatLogStore.parseCanonicalAccountScope(normalized)
             if (canonical != null) {
                 val canonicalDir = File(File(rootDir, canonical.first), canonical.second)
-                if (canonicalDir.exists()) {
-                    val _ = canonicalDir.deleteRecursively()
-                    pruneEmptyParents(canonicalDir.parentFile)
-                }
+                val _ = AccountGridStorageHelper.clearAccountDir(rootDir, canonicalDir, pruneEmptyParents = true)
             }
             val legacyDir = File(rootDir, accountDirName(normalized))
-            if (legacyDir.exists()) {
-                val _ = legacyDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearAccountDir(rootDir, legacyDir)
         }
     }
 
@@ -252,12 +247,8 @@ class NotecardDraftStore(
      */
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
-        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val gridDir = File(rootDir, safeGrid)
-            if (gridDir.exists()) {
-                val _ = gridDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearCanonicalGridDir(rootDir, gridCacheKey, rejectBlank = true)
         }
     }
 
@@ -274,23 +265,9 @@ class NotecardDraftStore(
 
     /** Per-grid draft bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/` dirs. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return emptyMap()
-        val children = rootDir.listFiles() ?: return emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (child in children) {
-            if (!child.isDirectory) continue
-            val grandChildren = child.listFiles() ?: continue
-            val gridKey = GridCacheKey.sanitize(child.name)
-            var gridBytes = 0L
-            for (grandChild in grandChildren) {
-                if (!grandChild.isDirectory) continue
-                gridBytes += draftFiles(grandChild).sumOf { it.length().coerceAtLeast(0L) }
-            }
-            if (gridBytes > 0L) {
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
-            }
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir) { accountDir ->
+            draftFiles(accountDir).sumOf { it.length().coerceAtLeast(0L) }
         }
-        byGrid
     }
 
     /**
@@ -328,7 +305,7 @@ class NotecardDraftStore(
                 if (runCatching { entry.file.delete() }.getOrDefault(false)) {
                     filesRemoved++
                     bytesFreed += entry.sizeBytes
-                    pruneEmptyParents(entry.file.parentFile)
+                    AccountGridStorageHelper.pruneEmptyParents(rootDir, entry.file.parentFile)
                 }
             }
             PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
@@ -406,7 +383,7 @@ class NotecardDraftStore(
                 if (protectedPath != null && entryPath == protectedPath) continue
                 if (runCatching { entry.file.delete() }.getOrDefault(false)) {
                     remaining--
-                    pruneEmptyParents(entry.file.parentFile)
+                    AccountGridStorageHelper.pruneEmptyParents(rootDir, entry.file.parentFile)
                 }
             }
         }
@@ -422,7 +399,7 @@ class NotecardDraftStore(
             if (protectedPath != null && entryPath == protectedPath) continue
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
                 totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
-                pruneEmptyParents(entry.file.parentFile)
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, entry.file.parentFile)
             }
         }
     }
@@ -491,23 +468,13 @@ class NotecardDraftStore(
             }
         }
         if (moved) {
-            pruneEmptyParents(legacyFile.parentFile)
+            AccountGridStorageHelper.pruneEmptyParents(rootDir, legacyFile.parentFile)
         }
     }
 
     private fun draftFiles(dir: File): List<File> {
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles()?.filter { it.isFile && it.name.endsWith(FILE_SUFFIX) }.orEmpty()
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        while (current != null && current != rootDir) {
-            val children = current.listFiles()
-            if (children == null || children.isNotEmpty()) break
-            if (!current.delete()) break
-            current = current.parentFile
-        }
     }
 
     private fun encodeField(value: String): String = Base64.Default.encode(value.toByteArray(Charsets.UTF_8))

@@ -199,8 +199,8 @@ class CatalogScreenMatrixCompletenessTest {
             catalog.screens.size,
         )
         assertEquals(
-            "Expected 22 Android-only screens in androidUnmodeledScreens",
-            22,
+            "Expected 23 Android-only screens in androidUnmodeledScreens",
+            23,
             catalog.androidUnmodeledScreens.size,
         )
         assertEquals(
@@ -287,8 +287,13 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         assertEquals(
-            "Expected ALL_ENTRIES to equal 23 canonical + 22 extended = 45 screens",
-            45,
+            "Expected CATALOG_ENTRIES to equal 23 canonical + 23 extended = 46 screens",
+            46,
+            CatalogScreenRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected ALL_ENTRIES to equal 23 canonical + 23 extended + 2 supplemental route states = 48 screens",
+            48,
             CatalogScreenRegistry.ALL_ENTRIES.size,
         )
 
@@ -463,13 +468,16 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
+            "ChatScreenTopBanners.kt",
             "LoginScreenLogic.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
+            "WorldScreenHudClusterLayout.kt",
             "WorldScreenHudTestHostAndSnapshot.kt",
             "WorldScreenStateHost.kt",
+            "WorldScreenStateSyncEffects.kt",
         )
     }
 }

@@ -147,14 +147,22 @@ class ColladaToGltfConverterTest {
         assertTrue(abs(baseColor[1].jsonPrimitive.float - 0.6f) < 1e-4f)
         assertTrue(abs(baseColor[2].jsonPrimitive.float - 0.8f) < 1e-4f)
 
-        // Verify Z-up -> Y-up + 0.01 scale transform:
+        // Verify Z-up -> Y-up + 0.01 scale transform in exported .glb:
         // Original vertex 2: (0, 200, 100) * 0.01 = (0, 2, 1) -> Z_UP to Y_UP (x, z, -y) = (0, 1, -2)
+        val rawYUpGlb = MeshUploadEncoder.parseGlb(res.glbBytes, "crate_mesh.glb", convertYUpToZUp = false)
+        assertEquals(1, rawYUpGlb.submeshes.size)
+        val rawPos = rawYUpGlb.submeshes[0].positions
+        assertTrue(abs(rawPos[6] - 0f) < 1e-4f)
+        assertTrue(abs(rawPos[7] - 1f) < 1e-4f)
+        assertTrue(abs(rawPos[8] - (-2f)) < 1e-4f)
+
+        // Default MeshUploadEncoder.parseGlb rotates Y-up back to Z-up (0, 2, 1) for LLMesh upload
         val roundTripped = MeshUploadEncoder.parseGlb(res.glbBytes, "crate_mesh.glb")
         assertEquals(1, roundTripped.submeshes.size)
         val pos = roundTripped.submeshes[0].positions
         assertTrue(abs(pos[6] - 0f) < 1e-4f)
-        assertTrue(abs(pos[7] - 1f) < 1e-4f)
-        assertTrue(abs(pos[8] - (-2f)) < 1e-4f)
+        assertTrue(abs(pos[7] - 2f) < 1e-4f)
+        assertTrue(abs(pos[8] - 1f) < 1e-4f)
 
         // Verify LLMesh encoding and LlMesh decoding round-trip
         val llBytes = MeshUploadEncoder.encodeToLlMesh(roundTripped)
@@ -306,14 +314,12 @@ class ColladaToGltfConverterTest {
             options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
         )
 
-        for (submesh in listOf(encoderParsed.submeshes.single(), converterResult.parsedModel.submeshes.single())) {
+        val encSub = encoderParsed.submeshes.single()
+        val convSub = converterResult.parsedModel.submeshes.single()
+        for (submesh in listOf(encSub, convSub)) {
             assertEquals(3, submesh.positions.size / 3)
             assertEquals(3, submesh.indices.size)
-            // Vertex 0 normal: (0, 1, 0) instead of computed (0, 0, 1)
-            assertEquals(0f, submesh.normals[0], 1e-4f)
-            assertEquals(1f, submesh.normals[1], 1e-4f)
-            assertEquals(0f, submesh.normals[2], 1e-4f)
-            // Vertex 2 normal: (1, 0, 0)
+            // Vertex 2 normal: (1, 0, 0) (invariant under rotation around X)
             assertEquals(1f, submesh.normals[6], 1e-4f)
             assertEquals(0f, submesh.normals[7], 1e-4f)
             assertEquals(0f, submesh.normals[8], 1e-4f)
@@ -325,6 +331,14 @@ class ColladaToGltfConverterTest {
             assertEquals(0.5f, submesh.uvs[4], 1e-4f)
             assertEquals(0.9f, submesh.uvs[5], 1e-4f)
         }
+        // Converter with convertToYUp = false keeps Y_UP normal (0, 1, 0)
+        assertEquals(0f, convSub.normals[0], 1e-4f)
+        assertEquals(1f, convSub.normals[1], 1e-4f)
+        assertEquals(0f, convSub.normals[2], 1e-4f)
+        // MeshUploadEncoder.parseCollada normalizes Y_UP (0, 1, 0) -> Z_UP (0, 0, 1)
+        assertEquals(0f, encSub.normals[0], 1e-4f)
+        assertEquals(0f, encSub.normals[1], 1e-4f)
+        assertEquals(1f, encSub.normals[2], 1e-4f)
     }
 
     @Test
@@ -377,20 +391,26 @@ class ColladaToGltfConverterTest {
             options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = false),
         )
 
-        for (submesh in listOf(encoderParsed.submeshes.single(), converterResult.parsedModel.submeshes.single())) {
+        val encSub = encoderParsed.submeshes.single()
+        val convSub = converterResult.parsedModel.submeshes.single()
+        for (submesh in listOf(encSub, convSub)) {
             assertEquals("PolyQuad #0", submesh.name)
             assertEquals(4, submesh.positions.size / 3)
             assertEquals(6, submesh.indices.size) // 2 triangles from the quad; degenerate and truncated polygons skipped
-            // Per-primitive NORMAL (0, 0, -1) preserved
-            assertEquals(0f, submesh.normals[0], 1e-4f)
-            assertEquals(0f, submesh.normals[1], 1e-4f)
-            assertEquals(-1f, submesh.normals[2], 1e-4f)
             // <vertices> TEXCOORD preserved for all 4 quad corners
             assertEquals(1f, submesh.uvs[4], 1e-4f)
             assertEquals(1f, submesh.uvs[5], 1e-4f)
             assertEquals(0f, submesh.uvs[6], 1e-4f)
             assertEquals(1f, submesh.uvs[7], 1e-4f)
         }
+        // Converter keeps Y_UP per-primitive NORMAL (0, 0, -1)
+        assertEquals(0f, convSub.normals[0], 1e-4f)
+        assertEquals(0f, convSub.normals[1], 1e-4f)
+        assertEquals(-1f, convSub.normals[2], 1e-4f)
+        // MeshUploadEncoder.parseCollada rotates Y_UP (0, 0, -1) -> Z_UP (0, 1, 0)
+        assertEquals(0f, encSub.normals[0], 1e-4f)
+        assertEquals(1f, encSub.normals[1], 1e-4f)
+        assertEquals(0f, encSub.normals[2], 1e-4f)
     }
 
     @Test
@@ -596,11 +616,13 @@ class ColladaToGltfConverterTest {
         assertEquals(0, primsJson[0].jsonObject["material"]!!.jsonPrimitive.int)
         assertEquals(1, primsJson[1].jsonObject["material"]!!.jsonPrimitive.int)
 
-        // MeshUploadEncoder.parseCollada produces the same two transformed instances.
+        // MeshUploadEncoder.parseCollada produces the same two transformed instances normalized from Y_UP to Z_UP:
+        // (2, 5, 0) -> (2, 0, 5) and (0, 8, 0) -> (0, 0, 8).
         val encoderModel = MeshUploadEncoder.parseCollada(dae, "instanced.dae")
         assertEquals(2, encoderModel.submeshes.size)
         assertEquals(2f, encoderModel.submeshes[1].positions[3], 1e-4f)
-        assertEquals(8f, encoderModel.submeshes[1].positions[7], 1e-4f)
+        assertEquals(0f, encoderModel.submeshes[1].positions[7], 1e-4f)
+        assertEquals(8f, encoderModel.submeshes[1].positions[8], 1e-4f)
     }
 
     @Test
@@ -618,8 +640,8 @@ class ColladaToGltfConverterTest {
         assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in converted.diagnostics.anomalies)
         val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(converted.glbBytes))
         assertEquals(2f, glbPkg.boundsSize[0], 1e-3f)
-        assertEquals(4f, glbPkg.boundsSize[1], 1e-3f)
-        assertEquals(3f, glbPkg.boundsSize[2], 1e-3f)
+        assertEquals(3f, glbPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, glbPkg.boundsSize[2], 1e-3f)
 
         val daeModel = MeshUploadEncoder.parseCollada(exported.daeBytes, "MirroredBox.dae")
         val daeDiag = MeshAssetDiagnostics.analyzeAsset(
@@ -729,12 +751,13 @@ class ColladaToGltfConverterTest {
             }
         """.trimIndent().toByteArray(Charsets.UTF_8)
 
+        // In glTF Y-up space, bounds are (11, 2, 6); MeshUploadEncoder normalizes Y-up -> Z-up to (11, 6, 2).
         val parsed = MeshUploadEncoder.parseModel(gltfJson, "nested_nodes.gltf")
         assertEquals(2, parsed.submeshes.size)
         val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed)
         assertEquals(11f, pkg.boundsSize[0], 1e-3f)
-        assertEquals(2f, pkg.boundsSize[1], 1e-3f)
-        assertEquals(6f, pkg.boundsSize[2], 1e-3f)
+        assertEquals(6f, pkg.boundsSize[1], 1e-3f)
+        assertEquals(2f, pkg.boundsSize[2], 1e-3f)
 
         // All normals must be unit-length and pass diagnostics without REVERSED_NORMALS or DEGENERATE_NORMALS.
         for (sm in parsed.submeshes) {
@@ -789,5 +812,55 @@ class ColladaToGltfConverterTest {
         """.trimIndent().toByteArray(Charsets.UTF_8)
         val cyclicParsed = MeshUploadEncoder.parseModel(cyclicGltf, "cyclic.gltf")
         assertTrue(cyclicParsed.submeshes.isNotEmpty())
+    }
+
+    @Test
+    fun parseColladaNormalizesYUpAndXUpToZUpWhilePreservingZUpAndWinding() {
+        fun buildBoxCollada(upAxis: String, sx: Float, sy: Float, sz: Float): ByteArray {
+            val box = PrimVolume.build(PrimParams(), detail = 24)
+            val baseDae = PrimToColladaExporter.exportPrimMesh(
+                mesh = box,
+                name = "AxisBox",
+                scale = Vec3(sx, sy, sz),
+            ).daeBytes.toString(Charsets.UTF_8)
+            return baseDae.replace("<up_axis>Z_UP</up_axis>", "<up_axis>$upAxis</up_axis>")
+                .toByteArray(Charsets.UTF_8)
+        }
+
+        // Z_UP (2, 3, 4) -> stays (2, 3, 4)
+        val zUpModel = MeshUploadEncoder.parseCollada(buildBoxCollada("Z_UP", 2f, 3f, 4f), "z_up.dae")
+        val zUpPkg = MeshUploadEncoder.encodeMultiLodPackage(zUpModel)
+        assertEquals(2f, zUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, zUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, zUpPkg.boundsSize[2], 1e-3f)
+
+        // Y_UP (2, 4, 3) -> Z_UP (2, 3, 4) via (x, -z, y)
+        val yUpModel = MeshUploadEncoder.parseCollada(buildBoxCollada("Y_UP", 2f, 4f, 3f), "y_up.dae")
+        val yUpPkg = MeshUploadEncoder.encodeMultiLodPackage(yUpModel)
+        assertEquals(2f, yUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, yUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, yUpPkg.boundsSize[2], 1e-3f)
+
+        // X_UP (4, 2, 3) -> Z_UP (2, 3, 4) via (-y, -z, x)
+        val xUpModel = MeshUploadEncoder.parseCollada(buildBoxCollada("X_UP", 4f, 2f, 3f), "x_up.dae")
+        val xUpPkg = MeshUploadEncoder.encodeMultiLodPackage(xUpModel)
+        assertEquals(2f, xUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, xUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, xUpPkg.boundsSize[2], 1e-3f)
+
+        for ((label, model) in listOf("Z_UP" to zUpModel, "Y_UP" to yUpModel, "X_UP" to xUpModel)) {
+            val diag = MeshAssetDiagnostics.analyzeAsset(
+                assetId = "test:$label",
+                name = label,
+                sourceKind = MeshAssetSourceKind.LLMESH,
+                lod = "HIGH",
+                faces = model.submeshes.mapIndexed { idx, sm ->
+                    MeshFace(idx, sm.positions, sm.normals, sm.uvs, sm.indices)
+                },
+            )
+            assertTrue("Expected healthy diagnostics for $label, got ${diag.anomalies}", diag.isHealthy)
+            assertFalse(MeshAnomalyType.REVERSED_NORMALS in diag.anomalies)
+            assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in diag.anomalies)
+        }
     }
 }

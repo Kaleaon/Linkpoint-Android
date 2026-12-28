@@ -1021,6 +1021,79 @@ class ExternalStorageGovernanceTest {
     }
 
     @Test
+    fun lowDiskPurgeStopsAfterTierThreeSatisfiesShortfallWithoutInvokingTierFour() {
+        val kib = 1024L
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+
+        // minFreeDiskBytes = 60 KiB => safetyHeadroomBytes = (60 KiB / 6) = 10 KiB.
+        // With 54 KiB free disk (< 60 KiB), bytesNeeded = 60 KiB + 10 KiB - 54 KiB = 16 KiB.
+        // Tier 1 and Tier 2b are empty, and Tier 2a only has 4 KiB, leaving 12 KiB for Tier 3.
+        val tier2aBytes = AtomicLong(4L * kib)
+        val freeDiskBytes = AtomicLong(54L * kib)
+        val tier4Calls = AtomicInteger(0)
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "low-disk-tier3-stops-before-tier4"),
+            initialTotalLimitBytes = 512L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 60L * kib,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            freeSpaceProvider = { freeDiskBytes.get() },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 1,
+                    bytesUsedProvider = { tier2aBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        val freed = minOf(tier2aBytes.get(), bytesToFree)
+                        tier2aBytes.addAndGet(-freed)
+                        freeDiskBytes.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                    purgePriority = 0,
+                    bytesUsedProvider = { 50L * mib },
+                    reclaimer = {
+                        tier4Calls.incrementAndGet()
+                        PurgeResult(filesRemoved = 1, bytesFreed = 50L * mib)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        assertTrue(
+            "First active-grid texture write should succeed",
+            manager.textures.putImmediate("tier3-tex-1", ByteArray(16 * 1024) { 1 }, timestampMs = 1_000L),
+        )
+        assertTrue(
+            "Second active-grid texture write should succeed",
+            manager.textures.putImmediate("tier3-tex-2", ByteArray(16 * 1024) { 2 }, timestampMs = 2_000L),
+        )
+        val texturesBefore = manager.textures.bytesUsed()
+        assertEquals(32L * kib, texturesBefore)
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = 7_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, summary.reason)
+        assertEquals("Tier 2a should be exhausted before falling through to Tier 3", 0L, tier2aBytes.get())
+        assertTrue(
+            "Tier 3 active-grid textures should drop to cover the remaining low-disk shortfall",
+            manager.textures.bytesUsed() < texturesBefore,
+        )
+        assertEquals(
+            "Tier 4 PRESERVED_ON_MANUAL_CLEAR reclaimer must not run when Tier 3 satisfies bytesNeeded",
+            0,
+            tier4Calls.get(),
+        )
+    }
+
+    @Test
     fun studioLocalAssetsContributorReportsBytesPreservesOnManualClearAndReclaimsUnderLowDisk() {
         val studioDir = File(tempRoot, "studio-local-assets")
         var nowMs = 1_000L

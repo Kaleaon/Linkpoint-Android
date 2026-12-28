@@ -133,7 +133,7 @@ class InventoryCrawlPerformanceTest {
         val visitedOrder = MutableStateFlow<List<UUID>>(emptyList())
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(sim, scope, rootId, skeleton) { requestedIds ->
                     visitedOrder.update { it + requestedIds }
@@ -276,7 +276,7 @@ class InventoryCrawlPerformanceTest {
         // Benchmark 1: Direct applyFetchedInventoryBatchForTest across 5,000 folders and 50,000 items
         // (simulating 313 wave commits of 16 folders x 10 items = 160 items each).
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = buildConnectedSession(sim, scope, rootId, skeleton) { requestedIds ->
                     val records = requestedIds.map { fid ->
@@ -345,7 +345,7 @@ class InventoryCrawlPerformanceTest {
         // Benchmark 2: Full startInventoryCrawl over 5,000 folders with maxConcurrentBatches = 2,
         // verifying incremental PriorityQueue speed and wave emission coalescing (1 _inventory emission per wave).
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val batchPostCount = AtomicInteger(0)
                 val session = buildConnectedSession(sim, scope, rootId, skeleton) { requestedIds ->

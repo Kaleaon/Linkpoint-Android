@@ -413,6 +413,7 @@ class ObjectSpec(
     val mediaVersion: String = "",
     val particles: ByteArray? = null,
     val sound: app.linkpoint.core.scene.ObjectSound? = null,
+    val textureAnim: ByteArray? = null,
 )
 
 object ObjectPackets {
@@ -483,7 +484,7 @@ object ObjectPackets {
         w.u8(o.params.pathCurve).u8(o.params.profileCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
         for (i in 4..12) w.u8(q[i] and 0xFF) // shear x/y, twist, twist begin, radius offset, taper x/y, revolutions, skew
         w.u16(q[13]).u16(q[14]).u16(q[15])
-        w.bin2(o.textureEntry ?: ByteArray(0)).bin1(ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
+        w.bin2(o.textureEntry ?: ByteArray(0)).bin1(o.textureAnim ?: ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
         val textRgba = byteArrayOf(
             ((o.textColorArgb ushr 16) and 0xFF).toByte(),
             ((o.textColorArgb ushr 8) and 0xFF).toByte(),
@@ -498,12 +499,17 @@ object ObjectPackets {
 
     /** One-object ObjectUpdateCompressed body (the form most prims arrive in). */
     fun compressed(o: ObjectSpec): ByteArray {
+        val legacyParticles = o.particles?.takeIf { it.size <= ParticleParams.LEGACY_SIZE }
+        val newParticles = o.particles?.takeIf { it.size > ParticleParams.LEGACY_SIZE }
+        val textureAnim = o.textureAnim
         var flags = 0L
         if (o.parent != 0L) flags = flags or 0x20
         if (o.text.isNotEmpty()) flags = flags or 0x04
         if (o.mediaVersion.isNotEmpty()) flags = flags or 0x200
-        if (o.particles != null) flags = flags or 0x08
+        if (legacyParticles != null) flags = flags or 0x08
         if (o.sound != null) flags = flags or 0x10
+        if (textureAnim != null) flags = flags or 0x40L
+        if (newParticles != null) flags = flags or 0x0400L
         val q = quant(o.params)
         val d = WireWriter()
         d.uuid(o.fullId).u32(o.localId).u8(o.pcode).u8(0).u32(0).u8(o.physicalMaterial and 0xFF).u8(o.clickAction)
@@ -522,7 +528,7 @@ object ObjectPackets {
             d.bytes(o.text.toByteArray() + 0).bytes(textRgba)
         }
         if (o.mediaVersion.isNotEmpty()) d.bytes(o.mediaVersion.toByteArray() + 0)
-        if (o.particles != null) d.bytes(o.particles)
+        if (legacyParticles != null) d.bytes(legacyParticles)
         d.bytes(extra(o))
         o.sound?.let { d.uuid(it.soundId).f32(it.gain).u8(it.flags).f32(it.radius) }
         d.u8(o.params.pathCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
@@ -531,6 +537,8 @@ object ObjectPackets {
         d.u8(o.params.profileCurve).u16(q[13]).u16(q[14]).u16(q[15])
         val te = o.textureEntry ?: ByteArray(0)
         d.u32(te.size.toLong()).bytes(te)
+        if (textureAnim != null) d.u32(textureAnim.size.toLong()).bytes(textureAnim)
+        if (newParticles != null) d.u32(newParticles.size.toLong()).bytes(newParticles)
         return WireWriter().u64(0).u16(0).u8(1).u32(flags).bin2(d.toByteArray()).toByteArray()
     }
 
