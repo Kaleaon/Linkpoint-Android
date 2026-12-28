@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -155,6 +158,105 @@ class ConferenceInviteComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(samirId, chloeId), confirmedIds)
+    }
+
+    @Test
+    fun participantPickerSheetPrunesNewlyExcludedResidentsFromSelectionAndConfirmState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val mayaId = UUID.fromString("11111111-4444-4000-8000-000000000001")
+        val elenaId = UUID.fromString("22222222-4444-4000-8000-000000000002")
+        val samirId = UUID.fromString("33333333-4444-4000-8000-000000000003")
+
+        val nearbyField = app.host.session.javaClass.getDeclaredField("_nearby").apply { isAccessible = true }
+        val friendsField = app.host.session.javaClass.getDeclaredField("_friends").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val nearbyFlow = nearbyField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<NearbyAvatar>>
+
+        @Suppress("UNCHECKED_CAST")
+        val friendsFlow = friendsField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<Friend>>
+
+        nearbyFlow.value = listOf(
+            NearbyAvatar(id = elenaId, name = "Elena Vance", x = 10, y = 10, z = 25, distance = 5.0),
+            NearbyAvatar(id = mayaId, name = "Maya Lin", x = 12, y = 10, z = 25, distance = 7.0),
+        )
+        friendsFlow.value = listOf(
+            Friend(id = samirId, name = "Samir Patel", online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        var excludedIds by mutableStateOf(setOf(mayaId))
+        var confirmedIds: List<UUID>? = null
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ConferenceParticipantPickerSheet(
+                        host = app.host,
+                        isConnected = true,
+                        title = "Add participants",
+                        subtitle = "Invite residents to this conference",
+                        confirmLabel = { count -> if (count == 0) "Invite" else "Invite ($count)" },
+                        excludedIds = excludedIds,
+                        onDismiss = {},
+                        onConfirm = { confirmedIds = it },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Select Elena and Samir while both are eligible.
+            val _ = composeRule.onNodeWithTag("conference_picker_row_$elenaId").performClick()
+            val _ = composeRule.onNodeWithTag("conference_picker_row_$samirId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$samirId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsEnabled()
+                .assertTextContains("Invite (2)")
+
+            // Elena joins the conference while the sheet is still open.
+            composeRule.runOnIdle {
+                excludedIds = setOf(mayaId, elenaId)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("conference_picker_row_$elenaId").assertDoesNotExist()
+            composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$samirId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsEnabled()
+                .assertTextContains("Invite (1)")
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(samirId), confirmedIds)
+
+            // Samir also joins the conference; no eligible selections remain.
+            composeRule.runOnIdle {
+                excludedIds = setOf(mayaId, elenaId, samirId)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("conference_picker_selected_chip_$samirId").assertDoesNotExist()
+            composeRule.onNodeWithTag("conference_picker_selected_chips").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsNotEnabled()
+                .assertTextContains("Invite")
+
+            // If Elena later leaves the conference, she reappears unselected because selectedMap was pruned.
+            composeRule.runOnIdle {
+                excludedIds = setOf(mayaId, samirId)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("conference_picker_row_$elenaId").assertIsDisplayed()
+            composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+                .assertIsNotEnabled()
+                .assertTextContains("Invite")
+        } finally {
+            nearbyFlow.value = emptyList()
+            friendsFlow.value = emptyList()
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -17,11 +18,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.uiInteractionSoundsOn
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -235,12 +239,19 @@ class DrawerMuteAndControlCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        // The voice panel precedes the master mixer in a lazy list.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertTrue(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertFalse(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF, UiInteractionSound.TOGGLE_ON), captured)
@@ -275,6 +286,13 @@ class DrawerMuteAndControlCuesComposeTest {
                                 tonalFloating = true,
                                 testTagName = "test_bell_floating",
                             )
+                            NotificationBellButton(
+                                host = host,
+                                onClick = { bellClicks++ },
+                                tonalFloating = false,
+                                testTagName = "test_bell_opt_in",
+                                playInteractionSound = true,
+                            )
                         }
                     } else {
                         NotificationCenterDrawer(
@@ -289,13 +307,20 @@ class DrawerMuteAndControlCuesComposeTest {
 
         composeRule.waitForIdle()
 
-        // NotificationBellButton (both standard and tonalFloating variants) emit BUTTON_TAP.
+        // NotificationBellButton (both standard and tonalFloating variants) defaults to
+        // playInteractionSound = false so NotificationCenterDrawer owns DRAWER_OPEN without
+        // double-firing BUTTON_TAP; explicit playInteractionSound = true still emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
         val _ = composeRule.onNodeWithTag("test_bell_floating").performClick()
         composeRule.waitForIdle()
         assertEquals(1, bellClicks)
         assertEquals(1, floatingBellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        val _ = composeRule.onNodeWithTag("test_bell_opt_in").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, bellClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
         // Open NotificationCenterDrawer and clear initial DRAWER_OPEN cue.
         showDrawer = true

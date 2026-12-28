@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -72,13 +73,18 @@ internal fun resolveGlesSoftwareRendererCapabilities(
     val safeMaxTex = maxTextureSize.coerceAtLeast(1)
     if (!isSoftwareRenderer) {
         val allowTerrainPbrArrays = deviceTier != DeviceTier.CONSTRAINED
+        val maxShaderCompilesPerFrame = if (deviceTier == DeviceTier.CONSTRAINED) {
+            1
+        } else {
+            GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET
+        }
         return GlesSoftwareRendererCapabilities(
             allowGpuMipmapGeneration = true,
             allowShadowMaps = true,
             allowOffscreenPostProcessing = true,
             allowShaderWarmup = true,
             maxTerrainArrayDimension = safeMaxTex,
-            maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
+            maxShaderCompilesPerFrame = maxShaderCompilesPerFrame,
             maxTerrainChunksPerFrame = Int.MAX_VALUE,
             allowTerrainPbrArrays = allowTerrainPbrArrays,
             allowEs3ShaderPipeline = true,
@@ -102,6 +108,32 @@ internal fun resolveGlesSoftwareRendererCapabilities(
 }
 
 /**
+ * Pure-Kotlin gate deciding whether speculative end-of-frame OpenGL ES shader warmup
+ * (`warmUpNext` / `warmUpInstancedNext`) may execute on the current frame.
+ *
+ * Mirrors Filament's idle-frame warmup gating by deferring speculative compilation whenever the
+ * renderer disallows warmup (software rasterizers) or any active pointer gesture, cubemap capture,
+ * GPU overload, thermal throttling, Battery Saver, or [AdaptiveFrameGovernor.BudgetTier.CONSERVE]
+ * guard is active. On-demand compilation via `lib[id]` and `lib.getInstanced(id)` still executes
+ * within the frame's compile budget so visible geometry continues to render normally.
+ */
+internal fun shouldRunGlesShaderWarmup(
+    allowShaderWarmup: Boolean,
+    pointerGestureActive: Boolean = false,
+    capturingCubemap: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+    batterySaverEnabled: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+): Boolean = allowShaderWarmup &&
+    !pointerGestureActive &&
+    !capturingCubemap &&
+    !gpuOverloaded &&
+    !thermalThrottling &&
+    !batterySaverEnabled &&
+    budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
+
+/**
  * Pure-Kotlin helper deferring sun shadow shader lookups until [shouldRenderGlesSunShadowMap]
  * returns `true` so disabled shadow passes never consume per-frame compile budget.
  */
@@ -112,6 +144,7 @@ internal fun resolveGlesSunShadowPrograms(
     batterySaverEnabled: Boolean,
     sunCascadeReduction: Int = 0,
     gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): GlesSunShadowPrograms {
     if (!shouldRenderGlesSunShadowMap(
@@ -120,6 +153,7 @@ internal fun resolveGlesSunShadowPrograms(
             batterySaverEnabled = batterySaverEnabled,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
             deviceTier = deviceTier,
         )
     ) {
@@ -419,6 +453,57 @@ fun shouldDrawGlesGodRays(
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
 
 /**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 depth-occluded god rays may allocate/sample
+ * the half-resolution depth snapshot (`refractDepthTex`) for the active frame.
+ */
+internal fun shouldUseGlesGodRaysDepthOcclusion(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    depthTexUnsupported: Boolean,
+    allowOffscreenPostProcessing: Boolean,
+    pictureInPictureMode: Boolean,
+    drawGodRays: Boolean,
+    deviceTier: DeviceTier,
+    batterySaverEnabled: Boolean,
+    conserveBudget: Boolean,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+): Boolean = shouldUseGlesParticleSoftDepthFade(
+    isEs3 = isEs3,
+    fboBroken = fboBroken,
+    depthTexUnsupported = depthTexUnsupported,
+    allowOffscreenPostProcessing = allowOffscreenPostProcessing,
+    pictureInPictureMode = pictureInPictureMode,
+    hasActiveParticles = drawGodRays,
+    deviceTier = deviceTier,
+    batterySaverEnabled = batterySaverEnabled,
+    conserveBudget = conserveBudget,
+    allowOptionalPostFx = allowOptionalPostFx,
+    gpuOverloaded = gpuOverloaded,
+    thermalThrottling = thermalThrottling,
+)
+
+/**
+ * Pure-Kotlin plan deciding whether ES 3.0 god rays should reuse an already-captured depth
+ * snapshot (`refractDepthTex` from water refraction or soft particles), blit depth-only once, or
+ * fall back to `uUseSceneDepth = 0`.
+ */
+internal fun resolveGlesGodRaysDepthPlan(
+    isEs3: Boolean,
+    allowDepthOcclusion: Boolean,
+    drawGodRays: Boolean,
+    depthSnapshotCapturedThisFrame: Boolean,
+    refractDepthTexReady: Boolean,
+): GlesParticleDepthPlan = resolveGlesParticleDepthPlan(
+    isEs3 = isEs3,
+    allowSoftDepthFade = allowDepthOcclusion,
+    hasActiveParticles = drawGodRays,
+    waterDepthCapturedThisFrame = depthSnapshotCapturedThisFrame,
+    refractDepthTexReady = refractDepthTexReady,
+)
+
+/**
  * Pure-Kotlin gate deciding whether OpenGL ES 3.0 4-array PBR terrain shading (`terrainEs3FragmentShader`)
  * may be used. Disabled on ES 2.0, software renderers, and [DeviceTier.CONSTRAINED] hardware GPUs so
  * constrained devices use the lightweight diffuse non-MRT terrain path matching Filament's `terrain_low`.
@@ -494,5 +579,68 @@ internal inline fun uploadGlesClearcoatSheenUniforms(
         )
     ) {
         uploadSheen(sheenLoc, effectiveSheenR, effectiveSheenG, effectiveSheenB, effectiveSheenRoughness)
+    }
+}
+
+/**
+ * Pure-Kotlin policy gate deciding whether ES 3.0 avatar skin subsurface scattering
+ * (`uSubsurfaceParams` / `uSubsurfaceColor`) is permitted for the active [DeviceTier], power mode,
+ * [AdaptiveFrameGovernor.BudgetTier], and thermal state.
+ *
+ * Uses [RenderTierPolicy.allowAvatarSkinSubsurface] so [DeviceTier.CONSTRAINED] stays disabled at
+ * both compile time (`gles30_low`) and draw submission, while `STANDARD` and `HIGH_END` clamp
+ * subsurface uniforms to zero under battery saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or
+ * thermal throttling without recompiling shaders.
+ */
+internal fun isGlesAvatarSkinSubsurfaceAllowed(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    batterySaverEnabled: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+    thermalThrottling: Boolean = false,
+): Boolean = RenderTierPolicy.forTier(deviceTier).allowAvatarSkinSubsurface &&
+    !batterySaverEnabled &&
+    budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+    !thermalThrottling
+
+/**
+ * Pure-Kotlin draw-submission helper that uploads Filament-parity default skin subsurface uniforms
+ * (`Materials.DEFAULT_SKIN_SUBSURFACE_*`) for eligible opaque/masked skin faces when
+ * [allowAvatarSkinSubsurface] is `true`, clamps them to zero otherwise, deduplicates uploads
+ * through [drawShadowState], and skips GL uniform writes whenever a uniform location is `-1`.
+ */
+internal inline fun uploadGlesAvatarSkinSubsurfaceUniforms(
+    drawShadowState: GlesDrawShadowState,
+    subsurfaceParamsLoc: Int,
+    subsurfaceColorLoc: Int,
+    avatarSkinSubsurface: Boolean,
+    isTransparent: Boolean = false,
+    allowAvatarSkinSubsurface: Boolean,
+    uploadSubsurfaceParams: (loc: Int, thickness: Float, power: Float) -> Unit,
+    uploadSubsurfaceColor: (loc: Int, r: Float, g: Float, b: Float) -> Unit,
+) {
+    val active = allowAvatarSkinSubsurface && avatarSkinSubsurface && !isTransparent
+    val effectiveThickness = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_THICKNESS else 0f
+    val effectivePower = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_POWER else 0f
+    if (subsurfaceParamsLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceParams(
+            subsurfaceParamsLoc,
+            effectiveThickness,
+            effectivePower,
+        )
+    ) {
+        uploadSubsurfaceParams(subsurfaceParamsLoc, effectiveThickness, effectivePower)
+    }
+    val effectiveR = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R else 0f
+    val effectiveG = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_G else 0f
+    val effectiveB = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_B else 0f
+    if (subsurfaceColorLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceColor(
+            subsurfaceColorLoc,
+            effectiveR,
+            effectiveG,
+            effectiveB,
+        )
+    ) {
+        uploadSubsurfaceColor(subsurfaceColorLoc, effectiveR, effectiveG, effectiveB)
     }
 }

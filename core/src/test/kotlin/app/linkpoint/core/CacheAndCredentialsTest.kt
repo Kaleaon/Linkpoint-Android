@@ -33,11 +33,14 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -144,7 +147,7 @@ class CacheAndCredentialsTest {
         val disk = DiskByteCache(File(tempRoot, "sounds"), 8L * 1024L * 1024L)
         val soundId = UUID.randomUUID()
 
-        val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope1 = liveIoTestScope()
         try {
             val fetcher1 = SoundFetcher(http, scope1, { "https://grid.example/asset" }, diskCache = disk)
             fetcher1.request(soundId)
@@ -164,7 +167,7 @@ class CacheAndCredentialsTest {
             scope1.cancel()
         }
 
-        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope2 = liveIoTestScope()
         try {
             // Even with null capability, persisted sound is served from disk with zero HTTP calls.
             val fetcher2 = SoundFetcher(http, scope2, { null }, diskCache = disk)
@@ -220,7 +223,7 @@ class CacheAndCredentialsTest {
         val assetDisk = DiskByteCache(File(tempRoot, "assets"), 1024L * 1024L)
         val downloadDisk = DiskByteCache(File(tempRoot, "downloads"), 1024L * 1024L)
         val animId = UUID.randomUUID()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val f1 = AnimFetcher(http, scope, { "https://grid.example/asset" }, diskCache = assetDisk)
             assertTrue(f1.request(animId)!!.await().isSuccess)
@@ -346,7 +349,7 @@ class CacheAndCredentialsTest {
             initialTotalLimitBytes = 16L * 1024L * 1024L,
             freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -488,18 +491,19 @@ class CacheAndCredentialsTest {
 
     @Test
     fun prefetchAvatarAssetsSkipsSentinelMeshSculptMaterialAndAnimIds() {
-        // BoM/invisible sentinels name no mesh, sculpt map, material, or
-        // animation: prefetch must not request them (warmTexture already
-        // skips them).
+        // BoM/invisible/blank/default-avatar sentinels name no mesh,
+        // sculpt map, material, or animation: prefetch must not request
+        // them (warmTexture already skips the full set).
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-sentinel-assets"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = dispatcher,
         )
         try {
             val selfId = UUID.randomUUID()
@@ -519,7 +523,13 @@ class CacheAndCredentialsTest {
                     parentId = 1L,
                     attachmentPoint = 1,
                     sculpt = SculptInfo(bom, 5),
-                    materialIds = listOf(bom, invisible, realMaterial),
+                    materialIds = listOf(
+                        bom,
+                        invisible,
+                        FaceAppearance.BLANK_ID,
+                        AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                        realMaterial,
+                    ),
                 ),
             )
             store.putForTest(
@@ -538,9 +548,32 @@ class CacheAndCredentialsTest {
                     sculpt = SculptInfo(realMesh, 5),
                 ),
             )
+            store.putForTest(
+                SimObject(
+                    localId = 13L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(FaceAppearance.BLANK_ID, 5),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 14L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(AvatarTextureSlots.IMG_DEFAULT_AVATAR, 1),
+                ),
+            )
             store.applyAvatarAnimation(
                 selfId,
-                listOf(bom, invisible, FaceAppearance.NULL_ID, realAnim),
+                listOf(
+                    bom,
+                    invisible,
+                    FaceAppearance.NULL_ID,
+                    FaceAppearance.BLANK_ID,
+                    AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                    realAnim,
+                ),
             )
             val meshes = LinkedHashSet<UUID>()
             val sculpts = LinkedHashSet<UUID>()
@@ -573,11 +606,11 @@ class CacheAndCredentialsTest {
             initialRootDir = File(tempRoot, "prefetch-indexed"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = liveIoTestDispatcher(),
         )
         try {
             val selfId = UUID.randomUUID()
@@ -871,7 +904,7 @@ class CacheAndCredentialsTest {
         manager.textures.putImmediate("startup_new", startupPayload)
 
         val overviewUpdated = CompletableDeferred<Long>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -910,7 +943,7 @@ class CacheAndCredentialsTest {
             initialTotalLimitBytes = 16L * 1024L * 1024L,
             freeSpaceProvider = { 2L * 1024L * 1024L * 1024L },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -1090,7 +1123,7 @@ class CacheAndCredentialsTest {
         val startupSweepDone = CompletableDeferred<Unit>()
         val fallbackSweepDone = CompletableDeferred<Unit>()
         val asyncSweepDone = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
@@ -1153,7 +1186,7 @@ class CacheAndCredentialsTest {
             initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
             freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val defaultEngine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
         assertEquals(BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES, defaultEngine.maxPendingWriteBytes)
 
@@ -1313,13 +1346,17 @@ class CacheAndCredentialsTest {
     }
 
     @Test
-    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun prefetchAvatarAssetsResolvesGltfPbrBomSentinelsAndDropsUnresolvedSentinels() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-bom-pbr"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = backgroundScope,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
         try {
             val avatarId = UUID.randomUUID()
             val matId = UUID.randomUUID()
@@ -1429,18 +1466,21 @@ class CacheAndCredentialsTest {
             )
         } finally {
             engine.stop()
-            scope.cancel()
         }
     }
 
     @Test
-    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() = runTest {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-gltf-overrides"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = backgroundScope,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
         try {
             val avatarId = UUID.randomUUID()
             val matId = UUID.randomUUID()
@@ -1568,7 +1608,6 @@ class CacheAndCredentialsTest {
             )
         } finally {
             engine.stop()
-            scope.cancel()
         }
     }
 

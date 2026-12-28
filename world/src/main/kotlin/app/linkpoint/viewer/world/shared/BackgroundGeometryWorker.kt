@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
@@ -66,11 +67,24 @@ sealed interface GeometryBuildSpec {
     data class PackOnly(
         val faces: List<MeshFace>,
     ) : GeometryBuildSpec
+
+    /**
+     * Compact joints, optimize vertex cache, and pack bind-pose GPU-skinned rigged [MeshFace]s
+     * off the UI thread from immutable decoded snapshots.
+     */
+    data class RiggedMesh(
+        val rawFaces: List<MeshFace>,
+        val skinJointCount: Int,
+        val maxBones: Int,
+        val compactJoints: Boolean = true,
+        val jointBounds: MeshSkinner.JointBounds? = null,
+    ) : GeometryBuildSpec
 }
 
 /**
- * Completed off-thread geometry build carrying pre-packed Filament direct buffers and optional
- * CPU [MeshFace]s (retained when flexible prims require `baseFlexMesh` or backend-swap pinning is active).
+ * Completed off-thread geometry build carrying pre-packed Filament direct buffers, optional
+ * CPU [MeshFace]s (retained when flexible prims require `baseFlexMesh` or backend-swap pinning is active),
+ * and optional compacted rigged mesh metadata for [SharedGeometryKey.RiggedMesh] entries.
  */
 class ReadyPackedGeometry(
     val key: SharedGeometryKey,
@@ -78,12 +92,30 @@ class ReadyPackedGeometry(
     val cpuFaces: List<MeshFace>? = null,
     val distanceSq: Float = 0f,
     val epoch: Long = 0L,
-    val estimatedBytes: Long = estimateBytes(packedFaces, cpuFaces),
+    val activeJointIndices: IntArray? = null,
+    val jointBounds: MeshSkinner.JointBounds? = null,
+    val boneCount: Int = 0,
+    val meshLevelCompacted: Boolean = false,
+    val estimatedBytes: Long = estimateBytes(packedFaces, cpuFaces, activeJointIndices),
 ) {
+    internal fun withDistanceSq(newDistanceSq: Float): ReadyPackedGeometry = ReadyPackedGeometry(
+        key = key,
+        packedFaces = packedFaces,
+        cpuFaces = cpuFaces,
+        distanceSq = newDistanceSq,
+        epoch = epoch,
+        activeJointIndices = activeJointIndices,
+        jointBounds = jointBounds,
+        boneCount = boneCount,
+        meshLevelCompacted = meshLevelCompacted,
+        estimatedBytes = estimatedBytes,
+    )
+
     companion object {
         fun estimateBytes(
             packedFaces: List<PackedFilamentMeshFace>,
             cpuFaces: List<MeshFace>?,
+            activeJointIndices: IntArray? = null,
         ): Long {
             var total = 64L
             for (face in packedFaces) {
@@ -91,6 +123,9 @@ class ReadyPackedGeometry(
             }
             if (cpuFaces != null) {
                 total += SharedRenderResourcePool.estimateGeometryBytes(cpuFaces)
+            }
+            if (activeJointIndices != null) {
+                total += activeJointIndices.size.toLong() * 4L + 16L
             }
             return total
         }
@@ -113,14 +148,9 @@ class BackgroundGeometryWorker(
     private val tidProvider: () -> Int = { 0 },
     private val onWorkerThreadStarted: ((Int) -> Unit)? = null,
     executorOverride: ExecutorService? = null,
-    private val facePacker: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace =
-        { face, tScratch, bScratch ->
-            Geometry.packStaticFace(
-                f = face,
-                tangentScratch = tScratch,
-                bitangentScratch = bScratch,
-            )
-        },
+    private val facePacker: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace = DEFAULT_FACE_PACKER,
+    private val riggedFacePacker: (MeshFace, Int, FloatArray?, FloatArray?, FilamentVertexLayout?) -> PackedFilamentMeshFace =
+        DEFAULT_RIGGED_FACE_PACKER,
 ) {
     data class DrainResult(
         val uploadedCount: Int,
@@ -212,14 +242,7 @@ class BackgroundGeometryWorker(
             if (existingReady != null) {
                 if (!includeCpuFaces || existingReady.cpuFaces != null) {
                     if (safeDistSq < existingReady.distanceSq) {
-                        readyByKey[key] = ReadyPackedGeometry(
-                            key = existingReady.key,
-                            packedFaces = existingReady.packedFaces,
-                            cpuFaces = existingReady.cpuFaces,
-                            distanceSq = safeDistSq,
-                            epoch = existingReady.epoch,
-                            estimatedBytes = existingReady.estimatedBytes,
-                        )
+                        readyByKey[key] = existingReady.withDistanceSq(safeDistSq)
                     }
                     return false
                 }
@@ -490,10 +513,63 @@ class BackgroundGeometryWorker(
                 workerBitangentScratch = null
             }
 
-            val cpuFaces = runCatching { buildCpuFaces(job.spec) }.getOrNull()
+            val spec = job.spec
+            if (spec is GeometryBuildSpec.RiggedMesh) {
+                val prepared = runCatching { prepareRiggedMesh(spec) }.getOrNull()
+                val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
+                val optimizedFaces = if (stillValidBeforePack && prepared != null) {
+                    runCatching {
+                        prepared.faces.map { face ->
+                            VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = true)
+                        }
+                    }.getOrNull() ?: prepared.faces
+                } else {
+                    null
+                }
+                val packedFaces = if (stillValidBeforePack && prepared != null && !optimizedFaces.isNullOrEmpty()) {
+                    val maxBoneIdx = (prepared.boneCount - 1).coerceIn(0, spec.maxBones)
+                    runCatching { packRiggedFacesOnWorker(optimizedFaces, maxBoneIdx) }.getOrNull()
+                } else {
+                    null
+                }
+
+                synchronized(lock) {
+                    val keepCpuFaces = job.includeCpuFaces || inFlightIncludeCpuFaces
+                    inFlightKey = null
+                    inFlightIncludeCpuFaces = false
+                    if (!closed && epoch == jobEpoch && prepared != null && !packedFaces.isNullOrEmpty()) {
+                        val ready = ReadyPackedGeometry(
+                            key = job.key,
+                            packedFaces = packedFaces,
+                            cpuFaces = if (keepCpuFaces) optimizedFaces else null,
+                            distanceSq = job.distanceSq,
+                            epoch = jobEpoch,
+                            activeJointIndices = prepared.activeJointIndices,
+                            jointBounds = prepared.jointBounds,
+                            boneCount = prepared.boneCount,
+                            meshLevelCompacted = prepared.meshLevelCompacted,
+                        )
+                        publishReadyLocked(ready)
+                        completedCount++
+                    }
+                }
+                continue
+            }
+
+            val cpuFaces = runCatching { buildCpuFaces(spec) }.getOrNull()
             val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
-            val packedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
-                runCatching { packFacesOnWorker(cpuFaces) }.getOrNull()
+            val allowVertexFetchRemap = !job.includeCpuFaces && spec !is GeometryBuildSpec.PackOnly
+            val optimizedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
+                runCatching {
+                    cpuFaces.map { face ->
+                        VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = allowVertexFetchRemap)
+                    }
+                }.getOrNull() ?: cpuFaces
+            } else {
+                cpuFaces
+            }
+            val packedFaces = if (stillValidBeforePack && !optimizedFaces.isNullOrEmpty()) {
+                runCatching { packFacesOnWorker(optimizedFaces) }.getOrNull()
             } else {
                 null
             }
@@ -506,7 +582,7 @@ class BackgroundGeometryWorker(
                     val ready = ReadyPackedGeometry(
                         key = job.key,
                         packedFaces = packedFaces,
-                        cpuFaces = if (keepCpuFaces) cpuFaces else null,
+                        cpuFaces = if (keepCpuFaces) optimizedFaces else null,
                         distanceSq = job.distanceSq,
                         epoch = jobEpoch,
                     )
@@ -518,6 +594,12 @@ class BackgroundGeometryWorker(
     }
 
     private fun packFacesOnWorker(faces: List<MeshFace>): List<PackedFilamentMeshFace> {
+        val useDefaultPacker = facePacker === DEFAULT_FACE_PACKER
+        val consolidatedLayout = if (useDefaultPacker) {
+            Geometry.selectConsolidatedVertexLayout(faces)
+        } else {
+            null
+        }
         val out = ArrayList<PackedFilamentMeshFace>(faces.size)
         for (face in faces) {
             val floatCount = face.vertexCount * 3
@@ -530,7 +612,38 @@ class BackgroundGeometryWorker(
                 tScratch = null
                 bScratch = null
             }
-            out += facePacker(face, tScratch, bScratch)
+            out += if (useDefaultPacker) {
+                Geometry.packStaticFace(
+                    f = face,
+                    tangentScratch = tScratch,
+                    bitangentScratch = bScratch,
+                    vertexLayout = consolidatedLayout,
+                )
+            } else {
+                facePacker(face, tScratch, bScratch)
+            }
+        }
+        return out
+    }
+
+    private fun packRiggedFacesOnWorker(
+        faces: List<MeshFace>,
+        maxBoneIndex: Int,
+    ): List<PackedFilamentMeshFace> {
+        val consolidatedLayout = Geometry.selectConsolidatedVertexLayout(faces)
+        val out = ArrayList<PackedFilamentMeshFace>(faces.size)
+        for (face in faces) {
+            val floatCount = face.vertexCount * 3
+            val tScratch: FloatArray?
+            val bScratch: FloatArray?
+            if (floatCount in 1..maxScratchFloats) {
+                tScratch = acquireWorkerTangentScratch(floatCount)
+                bScratch = acquireWorkerBitangentScratch(floatCount)
+            } else {
+                tScratch = null
+                bScratch = null
+            }
+            out += riggedFacePacker(face, maxBoneIndex, tScratch, bScratch, consolidatedLayout)
         }
         return out
     }
@@ -611,7 +724,34 @@ class BackgroundGeometryWorker(
         return worst
     }
 
+    private class PreparedRiggedMesh(
+        val faces: List<MeshFace>,
+        val activeJointIndices: IntArray?,
+        val jointBounds: MeshSkinner.JointBounds?,
+        val boneCount: Int,
+        val meshLevelCompacted: Boolean,
+    )
+
     companion object {
+        private val DEFAULT_FACE_PACKER: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace =
+            { face, tScratch, bScratch ->
+                Geometry.packStaticFace(
+                    f = face,
+                    tangentScratch = tScratch,
+                    bitangentScratch = bScratch,
+                )
+            }
+        private val DEFAULT_RIGGED_FACE_PACKER: (MeshFace, Int, FloatArray?, FloatArray?, FilamentVertexLayout?) -> PackedFilamentMeshFace =
+            { face, maxBoneIndex, tScratch, bScratch, layout ->
+                Geometry.packRiggedFace(
+                    f = face,
+                    maxBoneIndex = maxBoneIndex,
+                    tangentScratch = tScratch,
+                    bitangentScratch = bScratch,
+                    vertexLayout = layout,
+                    optimizeCache = false,
+                )
+            }
         const val DEFAULT_MAX_QUEUED_REQUESTS: Int = 128
         const val DEFAULT_MAX_READY_ENTRIES: Int = 64
         const val DEFAULT_MAX_READY_BYTES: Long = 16L * 1024L * 1024L
@@ -666,6 +806,35 @@ class BackgroundGeometryWorker(
             is GeometryBuildSpec.PackOnly -> {
                 if (spec.faces.isEmpty()) null else spec.faces
             }
+
+            is GeometryBuildSpec.RiggedMesh -> {
+                prepareRiggedMesh(spec)?.faces
+            }
+        }
+
+        private fun prepareRiggedMesh(spec: GeometryBuildSpec.RiggedMesh): PreparedRiggedMesh? {
+            if (spec.rawFaces.isEmpty() || spec.skinJointCount <= 0 || spec.maxBones <= 0) return null
+            val compacted = if (spec.compactJoints) {
+                MeshSkinner.compactMeshJoints(spec.rawFaces, spec.skinJointCount, spec.maxBones)
+            } else {
+                null
+            }
+            val effectiveBoneCount = compacted?.boneCount ?: spec.skinJointCount
+            if (effectiveBoneCount !in 1..spec.maxBones) return null
+            val meshLevelCompacted = compacted != null
+            val activeJointIndices = compacted?.activeJointIndices
+            val remappedJointBounds = if (compacted != null) {
+                spec.jointBounds?.let { MeshSkinner.remapJointBounds(it, compacted.activeJointIndices) }
+            } else {
+                spec.jointBounds
+            }
+            return PreparedRiggedMesh(
+                faces = compacted?.faces ?: spec.rawFaces,
+                activeJointIndices = activeJointIndices,
+                jointBounds = remappedJointBounds,
+                boneCount = effectiveBoneCount,
+                meshLevelCompacted = meshLevelCompacted,
+            )
         }
 
         private fun mirrorIfNeeded(faces: List<MeshFace>, mask: Int): List<MeshFace> = if (mask == 0) faces else faces.map { Geometry.mirrorFace(it, mask) }

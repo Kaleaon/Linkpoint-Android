@@ -11,6 +11,8 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugUploadEndpoint
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -470,7 +472,7 @@ class AutoBugReporterTest {
         )
         val copyButtonRegion = scannerSection
             .substringAfter("fun ensureCapturedScanReport()")
-            .substringAfter("Row(")
+            .substringAfter("AdaptiveActionButtonGroup(")
             .substringBefore("mesh_diag_copy_button")
         assertTrue(
             "Copy Report button must copy diagnostic markdown directly without emitting an auto-report",

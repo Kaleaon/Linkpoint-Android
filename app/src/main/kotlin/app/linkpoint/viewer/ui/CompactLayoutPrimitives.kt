@@ -1,21 +1,36 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+
+/**
+ * Effective font scale threshold at or above which compact layout primitives stack controls
+ * vertically to prevent crowding and label clipping on phones.
+ */
+internal const val COMPACT_FONT_SCALE_BREAKPOINT: Float = 1.5f
 
 /**
  * Height threshold below which modal sheets and compact footers switch to space-saving
@@ -23,60 +38,217 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
  */
 internal val COMPACT_VIEWPORT_HEIGHT_BREAKPOINT: Dp = 600.dp
 
-@Composable
-private fun rememberEffectiveViewportWidthDp(): Dp {
-    val windowWidth = rememberWindowWidthDp()
-    val configWidth = LocalConfiguration.current.screenWidthDp.dp
-    return when {
-        windowWidth > 0.dp && configWidth > 0.dp -> minOf(windowWidth, configWidth)
-        windowWidth > 0.dp -> windowWidth
-        else -> configWidth
-    }
-}
-
-@Composable
-private fun rememberEffectiveViewportHeightDp(): Dp {
-    val windowHeight = rememberWindowHeightDp()
-    val configHeight = LocalConfiguration.current.screenHeightDp.dp
-    return when {
-        windowHeight > 0.dp && configHeight > 0.dp -> minOf(windowHeight, configHeight)
-        windowHeight > 0.dp -> windowHeight
-        else -> configHeight
-    }
-}
-
 /**
  * Returns `true` when the active window width is strictly below
- * [SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT] (`360.dp`).
+ * [SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT] (`360.dp`) or when [currentEffectiveFontScale] is at
+ * least [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`).
  */
 @Composable
 internal fun rememberIsUltraCompactWidth(): Boolean {
-    val windowWidth = rememberEffectiveViewportWidthDp()
-    return windowWidth > 0.dp && windowWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+    val windowWidth = rememberWindowWidthDp()
+    val fontScale = currentEffectiveFontScale()
+    return (windowWidth > 0.dp && windowWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT) ||
+        fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
 }
 
 /**
- * Returns `true` when the active window is narrower than [minWidth] (`360.dp`) or shorter than
- * [minHeight] (`600.dp`). Viewports at or above both thresholds preserve their standard layout.
+ * Returns `true` when the active window is narrower than [minWidth] (`360.dp`), shorter than
+ * [minHeight] (`600.dp`), or when [currentEffectiveFontScale] is at least
+ * [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`). Viewports at or above both thresholds with standard
+ * font scale preserve their standard layout.
  */
 @Composable
 internal fun rememberIsCompactViewport(
     minWidth: Dp = SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
     minHeight: Dp = COMPACT_VIEWPORT_HEIGHT_BREAKPOINT,
 ): Boolean {
-    val windowWidth = rememberEffectiveViewportWidthDp()
-    val windowHeight = rememberEffectiveViewportHeightDp()
+    val windowWidth = rememberWindowWidthDp()
+    val windowHeight = rememberWindowHeightDp()
+    val fontScale = currentEffectiveFontScale()
     return (windowWidth > 0.dp && windowWidth < minWidth) ||
-        (windowHeight > 0.dp && windowHeight < minHeight)
+        (windowHeight > 0.dp && windowHeight < minHeight) ||
+        fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
 }
 
 /**
- * Shared viewport-aware bottom-sheet body primitive.
+ * Height-sizing mode resolved for [ViewportBoundedSheetBody] based on the active
+ * [AdaptiveSheetPresentation] and [LocalCompactChromeUnifiedScroll].
+ */
+internal enum class AdaptiveSheetBodyHeightMode {
+    /** Trailing side sheet with unified scroll inactive: fill the full drawer height. */
+    FILL_MAX_HEIGHT,
+
+    /** Centered modal with unified scroll inactive: let `ThemedBottomSheet` bound via `centeredModalMaxHeightFor`. */
+    UNBOUNDED_MODAL,
+
+    /** Phone bottom sheet or compact unified-scroll fallback: clamp to `effectiveMaxHeight`. */
+    BOUNDED_BOTTOM_SHEET,
+}
+
+/** Pure resolved height policy for [ViewportBoundedSheetBody]. */
+internal data class AdaptiveSheetBodyHeightPolicy(
+    val mode: AdaptiveSheetBodyHeightMode,
+    val effectiveMaxHeight: Dp,
+)
+
+/**
+ * Pure height-resolution helper for [ViewportBoundedSheetBody].
  *
- * Bounds the sheet content height to a fraction of the active window height (capped at
- * [maxHeight]) and passes a `Modifier.fillMaxWidth().weight(1f, fill = false)` modifier to [body]
- * so scrollable lists always receive positive height on compact viewports (such as `320x533dp`)
- * without clipping headers or overflowing the sheet.
+ * - Returns [AdaptiveSheetBodyHeightMode.BOUNDED_BOTTOM_SHEET] whenever [unifiedScroll] is active
+ *   or [presentation] is [AdaptiveSheetPresentation.BOTTOM_SHEET], clamping height to
+ *   `(windowHeight * maxViewportHeightFraction).coerceAtMost(maxHeight).coerceAtLeast(240.dp)`
+ *   (or [maxHeight] when [windowHeight] is non-positive).
+ * - Returns [AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT] for
+ *   [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] when [unifiedScroll] is inactive.
+ * - Returns [AdaptiveSheetBodyHeightMode.UNBOUNDED_MODAL] for
+ *   [AdaptiveSheetPresentation.CENTERED_MODAL] when [unifiedScroll] is inactive so
+ *   `ThemedBottomSheet` remains the single source of truth for modal height.
+ */
+internal fun resolveAdaptiveSheetBodyHeightPolicy(
+    presentation: AdaptiveSheetPresentation,
+    unifiedScroll: Boolean,
+    windowHeight: Dp,
+    maxHeight: Dp = 620.dp,
+    maxViewportHeightFraction: Float = 0.85f,
+): AdaptiveSheetBodyHeightPolicy {
+    val boundedMaxHeight = if (windowHeight > 0.dp) {
+        (windowHeight * maxViewportHeightFraction)
+            .coerceAtMost(maxHeight)
+            .coerceAtLeast(240.dp)
+    } else {
+        maxHeight
+    }
+    if (unifiedScroll) {
+        return AdaptiveSheetBodyHeightPolicy(
+            mode = AdaptiveSheetBodyHeightMode.BOUNDED_BOTTOM_SHEET,
+            effectiveMaxHeight = boundedMaxHeight,
+        )
+    }
+    return when (presentation) {
+        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> AdaptiveSheetBodyHeightPolicy(
+            mode = AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT,
+            effectiveMaxHeight = Dp.Unspecified,
+        )
+
+        AdaptiveSheetPresentation.CENTERED_MODAL -> AdaptiveSheetBodyHeightPolicy(
+            mode = AdaptiveSheetBodyHeightMode.UNBOUNDED_MODAL,
+            effectiveMaxHeight = Dp.Unspecified,
+        )
+
+        AdaptiveSheetPresentation.BOTTOM_SHEET -> AdaptiveSheetBodyHeightPolicy(
+            mode = AdaptiveSheetBodyHeightMode.BOUNDED_BOTTOM_SHEET,
+            effectiveMaxHeight = boundedMaxHeight,
+        )
+    }
+}
+
+/**
+ * List-sizing mode resolved for scrollable lists and grids inside adaptive sheets.
+ */
+internal enum class AdaptiveSheetListSizingMode {
+    /** Trailing side sheet: fill remaining vertical drawer height (`weight(1f)`). */
+    FILL_WEIGHT,
+
+    /** Centered modal: expand up to modal ceiling without forcing blank space (`weight(1f, fill = false)`). */
+    WRAP_WEIGHT,
+
+    /** Phone bottom sheet or unified scroll: apply bounded `heightIn` cap without unbounded `weight`. */
+    BOUNDED_HEIGHT_CAP,
+}
+
+/**
+ * Pure resolver mapping [presentation] and [unifiedScroll] to an [AdaptiveSheetListSizingMode].
+ */
+internal fun resolveAdaptiveSheetListSizingMode(
+    presentation: AdaptiveSheetPresentation,
+    unifiedScroll: Boolean,
+): AdaptiveSheetListSizingMode {
+    if (unifiedScroll) {
+        return AdaptiveSheetListSizingMode.BOUNDED_HEIGHT_CAP
+    }
+    return when (presentation) {
+        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> AdaptiveSheetListSizingMode.FILL_WEIGHT
+        AdaptiveSheetPresentation.CENTERED_MODAL -> AdaptiveSheetListSizingMode.WRAP_WEIGHT
+        AdaptiveSheetPresentation.BOTTOM_SHEET -> AdaptiveSheetListSizingMode.BOUNDED_HEIGHT_CAP
+    }
+}
+
+/**
+ * Shared presentation-aware list-sizing helper for scrollable lists and grids inside adaptive
+ * sheets.
+ *
+ * - Returns `weight(1f)` on [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] when unified scroll is
+ *   inactive so lists fill the full drawer height.
+ * - Returns `weight(1f, fill = false)` on [AdaptiveSheetPresentation.CENTERED_MODAL] when unified
+ *   scroll is inactive so lists expand up to `ThemedBottomSheet`'s modal ceiling.
+ * - Returns a bounded `heightIn(min = phoneMinHeight, max = phoneMaxHeight)` cap on
+ *   [AdaptiveSheetPresentation.BOTTOM_SHEET] or when [LocalCompactChromeUnifiedScroll] is active
+ *   (optionally combining `weight(1f, fill = false)` on bottom sheets only when unified scroll is
+ *   inactive so pinned footers remain visible on compact landscape viewports without crashing
+ *   inside an ancestor `verticalScroll`).
+ */
+@Composable
+internal fun Modifier.adaptiveSheetListHeight(
+    columnScope: ColumnScope,
+    phoneMaxHeight: Dp = 360.dp,
+    phoneMinHeight: Dp = Dp.Unspecified,
+    useWeightOnBottomSheet: Boolean = false,
+): Modifier {
+    val presentation = LocalAdaptiveSheetSpec.current.presentation
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    return when (resolveAdaptiveSheetListSizingMode(presentation, unifiedScroll)) {
+        AdaptiveSheetListSizingMode.FILL_WEIGHT -> with(columnScope) {
+            this@adaptiveSheetListHeight.weight(1f)
+        }
+
+        AdaptiveSheetListSizingMode.WRAP_WEIGHT -> with(columnScope) {
+            this@adaptiveSheetListHeight.weight(1f, fill = false)
+        }
+
+        AdaptiveSheetListSizingMode.BOUNDED_HEIGHT_CAP -> {
+            val bounded = this.heightIn(min = phoneMinHeight, max = phoneMaxHeight)
+            if (useWeightOnBottomSheet && !unifiedScroll) {
+                with(columnScope) {
+                    this@adaptiveSheetListHeight
+                        .weight(1f, fill = false)
+                        .heightIn(min = phoneMinHeight, max = phoneMaxHeight)
+                }
+            } else {
+                bounded
+            }
+        }
+    }
+}
+
+/**
+ * Presentation-aware `fillMaxHeight` helper for full-height sheet shells (such as
+ * `AppearanceBottomSheet`). Uses full height (`1f`) on [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET]
+ * and [AdaptiveSheetPresentation.CENTERED_MODAL], while preserving [bottomSheetFraction] on
+ * [AdaptiveSheetPresentation.BOTTOM_SHEET].
+ */
+@Composable
+internal fun Modifier.adaptiveSheetFillHeight(
+    bottomSheetFraction: Float = 0.88f,
+): Modifier = when (LocalAdaptiveSheetSpec.current.presentation) {
+    AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+    AdaptiveSheetPresentation.CENTERED_MODAL,
+    -> this.fillMaxHeight()
+
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> this.fillMaxHeight(bottomSheetFraction)
+}
+
+/**
+ * Shared presentation-aware sheet body primitive.
+ *
+ * - In [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] (with unified scroll inactive), fills the
+ *   available vertical drawer height (`fillMaxHeight()`) and passes `weight(1f)` to [body].
+ * - In [AdaptiveSheetPresentation.CENTERED_MODAL] (with unified scroll inactive), omits the phone
+ *   height clamp so `ThemedBottomSheet` controls the modal ceiling via `centeredModalMaxHeightFor`,
+ *   and passes `weight(1f, fill = false)` to [body].
+ * - In [AdaptiveSheetPresentation.BOTTOM_SHEET] or when [LocalCompactChromeUnifiedScroll] is
+ *   active, bounds the body height to `(windowHeight * maxViewportHeightFraction).coerceAtMost(maxHeight).coerceAtLeast(240.dp)`
+ *   so scrollable lists always receive positive height on compact viewports without clipping
+ *   headers or crashing inside an ancestor `verticalScroll`.
  */
 @Composable
 internal fun ViewportBoundedSheetBody(
@@ -89,24 +261,47 @@ internal fun ViewportBoundedSheetBody(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     body: @Composable ColumnScope.(listModifier: Modifier) -> Unit,
 ) {
-    val windowHeight = rememberEffectiveViewportHeightDp()
-    val effectiveMaxHeight = if (windowHeight > 0.dp) {
-        (windowHeight * maxViewportHeightFraction)
-            .coerceAtMost(maxHeight)
-            .coerceAtLeast(240.dp)
-    } else {
-        maxHeight
+    val windowHeight = rememberWindowHeightDp()
+    val presentation = LocalAdaptiveSheetSpec.current.presentation
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val policy = resolveAdaptiveSheetBodyHeightPolicy(
+        presentation = presentation,
+        unifiedScroll = unifiedScroll,
+        windowHeight = windowHeight,
+        maxHeight = maxHeight,
+        maxViewportHeightFraction = maxViewportHeightFraction,
+    )
+    val heightModifier = when (policy.mode) {
+        AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT -> Modifier.fillMaxHeight()
+        AdaptiveSheetBodyHeightMode.UNBOUNDED_MODAL -> Modifier
+        AdaptiveSheetBodyHeightMode.BOUNDED_BOTTOM_SHEET -> Modifier.heightIn(max = policy.effectiveMaxHeight)
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = effectiveMaxHeight)
+            .then(heightModifier)
             .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
     ) {
         header()
-        body(Modifier.fillMaxWidth().weight(1f, fill = false))
+        val listModifier = when {
+            unifiedScroll ->
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = policy.effectiveMaxHeight)
+
+            policy.mode == AdaptiveSheetBodyHeightMode.FILL_MAX_HEIGHT ->
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+
+            else ->
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+        }
+        body(listModifier)
         footer?.invoke(this)
     }
 }
@@ -133,30 +328,13 @@ internal fun AdaptiveCompactEntityHeader(
     title: @Composable ColumnScope.() -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    if (!isUltraCompact || trailing == null) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            verticalAlignment = verticalAlignment,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-        ) {
-            leading?.invoke(this)
-            Column(modifier = Modifier.weight(1f)) {
-                title()
-            }
-            if (trailing != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = trailingHorizontalArrangement,
-                ) {
-                    trailing()
-                }
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-        ) {
+    // Pane-aware: a narrow pane (split-screen / foldable dual-pane sheet) stacks
+    // trailing content even when the window itself is wide, so an uncapped
+    // trailing slot can never starve the weighted title column to zero width.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveUltraCompact =
+            isUltraCompact || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+        if (!effectiveUltraCompact || trailing == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = verticalAlignment,
@@ -166,13 +344,37 @@ internal fun AdaptiveCompactEntityHeader(
                 Column(modifier = Modifier.weight(1f)) {
                     title()
                 }
+                if (trailing != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = trailingHorizontalArrangement,
+                    ) {
+                        trailing()
+                    }
+                }
             }
-            Row(
+        } else {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = trailingHorizontalArrangement,
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                trailing()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = verticalAlignment,
+                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                ) {
+                    leading?.invoke(this)
+                    Column(modifier = Modifier.weight(1f)) {
+                        title()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = trailingHorizontalArrangement,
+                ) {
+                    trailing()
+                }
             }
         }
     }
@@ -194,21 +396,141 @@ internal fun AdaptiveCompactActionRow(
     primaryAction: @Composable (Modifier) -> Unit,
     secondaryAction: @Composable (Modifier) -> Unit,
 ) {
-    if (!isUltraCompact) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            primaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
-            secondaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            primaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
-            secondaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+    // Pane-aware: stack paired buttons vertically when the pane is narrower than
+    // SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT and either ultra-compact width or scaled font is active,
+    // keeping standard 1.0x viewports and wide tabletop panes horizontal.
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveUltraCompact =
+            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+        if (!effectiveUltraCompact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                primaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
+                secondaryAction(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                primaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+                secondaryAction(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp))
+            }
         }
     }
 }
+
+/**
+ * Pane-aware leading-media + text block. Keeps [leading] beside [content] on standard viewports,
+ * and stacks [leading] above [content] on narrow scaled panes so titles retain full width.
+ */
+@Composable
+internal fun AdaptiveCompactLeadingMediaRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    leading: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stackLeadingAbove =
+            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+        if (stackLeadingAbove) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            ) {
+                leading()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    content()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = verticalAlignment,
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                leading()
+                Column(modifier = Modifier.weight(1f)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared 3-slot (preview, 1dp divider, content) measurement policy that places the preview beside
+ * content on standard viewports and stacks a full-width top preview banner above content on narrow
+ * scaled panes so action buttons and titles never mid-word wrap.
+ */
+internal fun MeasureScope.measureAdaptivePreviewCard(
+    measurables: List<Measurable>,
+    constraints: Constraints,
+    fontScale: Float,
+    previewWidth: Dp = 96.dp,
+    stackedPreviewHeight: Dp = 72.dp,
+    minHorizontalHeight: Dp = 128.dp,
+): MeasureResult {
+    val dividerThicknessPx = 1.dp.roundToPx()
+    val previewWidthPx = previewWidth.roundToPx()
+    val minHeightPx = minHorizontalHeight.roundToPx()
+    val totalWidth = if (constraints.hasBoundedWidth) {
+        constraints.maxWidth
+    } else {
+        maxOf(constraints.minWidth, previewWidthPx + dividerThicknessPx + 200.dp.roundToPx())
+    }
+    val stackPreviewAbove =
+        totalWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT.roundToPx() &&
+            fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+    if (stackPreviewAbove) {
+        val previewHeightPx = stackedPreviewHeight.roundToPx()
+        val previewPlaceable = measurables[0].measure(Constraints.fixed(totalWidth, previewHeightPx))
+        val dividerPlaceable = measurables[1].measure(Constraints.fixed(totalWidth, dividerThicknessPx))
+        val contentPlaceable = measurables[2].measure(
+            Constraints(
+                minWidth = totalWidth,
+                maxWidth = totalWidth,
+                minHeight = 0,
+                maxHeight = constraints.maxHeight,
+            ),
+        )
+        val cardHeight = (previewHeightPx + dividerThicknessPx + contentPlaceable.height)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        return layout(totalWidth, cardHeight) {
+            previewPlaceable.placeRelative(0, 0)
+            dividerPlaceable.placeRelative(0, previewHeightPx)
+            contentPlaceable.placeRelative(0, previewHeightPx + dividerThicknessPx)
+        }
+    }
+    val contentWidthPx = (totalWidth - previewWidthPx - dividerThicknessPx).coerceAtLeast(0)
+    val contentPlaceable = measurables[2].measure(
+        Constraints(
+            minWidth = contentWidthPx,
+            maxWidth = contentWidthPx,
+            minHeight = 0,
+            maxHeight = constraints.maxHeight,
+        ),
+    )
+    val cardHeight = maxOf(minHeightPx, contentPlaceable.height).coerceIn(
+        constraints.minHeight,
+        constraints.maxHeight,
+    )
+    val previewPlaceable = measurables[0].measure(Constraints.fixed(previewWidthPx, cardHeight))
+    val dividerPlaceable = measurables[1].measure(Constraints.fixed(dividerThicknessPx, cardHeight))
+    return layout(totalWidth, cardHeight) {
+        previewPlaceable.placeRelative(0, 0)
+        dividerPlaceable.placeRelative(previewWidthPx, 0)
+        contentPlaceable.placeRelative(previewWidthPx + dividerWidthPx(dividerThicknessPx), 0)
+    }
+}
+
+private fun dividerWidthPx(thicknessPx: Int): Int = thicknessPx
