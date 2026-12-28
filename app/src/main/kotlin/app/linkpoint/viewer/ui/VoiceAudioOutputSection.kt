@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +42,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
     routingState: VoiceAudioRoutingState,
     headTrackingStatus: HeadTrackingStatus,
     headTrackedSpatialAudioEnabled: Boolean,
-    onSelectRoute: (Int) -> Unit,
+    onSelectRoute: (Int, String?) -> Unit,
     onRecenterHeadTracking: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -57,12 +53,14 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
             VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, VoiceAudioRouteKind.EARPIECE),
         )
     }
-    val activeDeviceType = routingState.activeRoute?.deviceType
+    val activeRoute = routingState.activeRoute
+    val activeDeviceType = activeRoute?.deviceType
         ?: if (routingState.defaultHandheldSpeaker) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         } else {
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         }
+    val activeEndpointId = activeRoute?.endpointId?.takeIf { it.isNotBlank() }
     val isVoiceHeadTrackingActive = headTrackingStatus.supportedByOs &&
         headTrackedSpatialAudioEnabled &&
         routingState.isHeadsetActive &&
@@ -143,12 +141,18 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     VoiceAudioRouteKind.USB_HEADSET,
                     -> LinkpointIcons.Media.VolumeOn
                 }
+                val routeEndpointId = route.endpointId?.takeIf { it.isNotBlank() }
+                val isSelected = if (activeEndpointId != null && routeEndpointId != null) {
+                    routeEndpointId == activeEndpointId && route.deviceType == activeDeviceType
+                } else {
+                    route.deviceType == activeDeviceType
+                }
                 ThemedChip(
                     label = label,
                     icon = icon,
-                    selected = route.deviceType == activeDeviceType,
+                    selected = isSelected,
                     role = Role.RadioButton,
-                    onClick = { onSelectRoute(route.deviceType) },
+                    onClick = { onSelectRoute(route.deviceType, route.endpointId) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_audio_route_chip_${route.kind.name.lowercase()}"),

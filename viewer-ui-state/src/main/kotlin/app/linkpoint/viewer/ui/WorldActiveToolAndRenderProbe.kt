@@ -39,18 +39,33 @@ enum class WorldToolPresentationMode {
     MODAL_SHEET,
 }
 
-enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
+/**
+ * Width tier for `world_docked_tool_host` when docked as a trailing side drawer on tablets
+ * (`>= 600.dp`).
+ */
+enum class DockedToolHostWidthTier {
+    /** Standard `340.dp` trailing side drawer for lightweight HUD drawers. */
+    STANDARD_DRAWER,
+
+    /** Creative-studio trailing panel scaling up to `720.dp` while preserving a live 3D viewport floor. */
+    CREATIVE_STUDIO,
+}
+
+enum class ActiveWorldTool(
+    val presentationMode: WorldToolPresentationMode,
+    val dockedWidthTier: DockedToolHostWidthTier = DockedToolHostWidthTier.STANDARD_DRAWER,
+) {
     NONE(WorldToolPresentationMode.NONE),
     TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
     COMMAND_PALETTE(WorldToolPresentationMode.MODAL_SHEET),
     QUICK_PREFS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     AO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     PLACES(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
+    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
@@ -64,7 +79,7 @@ enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),
     TARGET_PICKER(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     TERRAIN_SCULPT(WorldToolPresentationMode.DOCKED_VIEWPORT),
     SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
