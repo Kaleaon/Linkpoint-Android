@@ -4,24 +4,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
-internal fun ViewerSession.resolvePreviewAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
-    if (visualParams != null && visualParams.isNotEmpty()) {
-        return VisualParams.computeAvatarSize(visualParams)
-    }
-    val scale = selfId?.let { scene.findByFullId(it) }?.scale
-    return if (
-        scale != null &&
-        scale.x.isFinite() && scale.x > 0.01f &&
-        scale.y.isFinite() && scale.y > 0.01f &&
-        scale.z.isFinite() && scale.z > 0.01f
-    ) {
-        scale
-    } else {
-        VisualParams.DEFAULT_AVATAR_SIZE
-    }
-}
-
-internal fun ViewerSession.resolvePreviewVisualParams(
+internal fun ViewerSession.resolveSelfPreviewVisualParams(
     avatarId: UUID,
     incoming: ByteArray,
 ): ByteArray {

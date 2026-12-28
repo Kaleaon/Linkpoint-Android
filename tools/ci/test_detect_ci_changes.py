@@ -462,12 +462,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["ci_helpers"], flags)
 
-    def test_core_test_fixtures_triggers_core_mockgrid_app_and_instrumentation_but_not_release_build(self) -> None:
+    def test_core_test_fixtures_triggers_core_mockgrid_app_wear_and_instrumentation_but_not_release_build(self) -> None:
         flags = detector.classify_changed_files(["core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt"])
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
-        self.assertFalse(flags["wear"])
+        self.assertTrue(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertTrue(flags["app_instrumentation"])
         self.assertFalse(flags["app_build"])
@@ -1027,7 +1027,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["import_build"], flags)
                 self.assertFalse(flags["filament_matc"], flags)
 
-    def test_wall_clock_polling_baseline_triggers_core_mockgrid_and_app_only(self) -> None:
+    def test_wall_clock_polling_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
@@ -1043,7 +1043,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "jvm_gradle": True,
             "jvm_tests": True,
             "app": True,
-            "wear": False,
+            "wear": True,
             "filament_matc": False,
             "app_build": False,
             "app_instrumentation": False,
@@ -3688,6 +3688,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
+        self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",

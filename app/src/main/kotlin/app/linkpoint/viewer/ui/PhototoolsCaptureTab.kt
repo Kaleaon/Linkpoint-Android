@@ -2,17 +2,25 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
@@ -24,11 +32,17 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -44,6 +58,7 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
 @Composable
 internal fun PhototoolsCaptureTabContent(
@@ -120,7 +135,6 @@ internal fun PhototoolsCaptureTabContent(
                 )
             }
         }
-    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
     AdaptiveCompactEntityHeader(
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -166,6 +180,8 @@ internal fun PhototoolsCaptureTabContent(
             modifier = Modifier.linkpointPoliteStatus(),
         )
     }
+    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
+    PhototoolsAvatarQuickPrepCard(host = host)
     PhototoolsCaptureModeSection(
         host = host,
         deviceTier = deviceTier,
@@ -537,4 +553,99 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onOpenPoser = { activeTool = ActiveWorldTool.POSER },
         modifier = modifier,
     )
+}
+
+@Composable
+internal fun PhototoolsAvatarQuickPrepCard(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
+    var rebakeSent by remember { mutableStateOf(false) }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("phototools_avatar_controls_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.phototools_avatar_controls_title),
+                fillMaxWidth = true,
+            )
+            AdaptiveContentActionRow(
+                content = {
+                    Text(
+                        text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("phototools_hover_height_value"),
+                    )
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
+                        enabled = abs(localHoverHeight) > 0.004f,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_hover_height_reset"),
+                    ) {
+                        Text(stringResource(R.string.hover_height_reset))
+                    }
+                },
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_cam_section_hover),
+                value = localHoverHeight.coerceIn(-2.0f, 2.0f),
+                onValueChange = { next ->
+                    val snapped = if (abs(next) < 0.015f) 0f else next
+                    host.setLocalHoverHeight(snapped)
+                },
+                valueRange = -2.0f..2.0f,
+                valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
+                showHeader = false,
+                sliderModifier = Modifier.testTag("phototools_hover_height_slider"),
+            )
+            ThemedButton(
+                onClick = {
+                    val _ = runCatching { host.session.rebakeAvatarTextures() }
+                    rebakeSent = true
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_force_rebake"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(look.densityTokens.listSpacing))
+                Text(stringResource(R.string.phototools_avatar_force_rebake))
+            }
+            if (rebakeSent) {
+                Text(
+                    text = stringResource(R.string.phototools_avatar_rebake_sent),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("phototools_rebake_status"),
+                )
+            }
+        }
+    }
 }

@@ -12,6 +12,8 @@ import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualComfortMode
+import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -233,5 +235,39 @@ class GriefPanicShieldTest {
         assertEquals(0, quarantined.totalSprites)
         assertTrue(store.state.value.isTemporary(floodObjId))
         assertEquals(GriefGuardAnomalyKind.PARTICLE_FLOOD, griefGuard.state.value.incidents.single().reason)
+    }
+
+    @Test
+    fun panicShieldAppliesInMemoryVisualComfortOverridesAndRestoresSavedSettingsOnDisable() {
+        val controller = GriefPanicShieldController()
+        val savedOff = VisualComfortSettings.OFF
+        val savedComfort = VisualComfortSettings.COMFORT
+
+        // Inactive: saved preferences pass through untouched.
+        assertEquals(VisualComfortMode.OFF, controller.state.value.effectiveVisualComfortMode(savedOff.mode))
+        assertEquals(savedOff, controller.state.value.effectiveVisualComfortSettings(savedOff))
+        assertEquals(savedComfort, controller.state.value.effectiveVisualComfortSettings(savedComfort))
+        assertFalse(controller.state.value.effectiveDisableBloom)
+        assertFalse(controller.state.value.effectiveFreezeFlashingTextures)
+        assertFalse(controller.state.value.effectiveSuppressLightning)
+
+        // Activate Panic Shield -> enforces STRICT / PANIC_SHIELD visual comfort overrides in memory.
+        assertTrue(controller.toggle())
+        assertEquals(VisualComfortMode.STRICT, controller.state.value.effectiveVisualComfortMode(savedOff.mode))
+        val activeFromOff = controller.state.value.effectiveVisualComfortSettings(savedOff)
+        assertEquals(VisualComfortSettings.PANIC_SHIELD, activeFromOff)
+        assertTrue(activeFromOff.freezeDiscreteTextureAnims)
+        assertTrue(activeFromOff.forceDisableBloom)
+        assertEquals(0f, activeFromOff.lightningBoostMultiplier, 1e-6f)
+        assertTrue(controller.state.value.effectiveDisableBloom)
+        assertTrue(controller.state.value.effectiveFreezeFlashingTextures)
+        assertTrue(controller.state.value.effectiveSuppressLightning)
+
+        // Deactivate Panic Shield -> original saved settings restore cleanly without mutating saved values.
+        assertFalse(controller.toggle())
+        assertEquals(VisualComfortMode.OFF, controller.state.value.effectiveVisualComfortMode(savedOff.mode))
+        assertEquals(savedOff, controller.state.value.effectiveVisualComfortSettings(savedOff))
+        assertEquals(savedComfort, controller.state.value.effectiveVisualComfortSettings(savedComfort))
+        assertFalse(controller.state.value.effectiveDisableBloom)
     }
 }

@@ -8,18 +8,26 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.ScriptDebugEntry
+import app.linkpoint.core.model.ScriptDebugMessageKind
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.data.LslChannelMacro
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -273,5 +281,203 @@ class ScriptDebugConsoleSheetRobolectricTest {
         assertEquals(11.sp, capturedLabelSmallSize)
         assertEquals(11.sp, capturedCaptionSize)
         assertEquals(15.sp, capturedCaptionLineHeight)
+    }
+
+    @Test
+    fun kindFiltersCommandComposerChannelHistoryAndMacrosWorkEndToEnd() {
+        val doorId = UUID.randomUUID()
+        val errEntry = ScriptDebugEntry(
+            id = 10L,
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = UUID.randomUUID(),
+            position = Vec3(128f, 144f, 24f),
+            message = "Stack-Heap Collision",
+            timestampMs = 1_700_000_000_000L,
+            kind = ScriptDebugMessageKind.DEBUG_ERROR,
+            chatType = ChatType.DEBUG_MSG,
+        )
+        val ownerEntry = ScriptDebugEntry(
+            id = 11L,
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = errEntry.ownerId,
+            position = errEntry.position,
+            message = "Calibration complete",
+            timestampMs = 1_700_000_001_000L,
+            kind = ScriptDebugMessageKind.OWNER_SAY,
+            chatType = ChatType.OWNER,
+        )
+        val objectEntry = ScriptDebugEntry(
+            id = 12L,
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = errEntry.ownerId,
+            position = errEntry.position,
+            message = "Door opened",
+            timestampMs = 1_700_000_002_000L,
+            kind = ScriptDebugMessageKind.OBJECT_CHAT,
+            chatType = ChatType.NORMAL,
+        )
+        val sentEntry = ScriptDebugEntry(
+            id = 13L,
+            objectId = UUID(0L, 0L),
+            objectName = "You",
+            ownerId = null,
+            position = Vec3(0f, 0f, 0f),
+            message = "status",
+            timestampMs = 1_700_000_003_000L,
+            kind = ScriptDebugMessageKind.OUTBOUND_COMMAND,
+            channel = -420,
+            chatType = ChatType.NORMAL,
+        )
+        val group = ScriptDebugObjectGroup(
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = errEntry.ownerId,
+            position = errEntry.position,
+            entries = listOf(errEntry, ownerEntry, objectEntry),
+            unreadCount = 3,
+            lastTimestampMs = objectEntry.timestampMs,
+        )
+        val state = ScriptDebugState(
+            entries = listOf(errEntry, ownerEntry, objectEntry, sentEntry),
+            groups = listOf(group),
+            unreadCount = 3,
+            commandHistoryByChannel = mapOf(-420 to listOf("status", "reset")),
+        )
+
+        var mirrorObjectChat by mutableStateOf(true)
+        var macros by mutableStateOf(
+            listOf(
+                LslChannelMacro(
+                    id = "m_reset",
+                    label = "Reset Door",
+                    channel = 42,
+                    payload = "reset",
+                    chatType = ChatType.NORMAL,
+                ),
+            ),
+        )
+        val sentCommands = mutableListOf<Triple<Int, String, Int>>()
+        var removedMacroId: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDebugConsoleSheet(
+                    state = state,
+                    selectedObjectId = null,
+                    onSelectObjectTab = {},
+                    canInspectObject = { true },
+                    onInspectObject = {},
+                    onMuteObject = { _, _ -> },
+                    onClearObject = {},
+                    onClearAll = {},
+                    mirrorToLocalChat = false,
+                    onToggleMirrorToLocalChat = {},
+                    clearOnClose = false,
+                    onToggleClearOnClose = {},
+                    onClose = {},
+                    mirrorObjectChatToLocalChat = mirrorObjectChat,
+                    onToggleMirrorObjectChatToLocalChat = { mirrorObjectChat = it },
+                    macros = macros,
+                    onAddMacro = { label, ch, payload, type ->
+                        macros = macros + LslChannelMacro(
+                            id = "m_${macros.size + 1}",
+                            label = label,
+                            channel = ch,
+                            payload = payload,
+                            chatType = type,
+                        )
+                    },
+                    onRemoveMacro = { id ->
+                        removedMacroId = id
+                        macros = macros.filterNot { it.id == id }
+                    },
+                    onSendCommand = { ch, payload, type ->
+                        sentCommands += Triple(ch, payload, type)
+                        true
+                    },
+                )
+            }
+        }
+
+        // Kind filters narrow the visible log entries
+        composeRule.onNodeWithTag("script_debug_filter_errors").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_entry_10").assertIsDisplayed()
+        composeRule.onNodeWithTag("script_debug_entry_11").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("script_debug_filter_owner_say").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_entry_11").assertIsDisplayed()
+        composeRule.onNodeWithTag("script_debug_entry_10").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("script_debug_filter_objects").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_entry_12").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("script_debug_filter_sent").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_entry_13").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("script_debug_filter_all").performClick()
+        composeRule.waitForIdle()
+
+        // Toggle mirror object chat to local chat
+        composeRule.onNodeWithTag("script_debug_log_list")
+            .performScrollToKey("script_debug_footer_prefs")
+        composeRule.onNodeWithTag("script_debug_mirror_object_chat_toggle").performClick()
+        assertEquals(false, mirrorObjectChat)
+
+        // Open channel pill dialog and set negative channel -420
+        composeRule.onNodeWithTag("script_debug_channel_pill").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_channel_input").performTextClearance()
+        composeRule.onNodeWithTag("script_debug_channel_input").performTextInput("-420")
+        composeRule.onNodeWithTag("script_debug_channel_apply").performClick()
+        composeRule.waitForIdle()
+
+        // Recall per-channel command history with Up/Down buttons
+        composeRule.onNodeWithTag("script_debug_history_prev").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_command_input").assertTextContains("reset")
+        composeRule.onNodeWithTag("script_debug_history_prev").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_command_input").assertTextContains("status")
+        composeRule.onNodeWithTag("script_debug_history_next").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_command_input").assertTextContains("reset")
+
+        // Cycle chat type Say -> Shout and send
+        composeRule.onNodeWithTag("script_debug_chat_type_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_send_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Triple(-420, "reset", ChatType.SHOUT), sentCommands.last())
+
+        // Tap saved macro to send immediately
+        composeRule.onNodeWithTag("script_debug_macro_m_reset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(Triple(42, "reset", ChatType.NORMAL), sentCommands.last())
+
+        // Create a new macro via + Save dialog
+        composeRule.onNodeWithTag("script_debug_macro_save_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("script_debug_macro_label_input").performTextClearance()
+        composeRule.onNodeWithTag("script_debug_macro_label_input").performTextInput("HUD Ping")
+        composeRule.onNodeWithTag("script_debug_macro_payload_input").performTextClearance()
+        composeRule.onNodeWithTag("script_debug_macro_payload_input").performTextInput("ping")
+        composeRule.onNodeWithTag("script_debug_macro_confirm_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, macros.size)
+        assertEquals("HUD Ping", macros.last().label)
+        assertEquals(-420, macros.last().channel)
+
+        // Long-press existing macro to delete it
+        composeRule.onNodeWithTag("script_debug_macro_m_reset").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals("m_reset", removedMacroId)
+        assertEquals(1, macros.size)
     }
 }
