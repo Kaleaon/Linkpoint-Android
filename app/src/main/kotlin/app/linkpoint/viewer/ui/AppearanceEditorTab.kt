@@ -1624,7 +1624,12 @@ internal fun AppearanceEditorTab(
                                         authoritative = false,
                                     )
                                 }
-                                host.appearanceBomPreview.previewWearableChannels(slot)
+                                syncWearableTintBomPreview(
+                                    host = host,
+                                    state = nextState,
+                                    slot = slot,
+                                    itemId = itemId,
+                                )
                                 val msg = ctx.getString(
                                     R.string.settings_outfits_appearance_tint_reset_undo,
                                     selectedSlotLabel,
@@ -1652,7 +1657,12 @@ internal fun AppearanceEditorTab(
                                                 authoritative = false,
                                             )
                                         }
-                                        host.appearanceBomPreview.previewWearableChannels(slot)
+                                        syncWearableTintBomPreview(
+                                            host = host,
+                                            state = restored,
+                                            slot = slot,
+                                            itemId = itemId,
+                                        )
                                     }
                                 }
                             },
@@ -1889,7 +1899,12 @@ internal fun AppearanceEditorTab(
                         authoritative = false,
                     )
                 }
-                host.appearanceBomPreview.previewWearableChannels(selectedSlot)
+                syncWearableTintBomPreview(
+                    host = host,
+                    state = nextState,
+                    slot = selectedSlot,
+                    itemId = wornItemId,
+                )
                 showTintPickerDialog = false
             },
             onDismiss = { showTintPickerDialog = false },

@@ -1078,6 +1078,7 @@ fun ThemedHudIconButton(
         playInteractionSound = playInteractionSound,
         active = active,
         drawBevelRim = !tokens.drawExplicitBorder,
+        frostedBorderColor = tokens.borderColor,
         content = content,
     )
 }

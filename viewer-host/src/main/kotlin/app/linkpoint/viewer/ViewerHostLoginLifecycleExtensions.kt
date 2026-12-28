@@ -171,10 +171,6 @@ internal fun ViewerHost.loginImpl(
 ) {
     if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
     val isLocalGrid = grid.key == Grid.LOCAL.key
-    val targetScope = prefs.canonicalAccountScope(grid.key, name)
-    if (companionSessionManager.isMonitoring(targetScope)) {
-        val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
-    }
     // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
     // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
     // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -273,6 +269,10 @@ internal fun ViewerHost.loginImpl(
                 )
                 effectiveGrid = target.grid
                 effectivePassword = target.password
+            }
+            val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
+            if (companionSessionManager.isMonitoring(targetCompanionScope)) {
+                companionSessionManager.disconnectCompanion(targetCompanionScope)
             }
             val handoff = _pendingHandoffSession.value
             if (!isLocalGrid &&

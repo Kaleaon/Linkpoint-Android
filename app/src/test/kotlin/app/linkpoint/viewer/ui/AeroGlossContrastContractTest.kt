@@ -186,6 +186,20 @@ class AeroGlossContrastContractTest {
                 if (modalSubtitle < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "$tag modal subtitle ${"%.2f".format(modalSubtitle)}:1 < 4.5:1"
                 }
+                val modalHeaderSubtitleGlossed = ColorContrast.contrastRatio(
+                    modal.panelStyle.headerSubtitleColor,
+                    expectedGlossedRef,
+                )
+                val modalHeaderSubtitleBase = ColorContrast.contrastRatio(
+                    modal.panelStyle.headerSubtitleColor,
+                    cs.surfaceContainerHigh,
+                )
+                if (modalHeaderSubtitleGlossed < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag modal headerSubtitle vs glossed ref ${"%.2f".format(modalHeaderSubtitleGlossed)}:1 < 4.5:1"
+                }
+                if (modalHeaderSubtitleBase < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag modal headerSubtitle vs base surfaceContainerHigh ${"%.2f".format(modalHeaderSubtitleBase)}:1 < 4.5:1"
+                }
                 val modalDismiss = ColorContrast.contrastRatio(modal.dismissContent, expectedGlossedRef)
                 if (modalDismiss < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "$tag modal dismiss ${"%.2f".format(modalDismiss)}:1 < 4.5:1"

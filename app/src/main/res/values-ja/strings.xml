@@ -1944,6 +1944,14 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">%1$d件のアウトフィット</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">すべて</string>
+    <string name="outfits_folder_tree_back_cd">%1$sに戻る</string>
+    <string name="outfits_folder_tree_empty_folder">このフォルダにはまだアウトフィットがありません。</string>
+    <string name="outfits_folder_tree_folders_section">フォルダ (%1$d)</string>
+    <string name="outfits_folder_tree_root">マイアウトフィット</string>
     <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
