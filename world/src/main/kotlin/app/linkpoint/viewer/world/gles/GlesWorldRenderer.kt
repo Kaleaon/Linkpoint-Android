@@ -649,6 +649,20 @@ class GlesWorldRenderer(
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
+    internal var rlvaVisualEpoch: Long = 0L
+
+    internal fun reflectionCacheVersion(): Long = combineGlesReflectionCacheVersion(
+        structuralVersion = session.scene.structuralVersion,
+        rlvaVisualEpoch = rlvaVisualEpoch,
+    )
+
+    internal fun invalidateReflectionCachesForRlvaEpochChange() {
+        localProbeCapturePass?.invalidateCachedProbes()
+        activeLocalProbeTexId = 0
+        activeLocalProbeUniforms = null
+        localProbeCrossFade.reset()
+        planarMirrorPass?.invalidateCachedReflection()
+    }
     internal var lastSyncNanos = 0L
     internal var lastEnvSyncNanos = 0L
     internal var lastInteriorSyncNanos = 0L
@@ -1543,4 +1557,18 @@ class GlesWorldRenderer(
     }
 
     override fun destroy() = destroyImpl()
+}
+
+/**
+ * Combine `SceneStore.structuralVersion` with the monotonic `rlvaVisualEpoch` into a single
+ * 64-bit cache key for local reflection probes and stationary planar mirrors. Returns
+ * [structuralVersion] unchanged when [rlvaVisualEpoch] is `0L`.
+ */
+internal fun combineGlesReflectionCacheVersion(
+    structuralVersion: Long,
+    rlvaVisualEpoch: Long,
+): Long = if (rlvaVisualEpoch == 0L) {
+    structuralVersion
+} else {
+    structuralVersion xor (rlvaVisualEpoch * -7046029254386353131L)
 }

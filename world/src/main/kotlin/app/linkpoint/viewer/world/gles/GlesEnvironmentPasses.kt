@@ -530,6 +530,7 @@ class GlesEnvironmentPasses(
         useTriplanar: Boolean = terrainTriplanarEnabled,
         triplanarFadeStartMeters: Float = terrainTriplanarFadeStartMeters,
         triplanarFadeEndMeters: Float = terrainTriplanarFadeEndMeters,
+        rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
     ) = updateTerrainImpl(
         h = h,
         info = info,
@@ -552,6 +553,7 @@ class GlesEnvironmentPasses(
         useTriplanar = useTriplanar,
         triplanarFadeStartMeters = triplanarFadeStartMeters,
         triplanarFadeEndMeters = triplanarFadeEndMeters,
+        rlvaCameraTextureOverride = rlvaCameraTextureOverride,
     )
 
     fun drawSky(
