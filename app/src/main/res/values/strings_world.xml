@@ -4331,6 +4331,8 @@
     </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
+    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_unit_combined">%1$s×</string>
     <string name="world_parcel_budget_unit_kb">%1$s KB</string>
