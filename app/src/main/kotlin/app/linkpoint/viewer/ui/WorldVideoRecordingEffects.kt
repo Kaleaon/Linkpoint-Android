@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -96,30 +95,7 @@ internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
 ): String {
-    val blockReasonString = when (snapshot.lastBlockReason) {
-        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
-            ctx.getString(R.string.phototools_video_block_constrained_device)
-
-        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
-            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
-
-        VideoPolicyBlockReason.BATTERY_SAVER ->
-            ctx.getString(R.string.phototools_video_block_battery_saver)
-
-        VideoPolicyBlockReason.THERMAL_THROTTLING ->
-            ctx.getString(R.string.phototools_video_block_thermal_throttling)
-
-        VideoPolicyBlockReason.CONSERVE_BUDGET ->
-            ctx.getString(R.string.phototools_video_block_conserve_budget)
-
-        VideoPolicyBlockReason.GPU_OVERLOADED ->
-            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
-
-        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
-            ctx.getString(R.string.phototools_video_block_insufficient_storage)
-
-        null -> null
-    }
+    val blockReasonString = snapshot.lastBlockReason?.let { ctx.getString(it.labelRes()) }
     if (blockReasonString != null) return blockReasonString
 
     val stopReasonString = when (snapshot.lastStopReason) {

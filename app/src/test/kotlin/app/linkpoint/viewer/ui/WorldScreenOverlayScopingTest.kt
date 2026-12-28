@@ -3,18 +3,25 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +29,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,6 +75,15 @@ class WorldScreenOverlayScopingTest {
         }
     }
 
+    private fun startedLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
+        private val registry = LifecycleRegistry.createUnsafe(this).apply {
+            currentState = Lifecycle.State.STARTED
+        }
+
+        override val lifecycle: Lifecycle
+            get() = registry
+    }
+
     @Composable
     private fun ScopedMinimapGuardHarness(
         miniMapState: MiniMapState,
@@ -73,7 +91,7 @@ class WorldScreenOverlayScopingTest {
         onChildComposed: (Int) -> Unit,
     ) {
         if (!miniMapState.visible) return
-        val nearbyAvatars by nearbyFlow.collectAsState()
+        val nearbyAvatars by nearbyFlow.collectAsStateWithLifecycle()
         onChildComposed(nearbyAvatars.size)
     }
 
@@ -84,24 +102,14 @@ class WorldScreenOverlayScopingTest {
         onChildComposed: (Long) -> Unit,
     ) {
         if (!showLagMeter) return
-        val simTelemetry by simTelemetryFlow.collectAsState()
+        val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
         onChildComposed(simTelemetry.updatedAtMs)
     }
 
-    private fun readWorldScreenSource(): String {
-        val file =
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
-            ).first { it.exists() }
-        // WorldInputHandlerEffects first, HUD test host last: rootBody is
-        // the prefix up to STEP_NUDGE_MS, which must still span both.
-        return listOf(
-            File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            file,
-            File(file.parentFile, "WorldScreenHudTestHostAndSnapshot.kt"),
-        ).joinToString("\n") { it.readText() }
-    }
+    private fun readWorldUiSource(filename: String): String = listOf(
+        File("src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+        File("app/src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+    ).first { it.exists() }.readText()
 
     private fun readWorldStatsOverlaySource(): String {
         val file =
@@ -124,6 +132,8 @@ class WorldScreenOverlayScopingTest {
     @Test
     fun hiddenOverlaysDoNotRecomposeRootScopeOnNearbyOrTelemetryEmissions() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
         val frameContext = dispatcher + ImmediateFrameClock
         val recomposer = Recomposer(frameContext)
         val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
@@ -157,34 +167,36 @@ class WorldScreenOverlayScopingTest {
             advanceUntilIdle()
             Snapshot.sendApplyNotifications()
             composition.setContent {
-                rootRecompositions++
-                WorldStatsAndPerformanceOverlay(
-                    perfMonitorEnabled = perfMonitorEnabled,
-                    showRenderStats = showRenderStats,
-                    latestWorldStatsFlow = latestWorldStatsFlow,
-                    preloadTelemetryFlow = preloadTelemetryFlow,
-                    vramBudgetMb = 256,
-                    developerMode = false,
-                    onDisablePerfMonitor = { perfMonitorEnabled = false },
-                    showLagMeter = showLagMeter,
-                    simTelemetryFlow = simTelemetryFlow,
-                )
-                ScopedMinimapGuardHarness(
-                    miniMapState = miniMapState,
-                    nearbyFlow = nearbyFlow,
-                    onChildComposed = { count ->
-                        minimapChildRecompositions++
-                        lastMinimapAvatarCount = count
-                    },
-                )
-                ScopedLagMeterGuardHarness(
-                    showLagMeter = lagMeterHarnessVisible,
-                    simTelemetryFlow = simTelemetryFlow,
-                    onChildComposed = { updatedAtMs ->
-                        lagMeterChildRecompositions++
-                        lastLagMeterUpdatedAtMs = updatedAtMs
-                    },
-                )
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    rootRecompositions++
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = perfMonitorEnabled,
+                        showRenderStats = showRenderStats,
+                        latestWorldStatsFlow = latestWorldStatsFlow,
+                        preloadTelemetryFlow = preloadTelemetryFlow,
+                        vramBudgetMb = 256,
+                        developerMode = false,
+                        onDisablePerfMonitor = { perfMonitorEnabled = false },
+                        showLagMeter = showLagMeter,
+                        simTelemetryFlow = simTelemetryFlow,
+                    )
+                    ScopedMinimapGuardHarness(
+                        miniMapState = miniMapState,
+                        nearbyFlow = nearbyFlow,
+                        onChildComposed = { count ->
+                            minimapChildRecompositions++
+                            lastMinimapAvatarCount = count
+                        },
+                    )
+                    ScopedLagMeterGuardHarness(
+                        showLagMeter = lagMeterHarnessVisible,
+                        simTelemetryFlow = simTelemetryFlow,
+                        onChildComposed = { updatedAtMs ->
+                            lagMeterChildRecompositions++
+                            lastLagMeterUpdatedAtMs = updatedAtMs
+                        },
+                    )
+                }
             }
             flushCompose()
 
@@ -311,17 +323,35 @@ class WorldScreenOverlayScopingTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 
     @Test
     fun worldScreenRootDoesNotCollectOverlayFlowsAndGatesStatsPolling() {
-        val src = readWorldScreenSource()
+        val root = readWorldUiSource("WorldScreen.kt")
+        val active = readWorldUiSource("WorldScreenActiveContent.kt")
+        val viewport = readWorldUiSource("WorldViewportAndOverlayHost.kt")
+        val topHud = readWorldUiSource("WorldHudTopOverlay.kt")
+        val inputEffects = readWorldUiSource("WorldInputHandlerEffects.kt")
         val statsSrc = readWorldStatsOverlaySource()
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("internal const val STEP_NUDGE_MS"))
+        val rootBody = listOf(
+            root,
+            active,
+            viewport,
+            topHud,
+            inputEffects,
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "WorldScreenState"),
+            KotlinPackageSourceLookup.readPackageSource(
+                "app",
+                "app.linkpoint.viewer.ui",
+                symbolName = "SyncRendererGraphicsAndDeviceSettings",
+            ),
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "solveActive2dClusterLayout"),
+        ).joinToString("\n")
 
         val forbiddenRootSnippets =
             listOf(
@@ -334,15 +364,18 @@ class WorldScreenOverlayScopingTest {
         forbiddenRootSnippets.forEach { snippet ->
             assertFalse("WorldScreen root must not contain $snippet", rootBody.contains(snippet))
         }
-        val requiredRootSnippets =
-            listOf(
-                "WorldStatsAndPerformanceOverlay(",
-                "val hasActiveStatsConsumer =",
-                "if (hasActiveStatsConsumer)",
-                "host.updateLatestWorldStats(renderer.stats)",
-            )
-        requiredRootSnippets.forEach { snippet ->
-            assertTrue("WorldScreen root must contain $snippet", rootBody.contains(snippet))
+        val requiredRootSnippets = listOf(
+            root to "WorldScreenActiveContent(",
+            active to "WorldViewportAndOverlayHost(",
+            active to "WorldInputHandlerEffects()",
+            viewport to "WorldHudTopOverlay(",
+            topHud to "WorldStatsAndPerformanceOverlay(",
+            inputEffects to "val hasActiveStatsConsumer =",
+            inputEffects to "host.latestWorldStats.subscriptionCount.value > 0",
+            inputEffects to "if (hasActiveStatsConsumer) {\n                host.updateLatestWorldStats(renderer.stats)",
+        )
+        requiredRootSnippets.forEach { (source, snippet) ->
+            assertTrue("WorldScreen extracted host must contain $snippet", source.contains(snippet))
         }
 
         val hudStart = minimapSrc.indexOf("fun BoxScope.WorldMinimapHud(")

@@ -266,7 +266,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `DeviceCapabilityProbe classifies constrained, standard, and high-end hardware profiles`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(context.packageManager)
 
@@ -341,7 +341,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `ViewerHost derives textureMemoryTier from deviceTier without re-probing ActivityManager`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
 
         // Configure ActivityManager as a flagship device, then verify a CONSTRAINED host still gets CONSTRAINED.
@@ -543,7 +543,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `DeviceCapabilityProbe probeHardwareProfile avoids EGL probe on cold startup and reads warm cache`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = context.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(context.packageManager)
 
@@ -597,7 +597,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `async weak GPU probe reclassifies 6 GiB device to CONSTRAINED and preserves user-persisted keys`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(app.packageManager)
         shadowAm.setIsLowRamDevice(false)
@@ -728,7 +728,7 @@ class DeviceTierPrefsAndProbeTest {
     @Test
     fun `async GPU probe re-evaluates full tier classifier for HIGH_END to STANDARD, HIGH_END to CONSTRAINED, and STANDARD to HIGH_END`() {
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
-        val am = baseContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = baseContext.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(baseContext.packageManager)
         shadowAm.setIsLowRamDevice(false)

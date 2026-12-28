@@ -11,16 +11,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -41,6 +49,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.ParcelBudgetSeverity
+import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -54,15 +64,29 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
+import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
+import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+internal data class ProjectedWorldLabelCompositionMetrics(
+    var overlayCompositions: Int = 0,
+    var hitTargetScopeCompositions: Int = 0,
+)
+
+internal val LocalProjectedWorldLabelCompositionMetrics =
+    staticCompositionLocalOf<ProjectedWorldLabelCompositionMetrics?> { null }
 
 /**
  * Non-interactive 2D Compose [Canvas] overlay that renders projected in-world object hover text
@@ -86,8 +110,18 @@ fun ProjectedWorldLabelOverlay(
     bottomHudClearance: Dp = 0.dp,
     complexityXRayEnabled: Boolean = false,
     onSelectXRayAvatar: ((ProjectedWorldLabel) -> Unit)? = null,
+    objectBudgetXRayEnabled: Boolean = false,
+    onSelectBudgetObject: ((ProjectedWorldLabel) -> Unit)? = null,
+    showSpatialPins: Boolean = true,
+    selectedSpatialPinId: UUID? = null,
+    onSelectSpatialPin: ((UUID) -> Unit)? = null,
 ) {
     if (!visible) return
+
+    val compositionMetrics = LocalProjectedWorldLabelCompositionMetrics.current
+    if (compositionMetrics != null) {
+        compositionMetrics.overlayCompositions++
+    }
 
     val labelsState = labelsFlow.collectAsStateWithLifecycle()
 
@@ -106,6 +140,8 @@ fun ProjectedWorldLabelOverlay(
     val textMeasurer = rememberTextMeasurer(cacheSize = PROJECTED_LABEL_TEXT_CACHE_SIZE)
     val arcPillFormat = stringResource(R.string.world_xray_pill_arc)
     val arcPillJellyDollFormat = stringResource(R.string.world_xray_pill_arc_jellydoll)
+    val nameplateDistanceTypingFormat = stringResource(R.string.world_nameplate_distance_typing)
+    val budgetOverlayStrings = rememberParcelBudgetOverlayStrings()
 
     val nameplateTitleStyle = remember(typography) {
         typography.labelLarge.copy(
@@ -155,60 +191,64 @@ fun ProjectedWorldLabelOverlay(
     val aeroHighlightOrNull = if (frameStyle.useAeroGloss) frameStyle.aeroHighlight else null
     val nameplateFill = frameStyle.nameplateFill
     val hoverFill = frameStyle.hoverFill
-    val chatBubbleBaseFill = remember(cs, clampedBubbleOpacity, frameStyle.useAeroGloss, glassEnabled) {
-        val raw = cs.surfaceContainer.copy(alpha = clampedBubbleOpacity)
-        if (frameStyle.useAeroGloss) resolveFrutigerAeroGlossBase(raw, glassEnabled) else raw
+    val bubbleChrome = remember(frameStyle, cs, lp, look, clampedBubbleOpacity, glassEnabled) {
+        resolveProjectedBubbleChromeColors(
+            frameStyle = frameStyle,
+            colorScheme = cs,
+            extraColors = lp,
+            look = look,
+            clampedBubbleOpacity = clampedBubbleOpacity,
+            glassEnabled = glassEnabled,
+        )
     }
-    val voiceBubbleBaseFill = remember(cs, clampedBubbleOpacity, frameStyle.useAeroGloss, glassEnabled) {
-        val raw = cs.surfaceContainer.copy(alpha = maxOf(clampedBubbleOpacity, 0.88f))
-        if (frameStyle.useAeroGloss) resolveFrutigerAeroGlossBase(raw, glassEnabled) else raw
-    }
+    val chatBubbleBaseFill = bubbleChrome.chatBubbleBaseFill
+    val voiceBubbleBaseFill = bubbleChrome.voiceBubbleBaseFill
     val pillBorderColor = frameStyle.borderColor
-    val chatBubbleBorderBaseColor = remember(lp, frameStyle) {
-        when {
-            frameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER -> frameStyle.borderColor
-            frameStyle.useAeroGloss -> frameStyle.borderColor
-            else -> lp.trackOutline.copy(alpha = 0.55f)
-        }
-    }
-    val voiceBubbleLiveBorderColor = remember(cs.primary, voiceBubbleBaseFill) {
-        ColorContrast.ensureMinContrast(
-            fg = cs.primary,
-            bg = voiceBubbleBaseFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+    val chatBubbleBorderBaseColor = bubbleChrome.chatBubbleBorderBaseColor
+    val voiceBubbleLiveBorderColor = bubbleChrome.voiceBubbleLiveBorderColor
+    val voiceBubbleRecentBorderColor = bubbleChrome.voiceBubbleRecentBorderColor
+    val nameplateTextColor = remember(cs.onSurface, look.liquidGlassForeground, nameplateFill, aeroHighlightOrNull, frameStyle, look.textFloor) {
+        resolveNameplateTextColor(
+            rawColor = if (frameStyle.useFrostedGlass) look.liquidGlassForeground else cs.onSurface,
+            pillFill = nameplateFill,
+            aeroHighlight = aeroHighlightOrNull,
+            frostedEnvelope = frameStyle.nameplateEnvelope,
+            minRatio = look.textFloor,
         )
     }
-    val voiceBubbleRecentBorderColor = remember(lp.trackOutline, voiceBubbleBaseFill) {
-        ColorContrast.ensureMinContrast(
-            fg = lp.trackOutline,
-            bg = voiceBubbleBaseFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+    val nameplateDistanceColor = remember(cs.onSurfaceVariant, nameplateFill, aeroHighlightOrNull, frameStyle, look.textFloor) {
+        resolveNameplateTextColor(
+            rawColor = cs.onSurfaceVariant,
+            pillFill = nameplateFill,
+            aeroHighlight = aeroHighlightOrNull,
+            frostedEnvelope = frameStyle.nameplateEnvelope,
+            minRatio = look.textFloor,
         )
     }
-    val nameplateTextColor = remember(cs.onSurface, nameplateFill, aeroHighlightOrNull) {
-        resolveNameplateTextColor(cs.onSurface, nameplateFill, aeroHighlightOrNull)
+    val chatBubbleTextColor = bubbleChrome.chatBubbleTextColor
+    val voiceBubbleTextColor = bubbleChrome.voiceBubbleTextColor
+    val hoverColorCache = remember(hoverFill, aeroHighlightOrNull, frameStyle.hoverEnvelope, look.textFloor) {
+        HoverTextColorCache(
+            pillFill = hoverFill,
+            aeroHighlight = aeroHighlightOrNull,
+            frostedEnvelope = frameStyle.hoverEnvelope,
+            minRatio = look.textFloor,
+        )
     }
-    val nameplateDistanceColor = remember(cs.onSurfaceVariant, nameplateFill, aeroHighlightOrNull) {
-        resolveNameplateTextColor(cs.onSurfaceVariant, nameplateFill, aeroHighlightOrNull)
-    }
-    val chatBubbleTextColor = remember(cs.onSurface, chatBubbleBaseFill, aeroHighlightOrNull) {
-        resolveNameplateTextColor(cs.onSurface, chatBubbleBaseFill, aeroHighlightOrNull)
-    }
-    val voiceBubbleTextColor = remember(cs.onSurface, voiceBubbleBaseFill, aeroHighlightOrNull) {
-        resolveNameplateTextColor(cs.onSurface, voiceBubbleBaseFill, aeroHighlightOrNull)
-    }
-    val hoverColorCache = remember(hoverFill, aeroHighlightOrNull) {
-        HoverTextColorCache(hoverFill, aeroHighlight = aeroHighlightOrNull)
-    }
-    val xraySeverityColors = remember(cs, lp, nameplateFill) {
+    val xraySeverityColors = remember(cs, lp, nameplateFill, look, glassEnabled) {
         AvatarComplexitySeverity.entries.associateWith { severity ->
             resolveOverlayArcBadgeColors(
                 colorScheme = cs,
                 lpColors = lp,
                 severity = severity,
                 pillFill = nameplateFill,
+                look = look,
+                glassEnabled = glassEnabled,
             )
         }
+    }
+    val budgetSeverityColors = remember(cs, nameplateFill, nameplateTextColor, look, glassEnabled) {
+        resolveProjectedBudgetBadgeColorMap(cs, nameplateFill, nameplateTextColor, look, glassEnabled)
     }
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
@@ -228,9 +268,12 @@ fun ProjectedWorldLabelOverlay(
             val arcGap = 3.dp.toPx()
             val arcPadH = 6.dp.toPx()
             val arcPadV = 2.dp.toPx()
-            val borderWidth = 1.dp.toPx()
-            val xrayBorderWidth = 1.5.dp.toPx()
+            val borderWidth = resolveProjectedEmphasisBorderWidth(look, 1.dp).toPx()
+            val xrayBorderWidth = resolveProjectedEmphasisBorderWidth(look, 1.5.dp).toPx()
             val labelBorderWidth = frameStyle.borderWidthDp.toPx()
+            val pinSelectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = true).toPx()
+            val pinUnselectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = false).toPx()
+            val pinUnselectedBorderAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = false)
             val chamferCutPx = frameStyle.chamferCutDp.toPx()
             val edgeInset = 8.dp.toPx()
             val minLeftBound = safeLeftPx + edgeInset
@@ -249,7 +292,7 @@ fun ProjectedWorldLabelOverlay(
             val bubbleNameplateGapPx = 8.dp.toPx()
             val voiceMicSizePx = 14.dp.toPx()
             val voiceMicGapPx = 6.dp.toPx()
-            val voiceBorderWidthPx = 1.5.dp.toPx()
+            val voiceBorderWidthPx = resolveProjectedEmphasisBorderWidth(look, 1.5.dp).toPx()
             val maxBubbleWidthPx = minOf(220.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f).roundToInt().coerceAtLeast(16)
             val maxVoiceBubbleTextWidthPx = (maxBubbleWidthPx - bubblePadH * 2f - voiceMicSizePx - voiceMicGapPx)
@@ -267,48 +310,28 @@ fun ProjectedWorldLabelOverlay(
                 for (j in labels.indices) {
                     val candidate = labels[j]
                     if (candidate.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
-                    val titleLayout = if (candidate.text.isNotEmpty()) {
-                        textMeasurer.measure(
-                            text = AnnotatedString(candidate.text),
-                            style = nameplateTitleStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        )
-                    } else {
-                        null
-                    }
-                    val distText = candidate.secondaryText
-                    val subHeight = if (!distText.isNullOrEmpty()) {
-                        lineGap + textMeasurer.measure(
-                            text = AnnotatedString(distText),
-                            style = nameplateSubStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        ).size.height.toFloat()
-                    } else {
-                        0f
-                    }
-                    val candidateArcScore = candidate.arcScore
-                    val arcHeight = if (complexityXRayEnabled && candidateArcScore != null && candidate.complexitySeverity != null) {
-                        val compact = formatCompactArcScore(candidateArcScore)
-                        val arcText = if (candidate.isJellyDoll) {
-                            arcPillJellyDollFormat.format(compact)
-                        } else {
-                            arcPillFormat.format(compact)
-                        }
-                        arcGap + textMeasurer.measure(
-                            text = AnnotatedString(arcText),
-                            style = arcBadgeTextStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        ).size.height.toFloat() + arcPadV * 2f
-                    } else {
-                        0f
-                    }
-                    val pillH = (titleLayout?.size?.height?.toFloat() ?: 0f) + subHeight + arcHeight + padV * 2f
+                    if (candidate.alpha.coerceIn(0f, 1f) <= 0.01f) continue
+                    val measured = measureAvatarNameplateLayout(
+                        label = candidate,
+                        allowAvatarNames = allowAvatarNames,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        hasArcColors = candidate.complexitySeverity != null,
+                        textMeasurer = textMeasurer,
+                        groupTitleStyle = nameplateSubStyle,
+                        nameplateTitleStyle = nameplateTitleStyle,
+                        nameplateSubStyle = nameplateSubStyle,
+                        arcBadgeTextStyle = arcBadgeTextStyle,
+                        nameplateDistanceTypingFormat = nameplateDistanceTypingFormat,
+                        arcPillFormat = arcPillFormat,
+                        arcPillJellyDollFormat = arcPillJellyDollFormat,
+                        maxTextWidthPx = maxTextWidthPx,
+                        lineGap = lineGap,
+                        arcGap = arcGap,
+                        arcPadH = arcPadH,
+                        arcPadV = arcPadV,
+                    )
+                    if (measured.contentW <= 0f || measured.contentH <= 0f) continue
+                    val pillH = measured.contentH + padV * 2f
                     val top = (candidate.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - effectiveBottomInsetPx - edgeInset - pillH).coerceAtLeast(minTopBound))
                     val map = nameplateTopByLocalId ?: HashMap<Long, Float>().also { nameplateTopByLocalId = it }
@@ -352,6 +375,101 @@ fun ProjectedWorldLabelOverlay(
                 }
                 if (label.kind == ProjectedWorldLabelKind.CHAT_BUBBLE && !allowChatBubbles) continue
                 if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE && !allowVoiceCaptionBubbles) continue
+                if (label.kind == ProjectedWorldLabelKind.SPATIAL_PIN && !showSpatialPins) continue
+
+                if (label.kind == ProjectedWorldLabelKind.SPATIAL_PIN) {
+                    val accentColor = Color(label.pinColorArgb ?: label.textColorArgb)
+                    val isSelected = selectedSpatialPinId != null && label.pinId == selectedSpatialPinId
+                    val badgeText = if (!label.secondaryText.isNullOrEmpty()) {
+                        "${label.text} · ${label.secondaryText}"
+                    } else {
+                        label.text
+                    }
+                    val iconSizePx = 14.dp.toPx()
+                    val iconGapPx = 6.dp.toPx()
+                    val stemHeightPx = 16.dp.toPx()
+                    val dotRadiusPx = 4.dp.toPx()
+                    val pinPadH = 10.dp.toPx()
+                    val pinPadV = 6.dp.toPx()
+                    val maxPinTextWidthPx = (maxPillWidthPx - pinPadH * 2f - iconSizePx - iconGapPx)
+                        .roundToInt()
+                        .coerceAtLeast(16)
+                    val pinLayout = textMeasurer.measure(
+                        text = AnnotatedString(badgeText),
+                        style = nameplateTitleStyle.copy(textAlign = TextAlign.Start),
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = maxPinTextWidthPx),
+                    )
+                    val pillW = pinLayout.size.width.toFloat() + iconSizePx + iconGapPx + pinPadH * 2f
+                    val pillH = maxOf(pinLayout.size.height.toFloat(), iconSizePx) + pinPadV * 2f
+                    val left = (label.screenX - pillW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+                    val maxPinTop = (size.height - effectiveBottomInsetPx - edgeInset - pillH - stemHeightPx - dotRadiusPx)
+                        .coerceAtLeast(minTopBound)
+                    val top = (label.screenY - stemHeightPx - pillH).coerceIn(minTopBound, maxPinTop)
+                    val pillBottom = top + pillH
+                    val anchorX = label.screenX.coerceIn(left + 8.dp.toPx(), left + pillW - 8.dp.toPx())
+                    val anchorY = (pillBottom + stemHeightPx).coerceAtMost(size.height - effectiveBottomInsetPx - dotRadiusPx)
+
+                    // Vertical anchor stem & colored dot
+                    drawLine(
+                        color = accentColor.copy(alpha = if (isSelected) 0.95f else 0.72f),
+                        start = Offset(anchorX, pillBottom),
+                        end = Offset(anchorX, anchorY),
+                        strokeWidth = if (isSelected) 2.dp.toPx() else 1.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(
+                        color = ColorContrast.BLACK.copy(alpha = 0.55f),
+                        radius = dotRadiusPx + 1.5.dp.toPx(),
+                        center = Offset(anchorX, anchorY),
+                    )
+                    drawCircle(
+                        color = accentColor,
+                        radius = dotRadiusPx,
+                        center = Offset(anchorX, anchorY),
+                    )
+
+                    // Pill frame
+                    val pinBorderWidth = if (isSelected) pinSelectedBorderWidthPx else pinUnselectedBorderWidthPx
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = pillH * 0.5f,
+                        fillColor = nameplateFill,
+                        borderColor = accentColor.copy(alpha = if (isSelected) 1f else pinUnselectedBorderAlpha),
+                        borderWidthPx = pinBorderWidth,
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                        aeroBaseColor = nameplateFill,
+                        aeroBorderColor = accentColor,
+                    )
+                    drawSpatialPinCategoryGlyph(
+                        category = label.pinCategory ?: SpatialPinCategory.GENERAL,
+                        topLeft = Offset(
+                            x = left + pinPadH,
+                            y = top + (pillH - iconSizePx) * 0.5f,
+                        ),
+                        sizePx = iconSizePx,
+                        color = accentColor,
+                    )
+                    drawText(
+                        textLayoutResult = pinLayout,
+                        color = nameplateTextColor,
+                        topLeft = Offset(
+                            x = left + pinPadH + iconSizePx + iconGapPx,
+                            y = top + (pillH - pinLayout.size.height) * 0.5f,
+                        ),
+                    )
+                    continue
+                }
 
                 if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
                     val fadeAlpha = label.alpha.coerceIn(0f, 1f)
@@ -396,92 +514,41 @@ fun ProjectedWorldLabelOverlay(
                     val micColor = voiceBubbleLiveBorderColor.copy(alpha = fadeAlpha)
                     val bubbleBorderWidth = if (label.isLiveVoice) voiceBorderWidthPx else borderWidth
 
-                    when (frameStyle.cornerStyle) {
-                        HudOverlayCornerStyle.CHAMFER -> {
-                            buildChamferedRectPath(
-                                path = framePath,
-                                left = left,
-                                top = top,
-                                width = bubbleW,
-                                height = bubbleH,
-                                cutPx = chamferCutPx,
-                            )
-                            drawPath(path = framePath, color = fillColor)
-                            drawPath(
-                                path = framePath,
-                                color = borderColor,
-                                style = Stroke(width = bubbleBorderWidth),
-                            )
-                        }
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = bubbleW,
+                        height = bubbleH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = bubbleCornerPx,
+                        fillColor = fillColor,
+                        borderColor = borderColor,
+                        borderWidthPx = bubbleBorderWidth,
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                        aeroBaseColor = voiceBubbleBaseFill,
+                        aeroBorderColor = baseBorder,
+                        alphaScale = fadeAlpha,
+                    )
 
-                        HudOverlayCornerStyle.SHARP -> {
-                            drawRect(
-                                color = fillColor,
-                                topLeft = Offset(left, top),
-                                size = Size(bubbleW, bubbleH),
-                            )
-                            drawRect(
-                                color = borderColor,
-                                topLeft = Offset(left, top),
-                                size = Size(bubbleW, bubbleH),
-                                style = Stroke(width = bubbleBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.ROUNDED -> {
-                            if (frameStyle.useAeroGloss) {
-                                drawFrutigerAeroCanvasGloss(
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadiusPx = bubbleCornerPx,
-                                    base = voiceBubbleBaseFill,
-                                    accent = frameStyle.aeroAccent,
-                                    highlight = frameStyle.aeroHighlight,
-                                    glassEnabled = glassEnabled,
-                                    borderColor = baseBorder,
-                                    borderWidthPx = bubbleBorderWidth,
-                                    alphaScale = fadeAlpha,
-                                )
-                            } else {
-                                val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
-                                drawRoundRect(
-                                    color = fillColor,
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadius = corner,
-                                )
-                                drawRoundRect(
-                                    color = borderColor,
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = bubbleBorderWidth),
-                                )
-                            }
-                        }
-                    }
-
-                    val minPointerCenter = left + bubbleEdgeInsetPx + pointerWidthPx * 0.5f
-                    val maxPointerCenter = (left + bubbleW - bubbleEdgeInsetPx - pointerWidthPx * 0.5f)
-                        .coerceAtLeast(minPointerCenter)
-                    val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
-                    val pointerBaseY = top + bubbleH - bubbleBorderWidth * 0.5f
-                    val pointerTipY = top + bubbleH + pointerHeightPx
-                    pointerPath.reset()
-                    pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerPath.lineTo(pointerCenterX, pointerTipY)
-                    pointerPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerPath.close()
-                    drawPath(path = pointerPath, color = fillColor)
-
-                    pointerBorderPath.reset()
-                    pointerBorderPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerBorderPath.lineTo(pointerCenterX, pointerTipY)
-                    pointerBorderPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
-                    drawPath(
-                        path = pointerBorderPath,
-                        color = borderColor,
-                        style = Stroke(width = bubbleBorderWidth),
+                    drawSpeechBubblePointer(
+                        pointerPath = pointerPath,
+                        pointerBorderPath = pointerBorderPath,
+                        bubbleLeft = left,
+                        bubbleTop = top,
+                        bubbleWidth = bubbleW,
+                        bubbleHeight = bubbleH,
+                        anchorScreenX = label.screenX,
+                        edgeInsetPx = bubbleEdgeInsetPx,
+                        pointerWidthPx = pointerWidthPx,
+                        pointerHeightPx = pointerHeightPx,
+                        fillColor = fillColor,
+                        borderColor = borderColor,
+                        borderWidthPx = bubbleBorderWidth,
                     )
 
                     drawVoiceBubbleMicrophoneGlyph(
@@ -536,92 +603,41 @@ fun ProjectedWorldLabelOverlay(
                         borderWidth
                     }
 
-                    when (frameStyle.cornerStyle) {
-                        HudOverlayCornerStyle.CHAMFER -> {
-                            buildChamferedRectPath(
-                                path = framePath,
-                                left = left,
-                                top = top,
-                                width = bubbleW,
-                                height = bubbleH,
-                                cutPx = chamferCutPx,
-                            )
-                            drawPath(path = framePath, color = fillColor)
-                            drawPath(
-                                path = framePath,
-                                color = borderColor,
-                                style = Stroke(width = bubbleBorderWidth),
-                            )
-                        }
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = bubbleW,
+                        height = bubbleH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = bubbleCornerPx,
+                        fillColor = fillColor,
+                        borderColor = borderColor,
+                        borderWidthPx = bubbleBorderWidth,
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                        aeroBaseColor = chatBubbleBaseFill,
+                        aeroBorderColor = chatBubbleBorderBaseColor,
+                        alphaScale = fadeAlpha,
+                    )
 
-                        HudOverlayCornerStyle.SHARP -> {
-                            drawRect(
-                                color = fillColor,
-                                topLeft = Offset(left, top),
-                                size = Size(bubbleW, bubbleH),
-                            )
-                            drawRect(
-                                color = borderColor,
-                                topLeft = Offset(left, top),
-                                size = Size(bubbleW, bubbleH),
-                                style = Stroke(width = bubbleBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.ROUNDED -> {
-                            if (frameStyle.useAeroGloss) {
-                                drawFrutigerAeroCanvasGloss(
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadiusPx = bubbleCornerPx,
-                                    base = chatBubbleBaseFill,
-                                    accent = frameStyle.aeroAccent,
-                                    highlight = frameStyle.aeroHighlight,
-                                    glassEnabled = glassEnabled,
-                                    borderColor = chatBubbleBorderBaseColor,
-                                    borderWidthPx = bubbleBorderWidth,
-                                    alphaScale = fadeAlpha,
-                                )
-                            } else {
-                                val corner = CornerRadius(bubbleCornerPx, bubbleCornerPx)
-                                drawRoundRect(
-                                    color = fillColor,
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadius = corner,
-                                )
-                                drawRoundRect(
-                                    color = borderColor,
-                                    topLeft = Offset(left, top),
-                                    size = Size(bubbleW, bubbleH),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = bubbleBorderWidth),
-                                )
-                            }
-                        }
-                    }
-
-                    val minPointerCenter = left + bubbleEdgeInsetPx + pointerWidthPx * 0.5f
-                    val maxPointerCenter = (left + bubbleW - bubbleEdgeInsetPx - pointerWidthPx * 0.5f)
-                        .coerceAtLeast(minPointerCenter)
-                    val pointerCenterX = label.screenX.coerceIn(minPointerCenter, maxPointerCenter)
-                    val pointerBaseY = top + bubbleH - bubbleBorderWidth * 0.5f
-                    val pointerTipY = top + bubbleH + pointerHeightPx
-                    pointerPath.reset()
-                    pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerPath.lineTo(pointerCenterX, pointerTipY)
-                    pointerPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerPath.close()
-                    drawPath(path = pointerPath, color = fillColor)
-
-                    pointerBorderPath.reset()
-                    pointerBorderPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
-                    pointerBorderPath.lineTo(pointerCenterX, pointerTipY)
-                    pointerBorderPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
-                    drawPath(
-                        path = pointerBorderPath,
-                        color = borderColor,
-                        style = Stroke(width = bubbleBorderWidth),
+                    drawSpeechBubblePointer(
+                        pointerPath = pointerPath,
+                        pointerBorderPath = pointerBorderPath,
+                        bubbleLeft = left,
+                        bubbleTop = top,
+                        bubbleWidth = bubbleW,
+                        bubbleHeight = bubbleH,
+                        anchorScreenX = label.screenX,
+                        edgeInsetPx = bubbleEdgeInsetPx,
+                        pointerWidthPx = pointerWidthPx,
+                        pointerHeightPx = pointerHeightPx,
+                        fillColor = fillColor,
+                        borderColor = borderColor,
+                        borderWidthPx = bubbleBorderWidth,
                     )
 
                     drawText(
@@ -633,143 +649,191 @@ fun ProjectedWorldLabelOverlay(
                         ),
                     )
                 } else if (label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE) {
-                    val showName = allowAvatarNames && label.text.isNotEmpty()
-                    val titleLayout = if (showName) {
-                        textMeasurer.measure(
-                            text = AnnotatedString(label.text),
-                            style = nameplateTitleStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        )
-                    } else {
-                        null
+                    val labelAlpha = label.alpha.coerceIn(0f, 1f)
+                    if (labelAlpha <= 0.01f) continue
+                    val severity = if (complexityXRayEnabled) label.complexitySeverity else null
+                    val arcColors = severity?.let { xraySeverityColors[it] }
+                    val measured = measureAvatarNameplateLayout(
+                        label = label,
+                        allowAvatarNames = allowAvatarNames,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        hasArcColors = arcColors != null,
+                        textMeasurer = textMeasurer,
+                        groupTitleStyle = nameplateSubStyle,
+                        nameplateTitleStyle = nameplateTitleStyle,
+                        nameplateSubStyle = nameplateSubStyle,
+                        arcBadgeTextStyle = arcBadgeTextStyle,
+                        nameplateDistanceTypingFormat = nameplateDistanceTypingFormat,
+                        arcPillFormat = arcPillFormat,
+                        arcPillJellyDollFormat = arcPillJellyDollFormat,
+                        maxTextWidthPx = maxTextWidthPx,
+                        lineGap = lineGap,
+                        arcGap = arcGap,
+                        arcPadH = arcPadH,
+                        arcPadV = arcPadV,
+                    )
+                    if (measured.contentW <= 0f || measured.contentH <= 0f) continue
+                    val groupTitleLayout = measured.groupTitleLayout
+                    val titleLayout = measured.titleLayout
+                    val subLayout = measured.subLayout
+                    val arcLayout = measured.arcLayout
+                    val arcBadgeW = measured.arcBadgeW
+                    val arcBadgeH = measured.arcBadgeH
+
+                    val pillW = measured.contentW + padH * 2f
+                    val pillH = measured.contentH + padV * 2f
+                    val left = (label.screenX - pillW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+                    val top = (label.screenY - pillH)
+                        .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                    val accent = resolveAvatarNameplateAccentColors(
+                        accentKind = label.nameplateAccentKind,
+                        accentColorArgb = label.nameplateAccentColorArgb,
+                        defaultTextColor = nameplateTextColor,
+                        defaultBorderColor = pillBorderColor,
+                        colorScheme = cs,
+                        pillFill = nameplateFill,
+                        aeroHighlight = aeroHighlightOrNull,
+                        frostedEnvelope = frameStyle.nameplateEnvelope,
+                    )
+                    val activeBorderColor = (arcColors?.badgeBorderColor ?: accent.borderColor).let {
+                        it.copy(alpha = it.alpha * labelAlpha)
                     }
-                    val distText = label.secondaryText
-                    val subLayout = if (!distText.isNullOrEmpty()) {
+                    val activeBorderWidth = if (arcColors != null) maxOf(xrayBorderWidth, labelBorderWidth) else labelBorderWidth
+                    val activeFillColor = nameplateFill.copy(alpha = nameplateFill.alpha * labelAlpha)
+
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+                        fillColor = activeFillColor,
+                        borderColor = activeBorderColor,
+                        borderWidthPx = activeBorderWidth,
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                    )
+                    var cursorY = top + padV
+                    if (groupTitleLayout != null) {
+                        drawText(
+                            textLayoutResult = groupTitleLayout,
+                            color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
+                            topLeft = Offset(
+                                x = left + (pillW - groupTitleLayout.size.width) * 0.5f,
+                                y = cursorY,
+                            ),
+                        )
+                        cursorY += groupTitleLayout.size.height.toFloat()
+                    }
+                    if (titleLayout != null) {
+                        if (groupTitleLayout != null) cursorY += lineGap
+                        drawText(
+                            textLayoutResult = titleLayout,
+                            color = accent.nameTextColor.copy(alpha = accent.nameTextColor.alpha * labelAlpha),
+                            topLeft = Offset(
+                                x = left + (pillW - titleLayout.size.width) * 0.5f,
+                                y = cursorY,
+                            ),
+                        )
+                        cursorY += titleLayout.size.height.toFloat()
+                    }
+                    if (subLayout != null) {
+                        if (groupTitleLayout != null || titleLayout != null) cursorY += lineGap
+                        drawText(
+                            textLayoutResult = subLayout,
+                            color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
+                            topLeft = Offset(
+                                x = left + (pillW - subLayout.size.width) * 0.5f,
+                                y = cursorY,
+                            ),
+                        )
+                        cursorY += subLayout.size.height.toFloat()
+                    }
+                    if (arcLayout != null && arcColors != null) {
+                        if (groupTitleLayout != null || titleLayout != null || subLayout != null) cursorY += arcGap
+                        val badgeLeft = left + (pillW - arcBadgeW) * 0.5f
+                        drawProjectedLabelFrame(
+                            frameStyle = frameStyle,
+                            framePath = framePath,
+                            left = badgeLeft,
+                            top = cursorY,
+                            width = arcBadgeW,
+                            height = arcBadgeH,
+                            chamferCutPx = chamferCutPx,
+                            cornerRadiusPx = arcBadgeH * 0.5f,
+                            fillColor = arcColors.badgeContainerColor,
+                            borderColor = arcColors.badgeBorderColor,
+                            borderWidthPx = borderWidth,
+                            useAeroGloss = false,
+                            useFrostedGlass = false,
+                            glassEnabled = glassEnabled,
+                        )
+                        drawText(
+                            textLayoutResult = arcLayout,
+                            color = arcColors.badgeTextColor,
+                            topLeft = Offset(
+                                x = badgeLeft + arcPadH,
+                                y = cursorY + arcPadV,
+                            ),
+                        )
+                    }
+                } else if (label.kind == ProjectedWorldLabelKind.OBJECT_BUDGET) {
+                    if (!objectBudgetXRayEnabled) continue
+                    val severity = label.budgetSeverity ?: ParcelBudgetSeverity.LOW
+                    val metricText = label.budgetMetricLabel ?: label.secondaryText ?: continue
+                    val badgeText = budgetOverlayStrings.formatBadgeText(metricText, severity)
+                    val titleLayout = budgetOverlayStrings.resolveTitle(label.text).takeIf { it.isNotEmpty() }?.let { titleText ->
                         textMeasurer.measure(
-                            text = AnnotatedString(distText),
+                            text = AnnotatedString(titleText),
                             style = nameplateSubStyle,
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             constraints = Constraints(maxWidth = maxTextWidthPx),
                         )
-                    } else {
-                        null
                     }
-                    val severity = if (complexityXRayEnabled) label.complexitySeverity else null
-                    val arcColors = severity?.let { xraySeverityColors[it] }
-                    val labelArcScore = label.arcScore
-                    val arcLayout = if (complexityXRayEnabled && labelArcScore != null && arcColors != null) {
-                        val compact = formatCompactArcScore(labelArcScore)
-                        val arcText = if (label.isJellyDoll) {
-                            arcPillJellyDollFormat.format(compact)
-                        } else {
-                            arcPillFormat.format(compact)
-                        }
-                        textMeasurer.measure(
-                            text = AnnotatedString(arcText),
-                            style = arcBadgeTextStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = (maxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
-                        )
-                    } else {
-                        null
-                    }
-                    val arcBadgeW = arcLayout?.let { it.size.width.toFloat() + arcPadH * 2f } ?: 0f
-                    val arcBadgeH = arcLayout?.let { it.size.height.toFloat() + arcPadV * 2f } ?: 0f
-
-                    val contentW = maxOf(
-                        titleLayout?.size?.width?.toFloat() ?: 0f,
-                        subLayout?.size?.width?.toFloat() ?: 0f,
-                        arcBadgeW,
+                    val badgeLayout = textMeasurer.measure(
+                        text = AnnotatedString(badgeText),
+                        style = arcBadgeTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = (maxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
                     )
-                    var contentH = 0f
-                    if (titleLayout != null) {
-                        contentH += titleLayout.size.height.toFloat()
-                    }
-                    if (subLayout != null) {
-                        if (contentH > 0f) contentH += lineGap
-                        contentH += subLayout.size.height.toFloat()
-                    }
-                    if (arcLayout != null) {
-                        if (contentH > 0f) contentH += arcGap
-                        contentH += arcBadgeH
-                    }
-                    if (contentW <= 0f || contentH <= 0f) continue
-
+                    val badgeW = badgeLayout.size.width.toFloat() + arcPadH * 2f
+                    val badgeH = badgeLayout.size.height.toFloat() + arcPadV * 2f
+                    val contentW = maxOf(titleLayout?.size?.width?.toFloat() ?: 0f, badgeW)
+                    val contentH = (titleLayout?.size?.height?.toFloat()?.plus(arcGap) ?: 0f) + badgeH
                     val pillW = contentW + padH * 2f
                     val pillH = contentH + padV * 2f
                     val left = (label.screenX - pillW * 0.5f)
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val topLeft = Offset(left, top)
-                    val pillSize = Size(pillW, pillH)
-                    val activeBorderColor = arcColors?.badgeBorderColor ?: pillBorderColor
-                    val activeBorderWidth = if (arcColors != null) maxOf(xrayBorderWidth, labelBorderWidth) else labelBorderWidth
-
-                    when (frameStyle.cornerStyle) {
-                        HudOverlayCornerStyle.CHAMFER -> {
-                            buildChamferedRectPath(
-                                path = framePath,
-                                left = left,
-                                top = top,
-                                width = pillW,
-                                height = pillH,
-                                cutPx = chamferCutPx,
-                            )
-                            drawPath(path = framePath, color = nameplateFill)
-                            drawPath(
-                                path = framePath,
-                                color = activeBorderColor,
-                                style = Stroke(width = activeBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.SHARP -> {
-                            drawRect(color = nameplateFill, topLeft = topLeft, size = pillSize)
-                            drawRect(
-                                color = activeBorderColor,
-                                topLeft = topLeft,
-                                size = pillSize,
-                                style = Stroke(width = activeBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.ROUNDED -> {
-                            val cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx)
-                            if (frameStyle.useAeroGloss) {
-                                drawFrutigerAeroCanvasGloss(
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadiusPx = cornerRadiusPx,
-                                    base = nameplateFill,
-                                    accent = frameStyle.aeroAccent,
-                                    highlight = frameStyle.aeroHighlight,
-                                    glassEnabled = glassEnabled,
-                                    borderColor = activeBorderColor,
-                                    borderWidthPx = activeBorderWidth,
-                                )
-                            } else {
-                                val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-                                drawRoundRect(
-                                    color = nameplateFill,
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadius = corner,
-                                )
-                                drawRoundRect(
-                                    color = activeBorderColor,
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadius = corner,
-                                    style = Stroke(width = activeBorderWidth),
-                                )
-                            }
-                        }
-                    }
+                    val budgetColors = budgetSeverityColors[severity]
+                    val severityColor = budgetColors?.borderColor ?: Color(severity.badgeArgb)
+                    val badgeContainer = budgetColors?.containerColor ?: severityColor.copy(alpha = 0.28f)
+                    val badgeTextColor = budgetColors?.textColor ?: nameplateTextColor
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+                        fillColor = nameplateFill,
+                        borderColor = severityColor,
+                        borderWidthPx = maxOf(xrayBorderWidth, labelBorderWidth),
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        glassEnabled = glassEnabled,
+                    )
                     var cursorY = top + padV
                     if (titleLayout != null) {
                         drawText(
@@ -780,83 +844,33 @@ fun ProjectedWorldLabelOverlay(
                                 y = cursorY,
                             ),
                         )
-                        cursorY += titleLayout.size.height.toFloat()
+                        cursorY += titleLayout.size.height.toFloat() + arcGap
                     }
-                    if (subLayout != null) {
-                        if (titleLayout != null) cursorY += lineGap
-                        drawText(
-                            textLayoutResult = subLayout,
-                            color = nameplateDistanceColor,
-                            topLeft = Offset(
-                                x = left + (pillW - subLayout.size.width) * 0.5f,
-                                y = cursorY,
-                            ),
-                        )
-                        cursorY += subLayout.size.height.toFloat()
-                    }
-                    if (arcLayout != null && arcColors != null) {
-                        if (titleLayout != null || subLayout != null) cursorY += arcGap
-                        val badgeLeft = left + (pillW - arcBadgeW) * 0.5f
-                        val badgeTopLeft = Offset(badgeLeft, cursorY)
-                        val badgeSize = Size(arcBadgeW, arcBadgeH)
-                        when (frameStyle.cornerStyle) {
-                            HudOverlayCornerStyle.CHAMFER -> {
-                                buildChamferedRectPath(
-                                    path = framePath,
-                                    left = badgeLeft,
-                                    top = cursorY,
-                                    width = arcBadgeW,
-                                    height = arcBadgeH,
-                                    cutPx = chamferCutPx,
-                                )
-                                drawPath(path = framePath, color = arcColors.badgeContainerColor)
-                                drawPath(
-                                    path = framePath,
-                                    color = arcColors.badgeBorderColor,
-                                    style = Stroke(width = borderWidth),
-                                )
-                            }
-
-                            HudOverlayCornerStyle.SHARP -> {
-                                drawRect(
-                                    color = arcColors.badgeContainerColor,
-                                    topLeft = badgeTopLeft,
-                                    size = badgeSize,
-                                )
-                                drawRect(
-                                    color = arcColors.badgeBorderColor,
-                                    topLeft = badgeTopLeft,
-                                    size = badgeSize,
-                                    style = Stroke(width = borderWidth),
-                                )
-                            }
-
-                            HudOverlayCornerStyle.ROUNDED -> {
-                                val badgeCorner = CornerRadius(arcBadgeH * 0.5f, arcBadgeH * 0.5f)
-                                drawRoundRect(
-                                    color = arcColors.badgeContainerColor,
-                                    topLeft = badgeTopLeft,
-                                    size = badgeSize,
-                                    cornerRadius = badgeCorner,
-                                )
-                                drawRoundRect(
-                                    color = arcColors.badgeBorderColor,
-                                    topLeft = badgeTopLeft,
-                                    size = badgeSize,
-                                    cornerRadius = badgeCorner,
-                                    style = Stroke(width = borderWidth),
-                                )
-                            }
-                        }
-                        drawText(
-                            textLayoutResult = arcLayout,
-                            color = arcColors.badgeTextColor,
-                            topLeft = Offset(
-                                x = badgeLeft + arcPadH,
-                                y = cursorY + arcPadV,
-                            ),
-                        )
-                    }
+                    val badgeLeft = left + (pillW - badgeW) * 0.5f
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = badgeLeft,
+                        top = cursorY,
+                        width = badgeW,
+                        height = badgeH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = badgeH * 0.5f,
+                        fillColor = badgeContainer,
+                        borderColor = severityColor,
+                        borderWidthPx = borderWidth,
+                        useAeroGloss = false,
+                        useFrostedGlass = false,
+                        glassEnabled = glassEnabled,
+                    )
+                    drawText(
+                        textLayoutResult = badgeLayout,
+                        color = badgeTextColor,
+                        topLeft = Offset(
+                            x = badgeLeft + arcPadH,
+                            y = cursorY + arcPadV,
+                        ),
+                    )
                 } else {
                     val alphaByte = (label.textColorArgb ushr 24) and 0xFF
                     if (alphaByte == 0) continue
@@ -874,72 +888,28 @@ fun ProjectedWorldLabelOverlay(
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val topLeft = Offset(left, top)
-                    val pillSize = Size(pillW, pillH)
-                    when (frameStyle.cornerStyle) {
-                        HudOverlayCornerStyle.CHAMFER -> {
-                            buildChamferedRectPath(
-                                path = framePath,
-                                left = left,
-                                top = top,
-                                width = pillW,
-                                height = pillH,
-                                cutPx = chamferCutPx,
-                            )
-                            drawPath(path = framePath, color = hoverFill)
-                            drawPath(
-                                path = framePath,
-                                color = pillBorderColor,
-                                style = Stroke(width = labelBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.SHARP -> {
-                            drawRect(color = hoverFill, topLeft = topLeft, size = pillSize)
-                            drawRect(
-                                color = pillBorderColor,
-                                topLeft = topLeft,
-                                size = pillSize,
-                                style = Stroke(width = labelBorderWidth),
-                            )
-                        }
-
-                        HudOverlayCornerStyle.ROUNDED -> {
-                            val radius = if (hoverLayout.lineCount <= 2) {
-                                minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
-                            } else {
-                                minOf(pillH * 0.5f, maxHoverCornerPx)
-                            }
-                            if (frameStyle.useAeroGloss) {
-                                drawFrutigerAeroCanvasGloss(
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadiusPx = radius,
-                                    base = hoverFill,
-                                    accent = frameStyle.aeroAccent,
-                                    highlight = frameStyle.aeroHighlight,
-                                    glassEnabled = glassEnabled,
-                                    borderColor = pillBorderColor,
-                                    borderWidthPx = labelBorderWidth,
-                                )
-                            } else {
-                                val corner = CornerRadius(radius, radius)
-                                drawRoundRect(
-                                    color = hoverFill,
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadius = corner,
-                                )
-                                drawRoundRect(
-                                    color = pillBorderColor,
-                                    topLeft = topLeft,
-                                    size = pillSize,
-                                    cornerRadius = corner,
-                                    style = Stroke(width = labelBorderWidth),
-                                )
-                            }
-                        }
+                    val hoverCornerRadiusPx = if (hoverLayout.lineCount <= 2) {
+                        minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
+                    } else {
+                        minOf(pillH * 0.5f, maxHoverCornerPx)
                     }
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = hoverCornerRadiusPx,
+                        fillColor = hoverFill,
+                        borderColor = pillBorderColor,
+                        borderWidthPx = labelBorderWidth,
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                    )
                     drawText(
                         textLayoutResult = hoverLayout,
                         color = textColor,
@@ -953,50 +923,394 @@ fun ProjectedWorldLabelOverlay(
         }
     }
 
-    if (!complexityXRayEnabled || onSelectXRayAvatar == null) {
+    val hasInteractiveXRay = complexityXRayEnabled && onSelectXRayAvatar != null
+    val hasInteractiveBudgetBadges = objectBudgetXRayEnabled && onSelectBudgetObject != null
+    val hasInteractiveSpatialPins = showSpatialPins && onSelectSpatialPin != null
+    val interactiveTargets by remember(
+        labelsState,
+        hasInteractiveXRay,
+        hasInteractiveBudgetBadges,
+        hasInteractiveSpatialPins,
+        allowAvatarNames,
+    ) {
+        derivedStateOf {
+            if (!hasInteractiveXRay && !hasInteractiveBudgetBadges && !hasInteractiveSpatialPins) {
+                emptyList()
+            } else {
+                buildInteractiveOverlayTargets(
+                    labels = labelsState.value,
+                    hasInteractiveXRay = hasInteractiveXRay,
+                    hasInteractiveBudgetBadges = hasInteractiveBudgetBadges,
+                    hasInteractiveSpatialPins = hasInteractiveSpatialPins,
+                    allowAvatarNames = allowAvatarNames,
+                )
+            }
+        }
+    }
+
+    if (interactiveTargets.isEmpty()) {
         canvasComposable(modifier)
     } else {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            if (compositionMetrics != null) {
+                compositionMetrics.hitTargetScopeCompositions++
+            }
             canvasComposable(Modifier)
-            val labels = labelsState.value
             val maxWidthPx = with(density) { maxWidth.toPx() }
             val maxHeightPx = with(density) { maxHeight.toPx() }
             val touchSizePx = with(density) { 48.dp.toPx() }
             val halfTouchPx = touchSizePx * 0.5f
             val edgeInsetPx = with(density) { 8.dp.toPx() }
+            val stemHeightPx = with(density) { 16.dp.toPx() }
             val minLeft = safeLeftPx + edgeInsetPx
             val maxLeft = (maxWidthPx - safeRightPx - edgeInsetPx - touchSizePx).coerceAtLeast(minLeft)
             val minTop = safeTopPx + edgeInsetPx
             val maxTop = (maxHeightPx - safeBottomPx - edgeInsetPx - touchSizePx).coerceAtLeast(minTop)
 
-            for (label in labels) {
-                if (label.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
-                val score = label.arcScore ?: continue
-                val compactScore = formatCompactArcScore(score)
-                val badgeCd = when {
-                    allowAvatarNames && label.text.isNotEmpty() && label.isJellyDoll ->
-                        stringResource(R.string.world_xray_badge_arc_jellydoll_cd, label.text, compactScore)
+            for (target in interactiveTargets) {
+                key(target.stableKey) {
+                    when (target) {
+                        is InteractiveOverlayTarget.XRayAvatar -> {
+                            val badgeCd = when {
+                                target.displayName.isNotEmpty() && target.isJellyDoll ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_jellydoll_cd,
+                                        target.displayName,
+                                        target.compactArcScore,
+                                    )
 
-                    allowAvatarNames && label.text.isNotEmpty() ->
-                        stringResource(R.string.world_xray_badge_arc_cd, label.text, compactScore)
+                                target.displayName.isNotEmpty() ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_cd,
+                                        target.displayName,
+                                        target.compactArcScore,
+                                    )
 
-                    label.isJellyDoll ->
-                        stringResource(R.string.world_xray_badge_arc_anon_jellydoll_cd, compactScore)
+                                target.isJellyDoll ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_anon_jellydoll_cd,
+                                        target.compactArcScore,
+                                    )
 
-                    else ->
-                        stringResource(R.string.world_xray_badge_arc_anon_cd, compactScore)
+                                else ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_anon_cd,
+                                        target.compactArcScore,
+                                    )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val label = findProjectedLabelForTarget(labelsState.value, target)
+                                        if (label == null) {
+                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                        } else {
+                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                            val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                        }
+                                    }
+                                    .size(48.dp)
+                                    .semantics { contentDescription = badgeCd }
+                                    .audioClickable(role = Role.Button) {
+                                        findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
+                                            onSelectXRayAvatar?.invoke(currentLabel)
+                                        }
+                                    }
+                                    .testTag(target.testTag),
+                            )
+                        }
+
+                        is InteractiveOverlayTarget.ObjectBudget -> {
+                            val displayName = target.displayName.ifBlank { budgetOverlayStrings.unnamedObjectLabel }
+                            val budgetCd = stringResource(
+                                R.string.world_parcel_budget_badge_cd,
+                                displayName,
+                                target.metricText,
+                                stringResource(target.severity.labelRes()),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val label = findProjectedLabelForTarget(labelsState.value, target)
+                                        if (label == null) {
+                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                        } else {
+                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                            val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                        }
+                                    }
+                                    .size(48.dp)
+                                    .semantics { contentDescription = budgetCd }
+                                    .audioClickable(role = Role.Button) {
+                                        findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
+                                            onSelectBudgetObject?.invoke(currentLabel)
+                                        }
+                                    }
+                                    .testTag(target.testTag),
+                            )
+                        }
+
+                        is InteractiveOverlayTarget.SpatialPin -> {
+                            val categoryName = spatialPinCategoryLabel(target.category)
+                            val pinCd = stringResource(
+                                R.string.spatial_pin_badge_cd,
+                                target.title,
+                                categoryName,
+                                target.distanceText,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val label = findProjectedLabelForTarget(labelsState.value, target)
+                                        if (label == null) {
+                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                        } else {
+                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                            val targetY = (label.screenY - stemHeightPx - touchSizePx * 0.75f)
+                                                .coerceIn(minTop, maxTop)
+                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                        }
+                                    }
+                                    .size(48.dp)
+                                    .semantics { contentDescription = pinCd }
+                                    .audioClickable(role = Role.Button) {
+                                        onSelectSpatialPin?.invoke(target.pinId)
+                                    }
+                                    .testTag(target.testTag),
+                            )
+                        }
+                    }
                 }
-                val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
-                        .size(48.dp)
-                        .semantics { contentDescription = badgeCd }
-                        .audioClickable(role = Role.Button) { onSelectXRayAvatar(label) }
-                        .testTag("world_xray_arc_badge_${label.avatarFullId ?: label.localId}"),
-                )
             }
+        }
+    }
+}
+
+private sealed interface InteractiveOverlayTarget {
+    val stableKey: String
+    val testTag: String
+
+    data class XRayAvatar(
+        val avatarFullId: UUID?,
+        val localId: Long,
+        val displayName: String,
+        val compactArcScore: String,
+        val isJellyDoll: Boolean,
+    ) : InteractiveOverlayTarget {
+        override val stableKey: String = "xray:${avatarFullId ?: localId}"
+        override val testTag: String = "world_xray_arc_badge_${avatarFullId ?: localId}"
+    }
+
+    data class ObjectBudget(
+        val localId: Long,
+        val displayName: String,
+        val metricText: String,
+        val severity: ParcelBudgetSeverity,
+    ) : InteractiveOverlayTarget {
+        override val stableKey: String = "budget:$localId"
+        override val testTag: String = "world_budget_badge_$localId"
+    }
+
+    data class SpatialPin(
+        val pinId: UUID,
+        val title: String,
+        val category: SpatialPinCategory,
+        val distanceText: String,
+    ) : InteractiveOverlayTarget {
+        override val stableKey: String = "pin:$pinId"
+        override val testTag: String = "world_spatial_pin_badge_$pinId"
+    }
+}
+
+private fun buildInteractiveOverlayTargets(
+    labels: List<ProjectedWorldLabel>,
+    hasInteractiveXRay: Boolean,
+    hasInteractiveBudgetBadges: Boolean,
+    hasInteractiveSpatialPins: Boolean,
+    allowAvatarNames: Boolean,
+): List<InteractiveOverlayTarget> {
+    if (labels.isEmpty()) return emptyList()
+    val targets = ArrayList<InteractiveOverlayTarget>()
+    if (hasInteractiveXRay) {
+        for (label in labels) {
+            if (label.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
+            val score = label.arcScore ?: continue
+            targets.add(
+                InteractiveOverlayTarget.XRayAvatar(
+                    avatarFullId = label.avatarFullId,
+                    localId = label.localId,
+                    displayName = if (allowAvatarNames) label.text else "",
+                    compactArcScore = formatCompactArcScore(score),
+                    isJellyDoll = label.isJellyDoll,
+                ),
+            )
+        }
+    }
+    if (hasInteractiveBudgetBadges) {
+        for (label in labels) {
+            if (label.kind != ProjectedWorldLabelKind.OBJECT_BUDGET) continue
+            val metricText = label.budgetMetricLabel ?: label.secondaryText ?: continue
+            targets.add(
+                InteractiveOverlayTarget.ObjectBudget(
+                    localId = label.localId,
+                    displayName = label.text,
+                    metricText = metricText,
+                    severity = label.budgetSeverity ?: ParcelBudgetSeverity.LOW,
+                ),
+            )
+        }
+    }
+    if (hasInteractiveSpatialPins) {
+        for (label in labels) {
+            if (label.kind != ProjectedWorldLabelKind.SPATIAL_PIN) continue
+            val pinId = label.pinId ?: continue
+            targets.add(
+                InteractiveOverlayTarget.SpatialPin(
+                    pinId = pinId,
+                    title = label.text,
+                    category = label.pinCategory ?: SpatialPinCategory.GENERAL,
+                    distanceText = label.secondaryText.orEmpty(),
+                ),
+            )
+        }
+    }
+    return targets
+}
+
+private fun findProjectedLabelForTarget(
+    labels: List<ProjectedWorldLabel>,
+    target: InteractiveOverlayTarget,
+): ProjectedWorldLabel? = when (target) {
+    is InteractiveOverlayTarget.XRayAvatar -> labels.firstOrNull { label ->
+        label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE &&
+            label.arcScore != null &&
+            label.avatarFullId == target.avatarFullId &&
+            label.localId == target.localId
+    }
+
+    is InteractiveOverlayTarget.ObjectBudget -> labels.firstOrNull { label ->
+        label.kind == ProjectedWorldLabelKind.OBJECT_BUDGET &&
+            label.localId == target.localId
+    }
+
+    is InteractiveOverlayTarget.SpatialPin -> labels.firstOrNull { label ->
+        label.kind == ProjectedWorldLabelKind.SPATIAL_PIN &&
+            label.pinId == target.pinId
+    }
+}
+
+@Composable
+internal fun spatialPinCategoryLabel(category: SpatialPinCategory): String = when (category) {
+    SpatialPinCategory.PHOTO_SPOT -> stringResource(R.string.spatial_pin_category_photo)
+    SpatialPinCategory.BUILD_NOTE -> stringResource(R.string.spatial_pin_category_build)
+    SpatialPinCategory.LANDMARK -> stringResource(R.string.spatial_pin_category_explore)
+    SpatialPinCategory.GENERAL -> stringResource(R.string.spatial_pin_category_note)
+}
+
+internal fun formatAvatarNameplateSubtitle(
+    secondaryText: String?,
+    isTyping: Boolean,
+    distanceTypingFormat: String,
+): String? {
+    val distText = secondaryText?.takeIf { it.isNotEmpty() } ?: return null
+    return if (isTyping) distanceTypingFormat.format(distText) else distText
+}
+
+private fun DrawScope.drawGlyphRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
+}
+
+private fun DrawScope.drawSpatialPinCategoryGlyph(
+    category: SpatialPinCategory,
+    topLeft: Offset,
+    sizePx: Float,
+    color: Color,
+) {
+    val cx = topLeft.x + sizePx * 0.5f
+    val cy = topLeft.y + sizePx * 0.5f
+    val stroke = Stroke(width = (sizePx * 0.12f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
+    when (category) {
+        SpatialPinCategory.PHOTO_SPOT -> {
+            drawGlyphRoundRect(
+                color = color,
+                topLeft = Offset(topLeft.x + sizePx * 0.1f, topLeft.y + sizePx * 0.24f),
+                size = Size(sizePx * 0.8f, sizePx * 0.58f),
+                cornerRadius = CornerRadius(sizePx * 0.14f, sizePx * 0.14f),
+                style = stroke,
+            )
+            drawCircle(
+                color = color,
+                radius = sizePx * 0.16f,
+                center = Offset(cx, cy + sizePx * 0.04f),
+                style = stroke,
+            )
+        }
+
+        SpatialPinCategory.BUILD_NOTE -> {
+            drawLine(
+                color = color,
+                start = Offset(topLeft.x + sizePx * 0.2f, topLeft.y + sizePx * 0.8f),
+                end = Offset(topLeft.x + sizePx * 0.8f, topLeft.y + sizePx * 0.2f),
+                strokeWidth = stroke.width * 1.2f,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = color,
+                radius = sizePx * 0.18f,
+                center = Offset(topLeft.x + sizePx * 0.72f, topLeft.y + sizePx * 0.28f),
+                style = stroke,
+            )
+        }
+
+        SpatialPinCategory.LANDMARK -> {
+            drawCircle(
+                color = color,
+                radius = sizePx * 0.38f,
+                center = Offset(cx, cy),
+                style = stroke,
+            )
+            drawLine(
+                color = color,
+                start = Offset(cx - sizePx * 0.16f, cy + sizePx * 0.16f),
+                end = Offset(cx + sizePx * 0.18f, cy - sizePx * 0.18f),
+                strokeWidth = stroke.width * 1.2f,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        SpatialPinCategory.GENERAL -> {
+            drawGlyphRoundRect(
+                color = color,
+                topLeft = Offset(topLeft.x + sizePx * 0.18f, topLeft.y + sizePx * 0.14f),
+                size = Size(sizePx * 0.64f, sizePx * 0.72f),
+                cornerRadius = CornerRadius(sizePx * 0.12f, sizePx * 0.12f),
+                style = stroke,
+            )
+            drawLine(
+                color = color,
+                start = Offset(topLeft.x + sizePx * 0.32f, topLeft.y + sizePx * 0.42f),
+                end = Offset(topLeft.x + sizePx * 0.68f, topLeft.y + sizePx * 0.42f),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color,
+                start = Offset(topLeft.x + sizePx * 0.32f, topLeft.y + sizePx * 0.62f),
+                end = Offset(topLeft.x + sizePx * 0.58f, topLeft.y + sizePx * 0.62f),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }
@@ -1019,6 +1333,15 @@ internal data class ProjectedWorldLabelFrameStyle(
     val useAeroGloss: Boolean = false,
     val aeroAccent: Color = Color.Unspecified,
     val aeroHighlight: Color = Color.Unspecified,
+    val useFrostedGlass: Boolean = false,
+    val frostedHighlight: Color = Color.Unspecified,
+    val frostedIsLight: Boolean = false,
+    val useAquaPorcelain: Boolean = false,
+    val aquaHighlight: Color = Color.Unspecified,
+    val aquaShadow: Color = Color.Unspecified,
+    val aquaIsLight: Boolean = false,
+    val nameplateEnvelope: List<Color> = emptyList(),
+    val hoverEnvelope: List<Color> = emptyList(),
 )
 
 internal fun resolveProjectedWorldLabelFrameStyle(
@@ -1027,96 +1350,500 @@ internal fun resolveProjectedWorldLabelFrameStyle(
     colorScheme: ColorScheme,
     extraColors: LinkpointColors,
     glassEnabled: Boolean = true,
-): ProjectedWorldLabelFrameStyle = when {
-    layout.look.card == CardStyle.CHAMFER -> ProjectedWorldLabelFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.CHAMFER,
-        nameplateFill = look.panelSurface.copy(alpha = NAMEPLATE_PILL_ALPHA),
-        hoverFill = look.panelSurface.copy(alpha = HOVER_TEXT_PILL_ALPHA),
-        borderColor = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder,
-        borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
-        chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
-        bubbleCornerDp = 0.dp,
-        nameplateCornerDp = 0.dp,
-        hoverCornerDp = 0.dp,
-    )
+): ProjectedWorldLabelFrameStyle {
+    val effectiveGlassEnabled = glassEnabled && !look.highContrast
+    val nameplateAlpha = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, NAMEPLATE_PILL_ALPHA)
+    val hoverAlpha = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, HOVER_TEXT_PILL_ALPHA)
+    return when {
+        layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
+            val nameplateFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = look.panelSurface,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = NAMEPLATE_PILL_ALPHA,
+            )
+            val hoverFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = look.panelSurface,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = HOVER_TEXT_PILL_ALPHA,
+            )
+            val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+            val borderBackgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                resolveProjectedOverlayBackdropEnvelope(hoverFill)
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.CHAMFER,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = rawBorder,
+                    backgrounds = borderBackgrounds,
+                    minRatio = look.chromeFloor,
+                ),
+                borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
+                chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
+                bubbleCornerDp = 0.dp,
+                nameplateCornerDp = 0.dp,
+                hoverCornerDp = 0.dp,
+            )
+        }
 
-    layout.collapsesToZeroCornerRadius -> ProjectedWorldLabelFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.SHARP,
-        nameplateFill = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
-        hoverFill = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
-        borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        bubbleCornerDp = 0.dp,
-        nameplateCornerDp = 0.dp,
-        hoverCornerDp = 0.dp,
-    )
+        layout.collapsesToZeroCornerRadius -> {
+            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
+            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
+            val borderColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                        resolveProjectedOverlayBackdropEnvelope(hoverFill),
+                    minRatio = look.chromeFloor,
+                ).copy(alpha = borderAlpha)
+            } else {
+                extraColors.trackOutline.copy(alpha = borderAlpha)
+            }
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.SHARP,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = borderColor,
+                borderWidthDp = look.controlBorderWidth,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = 0.dp,
+                nameplateCornerDp = 0.dp,
+                hoverCornerDp = 0.dp,
+            )
+        }
 
-    layout.isSharpCorners -> ProjectedWorldLabelFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        nameplateFill = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
-        hoverFill = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
-        borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        bubbleCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
-        nameplateCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 18.dp),
-        hoverCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 16.dp),
-    )
+        layout.isSharpCorners -> {
+            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
+            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val borderColor = if (look.highContrast) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                        resolveProjectedOverlayBackdropEnvelope(hoverFill),
+                    minRatio = look.chromeFloor,
+                )
+            } else {
+                extraColors.trackOutline.copy(alpha = if (effectiveGlassEnabled) 0.90f else 1f)
+            }
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = borderColor,
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
+                nameplateCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 18.dp),
+                hoverCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 16.dp),
+            )
+        }
 
-    look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
-        val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extraColors)
-        val nameplateBase = resolveFrutigerAeroGlossBase(
-            base = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
-            glassEnabled = glassEnabled,
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
+            val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extraColors)
+            val nameplateBase = resolveFrutigerAeroGlossBase(
+                base = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
+                glassEnabled = effectiveGlassEnabled,
+            )
+            val hoverBase = resolveFrutigerAeroGlossBase(
+                base = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
+                glassEnabled = effectiveGlassEnabled,
+            )
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateBase,
+                hoverFill = hoverBase,
+                borderColor = resolveFrutigerAeroOuterRimColor(nameplateBase, aeroColors.accent),
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = 12.dp,
+                nameplateCornerDp = 18.dp,
+                hoverCornerDp = 16.dp,
+                useAeroGloss = true,
+                aeroAccent = aeroColors.accent,
+                aeroHighlight = aeroColors.highlight,
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED -> {
+            val nameplateTokens = resolveLiquidGlassCanvasTokens(
+                baseTint = colorScheme.surfaceContainer,
+                look = look,
+                colorScheme = colorScheme,
+                extraColors = extraColors,
+                glassEnabled = effectiveGlassEnabled,
+                alpha = NAMEPLATE_PILL_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                rimBorderBaseColor = look.liquidGlassRimBorder,
+            )
+            val hoverTokens = resolveLiquidGlassCanvasTokens(
+                baseTint = colorScheme.surfaceContainer,
+                look = look,
+                colorScheme = colorScheme,
+                extraColors = extraColors,
+                glassEnabled = effectiveGlassEnabled,
+                alpha = HOVER_TEXT_PILL_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                rimBorderBaseColor = look.liquidGlassRimBorder,
+            )
+            val combinedBorder = resolveProjectedOverlayBorderColor(
+                rawBorder = look.liquidGlassRimBorder,
+                backgrounds = nameplateTokens.compositeEnvelope + hoverTokens.compositeEnvelope,
+                minRatio = look.chromeFloor,
+            )
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateTokens.fillTint,
+                hoverFill = hoverTokens.fillTint,
+                borderColor = combinedBorder,
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = 12.dp,
+                nameplateCornerDp = 18.dp,
+                hoverCornerDp = 16.dp,
+                useFrostedGlass = effectiveGlassEnabled,
+                frostedHighlight = nameplateTokens.highlight,
+                frostedIsLight = nameplateTokens.isLight,
+                nameplateEnvelope = nameplateTokens.compositeEnvelope,
+                hoverEnvelope = hoverTokens.compositeEnvelope,
+            )
+        }
+
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+            val porcelainHighlight = if (extraColors.isLight) colorScheme.surfaceContainerLowest else extraColors.specularHighlight
+            val nameplateGel = resolveMacAquaGelStyle(
+                containerColor = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha),
+                primary = colorScheme.primary,
+                scrim = colorScheme.scrim,
+                specularHighlight = extraColors.specularHighlight,
+                foreground = colorScheme.onSurface,
+                alternateForeground = colorScheme.onPrimaryContainer,
+                minContrastRatio = look.textFloor,
+            )
+            val aquaHoverAlpha = if (effectiveGlassEnabled) maxOf(hoverAlpha, NAMEPLATE_PILL_ALPHA) else 1f
+            val hoverGel = resolveMacAquaGelStyle(
+                containerColor = colorScheme.surfaceContainer.copy(alpha = aquaHoverAlpha),
+                primary = colorScheme.primary,
+                scrim = colorScheme.scrim,
+                specularHighlight = extraColors.specularHighlight,
+                foreground = colorScheme.onSurface,
+                alternateForeground = colorScheme.onPrimaryContainer,
+                minContrastRatio = look.textFloor,
+            )
+            val nameplateFill = if (effectiveGlassEnabled) nameplateGel.base else nameplateGel.base.copy(alpha = 1f)
+            val hoverFill = if (effectiveGlassEnabled) hoverGel.base else hoverGel.base.copy(alpha = 1f)
+            val nameplateEnvelope = resolveMacAquaPorcelainEnvelope(
+                fill = nameplateFill,
+                highlight = porcelainHighlight,
+                shadow = colorScheme.scrim,
+                specularPeak = nameplateGel.specularPeakSurface,
+                isLight = extraColors.isLight,
+                glassEnabled = effectiveGlassEnabled,
+            )
+            val hoverEnvelope = resolveMacAquaPorcelainEnvelope(
+                fill = hoverFill,
+                highlight = porcelainHighlight,
+                shadow = colorScheme.scrim,
+                specularPeak = hoverGel.specularPeakSurface,
+                isLight = extraColors.isLight,
+                glassEnabled = effectiveGlassEnabled,
+            )
+            val combinedBorder = resolveProjectedOverlayBorderColor(
+                rawBorder = colorScheme.outline,
+                backgrounds = nameplateEnvelope + hoverEnvelope,
+                minRatio = look.chromeFloor,
+            )
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = combinedBorder,
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = 12.dp,
+                nameplateCornerDp = 18.dp,
+                hoverCornerDp = 16.dp,
+                useAquaPorcelain = true,
+                aquaHighlight = porcelainHighlight,
+                aquaShadow = colorScheme.scrim,
+                aquaIsLight = extraColors.isLight,
+                nameplateEnvelope = nameplateEnvelope,
+                hoverEnvelope = hoverEnvelope,
+            )
+        }
+
+        else -> {
+            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
+            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val borderColor = if (look.highContrast) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    backgrounds = resolveProjectedOverlayBackdropEnvelope(nameplateFill) +
+                        resolveProjectedOverlayBackdropEnvelope(hoverFill),
+                    minRatio = look.chromeFloor,
+                )
+            } else {
+                extraColors.trackOutline.copy(alpha = if (effectiveGlassEnabled) 0.90f else 1f)
+            }
+            ProjectedWorldLabelFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                nameplateFill = nameplateFill,
+                hoverFill = hoverFill,
+                borderColor = borderColor,
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                bubbleCornerDp = 12.dp,
+                nameplateCornerDp = 18.dp,
+                hoverCornerDp = 16.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Pure, JVM-testable resolved fill, border, and text colors for overhead chat bubbles and
+ * 3D voice caption bubbles in [ProjectedWorldLabelOverlay].
+ */
+internal data class ProjectedBubbleChromeColors(
+    val chatBubbleBaseFill: Color,
+    val voiceBubbleBaseFill: Color,
+    val chatBubbleBorderBaseColor: Color,
+    val voiceBubbleLiveBorderColor: Color,
+    val voiceBubbleRecentBorderColor: Color,
+    val chatBubbleTextColor: Color,
+    val voiceBubbleTextColor: Color,
+    val chatBubbleEnvelope: List<Color> = emptyList(),
+    val voiceBubbleEnvelope: List<Color> = emptyList(),
+)
+
+internal fun resolveProjectedBubbleChromeColors(
+    frameStyle: ProjectedWorldLabelFrameStyle,
+    colorScheme: ColorScheme,
+    extraColors: LinkpointColors,
+    look: ResolvedLook,
+    clampedBubbleOpacity: Float,
+    glassEnabled: Boolean = true,
+): ProjectedBubbleChromeColors {
+    val effectiveGlassEnabled = glassEnabled && !look.highContrast
+    val aeroHighlightOrNull = if (frameStyle.useAeroGloss) frameStyle.aeroHighlight else null
+    val voiceOpacity = maxOf(clampedBubbleOpacity, 0.88f)
+    val effectiveChatOpacity = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, clampedBubbleOpacity)
+    val effectiveVoiceOpacity = resolveProjectedOverlaySurfaceAlpha(look, glassEnabled, voiceOpacity)
+    val chatTokens = if (frameStyle.useFrostedGlass && effectiveGlassEnabled) {
+        resolveLiquidGlassCanvasTokens(
+            baseTint = colorScheme.surfaceContainer,
+            look = look,
+            colorScheme = colorScheme,
+            extraColors = extraColors,
+            glassEnabled = true,
+            alpha = clampedBubbleOpacity,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rimBorderBaseColor = look.liquidGlassRimBorder,
         )
-        val hoverBase = resolveFrutigerAeroGlossBase(
-            base = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
-            glassEnabled = glassEnabled,
+    } else {
+        null
+    }
+    val voiceTokens = if (frameStyle.useFrostedGlass && effectiveGlassEnabled) {
+        resolveLiquidGlassCanvasTokens(
+            baseTint = colorScheme.surfaceContainer,
+            look = look,
+            colorScheme = colorScheme,
+            extraColors = extraColors,
+            glassEnabled = true,
+            alpha = voiceOpacity,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rimBorderBaseColor = look.liquidGlassRimBorder,
         )
-        ProjectedWorldLabelFrameStyle(
-            cornerStyle = HudOverlayCornerStyle.ROUNDED,
-            nameplateFill = nameplateBase,
-            hoverFill = hoverBase,
-            borderColor = resolveFrutigerAeroOuterRimColor(nameplateBase, aeroColors.accent),
-            borderWidthDp = 1.dp,
-            chamferCutDp = 0.dp,
-            bubbleCornerDp = 12.dp,
-            nameplateCornerDp = 18.dp,
-            hoverCornerDp = 16.dp,
-            useAeroGloss = true,
-            aeroAccent = aeroColors.accent,
-            aeroHighlight = aeroColors.highlight,
+    } else {
+        null
+    }
+
+    val chatAquaGel = if (frameStyle.useAquaPorcelain) {
+        resolveMacAquaGelStyle(
+            containerColor = colorScheme.surfaceContainer.copy(alpha = effectiveChatOpacity),
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extraColors.specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = look.textFloor,
+        )
+    } else {
+        null
+    }
+    val voiceAquaGel = if (frameStyle.useAquaPorcelain) {
+        resolveMacAquaGelStyle(
+            containerColor = colorScheme.surfaceContainer.copy(alpha = effectiveVoiceOpacity),
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extraColors.specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = look.textFloor,
+        )
+    } else {
+        null
+    }
+
+    val chatBubbleBaseFill = when {
+        chatAquaGel != null -> if (effectiveGlassEnabled) chatAquaGel.base else chatAquaGel.base.copy(alpha = 1f)
+
+        !effectiveGlassEnabled -> colorScheme.surfaceContainer.copy(alpha = 1f)
+
+        frameStyle.useAeroGloss -> resolveFrutigerAeroGlossBase(
+            colorScheme.surfaceContainer.copy(alpha = clampedBubbleOpacity),
+            glassEnabled = true,
+        )
+
+        chatTokens != null -> chatTokens.fillTint
+
+        else -> colorScheme.surfaceContainer.copy(alpha = effectiveChatOpacity)
+    }
+    val voiceBubbleBaseFill = when {
+        voiceAquaGel != null -> if (effectiveGlassEnabled) voiceAquaGel.base else voiceAquaGel.base.copy(alpha = 1f)
+
+        !effectiveGlassEnabled -> colorScheme.surfaceContainer.copy(alpha = 1f)
+
+        frameStyle.useAeroGloss -> resolveFrutigerAeroGlossBase(
+            colorScheme.surfaceContainer.copy(alpha = voiceOpacity),
+            glassEnabled = true,
+        )
+
+        voiceTokens != null -> voiceTokens.fillTint
+
+        else -> colorScheme.surfaceContainer.copy(alpha = effectiveVoiceOpacity)
+    }
+
+    val chatAquaEnvelope = if (chatAquaGel != null) {
+        resolveMacAquaPorcelainEnvelope(
+            fill = chatBubbleBaseFill,
+            highlight = frameStyle.aquaHighlight,
+            shadow = frameStyle.aquaShadow,
+            specularPeak = chatAquaGel.specularPeakSurface,
+            isLight = frameStyle.aquaIsLight,
+            glassEnabled = effectiveGlassEnabled,
+        )
+    } else {
+        emptyList()
+    }
+    val voiceAquaEnvelope = if (voiceAquaGel != null) {
+        resolveMacAquaPorcelainEnvelope(
+            fill = voiceBubbleBaseFill,
+            highlight = frameStyle.aquaHighlight,
+            shadow = frameStyle.aquaShadow,
+            specularPeak = voiceAquaGel.specularPeakSurface,
+            isLight = frameStyle.aquaIsLight,
+            glassEnabled = effectiveGlassEnabled,
+        )
+    } else {
+        emptyList()
+    }
+
+    val chatBubbleBorderBaseColor = when {
+        frameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER -> resolveProjectedOverlayBorderColor(
+            rawBorder = frameStyle.borderColor,
+            fillColor = chatBubbleBaseFill,
+            minRatio = look.chromeFloor,
+        )
+
+        frameStyle.useAeroGloss -> frameStyle.borderColor
+
+        chatTokens != null -> chatTokens.rimBorderColor
+
+        chatAquaEnvelope.isNotEmpty() -> resolveProjectedOverlayBorderColor(
+            rawBorder = colorScheme.outline,
+            backgrounds = chatAquaEnvelope,
+            minRatio = look.chromeFloor,
+        )
+
+        look.highContrast || look.hudOverlaySurfaceAlpha >= 1f -> resolveProjectedOverlayBorderColor(
+            rawBorder = extraColors.trackOutline,
+            fillColor = chatBubbleBaseFill,
+            minRatio = look.chromeFloor,
+        ).copy(alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f)
+
+        else -> extraColors.trackOutline.copy(
+            alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
         )
     }
 
-    else -> ProjectedWorldLabelFrameStyle(
-        cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        nameplateFill = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
-        hoverFill = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
-        borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
-        borderWidthDp = 1.dp,
-        chamferCutDp = 0.dp,
-        bubbleCornerDp = 12.dp,
-        nameplateCornerDp = 18.dp,
-        hoverCornerDp = 16.dp,
+    val resolvedChatEnvelope = when {
+        chatTokens != null -> chatTokens.compositeEnvelope
+        chatAquaEnvelope.isNotEmpty() -> chatAquaEnvelope
+        else -> emptyList()
+    }
+    val resolvedVoiceEnvelope = when {
+        voiceTokens != null -> voiceTokens.compositeEnvelope
+        voiceAquaEnvelope.isNotEmpty() -> voiceAquaEnvelope
+        else -> emptyList()
+    }
+
+    val voiceBorderBackgrounds = resolveProjectedOverlayBackdropEnvelope(
+        fillColor = voiceBubbleBaseFill,
+        aeroHighlight = aeroHighlightOrNull,
+        overrideEnvelope = resolvedVoiceEnvelope,
+    )
+    val voiceBubbleLiveBorderColor = resolveProjectedOverlayBorderColor(
+        rawBorder = colorScheme.primary,
+        backgrounds = voiceBorderBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val voiceBubbleRecentBorderColor = resolveProjectedOverlayBorderColor(
+        rawBorder = when {
+            voiceTokens != null -> look.liquidGlassRimBorder
+            voiceAquaEnvelope.isNotEmpty() -> colorScheme.outline
+            else -> extraColors.trackOutline
+        },
+        backgrounds = voiceBorderBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+
+    val textBase = if (frameStyle.useFrostedGlass && effectiveGlassEnabled) look.liquidGlassForeground else colorScheme.onSurface
+    val chatBubbleTextColor = resolveNameplateTextColor(
+        rawColor = textBase,
+        pillFill = chatBubbleBaseFill,
+        aeroHighlight = aeroHighlightOrNull,
+        frostedEnvelope = resolvedChatEnvelope,
+        minRatio = look.textFloor,
+    )
+    val voiceBubbleTextColor = resolveNameplateTextColor(
+        rawColor = textBase,
+        pillFill = voiceBubbleBaseFill,
+        aeroHighlight = aeroHighlightOrNull,
+        frostedEnvelope = resolvedVoiceEnvelope,
+        minRatio = look.textFloor,
+    )
+    return ProjectedBubbleChromeColors(
+        chatBubbleBaseFill = chatBubbleBaseFill,
+        voiceBubbleBaseFill = voiceBubbleBaseFill,
+        chatBubbleBorderBaseColor = chatBubbleBorderBaseColor,
+        voiceBubbleLiveBorderColor = voiceBubbleLiveBorderColor,
+        voiceBubbleRecentBorderColor = voiceBubbleRecentBorderColor,
+        chatBubbleTextColor = chatBubbleTextColor,
+        voiceBubbleTextColor = voiceBubbleTextColor,
+        chatBubbleEnvelope = resolvedChatEnvelope,
+        voiceBubbleEnvelope = resolvedVoiceEnvelope,
     )
 }
 
 /**
- * Bounded LRU cache mapping raw LSL/HUD hover text ARGB ints to WCAG AA contrast-resolved
- * Compose [Color] values for a fixed [pillFill].
+ * Bounded LRU cache mapping raw LSL/HUD hover text ARGB ints to contrast-resolved
+ * Compose [Color] values for a fixed ([pillFill], [minRatio]) pair.
  *
- * Keyed per `hoverFill` via `remember(hoverFill)` so theme or palette switches immediately start
- * with a fresh cache, while animated `llSetText` scripts cycling through many colors stay bounded
- * to [maxEntries] entries.
+ * Keyed per `(hoverFill, look.textFloor)` via `remember(...)` so theme, palette, or High Contrast
+ * switches immediately start with a fresh cache, while animated `llSetText` scripts cycling
+ * through many colors stay bounded to [maxEntries] entries.
  */
 internal class HoverTextColorCache(
     private val pillFill: Color,
     private val maxEntries: Int = HOVER_TEXT_COLOR_CACHE_MAX_ENTRIES,
     private val aeroHighlight: Color? = null,
+    private val frostedEnvelope: List<Color> = emptyList(),
+    private val minRatio: Double = ColorContrast.WCAG_AA_TEXT,
     private val resolver: (Int, Color) -> Color = { argb, fill ->
-        resolveHoverTextColor(argb, fill, aeroHighlight)
+        resolveHoverTextColor(argb, fill, aeroHighlight, frostedEnvelope, minRatio)
     },
 ) {
     init {
@@ -1145,41 +1872,31 @@ internal class HoverTextColorCache(
 }
 
 /**
- * Resolves an avatar nameplate text color so it achieves at least [ColorContrast.WCAG_AA_TEXT]
- * (4.5:1) contrast against [pillFill] under worst-case pure-black and pure-white 3D scene
- * bleed-through (and peak Frutiger Aero gloss compositing when [aeroHighlight] is non-null).
+ * Resolves an avatar nameplate text color so it achieves at least [minRatio]
+ * (`4.5:1` standard, `7.0:1` High Contrast) contrast against [pillFill] under worst-case
+ * pure-black and pure-white 3D scene bleed-through (plus peak Frutiger Aero gloss compositing
+ * when [aeroHighlight] is non-null, or the full Liquid Glass [frostedEnvelope] when non-empty).
  */
 internal fun resolveNameplateTextColor(
     rawColor: Color,
     pillFill: Color,
     aeroHighlight: Color? = null,
-): Color {
-    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
-    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
-    val bgOverBlack = compositeOverOpaque(pillFill, darkBackdrop)
-    val bgOverWhite = compositeOverOpaque(pillFill, brightBackdrop)
-    if (aeroHighlight == null) {
-        return ColorContrast.ensureMinContrastAgainstBoth(
-            fg = rawColor,
-            bg1 = bgOverBlack,
-            bg2 = bgOverWhite,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val glossedOverBlack = ColorContrast.aeroGlossCompositedSurface(bgOverBlack, aeroHighlight)
-    val glossedOverWhite = ColorContrast.aeroGlossCompositedSurface(bgOverWhite, aeroHighlight)
-    return ColorContrast.ensureMinContrastAgainstAll(
-        fg = rawColor,
-        backgrounds = listOf(bgOverBlack, bgOverWhite, glossedOverBlack, glossedOverWhite),
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
+    frostedEnvelope: List<Color> = emptyList(),
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = resolveProjectedOverlayTextColor(
+    rawColor = rawColor,
+    fillColor = pillFill,
+    minRatio = minRatio,
+    aeroHighlight = aeroHighlight,
+    overrideEnvelope = frostedEnvelope,
+)
 
 /**
- * Resolves an LSL/HUD hover text ARGB color so that it achieves at least
- * [ColorContrast.WCAG_AA_TEXT] (4.5:1) contrast against [pillFill] even under
+ * Resolves an LSL/HUD hover text ARGB color so that it achieves at least [minRatio]
+ * (`4.5:1` standard, `7.0:1` High Contrast) contrast against [pillFill] even under
  * worst-case 3D scene bleed-through (pure black or pure white behind the pill,
- * plus peak Frutiger Aero gloss compositing when [aeroHighlight] is non-null),
+ * plus peak Frutiger Aero gloss compositing when [aeroHighlight] is non-null or
+ * the full Liquid Glass [frostedEnvelope] when non-empty),
  * preserving the original hue and translucency whenever legible.
  *
  * Zero-alpha inputs remain [Color.Transparent] so scripts that hide hover text
@@ -1189,35 +1906,28 @@ internal fun resolveHoverTextColor(
     textColorArgb: Int,
     pillFill: Color,
     aeroHighlight: Color? = null,
+    frostedEnvelope: List<Color> = emptyList(),
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val alphaByte = (textColorArgb ushr 24) and 0xFF
     if (alphaByte == 0) return Color.Transparent
 
     val raw = Color(textColorArgb)
-    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
-    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
-    val bgOverBlack = compositeOverOpaque(pillFill, darkBackdrop)
-    val bgOverWhite = compositeOverOpaque(pillFill, brightBackdrop)
-    val backgrounds = if (aeroHighlight != null) {
-        listOf(
-            bgOverBlack,
-            bgOverWhite,
-            ColorContrast.aeroGlossCompositedSurface(bgOverBlack, aeroHighlight),
-            ColorContrast.aeroGlossCompositedSurface(bgOverWhite, aeroHighlight),
-        )
-    } else {
-        listOf(bgOverBlack, bgOverWhite)
-    }
+    val backgrounds = resolveProjectedOverlayBackdropEnvelope(
+        fillColor = pillFill,
+        aeroHighlight = aeroHighlight,
+        overrideEnvelope = frostedEnvelope,
+    )
 
     val adjustedOpaque = ColorContrast.ensureMinContrastAgainstAll(
         fg = raw,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 
     fun meetsContrastAt(alpha: Float): Boolean = backgrounds.all { bg ->
-        val composited = compositeOverOpaque(adjustedOpaque, bg, alpha)
-        ColorContrast.contrastRatio(composited, bg) >= ColorContrast.WCAG_AA_TEXT
+        val composited = compositeProjectedOverlayOverOpaque(adjustedOpaque, bg, alpha)
+        ColorContrast.contrastRatio(composited, bg) >= minRatio
     }
 
     val rawAlpha = raw.alpha.coerceIn(0f, 1f)
@@ -1236,21 +1946,6 @@ internal fun resolveHoverTextColor(
     }
     val quantizedAlpha = (ceil(hi * 255f) / 255f).coerceIn(rawAlpha, 1f)
     return adjustedOpaque.copy(alpha = quantizedAlpha)
-}
-
-private fun compositeOverOpaque(
-    fg: Color,
-    bg: Color,
-    alpha: Float = fg.alpha,
-): Color {
-    val a = alpha.coerceIn(0f, 1f)
-    val inv = 1f - a
-    return Color(
-        red = fg.red * a + bg.red * inv,
-        green = fg.green * a + bg.green * inv,
-        blue = fg.blue * a + bg.blue * inv,
-        alpha = 1f,
-    )
 }
 
 /**
@@ -1280,6 +1975,167 @@ internal fun computeVoiceBubbleStackedTop(
 }
 
 /**
+ * Draws a projected world label frame matching [frameStyle]'s corner style (`CHAMFER`, `SHARP`,
+ * or `ROUNDED` with optional Frutiger Aero gloss), reusing [framePath] in place with zero
+ * per-frame path allocations.
+ */
+private fun DrawScope.drawProjectedLabelFrame(
+    frameStyle: ProjectedWorldLabelFrameStyle,
+    framePath: Path,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    chamferCutPx: Float,
+    cornerRadiusPx: Float,
+    fillColor: Color,
+    borderColor: Color,
+    borderWidthPx: Float,
+    useAeroGloss: Boolean,
+    useFrostedGlass: Boolean = false,
+    useAquaPorcelain: Boolean = false,
+    glassEnabled: Boolean,
+    aeroBaseColor: Color = fillColor,
+    aeroBorderColor: Color = borderColor,
+    alphaScale: Float = 1f,
+) {
+    when (frameStyle.cornerStyle) {
+        HudOverlayCornerStyle.SHARP -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
+            drawRect(
+                color = borderColor,
+                topLeft = topLeft,
+                size = frameSize,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
+        HudOverlayCornerStyle.CHAMFER -> {
+            buildChamferedRectPath(
+                path = framePath,
+                left = left,
+                top = top,
+                width = width,
+                height = height,
+                cutPx = chamferCutPx,
+            )
+            drawPath(path = framePath, color = fillColor)
+            drawPath(
+                path = framePath,
+                color = borderColor,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
+        HudOverlayCornerStyle.ROUNDED -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            if (!useAeroGloss && !useFrostedGlass && !useAquaPorcelain) {
+                val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                drawRoundRect(
+                    color = fillColor,
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = borderWidthPx),
+                )
+            } else if (useAeroGloss) {
+                drawFrutigerAeroCanvasGloss(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    base = aeroBaseColor,
+                    accent = frameStyle.aeroAccent,
+                    highlight = frameStyle.aeroHighlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = aeroBorderColor,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            } else if (useFrostedGlass) {
+                drawLiquidGlassCanvasFrame(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    fillTint = aeroBaseColor,
+                    highlight = frameStyle.frostedHighlight,
+                    borderColor = aeroBorderColor,
+                    isLight = frameStyle.frostedIsLight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            } else {
+                drawMacAquaPorcelainCanvasFrame(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    fillColor = aeroBaseColor,
+                    highlight = frameStyle.aquaHighlight,
+                    shadow = frameStyle.aquaShadow,
+                    borderColor = aeroBorderColor,
+                    isLight = frameStyle.aquaIsLight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Draws the triangular speech-bubble pointer fill and border beneath a chat or voice caption
+ * bubble, resetting and reusing [pointerPath] and [pointerBorderPath] in place.
+ */
+private fun DrawScope.drawSpeechBubblePointer(
+    pointerPath: Path,
+    pointerBorderPath: Path,
+    bubbleLeft: Float,
+    bubbleTop: Float,
+    bubbleWidth: Float,
+    bubbleHeight: Float,
+    anchorScreenX: Float,
+    edgeInsetPx: Float,
+    pointerWidthPx: Float,
+    pointerHeightPx: Float,
+    fillColor: Color,
+    borderColor: Color,
+    borderWidthPx: Float,
+) {
+    val minPointerCenter = bubbleLeft + edgeInsetPx + pointerWidthPx * 0.5f
+    val maxPointerCenter = (bubbleLeft + bubbleWidth - edgeInsetPx - pointerWidthPx * 0.5f)
+        .coerceAtLeast(minPointerCenter)
+    val pointerCenterX = anchorScreenX.coerceIn(minPointerCenter, maxPointerCenter)
+    val pointerBaseY = bubbleTop + bubbleHeight - borderWidthPx * 0.5f
+    val pointerTipY = bubbleTop + bubbleHeight + pointerHeightPx
+    pointerPath.reset()
+    pointerPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+    pointerPath.lineTo(pointerCenterX, pointerTipY)
+    pointerPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+    pointerPath.close()
+    drawPath(path = pointerPath, color = fillColor)
+
+    pointerBorderPath.reset()
+    pointerBorderPath.moveTo(pointerCenterX - pointerWidthPx * 0.5f, pointerBaseY)
+    pointerBorderPath.lineTo(pointerCenterX, pointerTipY)
+    pointerBorderPath.lineTo(pointerCenterX + pointerWidthPx * 0.5f, pointerBaseY)
+    drawPath(
+        path = pointerBorderPath,
+        color = borderColor,
+        style = Stroke(width = borderWidthPx),
+    )
+}
+
+/**
  * Draws a crisp vector microphone indicator inside a 3D voice caption bubble with zero
  * allocation overhead and full Canvas contrast control.
  */
@@ -1297,7 +2153,7 @@ private fun DrawScope.drawVoiceBubbleMicrophoneGlyph(
     val capsuleH = sizePx * 0.52f
     val capsuleLeft = centerX - capsuleW * 0.5f
     val capsuleTop = topLeft.y + sizePx * 0.06f
-    drawRoundRect(
+    drawGlyphRoundRect(
         color = color,
         topLeft = Offset(capsuleLeft, capsuleTop),
         size = Size(capsuleW, capsuleH),

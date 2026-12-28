@@ -1,0 +1,503 @@
+package app.linkpoint.viewer.ui
+
+import android.view.KeyEvent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1440dp-h900dp-land")
+class DesktopFloaterFocusComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var host: ViewerHost
+
+    @Before
+    fun setUp() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        host = ViewerHost(app)
+        host.updateLayoutViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        host.close()
+    }
+
+    @Test
+    fun resolveViewportHoldsFocusYieldsWhenDesktopFloaterFocused() {
+        assertTrue(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+                desktopFloaterFocused = false,
+            ),
+        )
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+                desktopFloaterFocused = true,
+            ),
+        )
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+                desktopFloaterFocused = true,
+            ),
+        )
+        assertTrue(
+            resolveWorldInputOverlaySuppressed(
+                anyOverlayOpen = true,
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            ),
+        )
+    }
+
+    @Test
+    fun worldInputSuppressesKeyboardGamepadAndGesturesWhenFloaterOrModalFocused() {
+        val input = WorldInputController()
+        input.worldActive = true
+        input.viewportFocused = true
+        input.overlayOpen = false
+        assertFalse(input.textInputFocused)
+
+        var gestureTriggerCount = 0
+        val waveGesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Wave",
+            trigger = "/wave",
+            key = 2, // F2
+            mask = 0,
+        )
+
+        // While viewport holds focus, W drives forward movement and gesture hotkeys trigger.
+        assertTrue(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)))
+        assertTrue("Expected forward movement while viewport focused", input.axes.value.moveForward > 0.5f)
+
+        // Focusing a desktop floater clears viewportFocused and immediately halts held movement.
+        input.viewportFocused = false
+        assertEquals(0f, input.axes.value.moveForward, 0.001f)
+
+        val suppressedKeys = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_C,
+            KeyEvent.KEYCODE_E,
+            KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_R,
+        )
+        for (keyCode in suppressedKeys) {
+            assertFalse(
+                "Key $keyCode must not be intercepted while desktop floater holds focus",
+                input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+            )
+        }
+        assertFalse(
+            "Gesture hotkey must not trigger while desktop floater holds focus",
+            input.tryConsumeGestureHotkey(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F2),
+                activeGestures = listOf(waveGesture),
+                onTriggered = { gestureTriggerCount++ },
+            ),
+        )
+        assertEquals(0, gestureTriggerCount)
+        assertFalse(
+            "Gamepad sticks must not move avatar while desktop floater holds focus",
+            input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0.8f, rawRightY = 0f),
+        )
+        assertEquals(0f, input.axes.value.moveForward, 0.001f)
+        assertEquals(0f, input.axes.value.turnYaw, 0.001f)
+
+        // Clicking back into the 3D world restores keyboard and gamepad controls.
+        input.viewportFocused = true
+        assertTrue(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)))
+        assertTrue(input.axes.value.moveForward > 0.5f)
+        assertTrue(input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
+
+        // Opening a desktop modal dialog sets overlayOpen = true and immediately clears held axes.
+        input.overlayOpen = true
+        assertEquals(0f, input.axes.value.moveForward, 0.001f)
+        assertFalse(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)))
+        assertFalse(input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
+    }
+
+    @Test
+    fun clickingNonTextFloaterTransfersFocusAndClickingWorldRestoresViewportFocus() {
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
+        host.floatLayoutPanel("radar", LpRect(xDp = 960, yDp = 40, widthDp = 340, heightDp = 320))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                            Text(text = "Panel $panelId")
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Initially no floater should hold Compose focus", desktopFloaterFocused)
+
+        // Clicking a non-text area of Chat transfers Compose focus to the Chat floater.
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected desktopFloaterFocused to be true after clicking Chat floater", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+
+        // Clicking the visible 3D world canvas (center-top gap between Chat and Radar) restores viewport focus.
+        composeRule.onNodeWithTag("desktop_world_base_layer").performTouchInput {
+            click(Offset(x = width * 0.5f, y = height * 0.25f))
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Clicking 3D viewport must clear desktopFloaterFocused", desktopFloaterFocused)
+        assertTrue("Clicking 3D viewport must invoke onReturnFocusToViewport", returnFocusCount >= 1)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+        // Both floaters remain open and visible while navigating the 3D world.
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+    }
+
+    @Test
+    fun escapeClosesFocusedFloaterAndTransfersFocusToNextTopFloaterThenViewport() {
+        // Chat is defaultOpen=true and non-closeable; minimise it so only radar and friends are visible floaters.
+        host.minimiseLayoutPanel("chat")
+        host.floatLayoutPanel("radar", LpRect(xDp = 960, yDp = 40, widthDp = 340, heightDp = 320))
+        host.floatLayoutPanel("friends", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                            Text(text = "Panel $panelId")
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_floater_content_friends").performClick()
+        composeRule.waitForIdle()
+        assertTrue(desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsFocused()
+
+        // Pressing Escape on focused closeable Friends floater closes it and focuses Radar.
+        composeRule.onNodeWithTag("desktop_floater_friends").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Friends floater should be closed after Escape", host.layoutState.value.panels["friends"]?.open == true)
+        assertTrue("Radar should remain open", host.layoutState.value.panels["radar"]?.open == true)
+        assertTrue("Focus should transfer to remaining top floater", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+
+        // Pressing Escape on the last remaining floater closes it and returns focus to viewport.
+        composeRule.onNodeWithTag("desktop_floater_radar").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Radar floater should be closed after Escape", host.layoutState.value.panels["radar"]?.open == true)
+        assertFalse("Closing last focused floater must clear desktopFloaterFocused", desktopFloaterFocused)
+        assertTrue("Closing last focused floater must invoke onReturnFocusToViewport", returnFocusCount >= 1)
+    }
+
+    @Test
+    fun floaterFocusDoesNotStealFocusFromChildTextField() {
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var textValue by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Column(Modifier.fillMaxSize()) {
+                            BasicTextField(
+                                value = textValue,
+                                onValueChange = { textValue = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("floater_input_$panelId"),
+                            )
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Focused child text field must report desktopFloaterFocused = true", desktopFloaterFocused)
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+
+        composeRule.onNodeWithTag("floater_input_chat").performTextInput("hello")
+        composeRule.waitForIdle()
+        assertEquals("hello", textValue)
+
+        // Clicking the text field again must not steal focus back to the outer frame.
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+    }
+
+    @Test
+    fun desktopModalOverlaySuppressesWorldInputAndRestoresOnDismiss() {
+        var modalOpen by mutableStateOf(false)
+        var desktopFloaterFocused by mutableStateOf(false)
+        var desktopModalOverlayOpen by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    activeModalTitle = if (modalOpen) "More" else null,
+                    onDismissModal = if (modalOpen) {
+                        { modalOpen = false }
+                    } else {
+                        null
+                    },
+                    modalContent = if (modalOpen) {
+                        { Text("Desktop Modal Body", modifier = Modifier.testTag("desktop_modal_body")) }
+                    } else {
+                        null
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onDesktopModalOverlayOpenChanged = { open ->
+                        desktopModalOverlayOpen = open
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(desktopModalOverlayOpen)
+        assertFalse(desktopFloaterFocused)
+
+        modalOpen = true
+        composeRule.waitForIdle()
+
+        assertTrue("Opening desktop modal must report desktopModalOverlayOpen = true", desktopModalOverlayOpen)
+        assertTrue("Opening desktop modal must report desktopFloaterFocused = true", desktopFloaterFocused)
+
+        modalOpen = false
+        composeRule.waitForIdle()
+
+        assertFalse("Dismissing desktop modal must report desktopModalOverlayOpen = false", desktopModalOverlayOpen)
+        assertFalse("Dismissing desktop modal must clear desktopFloaterFocused", desktopFloaterFocused)
+        assertTrue("Dismissing desktop modal must restore viewport focus", returnFocusCount >= 1)
+    }
+
+    @Test
+    fun minimizingAndShadingFocusedFloaterAvoidsStaleFocusState() {
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                            Text(text = "Panel $panelId")
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(desktopFloaterFocused)
+
+        // Shading a focused floater keeps focus cleanly on the floater frame.
+        host.toggleLayoutPanelShaded("chat")
+        composeRule.waitForIdle()
+        assertTrue("Shaded floater should retain focus on its frame", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+
+        // Minimizing the last focused floater clears focus and returns focus to viewport.
+        host.minimiseLayoutPanel("chat")
+        composeRule.waitForIdle()
+        assertFalse("Minimizing last focused floater must clear desktopFloaterFocused", desktopFloaterFocused)
+        assertTrue("Minimizing last focused floater must return focus to viewport", returnFocusCount >= 1)
+    }
+
+    companion object {
+        private const val DESKTOP_WIDTH_DP = 1440
+        private const val DESKTOP_HEIGHT_DP = 900
+    }
+}

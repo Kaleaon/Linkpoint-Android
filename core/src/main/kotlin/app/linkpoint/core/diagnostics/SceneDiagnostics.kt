@@ -2,6 +2,7 @@ package app.linkpoint.core.diagnostics
 
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -25,25 +26,6 @@ import kotlin.math.asin
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
-enum class MouselookSelfVisibility(val storageKey: String) {
-    /** Hide the self avatar and all self body attachments in Mouselook. */
-    HIDE_ALL("hide_all"),
-
-    /** Hide the classic head/eyes and the 14 head-region attachment slots while keeping body and held attachments visible. */
-    HIDE_HEAD_ONLY("hide_head_only"),
-
-    /** Render the entire self avatar and all self body attachments in Mouselook. */
-    SHOW_ALL("show_all"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): MouselookSelfVisibility = entries.firstOrNull {
-            it.storageKey.equals(key, ignoreCase = true) || it.name.equals(key, ignoreCase = true)
-        } ?: HIDE_ALL
-    }
-}
-
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
@@ -51,6 +33,8 @@ data class RenderDebugFilter(
     val showSelfAttachments: Boolean = true,
     val showOtherAvatars: Boolean = true,
     val showOtherAttachments: Boolean = true,
+    /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally. */
+    val renderFriendsOnly: Boolean = false,
     val showMeshes: Boolean = true,
     val showSculpts: Boolean = true,
     val showPrims: Boolean = true,
@@ -67,6 +51,8 @@ data class RenderDebugFilter(
     /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
     val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
+    /** CPU software Hi-Z occlusion culling (disabled automatically on DeviceTier.CONSTRAINED). */
+    val enableOcclusionCulling: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
     val showScriptedBeacons: Boolean = false,
@@ -76,11 +62,15 @@ data class RenderDebugFilter(
     val showParticleBeacons: Boolean = false,
     val showMediaBeacons: Boolean = false,
     val highlightTransparent: Boolean = false,
+    val showWireframe: Boolean = false,
+    val showPhysicsShapes: Boolean = false,
     val showPropertyLines: Boolean = false,
     val showLandOwners: Boolean = false,
     val banLineMode: BanLineMode = BanLineMode.HIDE,
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
+    val physicsOverlayRangeMeters: Float = DEFAULT_PHYSICS_OVERLAY_RANGE_METERS,
+    val physicsOverlayOpacity: Float = DEFAULT_PHYSICS_OVERLAY_OPACITY,
 ) {
     /** Backward-compatible boolean accessor: true when Mouselook hides all or head-only self geometry. */
     val hideSelfInMouselook: Boolean
@@ -103,7 +93,7 @@ data class RenderDebugFilter(
         get() = enabledBeaconCategoryMask != 0
 
     val hasActiveDiagnosticOverlays: Boolean
-        get() = hasActiveCategoryBeacons || highlightTransparent
+        get() = hasActiveCategoryBeacons || highlightTransparent || showWireframe || showPhysicsShapes
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
         BeaconCategory.SCRIPTED -> showScriptedBeacons
@@ -131,6 +121,8 @@ data class RenderDebugFilter(
         showParticleBeacons = false,
         showMediaBeacons = false,
         highlightTransparent = false,
+        showWireframe = false,
+        showPhysicsShapes = false,
     )
 
     val hasActiveOverrides: Boolean
@@ -138,6 +130,7 @@ data class RenderDebugFilter(
             !showSelfAttachments ||
             !showOtherAvatars ||
             !showOtherAttachments ||
+            renderFriendsOnly ||
             !showMeshes ||
             !showSculpts ||
             !showPrims ||
@@ -152,10 +145,13 @@ data class RenderDebugFilter(
             !showFilamentBloom ||
             !showFilamentViewFog ||
             !enableDynamicResolution ||
+            !enableOcclusionCulling ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
             hasActiveCategoryBeacons ||
-            highlightTransparent
+            highlightTransparent ||
+            showWireframe ||
+            showPhysicsShapes
 
     companion object {
         const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
@@ -164,6 +160,12 @@ data class RenderDebugFilter(
         const val DEFAULT_BEACON_RANGE_METERS: Float = 128f
         const val MIN_BEACON_RANGE_METERS: Float = 16f
         const val MAX_BEACON_RANGE_METERS: Float = 256f
+        const val DEFAULT_PHYSICS_OVERLAY_RANGE_METERS: Float = 64f
+        const val MIN_PHYSICS_OVERLAY_RANGE_METERS: Float = 8f
+        const val MAX_PHYSICS_OVERLAY_RANGE_METERS: Float = 128f
+        const val DEFAULT_PHYSICS_OVERLAY_OPACITY: Float = 0.35f
+        const val MIN_PHYSICS_OVERLAY_OPACITY: Float = 0.10f
+        const val MAX_PHYSICS_OVERLAY_OPACITY: Float = 0.85f
     }
 
     /**
@@ -194,6 +196,7 @@ data class RenderDebugFilter(
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
+        isFriendAvatar: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -205,7 +208,7 @@ data class RenderDebugFilter(
                 if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
                     return false
                 }
-            } else if (!showOtherAvatars) {
+            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar)) {
                 return false
             }
             return true
@@ -222,7 +225,7 @@ data class RenderDebugFilter(
                 ) {
                     return false
                 }
-            } else if (!showOtherAttachments) {
+            } else if (!showOtherAttachments || (renderFriendsOnly && !isFriendAvatar && !AttachmentPoint.isHud(attachmentPoint))) {
                 return false
             }
         }
@@ -417,6 +420,7 @@ data class FramePerformanceTelemetry(
         const val GPU_SOURCE_WINDOW_FRAME_METRICS: String = "activity_window_frame_metrics"
         const val GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP: String = "surface_view_render_loop_gpu_wait"
         const val GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME: String = "filament_swapchain_completion_wall_time"
+        const val GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK: String = "filament_swap_phase_wall_fallback"
         const val GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED: String = "gles_ext_timer_query_gpu_elapsed"
     }
 }
@@ -542,22 +546,25 @@ data class AssetFetcherTelemetry(
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) (ramHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = ramHits + rawRamHits
+            val total = effectiveRamHits + diskHits + rawDiskHits + misses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Fraction of RAM-missed lookups resolved from disk cache in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = diskHits + misses
-            return if (total > 0L) (diskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = diskHits + rawDiskHits
+            val total = effectiveDiskHits + misses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) ((ramHits + diskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = ramHits + rawRamHits + diskHits + rawDiskHits
+            val total = hits + misses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 }
 
@@ -629,25 +636,31 @@ data class AssetPipelineTelemetry(
             ).coerceIn(0f, 1f)
         }
 
+    private val totalRawRamHits: Long get() = textures.rawRamHits + meshes.rawRamHits + materials.rawRamHits + sculpts.rawRamHits
+    private val totalRawDiskHits: Long get() = textures.rawDiskHits + meshes.rawDiskHits + materials.rawDiskHits + sculpts.rawDiskHits
+
     /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
     val ramHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) (totalRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = totalRamHits + totalRawRamHits
+            val total = effectiveRamHits + totalDiskHits + totalRawDiskHits + totalMisses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Aggregate disk hit ratio on RAM misses in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = totalDiskHits + totalMisses
-            return if (total > 0L) (totalDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = totalDiskHits + totalRawDiskHits
+            val total = effectiveDiskHits + totalMisses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) ((totalRamHits + totalDiskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = totalRamHits + totalRawRamHits + totalDiskHits + totalRawDiskHits
+            val total = hits + totalMisses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     val hasAnyActivity: Boolean

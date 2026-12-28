@@ -300,6 +300,76 @@ object AnimConstraints {
     private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 = worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
 
     /**
+     * Validate [collisionPlane] and [avatarWorldPos], enforce [MAX_GROUND_PLANE_DISTANCE], and rotate
+     * the unit normal into avatar-local space by the conjugate of [avatarWorldRot]. Invokes [onPrepared]
+     * with the five primitive results so callers stay allocation-free.
+     */
+    private inline fun prepareGroundPlane(
+        collisionPlane: Vec4?,
+        avatarWorldPos: Vec3?,
+        avatarWorldRot: Quat?,
+        onPrepared: (groundValid: Boolean, gUnx: Float, gUny: Float, gUnz: Float, gUDLocal: Float) -> Unit,
+    ) {
+        var groundValid = false
+        var gUnx = 0f
+        var gUny = 0f
+        var gUnz = 1f
+        var gUDLocal = 0f
+        if (collisionPlane != null && avatarWorldPos != null) {
+            val pnx = collisionPlane.x
+            val pny = collisionPlane.y
+            val pnz = collisionPlane.z
+            val pd = collisionPlane.w
+            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
+                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
+            ) {
+                val nLen = collisionPlane.normalLength()
+                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
+                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
+                    val groundLocalZ = -dLocal / pnz
+                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
+                        val invN = 1f / nLen
+                        var unx = pnx * invN
+                        var uny = pny * invN
+                        var unz = pnz * invN
+                        if (avatarWorldRot != null) {
+                            val qx = avatarWorldRot.x
+                            val qy = avatarWorldRot.y
+                            val qz = avatarWorldRot.z
+                            val qw = avatarWorldRot.w
+                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
+                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+                                if (qLen.isFinite() && qLen > 1e-6f) {
+                                    val invQ = 1f / qLen
+                                    val iqx = -qx * invQ
+                                    val iqy = -qy * invQ
+                                    val iqz = -qz * invQ
+                                    val iqw = qw * invQ
+                                    val rtx = 2f * (iqy * unz - iqz * uny)
+                                    val rty = 2f * (iqz * unx - iqx * unz)
+                                    val rtz = 2f * (iqx * uny - iqy * unx)
+                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
+                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
+                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
+                                    unx = rx
+                                    uny = ry
+                                    unz = rz
+                                }
+                            }
+                        }
+                        gUnx = unx
+                        gUny = uny
+                        gUnz = unz
+                        gUDLocal = dLocal * invN
+                        groundValid = true
+                    }
+                }
+            }
+        }
+        onPrepared(groundValid, gUnx, gUny, gUnz, gUDLocal)
+    }
+
+    /**
      * Apply [applications] to the posed skeleton.
      *
      * [joints] is the rig (parent-before-child order); [localOffsets] the
@@ -369,56 +439,12 @@ object AnimConstraints {
         var gUny = 0f
         var gUnz = 1f
         var gUDLocal = 0f
-        if (collisionPlane != null && avatarWorldPos != null) {
-            val pnx = collisionPlane.x
-            val pny = collisionPlane.y
-            val pnz = collisionPlane.z
-            val pd = collisionPlane.w
-            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
-                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
-            ) {
-                val nLen = collisionPlane.normalLength()
-                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
-                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
-                    val groundLocalZ = -dLocal / pnz
-                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
-                        val invN = 1f / nLen
-                        var unx = pnx * invN
-                        var uny = pny * invN
-                        var unz = pnz * invN
-                        if (avatarWorldRot != null) {
-                            val qx = avatarWorldRot.x
-                            val qy = avatarWorldRot.y
-                            val qz = avatarWorldRot.z
-                            val qw = avatarWorldRot.w
-                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
-                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-                                if (qLen.isFinite() && qLen > 1e-6f) {
-                                    val invQ = 1f / qLen
-                                    val iqx = -qx * invQ
-                                    val iqy = -qy * invQ
-                                    val iqz = -qz * invQ
-                                    val iqw = qw * invQ
-                                    val rtx = 2f * (iqy * unz - iqz * uny)
-                                    val rty = 2f * (iqz * unx - iqx * unz)
-                                    val rtz = 2f * (iqx * uny - iqy * unx)
-                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
-                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
-                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
-                                    unx = rx
-                                    uny = ry
-                                    unz = rz
-                                }
-                            }
-                        }
-                        gUnx = unx
-                        gUny = uny
-                        gUnz = unz
-                        gUDLocal = dLocal * invN
-                        groundValid = true
-                    }
-                }
-            }
+        prepareGroundPlane(collisionPlane, avatarWorldPos, avatarWorldRot) { valid, unx, uny, unz, udLocal ->
+            groundValid = valid
+            gUnx = unx
+            gUny = uny
+            gUnz = unz
+            gUDLocal = udLocal
         }
 
         for (app in orderedApps) {
@@ -534,8 +560,10 @@ object AnimConstraints {
             var totalLength = jointLengths.sum() + (keyframeSourcePos - worldPos[chain[0]]).length()
             if (totalLength <= 1e-9f) continue
             val fractions = FloatArray(chainLength)
-            for (j in 1 until chainLength) {
-                fractions[j] = jointLengths[j] / totalLength
+            var cumLength = 0f
+            for (j in chainLength - 1 downTo 1) {
+                cumLength += jointLengths[j]
+                fractions[j] = cumLength / totalLength
             }
 
             // Reachability: the viewer smooths this over frames (mWeight);
@@ -551,7 +579,7 @@ object AnimConstraints {
             positions[0] = keyframeSourcePos + sourceToTarget * weight
             positions[chainLength] = rootPos
             for (j in 1 until chainLength) {
-                positions[j] = worldPos[chain[j]] + sourceToTarget * fractions[j]
+                positions[j] = worldPos[chain[j]] + sourceToTarget * (fractions[j] * weight)
             }
             val velocities = Array(maxOf(0, chainLength - 1)) { Vec3.ZERO }
             for (iteration in 0 until MAX_ITERATIONS) {
@@ -588,11 +616,7 @@ object AnimConstraints {
                 val targetWorldRot = fixup * curRot
                 val parentIdx = joints[curIdx].parent?.let { jointIndex[it] }
                 val parentRot = parentIdx?.let { worldRot[it] } ?: Quat.IDENTITY
-                var targetLocal = parentRot.inverse() * targetWorldRot
-                if (weight < 1f - 1e-6f) {
-                    val curLocal = rotations[joints[curIdx].name] ?: Quat.IDENTITY
-                    targetLocal = KeyframeAnim.nlerpQuat(curLocal, targetLocal, weight)
-                }
+                val targetLocal = parentRot.inverse() * targetWorldRot
                 rotations[joints[curIdx].name] = targetLocal.normalized()
                 val (np, nr) = forwardKinematics(rotations, extraPositions)
                 worldPos = np
@@ -601,12 +625,7 @@ object AnimConstraints {
             val endParentIdx = joints[endIdx].parent?.let { jointIndex[it] }
             val endParentRot = endParentIdx?.let { worldRot[it] } ?: Quat.IDENTITY
             val endLocal = endParentRot.inverse() * endWorldRotBefore
-            rotations[joints[endIdx].name] = if (weight < 1f - 1e-6f) {
-                val curLocal = rotations[joints[endIdx].name] ?: Quat.IDENTITY
-                KeyframeAnim.nlerpQuat(curLocal, endLocal.normalized(), weight)
-            } else {
-                endLocal.normalized()
-            }
+            rotations[joints[endIdx].name] = endLocal.normalized()
             for (i in 0..chainLength) {
                 recordConstraintClaim(chain[i], app.priority, app.sequenceId, weight, cPriorities, cSequenceIds, cWeights)
             }
@@ -704,56 +723,12 @@ object AnimConstraints {
         var gUny = 0f
         var gUnz = 1f
         var gUDLocal = 0f
-        if (collisionPlane != null && avatarWorldPos != null) {
-            val pnx = collisionPlane.x
-            val pny = collisionPlane.y
-            val pnz = collisionPlane.z
-            val pd = collisionPlane.w
-            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
-                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
-            ) {
-                val nLen = collisionPlane.normalLength()
-                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
-                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
-                    val groundLocalZ = -dLocal / pnz
-                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
-                        val invN = 1f / nLen
-                        var unx = pnx * invN
-                        var uny = pny * invN
-                        var unz = pnz * invN
-                        if (avatarWorldRot != null) {
-                            val qx = avatarWorldRot.x
-                            val qy = avatarWorldRot.y
-                            val qz = avatarWorldRot.z
-                            val qw = avatarWorldRot.w
-                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
-                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-                                if (qLen.isFinite() && qLen > 1e-6f) {
-                                    val invQ = 1f / qLen
-                                    val iqx = -qx * invQ
-                                    val iqy = -qy * invQ
-                                    val iqz = -qz * invQ
-                                    val iqw = qw * invQ
-                                    val rtx = 2f * (iqy * unz - iqz * uny)
-                                    val rty = 2f * (iqz * unx - iqx * unz)
-                                    val rtz = 2f * (iqx * uny - iqy * unx)
-                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
-                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
-                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
-                                    unx = rx
-                                    uny = ry
-                                    unz = rz
-                                }
-                            }
-                        }
-                        gUnx = unx
-                        gUny = uny
-                        gUnz = unz
-                        gUDLocal = dLocal * invN
-                        groundValid = true
-                    }
-                }
-            }
+        prepareGroundPlane(collisionPlane, avatarWorldPos, avatarWorldRot) { valid, unx, uny, unz, udLocal ->
+            groundValid = valid
+            gUnx = unx
+            gUny = uny
+            gUnz = unz
+            gUDLocal = udLocal
         }
 
         if (applications != null) {
@@ -1088,8 +1063,10 @@ object AnimConstraints {
         val s0z = ksz - worldPos[c0 + 2]
         val totalLength = sumLengths + kotlin.math.sqrt(s0x * s0x + s0y * s0y + s0z * s0z)
         if (totalLength <= 1e-9f) return
-        for (j in 1 until chainLength) {
-            fractions[j] = jointLengths[j] / totalLength
+        var cumLength = 0f
+        for (j in chainLength - 1 downTo 1) {
+            cumLength += jointLengths[j]
+            fractions[j] = cumLength / totalLength
         }
 
         // Reachability check with per-constraint frame-to-frame smoothing in workspace.
@@ -1113,7 +1090,7 @@ object AnimConstraints {
         for (j in 1 until chainLength) {
             val cj = chain[j] * 3
             val j3 = j * 3
-            val f = fractions[j]
+            val f = fractions[j] * weight
             solvePos[j3] = worldPos[cj] + stx * f
             solvePos[j3 + 1] = worldPos[cj + 1] + sty * f
             solvePos[j3 + 2] = worldPos[cj + 2] + stz * f
@@ -1286,10 +1263,10 @@ object AnimConstraints {
 
             // targetLocal = parentRot.inverse() * targetWorldRot
             val parentIdx = parentIndex[curIdx]
-            var tlx: Float
-            var tly: Float
-            var tlz: Float
-            var tlw: Float
+            val tlx: Float
+            val tly: Float
+            val tlz: Float
+            val tlw: Float
             if (parentIdx < 0) {
                 tlx = twx
                 tly = twy
@@ -1305,28 +1282,6 @@ object AnimConstraints {
                 tly = ipw * twy - ipx * twz + ipy * tww + ipz * twx
                 tlz = ipw * twz + ipx * twy - ipy * twx + ipz * tww
                 tlw = ipw * tww - ipx * twx - ipy * twy - ipz * twz
-            }
-
-            if (weight < 1f - 1e-6f) {
-                val ax = localRot[cur4]
-                val ay = localRot[cur4 + 1]
-                val az = localRot[cur4 + 2]
-                val aw = localRot[cur4 + 3]
-                var bx = tlx
-                var by = tly
-                var bz = tlz
-                var bw = tlw
-                if (ax * bx + ay * by + az * bz + aw * bw < 0f) {
-                    bx = -bx
-                    by = -by
-                    bz = -bz
-                    bw = -bw
-                }
-                val omt = 1f - weight
-                tlx = ax * omt + bx * weight
-                tly = ay * omt + by * weight
-                tlz = az * omt + bz * weight
-                tlw = aw * omt + bw * weight
             }
 
             val tlLen = kotlin.math.sqrt(tlx * tlx + tly * tly + tlz * tlz + tlw * tlw)
@@ -1379,41 +1334,10 @@ object AnimConstraints {
             elz = 0f
             elw = 1f
         }
-        if (weight < 1f - 1e-6f) {
-            val ax = localRot[e4]
-            val ay = localRot[e4 + 1]
-            val az = localRot[e4 + 2]
-            val aw = localRot[e4 + 3]
-            if (ax * elx + ay * ely + az * elz + aw * elw < 0f) {
-                elx = -elx
-                ely = -ely
-                elz = -elz
-                elw = -elw
-            }
-            val omt = 1f - weight
-            val nx = ax * omt + elx * weight
-            val ny = ay * omt + ely * weight
-            val nz = az * omt + elz * weight
-            val nw = aw * omt + elw * weight
-            val nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw)
-            if (nLen > 1e-6f) {
-                val inv = 1f / nLen
-                localRot[e4] = nx * inv
-                localRot[e4 + 1] = ny * inv
-                localRot[e4 + 2] = nz * inv
-                localRot[e4 + 3] = nw * inv
-            } else {
-                localRot[e4] = 0f
-                localRot[e4 + 1] = 0f
-                localRot[e4 + 2] = 0f
-                localRot[e4 + 3] = 1f
-            }
-        } else {
-            localRot[e4] = elx
-            localRot[e4 + 1] = ely
-            localRot[e4 + 2] = elz
-            localRot[e4 + 3] = elw
-        }
+        localRot[e4] = elx
+        localRot[e4 + 1] = ely
+        localRot[e4 + 2] = elz
+        localRot[e4 + 3] = elw
         for (i in 0..chainLength) {
             recordConstraintClaim(chain[i], priority, sequenceId, weight, cPriorities, cSequenceIds, cWeights)
         }

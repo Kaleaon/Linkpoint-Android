@@ -14,6 +14,11 @@
     <string name="wear_action_sync">مزامنة الهاتف</string>
     <string name="wear_action_teleport_home">الانتقال إلى المنزل</string>
     <string name="wear_action_unmute">إلغاء كتم الميكروفون</string>
+    <string name="wear_audio_phone_muted">مكتوم على الهاتف</string>
+    <string name="wear_audio_sounds_muted">أصوات الساعة مكتومة</string>
+    <string name="wear_audio_sounds_on">أصوات الساعة مفعّلة</string>
+    <string name="wear_audio_tap_to_mute">انقر لكتم الساعة</string>
+    <string name="wear_audio_tap_to_unmute">انقر لإلغاء كتم الساعة</string>
     <string name="wear_camera_capturing">جارٍ الالتقاط…</string>
     <string name="wear_camera_countdown">الالتقاط خلال %1$d…</string>
     <string name="wear_camera_error_viewport">افتح العرض ثلاثي الأبعاد على هاتفك أولاً</string>

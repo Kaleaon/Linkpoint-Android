@@ -38,6 +38,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -239,52 +242,38 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 modifier = Modifier.testTag("external_teleport_blocked_reason"),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    host.dismissPendingTeleport()
-                    host.openLocationOnMap(dest)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_open_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(R.string.shell_root_teleport_open_map),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    host.saveLandmarkDestination(dest)
-                    savedToRecent = true
-                },
-                enabled = !savedToRecent,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_save_recent"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(
+        AdaptiveCardActionBar(
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.shell_root_teleport_open_map),
+                    onClick = {
+                        host.dismissPendingTeleport()
+                        host.openLocationOnMap(dest)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    testTag = "external_teleport_open_map",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(
                         if (savedToRecent) {
                             R.string.shell_root_teleport_saved_recent
                         } else {
                             R.string.shell_root_teleport_save_recent
                         },
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+                    onClick = {
+                        host.saveLandmarkDestination(dest)
+                        savedToRecent = true
+                    },
+                    enabled = !savedToRecent,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    testTag = "external_teleport_save_recent",
+                ),
+            ),
+        )
     }
 }
 

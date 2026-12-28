@@ -14,6 +14,11 @@
     <string name="wear_action_sync">Sincronizar</string>
     <string name="wear_action_teleport_home">Teletransportar a casa</string>
     <string name="wear_action_unmute">Activar mic.</string>
+    <string name="wear_audio_phone_muted">Silenciado en el teléfono</string>
+    <string name="wear_audio_sounds_muted">Sonidos del reloj silenciados</string>
+    <string name="wear_audio_sounds_on">Sonidos del reloj activados</string>
+    <string name="wear_audio_tap_to_mute">Toca para silenciar el reloj</string>
+    <string name="wear_audio_tap_to_unmute">Toca para activar el sonido</string>
     <string name="wear_camera_capturing">Capturando…</string>
     <string name="wear_camera_countdown">Capturando en %1$d…</string>
     <string name="wear_camera_error_viewport">Abre primero la vista 3D en tu teléfono</string>

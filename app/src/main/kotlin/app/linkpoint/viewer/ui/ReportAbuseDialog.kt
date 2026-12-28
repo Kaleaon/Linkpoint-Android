@@ -13,14 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,11 +48,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -141,10 +134,6 @@ fun ReportAbuseDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     val offenderDisplay = remember(target) {
         when {
             !target.abuserName.isNullOrBlank() && target.abuserId != null ->
@@ -188,6 +177,95 @@ fun ReportAbuseDialog(
         maxHeight = 680.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("report_abuse_dialog"),
+        dismissButton = if (submittedResult == null) {
+            {
+                ThemedButton(
+                    onClick = requestDismiss,
+                    enabled = !isSubmitting,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("report_abuse_cancel_btn"),
+                ) {
+                    Text(stringResource(R.string.report_abuse_cancel))
+                }
+            }
+        } else {
+            null
+        },
+        confirmButton = {
+            if (submittedResult != null) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("report_abuse_done_btn"),
+                ) {
+                    Text(stringResource(R.string.report_abuse_close))
+                }
+            } else {
+                val canSubmit = ReportAbuseValidation.canSubmit(
+                    category = selectedCategory,
+                    summary = summary,
+                    isSubmitting = isSubmitting,
+                    submitted = submittedResult != null,
+                )
+                ThemedButton(
+                    onClick = {
+                        val cat = selectedCategory ?: return@ThemedButton
+                        isSubmitting = true
+                        errorMessage = null
+                        scope.launch {
+                            val result = runCatching {
+                                val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
+                                    host.captureAbuseReportScreenshotJ2k()
+                                } else {
+                                    null
+                                }
+                                host.session.submitAbuseReport(
+                                    AbuseReportRequest(
+                                        category = cat,
+                                        summary = summary.trim(),
+                                        details = details.trim(),
+                                        abuserId = target.abuserId,
+                                        abuserName = target.abuserName,
+                                        objectId = target.objectId,
+                                        objectName = target.objectName,
+                                        position = target.position,
+                                        regionName = target.regionName,
+                                        regionId = target.regionId,
+                                        screenshotJ2kBytes = j2kBytes,
+                                        versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
+                                    ),
+                                )
+                            }
+                            isSubmitting = false
+                            result.onSuccess { res ->
+                                submittedResult = res
+                            }.onFailure { err ->
+                                errorMessage = err.message ?: submitFailedMsg
+                            }
+                        }
+                    },
+                    enabled = canSubmit,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("report_abuse_submit_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.ReportAbuse,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (isSubmitting) R.string.report_abuse_submitting else R.string.report_abuse_submit,
+                        ),
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -213,7 +291,7 @@ fun ReportAbuseDialog(
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
-                        value = offenderDisplay,
+                        value = offenderDisplay.orEmpty(),
                     )
                     if (objectDisplay != null) {
                         MetadataRow(
@@ -235,7 +313,7 @@ fun ReportAbuseDialog(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary else cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -267,7 +345,7 @@ fun ReportAbuseDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            imageVector = Icons.Filled.ArrowDropDown,
+                            imageVector = LinkpointIcons.Nav.ArrowDropDown,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                         )
@@ -375,7 +453,7 @@ fun ReportAbuseDialog(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = LinkpointIcons.Status.CheckCircle,
                             contentDescription = null,
                             tint = successColors.content,
                             modifier = Modifier.size(20.dp),
@@ -393,95 +471,6 @@ fun ReportAbuseDialog(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
-        }
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedFlowActionRow(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (submittedResult != null) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("report_abuse_done_btn"),
-                ) {
-                    Text(stringResource(R.string.report_abuse_close))
-                }
-            } else {
-                ThemedButton(
-                    onClick = requestDismiss,
-                    enabled = !isSubmitting,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("report_abuse_cancel_btn"),
-                ) {
-                    Text(stringResource(R.string.report_abuse_cancel))
-                }
-                val canSubmit = ReportAbuseValidation.canSubmit(
-                    category = selectedCategory,
-                    summary = summary,
-                    isSubmitting = isSubmitting,
-                    submitted = submittedResult != null,
-                )
-                ThemedButton(
-                    onClick = {
-                        val cat = selectedCategory ?: return@ThemedButton
-                        isSubmitting = true
-                        errorMessage = null
-                        scope.launch {
-                            val result = runCatching {
-                                val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
-                                    host.captureAbuseReportScreenshotJ2k()
-                                } else {
-                                    null
-                                }
-                                host.session.submitAbuseReport(
-                                    AbuseReportRequest(
-                                        category = cat,
-                                        summary = summary.trim(),
-                                        details = details.trim(),
-                                        abuserId = target.abuserId,
-                                        abuserName = target.abuserName,
-                                        objectId = target.objectId,
-                                        objectName = target.objectName,
-                                        position = target.position,
-                                        regionName = target.regionName,
-                                        regionId = target.regionId,
-                                        screenshotJ2kBytes = j2kBytes,
-                                        versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
-                                    ),
-                                )
-                            }
-                            isSubmitting = false
-                            result.onSuccess { res ->
-                                submittedResult = res
-                            }.onFailure { err ->
-                                errorMessage = err.message ?: submitFailedMsg
-                            }
-                        }
-                    },
-                    enabled = canSubmit,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("report_abuse_submit_btn"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.ReportAbuse,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (isSubmitting) R.string.report_abuse_submitting else R.string.report_abuse_submit,
-                        ),
-                    )
-                }
-            }
         }
     }
 
