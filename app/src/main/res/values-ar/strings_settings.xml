@@ -964,6 +964,7 @@
     <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">اختصارات حوارات السكربت</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">قوائم أمنيات التسوق</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>

@@ -895,6 +895,7 @@
     <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Raccourcis de dialogues de script</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Listes d\'achats</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
     <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>
