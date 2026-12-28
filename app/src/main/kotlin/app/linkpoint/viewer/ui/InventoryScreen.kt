@@ -265,6 +265,7 @@ fun InventoryScreen(
             filterQuery = ""
             selectedAssetTypes = emptySet()
             baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
+            emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
@@ -1035,10 +1036,12 @@ fun InventoryScreen(
         val folderSortItemsKey =
             if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW || (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST)) inv.items else null
         val folderLoadedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.loaded else null
+        val folderPinnedKey = if (emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW) inv.sessionPinnedFolderIds else null
         val browseFolders = remember(
             inv.folders,
             folderSortItemsKey,
             folderLoadedKey,
+            folderPinnedKey,
             current,
             sortOrder,
             sortSystemFoldersToTop,

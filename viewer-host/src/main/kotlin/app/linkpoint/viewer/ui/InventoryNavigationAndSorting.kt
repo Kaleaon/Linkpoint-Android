@@ -200,6 +200,8 @@ internal fun InventoryActionLogic.createEmptyFolderVisibilityPredicate(
         val result = when {
             folderId !in state.loaded -> true
 
+            folderId in state.sessionPinnedFolderIds -> true
+
             !state.items[folderId].isNullOrEmpty() -> true
 
             else -> {

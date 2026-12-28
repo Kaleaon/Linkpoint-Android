@@ -601,7 +601,7 @@ class Prefs(
         const val KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP = "inventory_sort_system_folders_to_top"
         const val KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME = "inventory_always_sort_folders_by_name"
         const val KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY = "inventory_empty_folder_visibility"
-        const val DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY = "show_empty_system"
+        const val DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY = "always_show"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
