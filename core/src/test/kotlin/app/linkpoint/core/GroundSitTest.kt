@@ -1409,7 +1409,7 @@ class GroundSitTest {
     fun haltMovementPreservesMouselookAndLookAtAndSetMouselookPreservesMovement() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
