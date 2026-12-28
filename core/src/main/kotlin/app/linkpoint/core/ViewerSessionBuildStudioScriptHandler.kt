@@ -82,6 +82,7 @@ internal suspend fun ViewerSession.saveTaskScriptImpl(
     preprocessorConfig: LslPreprocessorConfig? = null,
     experienceId: UUID? = null,
 ): ScriptCompileResult {
+    requireRlvaCanViewScript()
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
         return ScriptCompileResult(success = false, compiled = false, running = false, errors = listOf("Editing objects is blocked by RLVa restrictions."))
@@ -221,6 +222,7 @@ internal suspend fun ViewerSession.recompileTaskScriptsImpl(
     target: ScriptTarget,
     onProgress: (BulkScriptRecompileProgress) -> Unit = {},
 ): BulkScriptRecompileProgress {
+    requireRlvaCanViewScript()
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = taskId)) {
         return BulkScriptRecompileProgress(taskId = taskId, target = target, totalCount = scripts.size, completedCount = 0, results = emptyList(), cancelled = true)
@@ -264,6 +266,7 @@ internal suspend fun ViewerSession.saveAgentScriptImpl(
     preprocess: Boolean = true,
     preprocessorConfig: LslPreprocessorConfig? = null,
 ): ScriptCompileResult {
+    requireRlvaCanViewScript()
     requireConnected()
     val existingItem = _inventory.value.findItem(itemId)
     val resolvedItemId = existingItem?.let { existing ->

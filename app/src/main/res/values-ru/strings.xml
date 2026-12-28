@@ -445,6 +445,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">Просмотр и редактирование заметок заблокированы ограничениями RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">Просмотр и редактирование скриптов заблокированы ограничениями RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Не удалось сохранить новую форму.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылке.</item>
@@ -2921,6 +2923,7 @@
     <string name="spatial_pin_delete_cd">Удалить метку</string>
     <string name="spatial_pin_delete_confirm_body">Убрать «%1$s» из локальных полевых заметок?</string>
     <string name="spatial_pin_delete_confirm_title">Удалить пространственную метку?</string>
+    <string name="spatial_pin_drop_cd">Поставить пространственную метку здесь</string>
     <string name="spatial_pin_drop_chip">Метка</string>
     <string name="spatial_pin_edit_cd">Изменить метку</string>
     <string name="spatial_pin_edit_title">Изменить пространственную метку</string>

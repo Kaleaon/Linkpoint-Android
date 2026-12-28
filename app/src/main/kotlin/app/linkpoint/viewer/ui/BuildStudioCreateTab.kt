@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,7 +74,7 @@ internal fun BuildStudioCreateTab(
             val presetLabel = stringResource(preset.labelRes())
             ThemedChip(
                 label = presetLabel,
-                icon = Icons.Filled.AddBox,
+                icon = LinkpointIcons.Action.AddBox,
                 enabled = canRez,
                 onClick = {
                     if (backend.rezPrim(preset, onError = { onStatus(it, true) })) {
@@ -99,7 +96,7 @@ internal fun BuildStudioCreateTab(
         ) {
             ThemedChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_here),
-                icon = Icons.Filled.AddBox,
+                icon = LinkpointIcons.Action.AddBox,
                 enabled = !isConnected || rlvaAllowsRez,
                 onClick = onOpenRezStudioPlan,
                 modifier = Modifier
@@ -149,7 +146,7 @@ internal fun BuildStudioCreateTab(
     ) {
         ThemedChip(
             label = stringResource(R.string.world_build_studio_multi_select),
-            icon = Icons.Filled.SelectAll,
+            icon = LinkpointIcons.Action.SelectAll,
             checked = multiSelectEnabled,
             onClick = {
                 val next = !multiSelectEnabled
