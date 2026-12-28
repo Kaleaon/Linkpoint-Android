@@ -22,7 +22,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -739,20 +738,14 @@ object WorldRenderOptimization {
         gpuOverloaded: Boolean = false,
         postProcessingSupported: Boolean = true,
         volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
-    ): CloudShadingTier {
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = batterySaverEnabled ||
-            gpuOverloaded ||
-            thermalThrottling ||
-            deviceTier == DeviceTier.CONSTRAINED ||
-            !tierPolicy.allowHeavyPostAndAa ||
-            !postProcessingSupported
-        return if (!throttled && volumetricCloudsRequested) {
-            CloudShadingTier.VOLUMETRIC_CIRRUS
-        } else {
-            CloudShadingTier.LEGACY_SINGLE_TAP
-        }
-    }
+    ): CloudShadingTier = resolveCloudShadingTierImpl(
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsRequested,
+    )
 
     /**
      * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
@@ -1280,24 +1273,7 @@ object WorldRenderOptimization {
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
         excludeAntiAliasing: Boolean = false,
-    ): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
-        abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
-            preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
-            abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
-            preset.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled &&
-            preset.shadowDetail == snapshot.shadowDetail &&
-            preset.glowOn == snapshot.glowOn &&
-            preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
-            (excludeAntiAliasing || preset.antiAliasingMode == snapshot.antiAliasingMode) &&
-            preset.ssaoQuality == snapshot.ssaoQuality &&
-            preset.ssrEnabled == snapshot.ssrEnabled &&
-            preset.maxTextureDimension == snapshot.maxTextureDimension &&
-            abs(preset.anisotropyLevel - snapshot.anisotropyLevel) < 0.1f &&
-            preset.terrainTriplanarEnabled == snapshot.terrainTriplanarEnabled &&
-            preset.volumetricCloudsEnabled == snapshot.volumetricCloudsEnabled &&
-            preset.softShadowPcssEnabled == snapshot.softShadowPcssEnabled &&
-            preset.effectsBudgetTier == snapshot.effectsBudgetTier
-    }
+    ): GraphicsPreset? = matchingPresetImpl(snapshot, excludeAntiAliasing)
 
     /**
      * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
@@ -1310,31 +1286,7 @@ object WorldRenderOptimization {
     fun nearestPresetLevel(
         snapshot: GraphicsQualitySnapshot,
         excludeAntiAliasing: Boolean = false,
-    ): Int {
-        matchingPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)?.let { return it.level }
-        var best = GraphicsPreset.MID
-        var bestScore = Float.MAX_VALUE
-        for (p in GraphicsPreset.entries) {
-            val aaPenalty = if (excludeAntiAliasing || p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f
-            val score =
-                abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
-                    abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
-                    abs(p.lodFactor - snapshot.lodFactor) * 1.2f +
-                    abs(p.shadowDetail - snapshot.shadowDetail) * 1.6f +
-                    (if (p.dynamicSkyIbl == snapshot.dynamicSkyIbl) 0f else 1.2f) +
-                    (if (p.glowOn == snapshot.glowOn) 0f else 0.8f) +
-                    (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
-                    aaPenalty +
-                    abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
-                    (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
-                    (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f)
-            if (score < bestScore) {
-                bestScore = score
-                best = p
-            }
-        }
-        return best.level
-    }
+    ): Int = nearestPresetLevelImpl(snapshot, excludeAntiAliasing)
 
     /**
      * Streaming priority tier for 3D scene candidate ordering:
