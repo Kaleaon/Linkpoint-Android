@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
 import app.linkpoint.viewer.ui.components.ImInboxFilterBar
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -413,82 +414,62 @@ internal fun ChatImInboxSection(
         }
     }
 
+    val listState = rememberLazyListState()
     BoxWithConstraints(modifier = modifier) {
         val effectiveFontScale = currentEffectiveFontScale()
         val foldHeaderIntoList = compactHeaderContent != null ||
             shouldFoldSearchFilterHeaderIntoList(availableHeight = maxHeight, effectiveFontScale = effectiveFontScale)
-        if (foldHeaderIntoList) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .widthIn(max = readingMeasure)
-                        .fillMaxSize()
-                        .testTag("im_inbox_list"),
-                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+        MovableFoldableHeaderList(
+            foldHeaderIntoList = foldHeaderIntoList,
+            headerContent = { folded ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (folded) Arrangement.spacedBy(look.cardStackSpacing) else Arrangement.Top,
                 ) {
-                    if (compactHeaderContent != null) {
-                        item(key = "im_inbox_top_chrome") {
-                            compactHeaderContent()
-                        }
-                    }
-                    item(key = "im_inbox_header") {
-                        inboxActionHeader(true)
-                    }
-                    item(key = "im_inbox_filter_bar") {
-                        ImInboxFilterBar(
-                            query = imInboxSearchQuery,
-                            onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                            worldInput = host.worldInput,
-                            horizontalPadding = 0.dp,
-                        )
-                    }
-                    if (isFilterEmpty) {
-                        item(key = "im_inbox_empty_filter_state") {
-                            ImInboxEmptyFilterState(
-                                query = imInboxSearchQuery,
-                                onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                            )
-                        }
-                    } else {
-                        imInboxItems()
+                    inboxActionHeader(folded)
+                    ImInboxFilterBar(
+                        query = imInboxSearchQuery,
+                        onQueryChange = chatNavigationState::setImInboxSearchQuery,
+                        worldInput = host.worldInput,
+                        modifier = if (folded) Modifier else Modifier.widthIn(max = readingMeasure),
+                        horizontalPadding = if (folded) 0.dp else LocalLinkpointDensity.current.screenPadding,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            headerKey = "im_inbox_header_and_filter_bar",
+            listState = listState,
+            listModifier = {
+                Modifier
+                    .widthIn(max = readingMeasure)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("im_inbox_list")
+            },
+            contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            columnHorizontalAlignment = Alignment.CenterHorizontally,
+            leadingListContent = if (compactHeaderContent != null) {
+                {
+                    item(key = "im_inbox_top_chrome") {
+                        compactHeaderContent()
                     }
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                inboxActionHeader(false)
-                ImInboxFilterBar(
-                    query = imInboxSearchQuery,
-                    onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                    worldInput = host.worldInput,
-                    modifier = Modifier.widthIn(max = readingMeasure),
-                )
-                if (isFilterEmpty) {
+            } else {
+                null
+            },
+        ) {
+            if (isFilterEmpty) {
+                item(key = "im_inbox_empty_filter_state") {
                     ImInboxEmptyFilterState(
                         query = imInboxSearchQuery,
                         onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                        modifier = Modifier.weight(1f),
+                        modifier = if (foldHeaderIntoList) Modifier else Modifier.fillParentMaxHeight(),
                     )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = readingMeasure)
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("im_inbox_list"),
-                        contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                    ) {
-                        imInboxItems()
-                    }
                 }
+            } else {
+                imInboxItems()
             }
         }
     }

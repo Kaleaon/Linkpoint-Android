@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -89,12 +92,16 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
@@ -2804,5 +2811,86 @@ class WorldHudOverlaysComposeRobolectricTest {
             assertEquals("Solver left must match rendered caption left on ${width}x$viewportHeight", captionBounds.left.value, solverRect.left, 1.0f)
             assertEquals("Solver right must match rendered caption right on ${width}x$viewportHeight", captionBounds.right.value, solverRect.right, 1.0f)
         }
+    }
+
+    @Test
+    fun frostedPackWithGlassEffectsDisabledRendersFilledTonalIconButtonAndHudChipWithOpaqueFallback() {
+        var iconButtonClicks = 0
+        var chipClicks = 0
+        var observedHudSurfaceAlpha = -1f
+        var observedRecessedSurfaceAlpha = -1f
+        var observedDisabledHudContainerAlpha = -1f
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val glassEnabled = LocalGlassEffectsEnabled.current
+                    val stateTokens = rememberThemedControlStateTokens()
+                    val hudSurface = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
+                    val recessedColors = cs.hudRecessedOverlayColors(look, glassEnabled = glassEnabled)
+                    observedHudSurfaceAlpha = hudSurface.alpha
+                    observedRecessedSurfaceAlpha = recessedColors.surface.alpha
+                    observedDisabledHudContainerAlpha = stateTokens.hudDisabledContainerColor.alpha
+
+                    Column {
+                        ThemedFilledTonalIconButton(
+                            onClick = { iconButtonClicks++ },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                contentColor = cs.onSurface,
+                                disabledContainerColor = stateTokens.hudDisabledContainerColor,
+                                disabledContentColor = stateTokens.hudDisabledContentColor,
+                            ),
+                            modifier = Modifier.testTag("frosted_glass_off_icon_button"),
+                        ) {
+                            Text("A")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            enabled = false,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = cs.onSurface,
+                                disabledContainerColor = Color.Transparent,
+                                disabledContentColor = cs.onSurfaceVariant,
+                            ),
+                            modifier = Modifier.testTag("frosted_glass_off_transparent_icon_button"),
+                        ) {
+                            Text("T")
+                        }
+                        ThemedHudChip(
+                            label = "HUD Chip",
+                            onClick = { chipClicks++ },
+                            recessed = true,
+                            modifier = Modifier.testTag("frosted_glass_off_recessed_chip"),
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals("hudOverlaySurface must resolve opaque when glassEnabled=false", 1f, observedHudSurfaceAlpha, 1e-4f)
+        assertEquals("hudRecessedOverlayColors.surface must resolve opaque when glassEnabled=false", 1f, observedRecessedSurfaceAlpha, 1e-4f)
+        assertEquals("rememberThemedControlStateTokens.hudDisabledContainerColor must resolve opaque when glassEnabled=false", 1f, observedDisabledHudContainerAlpha, 1e-4f)
+
+        val iconBtn = composeRule.onNodeWithTag("frosted_glass_off_icon_button")
+        val _ = iconBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        val _ = iconBtn.performClick()
+
+        val transparentBtn = composeRule.onNodeWithTag("frosted_glass_off_transparent_icon_button")
+        val _ = transparentBtn.assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+
+        val chip = composeRule.onNodeWithTag("frosted_glass_off_recessed_chip")
+        val _ = chip.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        val _ = chip.performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(1, iconButtonClicks)
+        assertEquals(1, chipClicks)
     }
 }

@@ -23,9 +23,6 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -430,7 +427,7 @@ class GroupAndOffersTest {
     @Test
     fun avatarInventoryOfferSurfacesInBannerAndSendsAcceptOrSafeTrashDecline() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -629,7 +626,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
@@ -699,7 +696,7 @@ class GroupAndOffersTest {
     @Test
     fun reorderedDeliveryAcceptedOfferAndLocalCreateProvenanceGuardrails() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             session.connect(login(sim))
 
@@ -829,7 +826,7 @@ class GroupAndOffersTest {
     @Test
     fun scriptedTaskInventoryOfferSendsDialog10WithDestinationFolderOrDialog11OnDecline() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -895,7 +892,7 @@ class GroupAndOffersTest {
             val roleId = UUID.randomUUID()
             sim.knownGroupNames[paidGroupId] = "Mainland Architects"
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             val initialBalanceReqs = sim.moneyBalanceRequests.get()
@@ -1018,7 +1015,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
 
@@ -1097,7 +1094,7 @@ class GroupAndOffersTest {
             val groupId = UUID.randomUUID()
             sim.knownGroupNames[groupId] = "Live Music Collective"
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1252,7 +1249,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(aisHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -1298,7 +1295,7 @@ class GroupAndOffersTest {
     @Test
     fun mutedInventoryOffersAutoDeclineAndTrashNonSystemAvatarItems() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1405,7 +1402,7 @@ class GroupAndOffersTest {
     @Test
     fun busyModeAutoDeclinesLiveInventoryOffersButPreservesOfflineOffers() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1498,7 +1495,7 @@ class GroupAndOffersTest {
     @Test
     fun doNotDisturbAutoDeclinesLiveInventoryOffersWithoutBusyReplyAndPreservesOfflineOffers() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1599,7 +1596,7 @@ class GroupAndOffersTest {
             val groupId = UUID.randomUUID()
             sim.knownGroupNames[groupId] = "Historical Guild"
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1682,7 +1679,7 @@ class GroupAndOffersTest {
             val groupId = UUID.randomUUID()
             sim.knownGroupNames[groupId] = "Unloaded Inventory Group"
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = createTestViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, inventoryRootId = null, inventorySkeleton = emptyList()))
 
@@ -1725,7 +1722,7 @@ class GroupAndOffersTest {
     @Test
     fun muteEntitySupportsGroupAgentAndObjectMuteTypes() = runBlocking {
         GroupTestSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -1795,7 +1792,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
@@ -1867,7 +1864,7 @@ class GroupAndOffersTest {
             val expiredOfferId = UUID.randomUUID()
             val trackExpiredDeclineClock = AtomicBoolean(false)
             val expiredDeclineClockReadBeforePacket = AtomicBoolean(false)
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(
                 http = noHttp,
                 scope = sc,
@@ -2036,7 +2033,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 login(
@@ -2147,7 +2144,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
@@ -2265,7 +2262,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -2307,7 +2304,7 @@ class GroupAndOffersTest {
                 Triple(unloadedItemId, objectsFolder, "UDP Offline Gift"),
             )
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
@@ -2386,7 +2383,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
@@ -2499,7 +2496,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, seedCap = "http://127.0.0.1/seed"))
             val _ = s.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
@@ -2583,7 +2580,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(
                 http = capHttp,
                 scope = sc,
@@ -2685,7 +2682,7 @@ class GroupAndOffersTest {
                 }
             }
 
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = ViewerSession(capHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(
                 login(

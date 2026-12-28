@@ -105,7 +105,7 @@ internal fun SpendGuardrailBanner(
         border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f)),
         modifier = modifier
             .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { liveRegion = LiveRegionMode.Assertive }
             .testTag(bannerTestTag),
     ) {
         Column(

@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -280,7 +278,12 @@ fun AutoPilotFloatingChip(
         border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
     ) {
         Row(
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = LocalLinkpointDensity.current.microSpacing,
+                bottom = LocalLinkpointDensity.current.microSpacing,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -300,13 +303,16 @@ fun AutoPilotFloatingChip(
             ThemedButton(
                 onClick = onStop,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
                 Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
         }
@@ -1043,7 +1049,7 @@ private fun SimulatorAlertSheetContent(
         } else {
             stringResource(R.string.system_dialog_category_simulator_alert)
         },
-        icon = Icons.Filled.NotificationsActive,
+        icon = LinkpointIcons.Comms.Notifications,
         queueSize = queueSize,
         onClose = onDismiss,
         modifier = modifier,
@@ -1183,7 +1189,7 @@ private fun OfferSheetContent(
                         Text(
                             text = assetTypeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
                         )
                     }
                 }
@@ -1231,7 +1237,10 @@ private fun OfferSheetContent(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                     )
                 }
                 if (offer.text.isNotBlank()) {
@@ -1457,7 +1466,7 @@ internal fun ScriptPermissionSheetContent(
                     .testTag("script_permission_block_object"),
             ) {
                 Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.system_dialog_block_object))
             }
             ThemedButton(
@@ -2043,7 +2052,7 @@ private fun ScriptDialogSheetContent(
                         .testTag("script_dialog_block_object"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         if (objectMuted) {
                             stringResource(R.string.system_dialog_unblock_object)
@@ -2070,7 +2079,7 @@ private fun ScriptDialogSheetContent(
                             .testTag("script_dialog_block_owner"),
                     ) {
                         Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             if (ownerMuted) {
                                 stringResource(R.string.system_dialog_unblock_owner)

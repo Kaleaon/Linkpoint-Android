@@ -55,6 +55,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -120,6 +121,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
+    UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
 }
 
 @StringRes
@@ -199,6 +201,7 @@ internal fun SoundUiSoundsTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sound_ui_sounds_search"),
+                accessibilityLabel = stringResource(R.string.sound_ui_filter_placeholder),
                 placeholder = { Text(stringResource(R.string.sound_ui_filter_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -300,7 +303,7 @@ internal fun SoundUiSoundsTabContent(
 }
 
 @Composable
-private fun MoneyThresholdCard(
+internal fun MoneyThresholdCard(
     threshold: Int,
     onChangeThreshold: (Int) -> Unit,
 ) {
@@ -311,63 +314,63 @@ private fun MoneyThresholdCard(
             .fillMaxWidth()
             .testTag("sound_ui_money_threshold_card"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.sound_ui_money_threshold_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.sound_ui_money_threshold_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                ThemedIconButton(
-                    onClick = { onChangeThreshold((threshold - 1).coerceAtLeast(0)) },
-                    enabled = threshold > 0,
-                    modifier = Modifier
-                        .defaultMinSize(48.dp, 48.dp)
-                        .testTag("sound_ui_money_threshold_decrease"),
+        AdaptiveContentActionRow(
+            modifier = Modifier.padding(density.cardPadding),
+            horizontalSpacing = density.listSpacing,
+            content = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Decrease,
-                        contentDescription = stringResource(R.string.sound_ui_money_threshold_decrease),
+                    Text(
+                        text = stringResource(R.string.sound_ui_money_threshold_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.sound_ui_money_threshold_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = formattedValue,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("sound_ui_money_threshold_value"),
-                )
-                ThemedIconButton(
-                    onClick = { onChangeThreshold(threshold + 1) },
-                    modifier = Modifier
-                        .defaultMinSize(48.dp, 48.dp)
-                        .testTag("sound_ui_money_threshold_increase"),
+            },
+            actions = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = stringResource(R.string.sound_ui_money_threshold_increase),
+                    ThemedIconButton(
+                        onClick = { onChangeThreshold((threshold - 1).coerceAtLeast(0)) },
+                        enabled = threshold > 0,
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_ui_money_threshold_decrease"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = stringResource(R.string.sound_ui_money_threshold_decrease),
+                        )
+                    }
+                    Text(
+                        text = formattedValue,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("sound_ui_money_threshold_value"),
                     )
+                    ThemedIconButton(
+                        onClick = { onChangeThreshold(threshold + 1) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_ui_money_threshold_increase"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = stringResource(R.string.sound_ui_money_threshold_increase),
+                        )
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -669,6 +672,7 @@ internal fun UiSoundInventoryPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("sound_ui_picker_search"),
+                    accessibilityLabel = stringResource(R.string.sound_ui_picker_search_placeholder),
                     placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
                     leadingIcon = {
                         Icon(
@@ -707,68 +711,68 @@ internal fun UiSoundInventoryPickerDialog(
                                     .fillMaxWidth()
                                     .testTag("sound_ui_picker_item_$assetId"),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(density.compactSpacing),
-                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                                    ) {
-                                        Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = assetId.toString(),
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    ThemedIconButton(
-                                        onClick = {
-                                            if (isPreviewing) {
-                                                host.inventorySoundPreview.stop()
-                                            } else {
-                                                host.stopNotificationTonePreview()
-                                                val _ = host.inventorySoundPreview.play(assetId)
-                                            }
-                                        },
-                                        playInteractionSound = false,
-                                        modifier = Modifier
-                                            .defaultMinSize(48.dp, 48.dp)
-                                            .testTag("sound_ui_picker_preview_$assetId"),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                                            contentDescription = if (isPreviewing) {
-                                                stringResource(R.string.sound_ui_picker_stop_preview_cd)
-                                            } else {
-                                                stringResource(R.string.sound_ui_picker_preview_cd, item.name)
+                                AdaptiveContentActionRow(
+                                    modifier = Modifier.padding(density.compactSpacing),
+                                    horizontalSpacing = density.compactSpacing,
+                                    content = {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = assetId.toString(),
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    actions = {
+                                        ThemedIconButton(
+                                            onClick = {
+                                                if (isPreviewing) {
+                                                    host.inventorySoundPreview.stop()
+                                                } else {
+                                                    host.stopNotificationTonePreview()
+                                                    val _ = host.inventorySoundPreview.play(assetId)
+                                                }
                                             },
-                                        )
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            host.inventorySoundPreview.stop()
-                                            onSelectSound(assetId)
-                                        },
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier.testTag("sound_ui_picker_select_$assetId"),
-                                    ) {
-                                        Text(stringResource(R.string.sound_ui_picker_select))
-                                    }
-                                }
+                                            playInteractionSound = false,
+                                            modifier = Modifier
+                                                .defaultMinSize(48.dp, 48.dp)
+                                                .testTag("sound_ui_picker_preview_$assetId"),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                                contentDescription = if (isPreviewing) {
+                                                    stringResource(R.string.sound_ui_picker_stop_preview_cd)
+                                                } else {
+                                                    stringResource(R.string.sound_ui_picker_preview_cd, item.name)
+                                                },
+                                            )
+                                        }
+                                        ThemedButton(
+                                            onClick = {
+                                                host.inventorySoundPreview.stop()
+                                                onSelectSound(assetId)
+                                            },
+                                            variant = ThemedButtonVariant.TONAL,
+                                            modifier = Modifier.testTag("sound_ui_picker_select_$assetId"),
+                                        ) {
+                                            Text(stringResource(R.string.sound_ui_picker_select))
+                                        }
+                                    },
+                                )
                             }
                         }
                     }

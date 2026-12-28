@@ -219,6 +219,24 @@ class FilamentPacingAndVramAccountingTest {
             sunCascadeReduction = 2,
             deviceTier = DeviceTier.HIGH_END,
         )
+        val batterySaverBytes = estimateFilamentSunShadowBufferBytes(
+            sunShadowsActive = true,
+            shadowDetail = 3,
+            shadowResolutionScale = 1.0f,
+            gpuOverloaded = false,
+            batterySaver = true,
+            sunCascadeReduction = 0,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val gpuOverloadedBytes = estimateFilamentSunShadowBufferBytes(
+            sunShadowsActive = true,
+            shadowDetail = 3,
+            shadowResolutionScale = 1.0f,
+            gpuOverloaded = true,
+            batterySaver = false,
+            sunCascadeReduction = 0,
+            deviceTier = DeviceTier.HIGH_END,
+        )
         val disabledBytes = estimateFilamentSunShadowBufferBytes(
             sunShadowsActive = false,
             shadowDetail = 3,
@@ -246,6 +264,10 @@ class FilamentPacingAndVramAccountingTest {
         )
 
         assertEquals(0L, disabledBytes)
+        assertEquals(0, reduced2Cascades)
+        assertEquals(0L, reducedBy2Bytes)
+        assertEquals(0L, batterySaverBytes)
+        assertEquals(0L, gpuOverloadedBytes)
         assertTrue(fullCascades > reduced1Cascades && reduced1Cascades > reduced2Cascades)
         assertTrue("Reduced cascade budgets must reduce estimated sun shadow VRAM", fullBytes > reducedBy1Bytes)
         assertTrue("Stronger cascade reduction must reduce estimated sun shadow VRAM further", reducedBy1Bytes > reducedBy2Bytes)
@@ -295,5 +317,88 @@ class FilamentPacingAndVramAccountingTest {
         // destroyAll zeroes all tracked bytes cleanly.
         cache.destroyAll {}
         assertEquals(0L, cache.estimatedGpuBytes)
+    }
+
+    @Test
+    fun `resolveFilamentGpuTimingMode selects COMPENSATED_SWAP_COMPLETION only on hardware GPU with native callbacks`() {
+        assertEquals(
+            GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+            resolveFilamentGpuTimingMode(useNativeCompletionCallback = true, isSoftwareGlRenderer = false),
+        )
+        assertEquals(
+            GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            resolveFilamentGpuTimingMode(useNativeCompletionCallback = false, isSoftwareGlRenderer = false),
+        )
+        assertEquals(
+            GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            resolveFilamentGpuTimingMode(useNativeCompletionCallback = true, isSoftwareGlRenderer = true),
+        )
+        assertEquals(
+            GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            resolveFilamentGpuTimingMode(useNativeCompletionCallback = false, isSoftwareGlRenderer = true),
+        )
+    }
+
+    @Test
+    fun `COMPENSATED_SWAP_COMPLETION populates hardware ADPF and governor duration while software GL stays zero`() {
+        val hwCoordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val hw60 = hwCoordinator.recordRenderedFrame(
+            frameTimeNanos = 100_000_000L,
+            workNanos = 4_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 13_000_000L,
+            swapWaitNanos = 300_000L,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse(hw60.deadlineMissed)
+        assertEquals(13_000_000L, hw60.adpfGpuDurationNanos)
+        assertEquals(13_000_000L, hw60.effectiveFrameDurationNanos)
+        assertEquals(13_000_000L, hw60.measuredGpuDurationNanos)
+
+        val hw30 = hwCoordinator.recordRenderedFrame(
+            frameTimeNanos = 133_333_333L,
+            workNanos = 4_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 2,
+            gpuExecutionNanos = 25_000_000L,
+            swapWaitNanos = 300_000L,
+            isSoftwareGlRenderer = false,
+            gpuTimingMode = GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse(hw30.deadlineMissed)
+        assertTrue(
+            "swapInterval=2 must subtract 16.67 ms V-Sync sleep from 25 ms completion (was ${hw30.adpfGpuDurationNanos})",
+            hw30.adpfGpuDurationNanos in 8_000_000L..8_600_000L,
+        )
+        assertEquals(hw30.adpfGpuDurationNanos, hw30.effectiveFrameDurationNanos)
+
+        val swCoordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.CONSTRAINED)
+        val swFrame = swCoordinator.recordRenderedFrame(
+            frameTimeNanos = 100_000_000L,
+            workNanos = 8_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+            targetFps = 24f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            gpuExecutionNanos = 22_000_000L,
+            swapWaitNanos = 18_000_000L,
+            isSoftwareGlRenderer = true,
+            gpuTimingMode = GpuTimingMode.COMPENSATED_SWAP_COMPLETION,
+        )
+        assertFalse(swFrame.deadlineMissed)
+        assertEquals(0L, swFrame.adpfGpuDurationNanos)
+        assertEquals(8_000_000L, swFrame.effectiveFrameDurationNanos)
     }
 }

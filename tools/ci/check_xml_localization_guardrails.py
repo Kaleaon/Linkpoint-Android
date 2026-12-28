@@ -127,6 +127,7 @@ SENTENCE_QUOTED_SPAN_RE = re.compile(
 SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
 SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
+ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
 BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
 HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
@@ -138,6 +139,14 @@ NON_FINANCIAL_BALANCE_BASE_EXCLUDE_RE = re.compile(
 )
 PARCEL_BASE_RE = re.compile(r"\bparcels?\b", re.IGNORECASE)
 PARCEL_PACKAGE_BASE_EXCLUDE_RE = re.compile(r"\b(?:packets?|packages?)\b", re.IGNORECASE)
+BAKE_DOMAIN_BASE_RE = re.compile(r"\b(?:re-?)?bak(?:e|ed|es|ing)\b", re.IGNORECASE)
+SAVE_DOMAIN_BASE_RE = re.compile(r"\bsav(?:e|ed|es|ing)\b", re.IGNORECASE)
+WEAR_DOMAIN_BASE_RE = re.compile(r"\b(?:wear(?:s|ing|ables?)?|worn)\b", re.IGNORECASE)
+GRID_DOMAIN_BASE_RE = re.compile(r"\bgrids?\b", re.IGNORECASE)
+BIO_DOMAIN_BASE_RE = re.compile(r"\bbio\b", re.IGNORECASE)
+BLOOM_DOMAIN_BASE_RE = re.compile(r"\bbloom\b", re.IGNORECASE)
+FLY_DOMAIN_BASE_RE = re.compile(r"\bfly\b", re.IGNORECASE)
+QUOTE_DOMAIN_BASE_RE = re.compile(r"\bquotes?\b", re.IGNORECASE)
 DIRECT_OPEN_CALL_RE = re.compile(
     r"(?:\b(?:File|Paths\.get|Path\.of|resolveAppFile|readAppFile|readAppSource|readResFile|readResXml|read)\s*\(|\.\s*resolve\s*\()"
 )
@@ -209,7 +218,13 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         locale_dir_name="values-ar",
         category="glossary_jargon_mistranslation",
         base_pattern=re.compile(r"\bbug\s+reports?\b", re.IGNORECASE),
-        banned_pattern=re.compile(r"تقارير حشرية"),
+        banned_pattern=re.compile(r"حشر"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_jargon_mistranslation",
+        base_pattern=re.compile(r"\bjoysticks?\b", re.IGNORECASE),
+        banned_pattern=re.compile(r"حشر"),
     ),
     GlossaryRule(
         locale_dir_name="values-ar",
@@ -252,7 +267,7 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         locale_dir_name="values-ar",
         category="glossary_free_or_headroom_mistranslation",
         base_pattern=FREE_SPACE_OR_ORBIT_BASE_RE,
-        banned_pattern=re.compile(r"مجاناً|مجاني|مجانية"),
+        banned_pattern=re.compile(r"مجاناً?|مجاني|مجانية"),
     ),
     GlossaryRule(
         locale_dir_name="values-de",
@@ -451,7 +466,232 @@ GLOSSARY_RULES: tuple[GlossaryRule, ...] = (
         banned_pattern=re.compile(r"\b(?:encomendas?|pacotes?)\b", re.IGNORECASE),
         base_exclude_pattern=PARCEL_PACKAGE_BASE_EXCLUDE_RE,
     ),
+    # Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"خبز|مخبوز|مخبز"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:backen|gebacken\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:horne\w*|pastel\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:cuisson\w*|cuite?s?|cuire)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:assar|assad[oa]s?|bolo|cozimento)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_bake_culinary_mistranslation",
+        base_pattern=BAKE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"烤制|烤箱|烘烤"),
+    ),
+    # Second Life domain mistranslations: rescue verbs for UI Save
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:rettung|gerettet|rettet|retten)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_save_rescue_mistranslation",
+        base_pattern=SAVE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:salvando|salvado|salvar)\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: physical abrasion for clothing Wear / Wearable
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:abnutzung\w*|verschleiß\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\busures?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"摩耗"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bdesgaste\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_wear_abrasion_mistranslation",
+        base_pattern=WEAR_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"磨损"),
+    ),
+    # Second Life domain mistranslations: barbecue grill for virtual world Grid
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_grid_grill_mistranslation",
+        base_pattern=GRID_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bparrilla\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_grid_grill_mistranslation",
+        base_pattern=GRID_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bgrelha\w*\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: biology for profile Bio
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"بيولوج|الحيوي|أحياء"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bbiologi\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ko",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"생물"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_bio_biology_mistranslation",
+        base_pattern=BIO_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"生物"),
+    ),
+    # Second Life domain mistranslations: flower blossom for post-FX Bloom
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"زهرة|أزهار|ازهار"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:blüte\w*|blume\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:florecer|floración|flor)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:floraison\w*|fleur\w*)\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-ja",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"花|開花"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_bloom_flower_mistranslation",
+        base_pattern=BLOOM_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\b(?:florescer|floração|flor)\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: housefly insect for avatar Fly
+    GlossaryRule(
+        locale_dir_name="values-es",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmouches?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-pt-rBR",
+        category="glossary_fly_insect_mistranslation",
+        base_pattern=FLY_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bmoscas?\b", re.IGNORECASE),
+    ),
+    # Second Life domain mistranslations: literary citation for upload fee Quote
+    GlossaryRule(
+        locale_dir_name="values-ar",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"اقتباس|الاقتباس"),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-de",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bzitat\w*\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-fr",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"\bcitations?\b", re.IGNORECASE),
+    ),
+    GlossaryRule(
+        locale_dir_name="values-zh-rCN",
+        category="glossary_quote_citation_mistranslation",
+        base_pattern=QUOTE_DOMAIN_BASE_RE,
+        banned_pattern=re.compile(r"引用"),
+    ),
 )
+
+
+def has_balanced_parentheses(text: str) -> bool:
+    """Return True iff every '(' has a matching ')' and depth never drops below zero."""
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
 
 
 def check_glossary_and_prefix_violations(
@@ -475,6 +715,11 @@ def check_glossary_and_prefix_violations(
             )
         )
 
+    glossary_match_text = (
+        ARABIC_DIACRITICS_RE.sub("", localized_text)
+        if locale_dir_name == "values-ar"
+        else localized_text
+    )
     for rule in GLOSSARY_RULES:
         if rule.locale_dir_name != locale_dir_name:
             continue
@@ -482,7 +727,7 @@ def check_glossary_and_prefix_violations(
             continue
         if rule.base_exclude_pattern is not None and rule.base_exclude_pattern.search(base_text) is not None:
             continue
-        if rule.banned_pattern.search(localized_text) is not None:
+        if rule.banned_pattern.search(glossary_match_text) is not None:
             found.append(
                 LocalizationViolation(
                     category=rule.category,
@@ -927,6 +1172,15 @@ def check_xml_localization(
                                 )
                             )
 
+                    if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
+                        violations.append(
+                            LocalizationViolation(
+                                category="unbalanced_parentheses",
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                detail=f'unbalanced or inverted parentheses in "{text}" (base="{base_entry.text}")',
+                            )
+                        )
+
                     violations.extend(
                         check_glossary_and_prefix_violations(
                             locale_dir_name=locale_dir_name,
@@ -1034,6 +1288,18 @@ def check_xml_localization(
                                         detail=f'missing target script for {locale_dir_name} ("{item_text}")',
                                     )
                                 )
+
+                        if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
+                            violations.append(
+                                LocalizationViolation(
+                                    category="unbalanced_parentheses",
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    detail=(
+                                        f'unbalanced or inverted parentheses in "{item_text}" '
+                                        f'(base="{base_plural.other_text}")'
+                                    ),
+                                )
+                            )
 
                         violations.extend(
                             check_glossary_and_prefix_violations(

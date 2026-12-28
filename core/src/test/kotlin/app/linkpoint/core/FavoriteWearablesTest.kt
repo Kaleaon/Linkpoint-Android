@@ -7,8 +7,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -176,7 +176,7 @@ class FavoriteWearablesTest {
 
     @Test
     fun lazyCreatesFirestormFoldersDeduplicatesLinksAndRemovesByTargetOrLinkId() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val rootId = UUID.randomUUID()
         val clothingId = UUID.randomUUID()
         val shirtId = UUID.randomUUID()
@@ -192,7 +192,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
@@ -241,7 +241,7 @@ class FavoriteWearablesTest {
 
     @Test
     fun rejectsIneligibleLinkTargetsLibraryTrashAndCurrentOutfit() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val rootId = UUID.randomUUID()
         val libraryRootId = UUID.randomUUID()
         val trashId = UUID.randomUUID()
@@ -286,7 +286,7 @@ class FavoriteWearablesTest {
         )
 
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(
                 makeLogin(
                     sim = sim,
@@ -326,5 +326,316 @@ class FavoriteWearablesTest {
             session.logout()
         }
         scope.cancel()
+    }
+
+    @Test
+    fun unfavoritingNonLinkWearableInRootAndSubfolderMovesToDefaultFolderWithoutDeleting() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val rootId = UUID.randomUUID()
+            val firestormId = UUID.randomUUID()
+            val wearableFavsId = UUID.randomUUID()
+            val hairSubId = UUID.randomUUID()
+            val clothingId = UUID.randomUUID()
+            val objectsId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+
+            val jacketId = UUID.randomUUID()
+            val jacketAssetId = UUID.randomUUID()
+            val jacketItem = InventoryItem(
+                id = jacketId,
+                parentId = wearableFavsId,
+                name = "Favorite Leather Jacket",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = jacketAssetId,
+                creationDate = 500,
+            )
+            val cofJacketLink = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = cofId,
+                name = "Favorite Leather Jacket",
+                assetType = 24,
+                invType = 18,
+                description = "",
+                assetId = jacketId,
+            )
+            val hairId = UUID.randomUUID()
+            val hairAssetId = UUID.randomUUID()
+            val hairAttachment = InventoryItem(
+                id = hairId,
+                parentId = hairSubId,
+                name = "Favorite Hair Rig",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = hairAssetId,
+                creationDate = 600,
+            )
+
+            FakeSim().use { sim ->
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    makeLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        folders = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                            InventoryFolder(wearableFavsId, firestormId, "#Wearable Favorites", -1, 1),
+                            InventoryFolder(hairSubId, wearableFavsId, "Hair", -1, 1),
+                            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                            InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                        ),
+                    ),
+                )
+                session.updateInventoryState { st, index ->
+                    index[jacketId] = wearableFavsId
+                    index[cofJacketLink.id] = cofId
+                    index[hairId] = hairSubId
+                    st.copy(
+                        items = st.items + mapOf(
+                            wearableFavsId to listOf(jacketItem),
+                            hairSubId to listOf(hairAttachment),
+                            cofId to listOf(cofJacketLink),
+                            clothingId to emptyList(),
+                            objectsId to emptyList(),
+                        ),
+                        loaded = st.loaded + setOf(rootId, firestormId, wearableFavsId, hairSubId, clothingId, objectsId, cofId),
+                    )
+                }
+
+                assertTrue(session.removeFavoriteWearableAsync(jacketId))
+                assertTrue(session.removeFavoriteWearableAsync(hairId))
+
+                val inv = session.inventory.value
+                val movedJacket = inv.findItem(jacketId)
+                assertNotNull("Non-link jacket must still exist after unfavoriting", movedJacket)
+                assertEquals(clothingId, movedJacket?.parentId)
+                assertEquals(jacketAssetId, movedJacket?.assetId)
+                assertEquals(movedJacket, inv.resolveItem(cofJacketLink))
+
+                val movedHair = inv.findItem(hairId)
+                assertNotNull("Non-link hair attachment must still exist after unfavoriting", movedHair)
+                assertEquals(objectsId, movedHair?.parentId)
+                assertEquals(hairAssetId, movedHair?.assetId)
+
+                assertTrue(session.favoriteWearables.value.isEmpty())
+                val moveCount = sim.awaitState(what = "two MoveInventoryItem UDP packets") {
+                    sim.received.count { it == Msg.MoveInventoryItem }.takeIf { it >= 2 }
+                }
+                assertTrue(
+                    "Expected MoveInventoryItem UDP packets when moving non-link wearables",
+                    moveCount >= 2,
+                )
+                assertFalse(
+                    "RemoveInventoryItem must never be sent for non-link wearables",
+                    sim.received.any { it == Msg.RemoveInventoryItem },
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unfavoritingWhenBothRealItemAndLinkExistDeletesOnlyLinkAndMovesRealItem() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val rootId = UUID.randomUUID()
+            val firestormId = UUID.randomUUID()
+            val wearableFavsId = UUID.randomUUID()
+            val subId = UUID.randomUUID()
+            val clothingId = UUID.randomUUID()
+
+            val shirtId = UUID.randomUUID()
+            val realShirt = InventoryItem(
+                id = shirtId,
+                parentId = wearableFavsId,
+                name = "Everyday Shirt",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+            val linkToShirt = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = subId,
+                name = "Everyday Shirt",
+                assetType = 24,
+                invType = 18,
+                description = "",
+                assetId = shirtId,
+            )
+
+            FakeSim().use { sim ->
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    makeLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        folders = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                            InventoryFolder(wearableFavsId, firestormId, "#Wearable Favorites", -1, 1),
+                            InventoryFolder(subId, wearableFavsId, "Tops", -1, 1),
+                            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                        ),
+                    ),
+                )
+                session.updateInventoryState { st, index ->
+                    index[shirtId] = wearableFavsId
+                    index[linkToShirt.id] = subId
+                    st.copy(
+                        items = st.items + mapOf(
+                            wearableFavsId to listOf(realShirt),
+                            subId to listOf(linkToShirt),
+                            clothingId to emptyList(),
+                        ),
+                        loaded = st.loaded + setOf(rootId, firestormId, wearableFavsId, subId, clothingId),
+                    )
+                }
+
+                assertTrue(session.removeFavoriteWearableAsync(shirtId))
+
+                val inv = session.inventory.value
+                assertNull("Link entry should be deleted", inv.findItem(linkToShirt.id))
+                val movedShirt = inv.findItem(shirtId)
+                assertNotNull("Real item must be preserved", movedShirt)
+                assertEquals(clothingId, movedShirt?.parentId)
+                assertTrue(session.favoriteWearables.value.isEmpty())
+                val _ = sim.awaitPacket(Msg.RemoveInventoryItem)
+                val _ = sim.awaitPacket(Msg.MoveInventoryItem)
+                assertEquals(1, sim.received.count { it == Msg.RemoveInventoryItem })
+                assertEquals(1, sim.received.count { it == Msg.MoveInventoryItem })
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unfavoritingNonLinkWearableFallsBackToRootWhenDefaultFolderIsInsideFavorites() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val rootId = UUID.randomUUID()
+            val firestormId = UUID.randomUUID()
+            val wearableFavsId = UUID.randomUUID()
+            val nestedClothingId = UUID.randomUUID()
+
+            val shirtId = UUID.randomUUID()
+            val realShirt = InventoryItem(
+                id = shirtId,
+                parentId = wearableFavsId,
+                name = "Fallback Shirt",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+
+            FakeSim().use { sim ->
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    makeLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        folders = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                            InventoryFolder(wearableFavsId, firestormId, "#Wearable Favorites", -1, 1),
+                            InventoryFolder(nestedClothingId, wearableFavsId, "Clothing", 5, 1),
+                        ),
+                    ),
+                )
+                session.updateInventoryState { st, index ->
+                    index[shirtId] = wearableFavsId
+                    st.copy(
+                        items = st.items + mapOf(
+                            wearableFavsId to listOf(realShirt),
+                            rootId to emptyList(),
+                        ),
+                        loaded = st.loaded + setOf(rootId, firestormId, wearableFavsId, nestedClothingId),
+                    )
+                }
+
+                assertTrue(session.removeFavoriteWearableAsync(shirtId))
+
+                val movedShirt = session.inventory.value.findItem(shirtId)
+                assertNotNull(movedShirt)
+                assertEquals(rootId, movedShirt?.parentId)
+                val _ = sim.awaitPacket(Msg.MoveInventoryItem)
+                assertFalse(sim.received.any { it == Msg.RemoveInventoryItem })
+                assertEquals(1, sim.received.count { it == Msg.MoveInventoryItem })
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unfavoritingNonLinkWearableThrowsInsteadOfDeletingWhenNoSafeDestinationExists() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val rootId = UUID.randomUUID()
+            val firestormId = UUID.randomUUID()
+            val wearableFavsId = UUID.randomUUID()
+
+            val shirtId = UUID.randomUUID()
+            val realShirt = InventoryItem(
+                id = shirtId,
+                parentId = wearableFavsId,
+                name = "Protected Shirt",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+
+            FakeSim().use { sim ->
+                val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(
+                    makeLogin(
+                        sim = sim,
+                        rootId = rootId,
+                        folders = listOf(
+                            InventoryFolder(firestormId, rootId, "#Firestorm", -1, 1),
+                            InventoryFolder(wearableFavsId, firestormId, "#Wearable Favorites", -1, 1),
+                        ),
+                    ),
+                )
+                session.updateInventoryState { st, index ->
+                    index[shirtId] = wearableFavsId
+                    st.copy(
+                        folders = st.folders - rootId,
+                        items = st.items + (wearableFavsId to listOf(realShirt)),
+                        loaded = st.loaded + setOf(rootId, firestormId, wearableFavsId),
+                    )
+                }
+
+                val thrown = runCatching { session.removeFavoriteWearableAsync(shirtId) }.exceptionOrNull()
+                assertTrue(
+                    "Expected IllegalStateException when no safe destination folder exists, got $thrown",
+                    thrown is IllegalStateException,
+                )
+                val preserved = session.inventory.value.findItem(shirtId)
+                assertNotNull("Item must remain intact when move destination is unavailable", preserved)
+                assertEquals(wearableFavsId, preserved?.parentId)
+                assertFalse(sim.received.any { it == Msg.RemoveInventoryItem })
+                assertFalse(sim.received.any { it == Msg.MoveInventoryItem })
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 }

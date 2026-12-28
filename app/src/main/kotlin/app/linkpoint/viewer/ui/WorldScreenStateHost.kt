@@ -350,6 +350,12 @@ internal class WorldScreenState(
     var buildMultiSelectMode by mutableStateOf(false)
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
     var buildEditLinkedMode by mutableStateOf(false)
+    var buildBoxSelectMode by mutableStateOf(false)
+    var buildMarqueeRect by mutableStateOf<app.linkpoint.viewer.world.shared.MarqueeSelectionRect?>(null)
+    var buildCopySelectionMode by mutableStateOf(false)
+    var buildCopySelectionKeepTool by mutableStateOf(false)
+    var buildCopySelectionCenterCopy by mutableStateOf(true)
+    var buildCopySelectionRotateCopy by mutableStateOf(true)
     var buildFaceDropperActive by mutableStateOf(false)
     var buildFaceDropperSwatchSession: BuildStudioMaterialSwatchSession? = null
     var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)
@@ -457,7 +463,7 @@ internal class WorldScreenState(
         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
         snapshotPreviewCanDismiss = true
     }
-    var hideHudBeforeSnapshotCapture by mutableStateOf(false)
+    var isHidingCaptureOverlaysForSnapshot by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
     var freezeFrameEnabled by mutableStateOf(false)
     var lastRegionIdentity by mutableStateOf<Pair<UUID?, Long>?>(host.session.region.value?.let { it.regionId to it.handle })
@@ -654,6 +660,8 @@ internal class WorldScreenState(
     var isFlying by mutableStateOf(host.session.isFlying.value)
     var alwaysRun by mutableStateOf(host.session.alwaysRun.value)
     var parcelAllowsFly by mutableStateOf(host.session.parcelAllowsFly.value)
+    var avatarHealth by mutableFloatStateOf(host.session.avatarHealth.value)
+    var parcelAllowsDamage by mutableStateOf(host.session.parcelAllowsDamage.value)
     var quickTouch by mutableStateOf(host.quickTouchEnabled.value)
     var rlvaEnabled by mutableStateOf(host.rlvaEnabled.value)
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
@@ -1300,14 +1308,28 @@ internal class WorldScreenState(
         scope.launch {
             val savedComparison = renderer.cinematicLookComparison
             val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
-            if (suppressSplitForCapture) {
-                renderer.cinematicLookComparison = savedComparison.copy(
-                    splitWipeEnabled = false,
-                    bypassActive = false,
-                )
-                delay(48)
-            }
+            val suppressHuds = !host.showHudInSnapshot.value
+            val captureViewerUi = host.showUiInSnapshot.value
+            var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
             try {
+                if (suppressHuds) {
+                    isSuppressingHudForSnapshot = true
+                    hudSnapshot = renderer.suppressAllHudsTemporarily().also {
+                        displayedHud = null
+                    }
+                }
+                if (captureViewerUi) {
+                    isHidingCaptureOverlaysForSnapshot = true
+                }
+                if (suppressSplitForCapture) {
+                    renderer.cinematicLookComparison = savedComparison.copy(
+                        splitWipeEnabled = false,
+                        bypassActive = false,
+                    )
+                }
+                if (suppressHuds || suppressSplitForCapture || captureViewerUi) {
+                    delay(80)
+                }
                 runPhototools2dSnapshot(
                     format = format,
                     resolution = resolution,
@@ -1322,6 +1344,7 @@ internal class WorldScreenState(
                             batterySaverEnabled = effectiveBatterySaver,
                             preferredColorSpace = preferredColorSpace,
                             hdrLinearFrameProvider = if (
+                                !captureViewerUi &&
                                 fmt == SnapshotFormat.ULTRA_HDR &&
                                 renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive)
                             ) {
@@ -1333,6 +1356,8 @@ internal class WorldScreenState(
                             journalStore = host.snapshotJournalStore,
                             accountScope = host.activeAccountKey(),
                             thermalProtectionActive = thermalProtectionActive,
+                            showUiInSnapshot = captureViewerUi,
+                            hostWindowView = hostWindowView,
                         )
                     },
                     onCapturingChanged = { capturingPhoto = it },
@@ -1347,6 +1372,12 @@ internal class WorldScreenState(
                 if (suppressSplitForCapture) {
                     renderer.cinematicLookComparison = host.cinematicLookComparison.value
                 }
+                if (hudSnapshot != null) {
+                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
+                    displayedHud = renderer.displayedHudId
+                }
+                isSuppressingHudForSnapshot = false
+                isHidingCaptureOverlaysForSnapshot = false
             }
         }
     }
@@ -1377,13 +1408,18 @@ internal class WorldScreenState(
             setBusy(true)
             val savedComparison = host.cinematicLookComparison.value
             val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
+            val suppressHuds = !host.showHudInSnapshot.value
+            val captureViewerUi = host.showUiInSnapshot.value
             var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
             try {
-                if (hideHudBeforeSnapshotCapture) {
+                if (suppressHuds) {
                     isSuppressingHudForSnapshot = true
                     hudSnapshot = renderer.suppressAllHudsTemporarily().also {
                         displayedHud = null
                     }
+                }
+                if (captureViewerUi) {
+                    isHidingCaptureOverlaysForSnapshot = true
                 }
                 if (suppressSplitForCapture) {
                     renderer.cinematicLookComparison = savedComparison.copy(
@@ -1391,7 +1427,7 @@ internal class WorldScreenState(
                         bypassActive = false,
                     )
                 }
-                if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
+                if (suppressHuds || suppressSplitForCapture || captureViewerUi) {
                     delay(80)
                 }
                 val currentDeviceTier = host.deviceTierState.value
@@ -1428,11 +1464,13 @@ internal class WorldScreenState(
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
-                    requestHdr = renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
+                    requestHdr = !captureViewerUi && renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
                     batterySaver = effectiveBatterySaver,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
                     thermalProtectionActive = thermalProtectionActive,
                     maxLongEdgePx = effectiveMaxLongEdgePx,
+                    showUiInSnapshot = captureViewerUi,
+                    hostWindowView = hostWindowView,
                 )
                 if (bmp != null) {
                     val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
@@ -1458,6 +1496,8 @@ internal class WorldScreenState(
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
                             thermalProtectionActive = thermalProtectionActive,
                             maxLongEdgePx = effectiveMaxLongEdgePx,
+                            showUiInSnapshot = captureViewerUi,
+                            hostWindowView = hostWindowView,
                         )
                     } else {
                         null
@@ -1501,6 +1541,7 @@ internal class WorldScreenState(
                     displayedHud = renderer.displayedHudId
                 }
                 isSuppressingHudForSnapshot = false
+                isHidingCaptureOverlaysForSnapshot = false
                 setBusy(false)
             }
         }
@@ -1517,7 +1558,16 @@ internal class WorldScreenState(
         captureStatus = ctx.getString(R.string.world_snapshot_360_capturing)
         val metadata = currentSnapshotMetadata()
         scope.launch {
+            val suppressHuds = !host.showHudInSnapshot.value
+            var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
             try {
+                if (suppressHuds) {
+                    isSuppressingHudForSnapshot = true
+                    hudSnapshot = renderer.suppressAllHudsTemporarily().also {
+                        displayedHud = null
+                    }
+                    delay(80)
+                }
                 val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
                 val faceSize = tierDefaults.panoramaFaceSizePx
                 val outWidth = tierDefaults.panoramaOutputWidth
@@ -1579,6 +1629,11 @@ internal class WorldScreenState(
                 }
             } finally {
                 renderer.cubemapPoseOverride = null
+                if (hudSnapshot != null) {
+                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
+                    displayedHud = renderer.displayedHudId
+                }
+                isSuppressingHudForSnapshot = false
                 capturing360 = false
                 capturingPhoto = false
             }

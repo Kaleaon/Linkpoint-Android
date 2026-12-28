@@ -33,9 +33,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.CacheOperationState

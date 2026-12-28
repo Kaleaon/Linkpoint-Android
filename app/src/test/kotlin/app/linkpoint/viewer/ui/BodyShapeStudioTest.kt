@@ -137,15 +137,13 @@ class BodyShapeStudioTest {
             File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
+        if (file.name == "ViewerHost.kt") {
+            return loadPackage("viewer-host", "app.linkpoint.viewer")
+        }
         if (file.name == "WorldScreen.kt") {
             return loadPackage("app", "app.linkpoint.viewer.ui")
         }
         val files = when (file.name) {
-            "ViewerHost.kt" -> listOf(
-                file,
-                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),

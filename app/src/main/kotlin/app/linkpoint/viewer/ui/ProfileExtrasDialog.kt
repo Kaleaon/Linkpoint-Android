@@ -42,11 +42,9 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -68,17 +67,14 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -566,13 +562,12 @@ internal fun ProfileExtrasDialog(
             )
 
             statusText?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (statusIsError) cs.error else cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("profile_status_text"),
+                ThemedInlineStatusBanner(
+                    message = msg,
+                    modifier = Modifier.testTag("profile_status_text"),
+                    tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    liveRegionMode = if (statusIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 )
             }
 
@@ -1966,77 +1961,6 @@ private data class ProfileLocationDetail(
 )
 
 @Composable
-private fun <T> ProfileSelectableEntryList(
-    state: AsyncLoadState<List<T>>,
-    loadingLabel: String,
-    emptyMessage: String,
-    errorMessage: String,
-    testTagPrefix: String,
-    isOwnProfile: Boolean,
-    deleteContentDescription: String,
-    isSelected: (T) -> Boolean,
-    itemLabel: (T) -> String,
-    itemTestTag: (T) -> String,
-    deleteTestTag: (T) -> String,
-    onRetry: () -> Unit,
-    onSelect: (T) -> Unit,
-    onDelete: (T) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    LinkpointAsyncStateContainer(
-        state = state,
-        modifier = Modifier.fillMaxWidth(),
-        loadingLabel = loadingLabel,
-        loadingLayout = LinkpointLoadingLayout.Block,
-        emptyMessage = emptyMessage,
-        errorMessage = errorMessage,
-        onRetry = onRetry,
-        testTagPrefix = testTagPrefix,
-    ) { loadedItems ->
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (item in loadedItems) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = if (isSelected(item)) {
-                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                    } else {
-                        cs.surfaceContainerLow
-                    },
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) { onSelect(item) }
-                        .testTag(itemTestTag(item)),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            itemLabel(item),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (isOwnProfile) {
-                            ThemedIconButton(
-                                onClick = { onDelete(item) },
-                                modifier = Modifier.testTag(deleteTestTag(item)),
-                            ) {
-                                Icon(LinkpointIcons.Action.Trash, contentDescription = deleteContentDescription)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileLocationDetailPanel(
     host: ViewerHost,
     isLoading: Boolean,
@@ -2578,37 +2502,4 @@ private fun ProfileAboutHeader(
             }
         }
     }
-}
-
-@Composable
-private fun ProfileExtrasTabBar(
-    selectedTab: ProfileTab,
-    scopedTabs: Set<ProfileTab>? = null,
-    onSelectTab: (ProfileTab) -> Unit,
-) {
-    val options = listOf(
-        Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-        Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
-        Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-        Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
-        Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
-    ).mapNotNull { (candidateTab, icon, tag) ->
-        if (scopedTabs == null || candidateTab in scopedTabs) {
-            ThemedSegmentedOption(
-                value = candidateTab,
-                label = stringResource(candidateTab.labelRes),
-                icon = icon,
-                testTag = tag,
-            )
-        } else {
-            null
-        }
-    }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        compact = true,
-        scrollable = options.size > 3,
-    )
 }

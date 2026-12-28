@@ -942,6 +942,7 @@
         <item quantity="other">еще +%1$d</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
+    <string name="group_role_abilities_search_label">Поиск прав роли</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Поиск среди %1$d права…</item>
         <item quantity="few">Поиск среди %1$d прав…</item>
@@ -1495,6 +1496,8 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_mutation_busy_notice">Выполняется другое действие с инвентарём. Дождитесь его завершения.</string>
+    <string name="inventory_mutation_offline_notice">Соединение потеряно — переподключитесь, чтобы применить изменения.</string>
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
@@ -2166,6 +2169,25 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_favorites_action_add_cd">Добавить %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Прикрепить %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Открепить %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Удалить %1$s из избранного</string>
+    <string name="outfits_favorites_action_take_off_cd">Снять %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Надеть %1$s</string>
+    <string name="outfits_favorites_filter_label">Фильтровать избранную одежду</string>
+    <string name="outfits_favorites_status_dismiss_cd">Закрыть сообщение о состоянии</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d наряд</item>
+        <item quantity="few">%1$d наряда</item>
+        <item quantity="many">%1$d нарядов</item>
+        <item quantity="other">%1$d наряда</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Все</string>
+    <string name="outfits_folder_tree_back_cd">Назад к %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">В этой папке пока нет нарядов.</string>
+    <string name="outfits_folder_tree_folders_section">Папки (%1$d)</string>
+    <string name="outfits_folder_tree_root">Мои наряды</string>
     <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
     <string name="outfits_hygiene_button">Проверка</string>
     <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
@@ -2347,6 +2369,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_show_hud_label">Показывать HUD</string>
+    <string name="phototools_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="phototools_show_ui_label">Показывать интерфейс</string>
+    <string name="phototools_show_ui_summary">Включать элементы интерфейса и баланс L$ в 2D-снимки</string>
     <string name="phototools_status_capturing_2d">Съёмка 2D-снимка…</string>
     <string name="phototools_status_saved_2d">Сохранено %1$s в Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
@@ -2591,6 +2617,7 @@
     <string name="script_dialog_tab_history">История (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Открепить %1$s</string>
     <string name="service_action_disconnect">Отключиться</string>
+    <string name="service_action_disconnect_all">Отключить все</string>
     <string name="service_action_mute_readout">Заглушить чтение</string>
     <string name="service_action_return">Вернуться</string>
     <string name="service_action_skip_readout">Пропустить чтение</string>
@@ -2690,6 +2717,7 @@
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
+    <string name="snapshot_preview_capture_layers_title">Слои съёмки</string>
     <string name="snapshot_preview_capturing">Захват экрана…</string>
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -2754,8 +2782,6 @@
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
-    <string name="snapshot_preview_hide_hud_label">Скрыть HUD перед съёмкой</string>
-    <string name="snapshot_preview_hide_hud_summary">Временно скрывает наложения при повторной съёмке</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
@@ -2798,6 +2824,11 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_show_hud_label">Показывать надетые HUD</string>
+    <string name="snapshot_preview_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
+    <string name="snapshot_preview_show_ui_360_summary">Отключено для панорам 360°</string>
+    <string name="snapshot_preview_show_ui_label">Показывать интерфейс клиента</string>
+    <string name="snapshot_preview_show_ui_summary">Включать элементы интерфейса и баланс L$</string>
     <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>

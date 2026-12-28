@@ -146,12 +146,12 @@ class DynamicCubemapTest {
     }
 
     @Test fun texelAgreesWithSkyFunction() {
-        // The cubemap is the same sky function the SH is projected from: a texel's
-        // unpacked value must equal the linearised sky radiance in that texel's own
-        // direction, within packing tolerance (2% relative).
+        // The cubemap evaluates the same linear HDR EEP atmosphere function as DynamicSH.skyRadiance
+        // (and Env.atmosphereColor on the upper hemisphere z >= 0), within R11F_G11F_B10F packing
+        // + LUT tolerance (3% relative).
         val sample = noonSample()
         val cube = DynamicCubemap.generate(sample.sky, sample.state, 64)
-        val disp = DoubleArray(3)
+        val expected = DoubleArray(3)
         val checks = listOf(
             Triple(DynamicCubemap.FACE_POS_Z, 32, 32),
             Triple(DynamicCubemap.FACE_POS_X, 32, 32),
@@ -161,12 +161,18 @@ class DynamicCubemapTest {
         )
         for ((face, x, y) in checks) {
             val dir = cube.texelDirection(face, x, y)
-            DynamicSH.skyRadiance(sample.sky, sample.state, dir[0], dir[1], dir[2], disp)
-            val expected = DoubleArray(3) { DynamicSH.srgbToLinear(disp[it]) }
+            DynamicSH.skyRadiance(sample.sky, sample.state, dir[0], dir[1], dir[2], expected)
             val actual = cube.unpackTexel(0, face, x, y)
             for (c in 0 until 3) {
-                val tol = maxOf(expected[c] * 0.02, 0.004)
+                val tol = maxOf(expected[c] * 0.03, 0.006)
                 assertEquals("face $face ($x,$y) ch $c", expected[c], actual[c].toDouble(), tol)
+            }
+            if (dir[2] >= 0.0) {
+                val atmo = Env.atmosphereColor(sample.sky, sample.state, dir)
+                for (c in 0 until 3) {
+                    val tol = maxOf(atmo[c] * 0.03, 0.006)
+                    assertEquals("atmosphereColor parity face $face ($x,$y) ch $c", atmo[c], actual[c].toDouble(), tol)
+                }
             }
         }
     }
@@ -394,19 +400,161 @@ class DynamicCubemapTest {
         assertEquals(freshLevel0Night.levelBuffer(0), level0Night.levelBuffer(0))
     }
 
-    @Test fun srgbToLinearFastMatchesExactEotfAcrossRange() {
-        assertEquals(0f, DynamicCubemap.srgbToLinearFast(-0.1), 0f)
-        assertEquals(0f, DynamicCubemap.srgbToLinearFast(0.0), 0f)
-        assertEquals(1f, DynamicCubemap.srgbToLinearFast(1.0), 0f)
-        assertEquals(1f, DynamicCubemap.srgbToLinearFast(1.5), 0f)
-        var maxErr = 0.0
-        for (i in 0..4096) {
-            val c = i / 4096.0
-            val expected = DynamicSH.srgbToLinear(c)
-            val actual = DynamicCubemap.srgbToLinearFast(c).toDouble()
-            maxErr = maxOf(maxErr, abs(expected - actual))
+    private fun skyWith(
+        sunlightColor: DoubleArray? = null,
+        ambient: DoubleArray? = null,
+        blueHorizon: DoubleArray? = null,
+        blueDensity: DoubleArray? = null,
+        hazeHorizon: Double? = null,
+        hazeDensity: Double? = null,
+        densityMultiplier: Double? = null,
+        maxY: Double? = null,
+        glow: DoubleArray? = null,
+        cloudShadow: Double? = null,
+        sunRotation: DoubleArray? = null,
+    ): Sky {
+        val d = Env.DEFAULT_SKY
+        return Sky(
+            sunlightColor ?: d.sunlightColor, ambient ?: d.ambient, blueHorizon ?: d.blueHorizon, blueDensity ?: d.blueDensity,
+            hazeHorizon ?: d.hazeHorizon, hazeDensity ?: d.hazeDensity, densityMultiplier ?: d.densityMultiplier, d.distanceMultiplier, maxY ?: d.maxY,
+            glow ?: d.glow, cloudShadow ?: d.cloudShadow, d.gamma,
+            sunRotation ?: d.sunRotation, d.moonRotation,
+            d.moonBrightness, d.starBrightness, d.sunScale, d.moonScale, d.cloudColor,
+            d.cloudPosDensity1, d.cloudPosDensity2, d.cloudScale, d.cloudScrollRate, d.cloudVariance, d.cloudId, d.bloomId,
+            d.sunId, d.moonId,
+            d.moistureLevel, d.dropletRadius, d.iceLevel, d.rainbowId, d.haloId,
+        )
+    }
+
+    @Test fun hdrSunGlowPeaksExceedOneAndSurviveR11G11B10PackingAndGgxMips() {
+        // Bright sunset preset with strong directional sun glow producing HDR radiance > 1.0 (up to 5.0).
+        val sunset = skyWith(
+            sunlightColor = doubleArrayOf(2.2, 1.3, 0.6),
+            ambient = doubleArrayOf(0.25, 0.20, 0.28),
+            blueHorizon = doubleArrayOf(0.85, 0.45, 0.30),
+            blueDensity = doubleArrayOf(0.20, 0.30, 0.65),
+            hazeHorizon = 0.85,
+            hazeDensity = 1.6,
+            densityMultiplier = 0.00022,
+            maxY = 1800.0,
+            glow = doubleArrayOf(6.0, 0.001, -0.75),
+            cloudShadow = 0.15,
+            sunRotation = Env.convertAzimuthAltitudeToQuat(Math.toRadians(90.0), Math.toRadians(22.0)),
+        )
+        val state = Env.skyState(sunset)
+        val cube = DynamicCubemap.generate(sunset, state, DynamicCubemap.BASE_SIZE)
+
+        var maxLevel0R = 0f
+        var maxLevel1R = 0f
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            val buf0 = cube.faceBuffer(0, face)
+            for (i in 0 until DynamicCubemap.BASE_SIZE * DynamicCubemap.BASE_SIZE) {
+                val rgb = DynamicCubemap.unpackPixel(buf0.getInt(i * 4))
+                for (c in 0..2) {
+                    assertTrue("Level-0 channel must be finite and in [0, 5.1], got ${rgb[c]}", rgb[c].isFinite() && rgb[c] >= 0f && rgb[c] <= 5.1f)
+                }
+                if (rgb[0] > maxLevel0R) maxLevel0R = rgb[0]
+            }
+            val s1 = cube.levelSize(1)
+            val buf1 = cube.faceBuffer(1, face)
+            for (i in 0 until s1 * s1) {
+                val rgb = DynamicCubemap.unpackPixel(buf1.getInt(i * 4))
+                if (rgb[0] > maxLevel1R) maxLevel1R = rgb[0]
+            }
         }
-        assertTrue("sRGB LUT max error $maxErr must be < 1e-5", maxErr < 1e-5)
+        assertTrue("Expected HDR peak > 1.5 in level-0 R11F_G11F_B10F cubemap, got $maxLevel0R", maxLevel0R > 1.5f)
+        assertTrue("Expected HDR peak <= 5.05 in level-0 cubemap, got $maxLevel0R", maxLevel0R <= 5.05f)
+        assertTrue("Expected GGX mip 1 to retain HDR energy > 1.0, got $maxLevel1R", maxLevel1R > 1.0f)
+    }
+
+    @Test fun cubemapRespondsToAllEepScatteringParameters() {
+        val base = Env.DEFAULT_SKY
+        val baseCube = DynamicCubemap.generateLevel0(base, Env.skyState(base), DynamicCubemap.BASE_SIZE)
+        val baseBuf = baseCube.levelBuffer(0)
+
+        val variants = listOf(
+            "hazeDensity" to skyWith(hazeDensity = 2.4),
+            "hazeHorizon" to skyWith(hazeHorizon = 0.85),
+            "densityMultiplier" to skyWith(densityMultiplier = 0.00045),
+            "maxY" to skyWith(maxY = 4500.0),
+            "glow" to skyWith(glow = doubleArrayOf(12.0, 0.001, -0.85)),
+            "ambient" to skyWith(ambient = doubleArrayOf(0.75, 0.55, 0.35)),
+            "cloudShadow" to skyWith(cloudShadow = 0.90),
+        )
+        for ((name, variant) in variants) {
+            val cube = DynamicCubemap.generateLevel0(variant, Env.skyState(variant), DynamicCubemap.BASE_SIZE)
+            assertNotEquals("Expected $name to change DynamicCubemap level-0 output", baseBuf, cube.levelBuffer(0))
+        }
+    }
+
+    @Test fun upperHemisphereMatchesAtmosphereColorForWaterReflections() {
+        // water.mat reflects along reflectDir with reflectDir.z = abs(reflectDir.z) >= 0.
+        // Verify level-0 cubemap matches Env.atmosphereColor in hue, haze, and HDR brightness.
+        val sunset = skyWith(
+            sunlightColor = doubleArrayOf(1.6, 0.9, 0.45),
+            blueHorizon = doubleArrayOf(0.75, 0.42, 0.32),
+            blueDensity = doubleArrayOf(0.18, 0.28, 0.60),
+            hazeHorizon = 0.55,
+            hazeDensity = 1.25,
+            glow = doubleArrayOf(6.0, 0.001, -0.55),
+            sunRotation = Env.convertAzimuthAltitudeToQuat(Math.toRadians(220.0), Math.toRadians(18.0)),
+        )
+        val state = Env.skyState(sunset)
+        val cube = DynamicCubemap.generateLevel0(sunset, state, DynamicCubemap.BASE_SIZE)
+        var upperChecks = 0
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            for (y in intArrayOf(8, 24, 40, 56)) {
+                for (x in intArrayOf(8, 24, 40, 56)) {
+                    val dir = cube.texelDirection(face, x, y)
+                    if (dir[2] < 0.02) continue
+                    upperChecks++
+                    val expected = Env.atmosphereColor(sunset, state, dir)
+                    val actual = cube.unpackTexel(0, face, x, y)
+                    for (c in 0..2) {
+                        val tol = maxOf(expected[c] * 0.04, 0.008)
+                        assertEquals("water reflection parity face=$face ($x,$y) ch=$c", expected[c], actual[c].toDouble(), tol)
+                    }
+                }
+            }
+        }
+        assertTrue("Expected upper-hemisphere water reflection samples", upperChecks >= 24)
+    }
+
+    @Test fun edgeCasePresetsProduceFiniteNonNegativeCubemap() {
+        val edgeCases = listOf(
+            "maxY=0" to skyWith(maxY = 0.0),
+            "densityMultiplier=0" to skyWith(densityMultiplier = 0.0),
+            "glowZeroNegExp" to skyWith(glow = doubleArrayOf(0.0, 0.0, -1.0)),
+            "nonFiniteFields" to skyWith(
+                sunlightColor = doubleArrayOf(Double.NaN, Double.POSITIVE_INFINITY, -2.0),
+                ambient = doubleArrayOf(Double.NaN, 0.2, Double.NEGATIVE_INFINITY),
+                hazeDensity = Double.NaN,
+                hazeHorizon = Double.POSITIVE_INFINITY,
+                maxY = Double.NaN,
+                densityMultiplier = Double.NaN,
+                glow = doubleArrayOf(Double.NaN, 0.0, Double.NEGATIVE_INFINITY),
+                cloudShadow = Double.NaN,
+            ),
+        )
+        for ((label, sky) in edgeCases) {
+            val cube = DynamicCubemap.generate(sky, Env.skyState(sky), 8)
+            for (level in 0 until cube.levels) {
+                val s = cube.levelSize(level)
+                for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                    for (y in 0 until s) {
+                        for (x in 0 until s) {
+                            val rgb = cube.unpackTexel(level, face, x, y)
+                            for (c in 0..2) {
+                                assertTrue(
+                                    "$label level=$level face=$face ($x,$y) ch=$c must be finite non-negative, got ${rgb[c]}",
+                                    rgb[c].isFinite() && rgb[c] >= 0f && rgb[c] <= 5.1f,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test fun scratch32AndLevel0OnlyReduceFloatArrayMemory() {

@@ -87,8 +87,6 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
-import app.linkpoint.viewer.world.VideoStopReason
-import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -691,8 +689,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         Modifier.padding(
                             start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            top = 6.dp,
-                            bottom = 6.dp + extraHudPadBottom,
+                            top = LocalLinkpointDensity.current.compactSpacing,
+                            bottom = LocalLinkpointDensity.current.compactSpacing + extraHudPadBottom,
                         )
                     },
                 ) { overlayMetrics ->
@@ -1091,7 +1089,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                             )
-                                            Spacer(Modifier.width(4.dp))
+                                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                             Text(stringResource(R.string.camera_snap_reset_default))
                                         }
                                         ThemedToolPanelCollapseButton(
@@ -1281,6 +1279,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildEditLinkedMode = enabled
                                         if (enabled) {
                                             buildMultiSelectMode = false
+                                            buildBoxSelectMode = false
+                                            buildMarqueeRect = null
+                                            buildCopySelectionMode = false
                                         } else {
                                             val currentObj = buildStudioTarget?.first?.obj
                                             if (currentObj != null) {
@@ -1291,6 +1292,40 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                             }
                                         }
                                     },
+                                    selectionModes = BuildStudioSelectionModes(
+                                        boxSelectEnabled = buildBoxSelectMode,
+                                        onToggleBoxSelect = { enabled ->
+                                            buildBoxSelectMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildCopySelectionMode = false
+                                                val currentObj = buildStudioTarget?.first?.obj
+                                                if (currentObj != null) {
+                                                    val rootObj = host.session.scene.linksetRoot(currentObj)
+                                                    if (rootObj != null && rootObj.localId != currentObj.localId) {
+                                                        selectBuildStudioObject(rootObj)
+                                                    }
+                                                }
+                                            } else {
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        copySelectionEnabled = buildCopySelectionMode,
+                                        copySelectionKeepTool = buildCopySelectionKeepTool,
+                                        copySelectionCenterCopy = buildCopySelectionCenterCopy,
+                                        copySelectionRotateCopy = buildCopySelectionRotateCopy,
+                                        onToggleCopySelection = { enabled ->
+                                            buildCopySelectionMode = enabled
+                                            if (enabled) {
+                                                buildEditLinkedMode = false
+                                                buildBoxSelectMode = false
+                                                buildMarqueeRect = null
+                                            }
+                                        },
+                                        onToggleCopySelectionKeepTool = { buildCopySelectionKeepTool = it },
+                                        onToggleCopySelectionCenterCopy = { buildCopySelectionCenterCopy = it },
+                                        onToggleCopySelectionRotateCopy = { buildCopySelectionRotateCopy = it },
+                                    ),
                                     onSelectObject = { nextObj ->
                                         selectBuildStudioObject(nextObj)
                                     },
@@ -1314,6 +1349,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildBoxSelectMode = false
+                                        buildMarqueeRect = null
+                                        buildCopySelectionMode = false
                                         buildFaceDropperActive = false
                                         buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
@@ -1557,133 +1595,6 @@ internal fun WorldDockedViewportHostFrame(
     )
 }
 
-@Composable
-internal fun WorldScreenState.WorldPhototoolsDrawer(
-    onOpenVisualLens: () -> Unit,
-    onHideHud: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    collapsedOverride: Boolean? = null,
-    onToggleCollapsedOverride: (() -> Unit)? = null,
-) {
-    PhototoolsDrawer(
-        host = host,
-        cameraRig = renderer.cameraRig,
-        capturing = capturingPhoto,
-        captureStatus = captureStatus,
-        selectedFormat = selectedSnapshotFormat,
-        selectedResolution = selectedSnapshotResolution,
-        onSelectFormat = { selectedSnapshotFormat = it },
-        onSelectResolution = { selectedSnapshotResolution = it },
-        compositionGuideMode = compositionGuideMode,
-        onSelectCompositionGuideMode = { compositionGuideMode = it },
-        showAspectFrameMask = showAspectFrameMask,
-        onToggleAspectFrameMask = { showAspectFrameMask = it },
-        customSnapshotSize = customSnapshotSize,
-        onCustomSnapshotSizeChange = { customSnapshotSize = it },
-        onCapture2d = { trigger2dSnapshot() },
-        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
-        onCapture360 = { trigger360Panorama() },
-        onOpenEepEditor = {
-            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                activeTool = ActiveWorldTool.EEP_EDITOR
-            }
-        },
-        onOpenVisualLens = onOpenVisualLens,
-        onHideHud = onHideHud,
-        onCameraChanged = {},
-        onClose = onClose,
-        embeddedInSheet = true,
-        collapsedOverride = collapsedOverride,
-        onToggleCollapsedOverride = onToggleCollapsedOverride,
-        gyroViewfinderState = gyroViewfinderState,
-        onToggleGyroViewfinder = { enabled ->
-            performHaptic(HapticEffect.CHIP_TAP)
-            gyroViewfinder.setEnabled(enabled)
-            if (enabled) {
-                renderer.cameraRig.beginGyroViewfinder()
-            } else {
-                renderer.cameraRig.endGyroViewfinder()
-            }
-        },
-        onRecenterGyroViewfinder = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            gyroViewfinder.recenter()
-        },
-        onToggleGyroLock = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            val nextLocked = !gyroViewfinderState.locked
-            if (!nextLocked) {
-                renderer.cameraRig.beginGyroViewfinder()
-            }
-            gyroViewfinder.setLocked(nextLocked)
-        },
-        onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
-        onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
-        captureMode = phototoolsCaptureMode,
-        onSelectCaptureMode = { phototoolsCaptureMode = it },
-        videoRecordingSupported = renderer.supportsViewportVideoRecording,
-        videoRecordingStateFlow = renderer.videoRecordingState,
-        studioLightThermalCapActive = studioLightThermalCapActive,
-        liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
-        freezeFrameEnabled = freezeFrameEnabled,
-        onToggleFreezeFrame = { enabled ->
-            performHaptic(HapticEffect.CHIP_TAP)
-            setFreezeFrameEnabled(enabled)
-        },
-        cameraPassthroughState = cameraPassthroughState,
-        cameraPassthroughNotice = cameraPassthroughNotice,
-        onSelectStudioBackdrop = ::selectStudioBackdrop,
-        onToggleCameraPassthroughLens = ::toggleCameraPassthroughLens,
-        onRecenterCameraPassthrough = ::recenterCameraPassthrough,
-        onToggleLiveLightMatch = ::toggleLiveLightMatch,
-        onResetArCoreAnchor = ::resetArCoreAnchor,
-        selectedVideoResolution = selectedVideoResolution,
-        onSelectVideoResolution = { selectedVideoResolution = it },
-        selectedVideoAudioMode = selectedVideoAudioMode,
-        onSelectVideoAudioMode = { selectedVideoAudioMode = it },
-        onStartVideoRecording = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            val started = renderer.startVideoRecording(
-                resolution = selectedVideoResolution,
-                metadata = currentSnapshotMetadata(),
-                audioMode = selectedVideoAudioMode,
-            )
-            if (started) {
-                setFreezeFrameEnabled(false)
-            } else {
-                performHaptic(HapticEffect.REJECT)
-            }
-        },
-        onStopVideoRecording = {
-            performHaptic(HapticEffect.CHIP_TAP)
-            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
-        },
-        onShareVideoClip = { clip ->
-            performHaptic(HapticEffect.CHIP_TAP)
-            val launched = ViewportVideoMediaStore.launchVideoShareIntent(
-                context = ctx,
-                clip = clip,
-                chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
-            )
-            if (!launched) {
-                performHaptic(HapticEffect.REJECT)
-                captureStatus = ctx.getString(R.string.phototools_video_share_failed)
-            }
-        },
-        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-        onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
-        onArmReplayBuffer = armReplayBufferAction,
-        onDisarmReplayBuffer = disarmReplayBufferAction,
-        onSaveReplayClip = saveReplayClipAction,
-        onPreviewCameraRail = previewCameraRailAction,
-        onRecordCameraRail = recordCameraRailAction,
-        onStopCameraRail = stopCameraRailAction,
-        onOpenPoser = { activeTool = ActiveWorldTool.POSER },
-        modifier = modifier,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorldScreenState.WorldModalToolSheetHost(
@@ -1738,6 +1649,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
                         ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
@@ -1904,7 +1816,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                    ),
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
@@ -1946,6 +1861,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
                                         onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.COMBAT_STATUS -> CombatStatusSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -2125,11 +2046,8 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported &&
-    enabled &&
-    (voiceConnected || hasTranscript) &&
-    !zenMode &&
-    !camControlsExpanded &&
+): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 internal fun shouldShowLiveCaptionsPlaceholder(
@@ -2139,25 +2057,5 @@ internal fun shouldShowLiveCaptionsPlaceholder(
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
     isOneHandedActive: Boolean = false,
-): Boolean = hud2dEditLayoutMode &&
-    supported &&
-    !zenMode &&
-    !isOneHandedActive &&
-    !camControlsExpanded &&
+): Boolean = hud2dEditLayoutMode && supported && !zenMode && !isOneHandedActive && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
-
-internal fun openHudLayoutSettingsFromWornHudSheet(
-    setHudMenuOpen: (Boolean) -> Unit,
-    clearSelectedPick: () -> Unit,
-    setCamControlsExpanded: (Boolean) -> Unit,
-    setHudEditLayoutMode: (Boolean) -> Unit,
-    setActiveTool: (ActiveWorldTool) -> Unit,
-    onOpenHudLayoutSettings: () -> Unit,
-) {
-    setHudMenuOpen(false)
-    clearSelectedPick()
-    setCamControlsExpanded(false)
-    setHudEditLayoutMode(false)
-    setActiveTool(ActiveWorldTool.NONE)
-    onOpenHudLayoutSettings()
-}

@@ -864,6 +864,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchDetailDialogs.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -884,6 +885,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
@@ -1561,6 +1563,7 @@ class UiLocalizationCoverageTest {
 
     // Regexes intentionally kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
     private val arabicHallucinatedAlifPrefixRegex = Regex("""^\s*\(أ\)""")
+    private val arabicDiacriticsRegex = Regex("""[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+""")
     private val baseLetterAPrefixRegex = Regex("""^\s*\([Aa]\)""")
     private val freeSpaceOrOrbitBaseRegex = Regex("""\bfree\s+(?:orbit|storage|disk|space)\b""", RegexOption.IGNORE_CASE)
     private val headroomBaseRegex = Regex("""\bheadroom\b""", RegexOption.IGNORE_CASE)
@@ -1572,6 +1575,14 @@ class UiLocalizationCoverageTest {
     )
     private val parcelBaseRegex = Regex("""\bparcels?\b""", RegexOption.IGNORE_CASE)
     private val parcelPackageBaseExcludeRegex = Regex("""\b(?:packets?|packages?)\b""", RegexOption.IGNORE_CASE)
+    private val bakeDomainBaseRegex = Regex("""\b(?:re-?)?bak(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
+    private val saveDomainBaseRegex = Regex("""\bsav(?:e|ed|es|ing)\b""", RegexOption.IGNORE_CASE)
+    private val wearDomainBaseRegex = Regex("""\b(?:wear(?:s|ing|ables?)?|worn)\b""", RegexOption.IGNORE_CASE)
+    private val gridDomainBaseRegex = Regex("""\bgrids?\b""", RegexOption.IGNORE_CASE)
+    private val bioDomainBaseRegex = Regex("""\bbio\b""", RegexOption.IGNORE_CASE)
+    private val bloomDomainBaseRegex = Regex("""\bbloom\b""", RegexOption.IGNORE_CASE)
+    private val flyDomainBaseRegex = Regex("""\bfly\b""", RegexOption.IGNORE_CASE)
+    private val quoteDomainBaseRegex = Regex("""\bquotes?\b""", RegexOption.IGNORE_CASE)
 
     private val glossaryRules = listOf(
         // 3D & UI jargon mistranslations
@@ -1597,7 +1608,13 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-ar",
             category = "glossary_jargon_mistranslation",
             basePattern = Regex("""\bbug\s+reports?\b""", RegexOption.IGNORE_CASE),
-            bannedPattern = Regex("""تقارير حشرية"""),
+            bannedPattern = Regex("""حشر"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_jargon_mistranslation",
+            basePattern = Regex("""\bjoysticks?\b""", RegexOption.IGNORE_CASE),
+            bannedPattern = Regex("""حشر"""),
         ),
         GlossaryRule(
             localeDirName = "values-ar",
@@ -1640,7 +1657,7 @@ class UiLocalizationCoverageTest {
             localeDirName = "values-ar",
             category = "glossary_free_or_headroom_mistranslation",
             basePattern = freeSpaceOrOrbitBaseRegex,
-            bannedPattern = Regex("""مجاناً|مجاني|مجانية"""),
+            bannedPattern = Regex("""مجاناً?|مجاني|مجانية"""),
         ),
         GlossaryRule(
             localeDirName = "values-de",
@@ -1838,6 +1855,218 @@ class UiLocalizationCoverageTest {
             basePattern = parcelBaseRegex,
             bannedPattern = Regex("""\b(?:encomendas?|pacotes?)\b""", RegexOption.IGNORE_CASE),
             baseExcludePattern = parcelPackageBaseExcludeRegex,
+        ),
+        // Second Life domain mistranslations: culinary bake (standard 3D terms 烘焙/запекание/굽기 remain allowed)
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""خبز|مخبوز|مخبز"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:backen|gebacken\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:horne\w*|pastel\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:cuisson\w*|cuite?s?|cuire)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:assar|assad[oa]s?|bolo|cozimento)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_bake_culinary_mistranslation",
+            basePattern = bakeDomainBaseRegex,
+            bannedPattern = Regex("""烤制|烤箱|烘烤"""),
+        ),
+        // Second Life domain mistranslations: rescue verbs for UI Save
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""انقذ|أنقذ|إنقاذ|انقاذ|ينقذ|تنقذ|منقذ"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:rettung|gerettet|rettet|retten)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_save_rescue_mistranslation",
+            basePattern = saveDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:salvando|salvado|salvar)\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: physical abrasion for clothing Wear / Wearable
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:abnutzung\w*|verschleiß\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\bdesgaste\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\busures?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""摩耗"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""\bdesgaste\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_wear_abrasion_mistranslation",
+            basePattern = wearDomainBaseRegex,
+            bannedPattern = Regex("""磨损"""),
+        ),
+        // Second Life domain mistranslations: barbecue grill for virtual world Grid
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_grid_grill_mistranslation",
+            basePattern = gridDomainBaseRegex,
+            bannedPattern = Regex("""\bparrilla\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_grid_grill_mistranslation",
+            basePattern = gridDomainBaseRegex,
+            bannedPattern = Regex("""\bgrelha\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: biology for profile Bio
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""بيولوج|الحيوي|أحياء"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""\bbiologi\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ko",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""생물"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_bio_biology_mistranslation",
+            basePattern = bioDomainBaseRegex,
+            bannedPattern = Regex("""生物"""),
+        ),
+        // Second Life domain mistranslations: flower blossom for post-FX Bloom
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""زهرة|أزهار|ازهار"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:blüte\w*|blume\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:florecer|floración|flor)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:floraison\w*|fleur\w*)\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-ja",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""花|開花"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_bloom_flower_mistranslation",
+            basePattern = bloomDomainBaseRegex,
+            bannedPattern = Regex("""\b(?:florescer|floração|flor)\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: housefly insect for avatar Fly
+        GlossaryRule(
+            localeDirName = "values-es",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmoscas?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmouches?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-pt-rBR",
+            category = "glossary_fly_insect_mistranslation",
+            basePattern = flyDomainBaseRegex,
+            bannedPattern = Regex("""\bmoscas?\b""", RegexOption.IGNORE_CASE),
+        ),
+        // Second Life domain mistranslations: literary citation for upload fee Quote
+        GlossaryRule(
+            localeDirName = "values-ar",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""اقتباس|الاقتباس"""),
+        ),
+        GlossaryRule(
+            localeDirName = "values-de",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""\bzitat\w*\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-fr",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""\bcitations?\b""", RegexOption.IGNORE_CASE),
+        ),
+        GlossaryRule(
+            localeDirName = "values-zh-rCN",
+            category = "glossary_quote_citation_mistranslation",
+            basePattern = quoteDomainBaseRegex,
+            bannedPattern = Regex("""引用"""),
         ),
     )
 
@@ -2100,6 +2329,21 @@ class UiLocalizationCoverageTest {
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
+    internal fun hasBalancedParentheses(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return depth == 0
+    }
+
     private fun isValidTime12To24Conversion(baseText: String, localizedText: String): Boolean = time12HourRegex.find(baseText) != null && time24HourRegex.find(localizedText) != null
 
     private fun checkSemanticQualityForEntry(
@@ -2231,13 +2475,23 @@ class UiLocalizationCoverageTest {
         }
 
         // 13. Base-text-conditioned domain glossary and NMT jargon guardrails
+        val glossaryMatchText = if (localeDirName == "values-ar") {
+            arabicDiacriticsRegex.replace(localizedText, "")
+        } else {
+            localizedText
+        }
         for (rule in glossaryRules) {
             if (rule.localeDirName != localeDirName) continue
             if (rule.basePattern.find(baseText) == null) continue
             if (rule.baseExcludePattern?.find(baseText) != null) continue
-            if (rule.bannedPattern.find(localizedText) != null) {
+            if (rule.bannedPattern.find(glossaryMatchText) != null) {
                 violations += "$localeDirName/$fileName:$resourceLabel [${rule.category}] (\"$localizedText\")"
             }
+        }
+
+        // 14. Parenthesis balance when base English is balanced
+        if (hasBalancedParentheses(baseText) && !hasBalancedParentheses(localizedText)) {
+            violations += "$localeDirName/$fileName:$resourceLabel [unbalanced_parentheses] (\"$localizedText\")"
         }
     }
 
@@ -3021,6 +3275,113 @@ class UiLocalizationCoverageTest {
         )
         assertEquals(emptyList<String>(), arGoodViolations)
 
+        // Broadened Arabic insect-stem (حشر) guardrails for bug reports and joysticks.
+        val arInsectBad = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_shell.xml",
+            localizedStrings = mapOf(
+                "insect_bugs_plural" to "تقرير حشرات",
+                "insect_bugs_def" to "تقارير التشخيص عن الحشرات",
+                "insect_joystick" to "حشرة فرح الحركة الافتراضية",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "insect_bugs_plural" to "Send bug report",
+                "insect_bugs_def" to "Diagnostics & bug reports",
+                "insect_joystick" to "Virtual movement joystick",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_shell.xml:string:insect_bugs_plural [glossary_jargon_mistranslation] ("تقرير حشرات")""",
+                """values-ar/strings_shell.xml:string:insect_bugs_def [glossary_jargon_mistranslation] ("تقارير التشخيص عن الحشرات")""",
+                """values-ar/strings_shell.xml:string:insect_joystick [glossary_jargon_mistranslation] ("حشرة فرح الحركة الافتراضية")""",
+            ),
+            arInsectBad.toSet(),
+        )
+
+        // Unbalanced or inverted parentheses must fail across strings and plurals while valid clarifications pass.
+        val parenBadAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_commerce.xml",
+            localizedStrings = mapOf(
+                "inverted_parens" to "المحتويات )غير متاحة(",
+                "unclosed_parens" to "(أضف (غريد",
+            ),
+            localizedPlurals = mapOf(
+                "broken_plural" to mapOf(
+                    "zero" to "%1\$d عنصر",
+                    "one" to "عنصر واحد (%1\$d",
+                    "two" to "عنصران (%1\$d)",
+                    "few" to "%1\$d عناصر",
+                    "many" to "%1\$d عنصرًا",
+                    "other" to "%1\$d عنصر",
+                ),
+            ),
+            baseStrings = mapOf(
+                "inverted_parens" to "Contents (unavailable)",
+                "unclosed_parens" to "Add Grid",
+            ),
+            basePlurals = mapOf(
+                "broken_plural" to "%1\$d items",
+            ),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-ar/strings_commerce.xml:string:inverted_parens [unbalanced_parentheses] ("المحتويات )غير متاحة(")""",
+                """values-ar/strings_commerce.xml:string:unclosed_parens [unbalanced_parentheses] ("(أضف (غريد")""",
+                """values-ar/strings_commerce.xml:plurals:broken_plural[one] [unbalanced_parentheses] ("عنصر واحد (%1${'$'}d")""",
+            ),
+            parenBadAr.toSet(),
+        )
+
+        val parenBadEs = findSemanticQualityViolations(
+            localeDirName = "values-es",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "size_section" to "Tamaño m)",
+                "inverted_es" to ")text(",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "size_section" to "Size (m)",
+                "inverted_es" to "Preview (draft)",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(
+            setOf(
+                """values-es/strings_world.xml:string:size_section [unbalanced_parentheses] ("Tamaño m)")""",
+                """values-es/strings_world.xml:string:inverted_es [unbalanced_parentheses] (")text(")""",
+            ),
+            parenBadEs.toSet(),
+        )
+
+        val parenGoodAr = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "valid_lod" to "عامل تفاصيل الشبكة (LOD)",
+                "valid_pack_size" to "حزمة غير متصلة (~30 ميغابايت)",
+                "valid_joystick" to "عصا التحكم الافتراضية للحركة",
+                "valid_bug_report" to "إرسال تقرير خطأ",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "valid_lod" to "Mesh LOD Factor",
+                "valid_pack_size" to "~30 MB offline pack",
+                "valid_joystick" to "Virtual movement joystick",
+                "valid_bug_report" to "Send bug report",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), parenGoodAr)
+
         val zhBadViolations = findSemanticQualityViolations(
             localeDirName = "values-zh-rCN",
             fileName = "strings_commerce.xml",
@@ -3220,6 +3581,112 @@ class UiLocalizationCoverageTest {
             )
             assertEquals(
                 "Valid parcel or packet string should pass for $localeDirName",
+                emptyList<String>(),
+                violations,
+            )
+        }
+    }
+
+    @Test
+    fun semanticQualityValidatorsEnforceSecondLifeDomainGlossaryAndArabicDiacriticStripping() {
+        data class BadDomainCase(
+            val localeDirName: String,
+            val baseText: String,
+            val badLocalizedText: String,
+            val expectedCategories: List<String>,
+        )
+
+        val badCases = listOf(
+            BadDomainCase("values-ar", "Baking appearance…", "جارٍ خَبز المظهر…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-de", "Baking appearance…", "Aussehen wird gebacken…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-es", "Baking appearance…", "Horneando apariencia…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-fr", "Baking appearance…", "Cuisson de l'apparence…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase(
+                "values-pt-rBR",
+                "Requesting grid bake…",
+                "Solicitando grelha de bolo…",
+                listOf("glossary_bake_culinary_mistranslation", "glossary_grid_grill_mistranslation"),
+            ),
+            BadDomainCase("values-zh-rCN", "Requesting grid bake…", "正在请求网格烘烤…", listOf("glossary_bake_culinary_mistranslation")),
+            BadDomainCase("values-ar", "Save to Device", "أنقذْ الجهاز", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-ar", "Clear saved passwords?", "مسح كلمات السر المُنقذة؟", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-de", "Saving…", "Rettung…", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-es", "Saving…", "Salvando…", listOf("glossary_save_rescue_mistranslation")),
+            BadDomainCase("values-de", "Wear / Add", "Abnutzung/Zufügen", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase(
+                "values-es",
+                "Saving wearable…",
+                "Salvar el desgaste…",
+                listOf("glossary_save_rescue_mistranslation", "glossary_wear_abrasion_mistranslation"),
+            ),
+            BadDomainCase("values-fr", "Outfits, wear & shape", "Combinaisons, usure et forme", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-ja", "Wear / Add", "摩耗/加えて下さい", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-pt-rBR", "New Wearable Name", "Novo nome de desgaste", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-zh-rCN", "No worn wearables or attachments found.", "未找到已磨损的可穿戴物或附件。", listOf("glossary_wear_abrasion_mistranslation")),
+            BadDomainCase("values-es", "Grid Access", "Acceso a la parrilla", listOf("glossary_grid_grill_mistranslation")),
+            BadDomainCase("values-pt-rBR", "Grid", "Grelha", listOf("glossary_grid_grill_mistranslation")),
+            BadDomainCase("values-ar", "About Bio (Second Life · %1\$s/511)", "بشأن البيولوجي (Second Life · %1\$s/511)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-fr", "First Life Bio (%1\$s/254)", "Premier cycle biologique (%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-ko", "First Life Bio (%1\$s/254)", "첫번째 생활 생물 (%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-zh-rCN", "First Life Bio (%1\$s/254)", "第一生命生物(%1\$s/254)", listOf("glossary_bio_biology_mistranslation")),
+            BadDomainCase("values-ar", "Physically based PBR materials and bloom", "مواد PBR وزهرة", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-de", "Physically based PBR materials and bloom", "PBR-Materialien und Blüte", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-es", "Physically based PBR materials and bloom", "Materiales PBR y florecer", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-fr", "Bloom Strength", "Résistance à la floraison", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-ja", "Physically based PBR materials and bloom", "PBRマテリアルおよび花", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-pt-rBR", "Physically based PBR materials and bloom", "Materiais PBR e florescer", listOf("glossary_bloom_flower_mistranslation")),
+            BadDomainCase("values-es", "F fly", "F mosca", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-fr", "F fly", "F mouche", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-pt-rBR", "F fly", "F mosca", listOf("glossary_fly_insect_mistranslation")),
+            BadDomainCase("values-ar", "Encoding JPEG2000 & requesting fee quote…", "ترميز JPEG2000 وطلب الاقتباس من الرسوم…", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-de", "Fee: Quote on upload", "Gebühr: Zitat zum Upload", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-fr", "Fee: Quote on upload", "Frais : Citation lors du téléversement", listOf("glossary_quote_citation_mistranslation")),
+            BadDomainCase("values-zh-rCN", "Fee: Quote on upload", "费用：上传时引用", listOf("glossary_quote_citation_mistranslation")),
+        )
+        for ((localeDirName, baseText, badLocalizedText, expectedCategories) in badCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_domain" to badLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_domain" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Expected $expectedCategories for $localeDirName (\"$badLocalizedText\")",
+                expectedCategories.map { category ->
+                    "$localeDirName/strings_settings.xml:string:sample_domain [$category] (\"$badLocalizedText\")"
+                },
+                violations,
+            )
+        }
+
+        // Standard 3D graphics baking terms and accurate domain translations must pass with zero false positives.
+        val goodCases = listOf(
+            Triple("values-zh-rCN", "Baking appearance…", "正在烘焙外观…"),
+            Triple("values-ru", "Baking appearance…", "Запекание внешности…"),
+            Triple("values-ko", "Baking appearance…", "외형 굽기 중…"),
+            Triple("values-ar", "Baking appearance…", "جارٍ معالجة المظهر…"),
+            Triple("values-ar", "Save to Device", "حفظ على الجهاز"),
+            Triple("values-pt-rBR", "Requesting grid bake…", "Solicitando bake no grid…"),
+            Triple("values-de", "Wear / Add", "Anziehen / Hinzufügen"),
+            Triple("values-es", "F fly", "F volar"),
+            Triple("values-fr", "Bloom Strength", "Intensité du bloom"),
+            Triple("values-zh-rCN", "Fee: Quote on upload", "费用：上传时报价"),
+        )
+        for ((localeDirName, baseText, goodLocalizedText) in goodCases) {
+            val violations = findSemanticQualityViolations(
+                localeDirName = localeDirName,
+                fileName = "strings_settings.xml",
+                localizedStrings = mapOf("sample_domain_ok" to goodLocalizedText),
+                localizedPlurals = emptyMap(),
+                baseStrings = mapOf("sample_domain_ok" to baseText),
+                basePlurals = emptyMap(),
+                allowlist = emptyMap(),
+            )
+            assertEquals(
+                "Valid domain translation should pass for $localeDirName (\"$goodLocalizedText\")",
                 emptyList<String>(),
                 violations,
             )
@@ -5489,7 +5956,7 @@ class UiLocalizationCoverageTest {
         assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
         assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
 
-        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt"))
+        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt")) + readUtf8(File(uiDir, "RoutineBuilderUi.kt"))
         assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
         assertTrue(
             "RoutinesAndRulesScreen should use localizedShortLabel",

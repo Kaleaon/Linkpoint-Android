@@ -1810,6 +1810,14 @@ class Prefs(
         get() = sp.getString("phototools_saved_look_presets_json", "[]") ?: "[]"
         set(v) = editPrefs { putString("phototools_saved_look_presets_json", v) }
 
+    var showHudInSnapshot: Boolean
+        get() = sp.getBoolean("snapshot_show_hud", false)
+        set(v) = editPrefs { putBoolean("snapshot_show_hud", v) }
+
+    var showUiInSnapshot: Boolean
+        get() = sp.getBoolean("snapshot_show_ui", false)
+        set(v) = editPrefs { putBoolean("snapshot_show_ui", v) }
+
     fun loadCinematicLook(): app.linkpoint.core.scene.CinematicLookSettings = app.linkpoint.core.scene.CinematicLookCodec.decodeSettings(cinematicLookJson)
 
     fun saveCinematicLook(settings: app.linkpoint.core.scene.CinematicLookSettings) {
