@@ -211,6 +211,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     lindenLedger.bindAccount(activeAccountKey())
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
+    shoppingWishlistController.bindAccount(activeAccountKey())
     scope.launch {
         session.teleportSession.collect { tpState ->
             hopItineraryController.onTeleportSessionStateChanged(tpState)
@@ -369,9 +370,11 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             }
     }
     scope.launch {
-        session.state.collectLatest { st ->
+        combine(session.state, session.groups) { st, groups ->
+            st to groups.filter { it.acceptNotices }.mapTo(HashSet()) { it.id }
+        }.distinctUntilChanged().collectLatest { (st, _) ->
             if (st == ConnectionState.CONNECTED) {
-                val accountScope = resolveActiveAccountScopeOrNull()
+                val accountScope = currentDigestConnectionScope()?.account
                 if (accountScope != null) {
                     loadGroupNoticeDigestForAccount(accountScope)
                 } else {
@@ -390,27 +393,24 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         ) { live, summaries, refresh ->
             Triple(live, summaries, refresh)
         }.collectLatest { (live, summaries, refresh) ->
-            if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+            val digestScope = currentDigestConnectionScope() ?: return@collectLatest
+            if (loadedDigestConnection != digestScope) return@collectLatest
             if (live.isEmpty() && summaries.isEmpty()) return@collectLatest
-            val accountScope = resolveActiveAccountScopeOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@collectLatest
+            val accountScope = digestScope.account
             val writeEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(accountScope)
             // Sync any ACCEPTED / DECLINED states from live notices into in-memory markers.
+            val eligibleIds = session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id }
             val liveClaimed = live.mapNotNull { n ->
-                if (n.attachmentState != NoticeAttachmentState.AVAILABLE) n.id to n.attachmentState else null
+                if (n.groupId in eligibleIds && n.attachmentState != NoticeAttachmentState.AVAILABLE) n.id to n.attachmentState else null
             }
-            if (liveClaimed.isNotEmpty()) {
-                _digestAttachmentStates.update { cur ->
-                    val next = LinkedHashMap(cur)
-                    for ((id, state) in liveClaimed) {
-                        next[id] = state
-                    }
-                    next
+            synchronized(groupNoticeDigestMemoryLock) {
+                if (currentDigestConnectionScope() != digestScope) return@collectLatest
+                if (liveClaimed.isNotEmpty()) {
+                    _digestAttachmentStates.update { cur -> cur + liveClaimed }
                 }
             }
             delay(500L)
-            if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
-            if (resolveActiveAccountScopeOrNull()?.trim() != accountScope) return@collectLatest
+            if (currentDigestConnectionScope() != digestScope) return@collectLatest
             if (groupNoticeDigestCacheStore.currentWriteEpoch(accountScope) != writeEpoch) return@collectLatest
             val _ = persistGroupNoticeDigestAsync(
                 accountScope = accountScope,

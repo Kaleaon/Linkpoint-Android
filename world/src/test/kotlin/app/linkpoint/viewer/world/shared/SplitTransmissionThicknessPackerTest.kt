@@ -1,12 +1,23 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -359,6 +370,8 @@ class SplitTransmissionThicknessPackerTest {
                 availableProcessors = processors,
             )
             val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = expectedLimit)
+            val limiterSignal = TestSignal()
+            limiter.onStateChanged = { limiterSignal.signal() }
             val specCache = SplitSpecularPackCache(workerPermitLimiter = limiter)
             val transCache = SplitTransmissionThicknessPackCache(workerPermitLimiter = limiter)
             try {
@@ -438,8 +451,13 @@ class SplitTransmissionThicknessPackerTest {
                     "First wave of $expectedLimit workers should enter promptly on tier $tier",
                     firstWaveEntered.await(5, TimeUnit.SECONDS),
                 )
-                // Give queued coroutines a brief window to attempt acquiring permits if limiter were broken.
-                Thread.sleep(40L)
+                // Wait until all remaining queued coroutines have parked on the shared permit limiter.
+                limiterSignal.awaitConditionBlocking(
+                    timeoutMs = 5_000L,
+                    what = "${totalJobs - expectedLimit} queued waiters on $tier",
+                ) {
+                    limiter.pendingWaiterCount >= totalJobs - expectedLimit
+                }
                 assertTrue(
                     "Combined active workers (${maxObservedActive.get()}) must not exceed $expectedLimit on $tier",
                     maxObservedActive.get() <= expectedLimit,
@@ -455,9 +473,8 @@ class SplitTransmissionThicknessPackerTest {
                     "Peak combined concurrency (${maxObservedActive.get()}) must never exceed $expectedLimit on $tier",
                     maxObservedActive.get() <= expectedLimit,
                 )
-                val deadlineMs = System.currentTimeMillis() + 2_000L
-                while (limiter.activeWorkerCount > 0 && System.currentTimeMillis() < deadlineMs) {
-                    Thread.sleep(5L)
+                limiterSignal.awaitConditionBlocking(timeoutMs = 2_000L, what = "limiter activeWorkerCount == 0") {
+                    limiter.activeWorkerCount == 0
                 }
                 assertEquals(0, limiter.activeWorkerCount)
             } finally {
@@ -495,6 +512,8 @@ class SplitTransmissionThicknessPackerTest {
             assertEquals(1, pool.splitSpecularPackCache.maxConcurrentWorkers)
             assertEquals(1, pool.splitTransmissionThicknessPackCache.maxConcurrentWorkers)
 
+            val poolLimiterSignal = TestSignal()
+            pool.splitPackWorkerPermitLimiter.onStateChanged = { poolLimiterSignal.signal() }
             val active = AtomicInteger(0)
             val maxObserved = AtomicInteger(0)
             val entered = CountDownLatch(1)
@@ -556,7 +575,9 @@ class SplitTransmissionThicknessPackerTest {
             )
 
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            Thread.sleep(40L)
+            poolLimiterSignal.awaitConditionBlocking(timeoutMs = 5_000L, what = "second pack job queued on shared limiter") {
+                pool.splitPackWorkerPermitLimiter.pendingWaiterCount >= 1
+            }
             assertEquals(1, maxObserved.get())
 
             val _ = releaseGate.complete(Unit)
@@ -565,5 +586,88 @@ class SplitTransmissionThicknessPackerTest {
         } finally {
             pool.shutdown()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun boundedAdmissionAndClearCancelStaleSharedPermitWork() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = 1)
+        val specCache = SplitSpecularPackCache(maxEntries = 2, workerScope = scope, ownsScope = false, workerPermitLimiter = limiter)
+        val transCache = SplitTransmissionThicknessPackCache(maxEntries = 2, workerScope = scope, ownsScope = false, workerPermitLimiter = limiter)
+        var staleFetches = 0
+        val neverReady: suspend (UUID, Int) -> TextureData? = { _, _ ->
+            staleFetches++
+            awaitCancellation()
+        }
+        fun specKey() = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        fun transKey() = SplitTransmissionThicknessKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        try {
+            repeat(100) {
+                assertNull(specCache.getOrEnqueue(specKey(), neverReady))
+                assertNull(transCache.getOrEnqueue(transKey(), neverReady))
+            }
+            assertEquals(2, specCache.pendingJobCount)
+            assertEquals(2, transCache.pendingJobCount)
+            runCurrent()
+            assertEquals(1, staleFetches)
+            assertEquals(1, limiter.activeWorkerCount)
+
+            specCache.clear()
+            transCache.clear()
+            assertEquals(0, specCache.pendingJobCount)
+            assertEquals(0, transCache.pendingJobCount)
+            val next = transKey()
+            assertNull(transCache.getOrEnqueue(next, { _, _ -> solidRgba(4, 4, r = 200, g = 120) }))
+            runCurrent()
+            assertNotNull(transCache.get(next))
+            assertEquals(1, staleFetches)
+            assertEquals(0, limiter.activeWorkerCount)
+            assertEquals(0, transCache.pendingJobCount)
+
+            // Cancellation before the worker body starts must also release admission.
+            val beforeStart = specKey()
+            assertNull(specCache.getOrEnqueue(beforeStart, neverReady))
+            assertEquals(1, specCache.pendingJobCount)
+            scope.cancel()
+            runCurrent()
+            assertEquals(0, specCache.pendingJobCount)
+            assertEquals(1, staleFetches)
+            assertEquals(0, limiter.activeWorkerCount)
+        } finally {
+            specCache.close()
+            transCache.close()
+            scope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun canceledHandedOffWaiterReleasesPermitToFollowingWaiter() = runTest {
+        val limiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers = 1)
+        limiter.acquire()
+        var secondEntered = false
+        val first = launch(start = CoroutineStart.UNDISPATCHED) {
+            limiter.acquire()
+            try {
+                awaitCancellation()
+            } finally {
+                limiter.release()
+            }
+        }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) {
+            limiter.acquire()
+            try {
+                secondEntered = true
+            } finally {
+                limiter.release()
+            }
+        }
+        limiter.release()
+        first.cancel()
+        runCurrent()
+        assertTrue(secondEntered)
+        assertTrue(second.isCompleted)
+        assertEquals(0, limiter.activeWorkerCount)
     }
 }

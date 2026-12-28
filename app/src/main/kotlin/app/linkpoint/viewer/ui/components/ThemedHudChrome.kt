@@ -222,13 +222,53 @@ internal fun rememberChromeArtDecoMetallicStyle(
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
-        resolveArtDecoMetallicStyle(
-            metallic = metallic,
-            fallbackAccent = accentColor,
-            reducedMotion = reducedMotion,
-            highContrast = highContrast,
+        calibrateArtDecoFramePerimeter(
+            style = resolveArtDecoMetallicStyle(
+                metallic = metallic,
+                fallbackAccent = accentColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
+                surfaceBackground = surfaceBackground,
+            ),
             surfaceBackground = surfaceBackground,
+            highContrast = highContrast,
         )
+    }
+}
+
+/**
+ * A frame that owns the surface boundary must not use translucent, uncalibrated metallic
+ * stops for its perimeter. Keep the decorative gradient in the corner brackets; use one
+ * opaque contrast-safe stroke for the functional perimeter.
+ */
+internal fun calibrateArtDecoFramePerimeter(
+    style: ArtDecoMetallicStyle,
+    surfaceBackground: Color,
+    highContrast: Boolean,
+): ArtDecoMetallicStyle {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, ColorContrast.BLACK),
+            ColorContrast.compositeOver(surfaceBackground, ColorContrast.WHITE),
+        )
+    }
+    val perimeter = ColorContrast.ensureMinContrastAgainstAll(
+        fg = style.solidColor.copy(alpha = 1f),
+        backgrounds = backgrounds,
+        minRatio = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME,
+    ).copy(alpha = 1f)
+    return if (highContrast) {
+        style.copy(
+            solidColor = perimeter,
+            subtleColor = perimeter,
+            useGradient = false,
+            gradientStops = listOf(perimeter),
+            perimeterColor = perimeter,
+        )
+    } else {
+        style.copy(perimeterColor = perimeter)
     }
 }
 
@@ -254,12 +294,13 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
+    frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
 ): Modifier {
     val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
-        surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+        surfaceBackground = frameSurfaceBackground,
         highContrast = highContrast,
     )
     return themedChromeSurfaceDecoration(
@@ -779,6 +820,7 @@ fun ThemedHudSurface(
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
+            frameSurfaceBackground = effectiveContainerColor,
         )
 
     val elevation = chromeElevationFor(

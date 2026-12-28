@@ -58,8 +58,9 @@ fun computeWorldSideToolbarDockRailBottomClearanceDp(
  *   [bottomClearanceDp] is replaced with [tabletopBottomMarginDp] and subtracted from
  *   [paneHeightDp] alongside [topClearanceDp].
  * - In `BOOK` posture, [maxRailWidthDp] scales from `paneWidthDp * 0.34f` (instead of full viewport
- *   width) and [rightEndPaddingDp] uses [edgePaddingDp] so docked drawer clearance does not push
- *   the trailing rail across the vertical hinge.
+ *   width) and [rightEndPaddingDp] ignores [trailingDrawerClearanceDp] so docked drawer clearance
+ *   does not push the trailing rail across the vertical hinge, while clamping [extraEndClearanceDp]
+ *   within the trailing pane to keep at least [HUD_MIN_TOUCH_TARGET] width.
  * - In `FLAT` (unconstrained) posture, preserves full-viewport sizing and clearances verbatim.
  */
 fun computeWorldSideToolbarDockRailBounds(
@@ -74,6 +75,7 @@ fun computeWorldSideToolbarDockRailBounds(
     edgePaddingDp: Dp,
     trailingDrawerClearanceDp: Dp,
     tabletopBottomMarginDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
+    extraEndClearanceDp: Dp = 0.dp,
 ): WorldSideToolbarDockRailBounds {
     val isTabletopConstrained = isConstrained && postureKind == DevicePostureKind.TABLETOP
     val isBookConstrained = isConstrained && postureKind == DevicePostureKind.BOOK
@@ -88,15 +90,18 @@ fun computeWorldSideToolbarDockRailBounds(
     } else {
         (viewportHeightDp - topClearanceDp - bottomClearanceDp).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     }
+    val sanitizedExtraEndClearance = extraEndClearanceDp.coerceAtLeast(0.dp)
+    val effectiveRightEndPadding = if (isBookConstrained) {
+        val maxBookEndPadding = (paneWidthDp - HUD_MIN_TOUCH_TARGET).coerceAtLeast(edgePaddingDp)
+        maxOf(edgePaddingDp, sanitizedExtraEndClearance).coerceAtMost(maxBookEndPadding)
+    } else {
+        maxOf(edgePaddingDp, trailingDrawerClearanceDp, sanitizedExtraEndClearance)
+    }
     val effectiveMaxRailWidth = if (isBookConstrained) {
-        (paneWidthDp * 0.34f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        val availableBookPaneWidth = (paneWidthDp - effectiveRightEndPadding).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        minOf(paneWidthDp * 0.34f, availableBookPaneWidth).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     } else {
         (viewportWidthDp * 0.34f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    }
-    val effectiveRightEndPadding = if (isBookConstrained) {
-        edgePaddingDp
-    } else {
-        maxOf(edgePaddingDp, trailingDrawerClearanceDp)
     }
     return WorldSideToolbarDockRailBounds(
         maxRailHeightDp = effectiveHeight,

@@ -626,6 +626,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                                     paneMode = PersistentSidePaneMode.BOTH,
                                     onCyclePaneMode = {},
                                     onSelectPaneMode = {},
+                                    sidePaneVisible = true,
                                 ) {
                                     Text("Inventory Primary")
                                 }
@@ -662,6 +663,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Friends Primary Tabletop")
                     }
@@ -728,6 +730,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     Text("Primary More Pane")
                 }
@@ -806,6 +809,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     SettingsScreen(host = app.host)
                 }
@@ -846,6 +850,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     ChatScreen(host = app.host)
                 }
@@ -920,6 +925,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         NoticesScreen(host = app.host)
                     }
@@ -1201,6 +1207,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     SettingsScreen(host = app.host)
                 }

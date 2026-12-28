@@ -1,86 +1,23 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.appearance.AppearanceBakeCoordinator
-import app.linkpoint.core.cache.DiskByteCache
-import app.linkpoint.core.chat.ChatOutboundOptions
-import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
-import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
-import app.linkpoint.core.group.GroupLandAccountingController
-import app.linkpoint.core.image.PromotionDispatchStatus
-import app.linkpoint.core.inventory.InventoryLinkScanner
-import app.linkpoint.core.inventory.InventoryRepository
-import app.linkpoint.core.inventory.LinkBulkOperationResult
-import app.linkpoint.core.inventory.LinkBulkProgress
-import app.linkpoint.core.inventory.MarketplaceListing
-import app.linkpoint.core.inventory.MarketplaceListingsState
-import app.linkpoint.core.inventory.NotecardEmbeddedItem
-import app.linkpoint.core.inventory.NotecardParser
-import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.lsl.LslPreprocessorConfig
-import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
+import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.*
-import app.linkpoint.core.scene.AnimFetcher
-import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
-import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.LightImageParams
-import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.MediaEntry
-import app.linkpoint.core.scene.ObjectCostData
-import app.linkpoint.core.scene.ObjectMedia
-import app.linkpoint.core.scene.ObjectMediaPlayback
-import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
-import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
-import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
-import app.linkpoint.core.scene.ObjectPhysicsData
-import app.linkpoint.core.scene.PrimParams
-import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.ReflectionProbeParams
-import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SculptInfo
-import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
-import app.linkpoint.core.scene.WaterPrimSettings
-import app.linkpoint.core.terrain.Heightmap
-import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
-import app.linkpoint.core.tools.GestureAsset
-import app.linkpoint.core.tools.LovenseConfig
-import app.linkpoint.core.tools.LovenseEngine
-import app.linkpoint.core.tools.LovenseStatusSnapshot
-import app.linkpoint.core.tools.LslBridgeConfig
-import app.linkpoint.core.tools.LslBridgeStatusSnapshot
-import app.linkpoint.core.tools.LslClientBridgeController
-import app.linkpoint.core.tools.LureReplyEvent
-import app.linkpoint.core.tools.PresenceConfig
-import app.linkpoint.core.tools.PresenceNoticeFormatter
-import app.linkpoint.core.tools.PresenceStatus
-import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
-import app.linkpoint.core.tools.ResolvedLandmark
-import app.linkpoint.core.tools.RlvaAuditEntry
-import app.linkpoint.core.tools.RlvaEngine
-import app.linkpoint.core.tools.RlvaOwnerVerificationMode
-import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.core.tools.RlvaTrustPolicy
-import app.linkpoint.core.tools.RlvaVisionSphereState
-import app.linkpoint.core.tools.SlurlDestination
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
-import app.linkpoint.core.parcel.ParcelOverlayGrid as ParcelOverlayRenderGrid
 
 internal class ViewerSessionWorldDelegate(
     private val runtime: ViewerSessionDelegateRuntime,
@@ -316,6 +253,30 @@ internal class ViewerSessionWorldDelegate(
     override fun knownObjectOwnerName(objectId: UUID, fallbackOwnerId: UUID?): String? = with(session) { knownObjectOwnerNameImpl(objectId, fallbackOwnerId) }
     override fun takeCopyObject(localId: Long): Boolean = with(session) { takeCopyObjectImpl(localId) }
     override fun returnObject(localId: Long): Boolean = with(session) { returnObjectImpl(localId) }
+    override fun currentParcelBudgetScope(): ParcelBudgetScope? = with(session) {
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val resident = selfId ?: return null
+        val regionInfo = _region.value ?: return null
+        if (regionInfo.regionSizeX != 256f || regionInfo.regionSizeY != 256f) return null
+        val info = _parcel.value ?: return null
+        if (info.localId < 0) return null
+        val footprint = info.budgetFootprint ?: return null
+        val position = _agentPosition.value ?: return null
+        if (!footprint.contains(position)) return null
+        ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+    }
+    override fun canReturnParcelBudgetObjects(scope: ParcelBudgetScope): Boolean = with(session) {
+        val info = _parcel.value ?: return false
+        currentParcelBudgetScope() == scope && info.ownerId == scope.agentId &&
+            !info.isGroupOwned && !info.ownerIsGroup
+    }
+    override fun returnParcelBudgetObject(scope: ParcelBudgetScope, localId: Long, fullId: UUID): Boolean = with(session) {
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        val obj = scene.get(localId) ?: return false
+        if (obj.fullId != fullId || !scope.containsRoot(obj) || scene.attachmentRoot(obj) != null) return false
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        returnObjectCheckedImpl(localId, scope, fullId)
+    }
     override fun inspectObject(localId: Long) = with(session) { inspectObjectImpl(localId) }
     override suspend fun buyObjectAsync(
         localId: Long,
