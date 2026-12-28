@@ -248,6 +248,9 @@ class TranscriptAutoScrollController internal constructor(
         get() = state.showJumpPill
 }
 
+/** Non-message chrome participates in LazyColumn indices, but not unread-message accounting. */
+internal fun transcriptLayoutItemCount(messageCount: Int, extraLayoutItems: Int): Int = messageCount.coerceAtLeast(0) + extraLayoutItems.coerceAtLeast(0)
+
 /**
  * Remembers and wires a [TranscriptAutoScrollController] to [listState].
  *
@@ -263,6 +266,7 @@ fun rememberTranscriptAutoScrollState(
     conversationKey: Any? = null,
     paused: Boolean = false,
     initialAtBottom: Boolean = true,
+    extraLayoutItems: Int = 0,
 ): TranscriptAutoScrollController {
     val autoScrollState = remember(listState, conversationKey) {
         TranscriptAutoScrollState(initialAtBottom = initialAtBottom)
@@ -281,6 +285,7 @@ fun rememberTranscriptAutoScrollState(
     }
 
     val currentItems by rememberUpdatedState(items)
+    val currentExtraLayoutItems by rememberUpdatedState(extraLayoutItems)
     val currentImeOpen by rememberUpdatedState(imeOpen)
     val currentPaused by rememberUpdatedState(paused)
     var lastHandledImeOpen by remember(listState, conversationKey) { mutableStateOf(imeOpen) }
@@ -315,7 +320,7 @@ fun rememberTranscriptAutoScrollState(
                     scrollInProgress -> autoScrollState.onAtBottomChanged(false)
 
                     !autoScrollState.isProgrammaticScrollInProgress &&
-                        layoutItemCount == autoScrollState.lastHandledItemCount &&
+                        layoutItemCount == transcriptLayoutItemCount(autoScrollState.lastHandledItemCount, currentExtraLayoutItems) &&
                         currentItems.lastOrNull()?.id == autoScrollState.lastSeenNewestId &&
                         currentImeOpen == lastHandledImeOpen -> {
                         autoScrollState.onAtBottomChanged(false)
@@ -325,10 +330,10 @@ fun rememberTranscriptAutoScrollState(
     }
 
     val newestItemId = items.lastOrNull()?.id
-    LaunchedEffect(autoScrollState, newestItemId, items.size) {
+    LaunchedEffect(autoScrollState, newestItemId, items.size, extraLayoutItems) {
         val shouldScroll = autoScrollState.onItemsUpdated(items)
         if (!currentPaused && shouldScroll && items.isNotEmpty()) {
-            val targetIndex = items.lastIndex
+            val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
             autoScrollState.isProgrammaticScrollInProgress = true
             try {
                 if (useAnimation) {
@@ -349,7 +354,7 @@ fun rememberTranscriptAutoScrollState(
             val shouldScroll = autoScrollState.shouldScrollOnImeToggle()
             lastHandledImeOpen = imeOpen
             if (!currentPaused && shouldScroll && items.isNotEmpty()) {
-                val targetIndex = items.lastIndex
+                val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
                 autoScrollState.isProgrammaticScrollInProgress = true
                 try {
                     if (useAnimation) {
@@ -366,11 +371,11 @@ fun rememberTranscriptAutoScrollState(
         }
     }
 
-    val jumpToBottom = remember(listState, autoScrollState, items.size, useAnimation) {
+    val jumpToBottom = remember(listState, autoScrollState, items.size, useAnimation, extraLayoutItems) {
         {
             autoScrollState.onJumpToBottom()
             if (items.isNotEmpty()) {
-                val targetIndex = items.lastIndex
+                val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
                 val _ = coroutineScope.launch {
                     autoScrollState.isProgrammaticScrollInProgress = true
                     try {
@@ -463,7 +468,7 @@ fun TranscriptJumpToBottomPill(
                 modifier = Modifier.size(20.dp),
             )
             if (unreadBelowCount > 0) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 if (compact) {
                     LinkpointBadge(
                         count = unreadBelowCount,
@@ -489,6 +494,12 @@ fun TranscriptJumpToBottomPill(
 }
 
 /**
+ * Minimum transcript viewport height required to display [TranscriptJumpToBottomPill] without
+ * overflowing or overlapping sibling chrome above or below the transcript.
+ */
+internal val MIN_TRANSCRIPT_HEIGHT_FOR_JUMP_PILL_DP: Dp = 112.dp
+
+/**
  * Anchors [TranscriptJumpToBottomPill] to `Alignment.BottomEnd` inside a horizontally centered
  * container constrained by [readingMeasure] (defaults to [LocalLinkpointLook.current.measure]) so
  * the floating pill tracks the reading column edge on wide viewports.
@@ -500,8 +511,10 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
     onClick: () -> Unit,
     readingMeasure: Dp? = LocalLinkpointLook.current.measure,
     compact: Boolean = false,
+    availableHeight: Dp = Dp.Unspecified,
     testTag: String = "transcript_jump_to_bottom_pill",
 ) {
+    val fitsInViewport = availableHeight == Dp.Unspecified || availableHeight >= MIN_TRANSCRIPT_HEIGHT_FOR_JUMP_PILL_DP
     Box(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -509,7 +522,7 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
             .fillMaxWidth(),
     ) {
         TranscriptJumpToBottomPill(
-            visible = visible,
+            visible = visible && fitsInViewport,
             unreadBelowCount = unreadBelowCount,
             onClick = onClick,
             compact = compact,

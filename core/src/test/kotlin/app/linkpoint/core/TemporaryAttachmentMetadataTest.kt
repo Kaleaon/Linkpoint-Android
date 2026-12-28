@@ -24,9 +24,6 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -357,7 +354,7 @@ class TemporaryAttachmentMetadataTest {
         }
 
         RecordingSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(trackingHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -514,7 +511,7 @@ class TemporaryAttachmentMetadataTest {
         val newOutfitAttachmentId = UUID.randomUUID()
 
         RecordingSim(agentId, confirmInventoryLinks = true).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val cofHttp = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
                 override suspend fun post(
@@ -690,7 +687,7 @@ class TemporaryAttachmentMetadataTest {
         val tempHudAttachId = UUID.randomUUID()
 
         RecordingSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -788,7 +785,7 @@ class TemporaryAttachmentMetadataTest {
         val otherAvatarTempFullId = UUID.randomUUID()
 
         RecordingSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))

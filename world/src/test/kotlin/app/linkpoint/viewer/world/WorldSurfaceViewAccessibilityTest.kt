@@ -107,7 +107,7 @@ class WorldSurfaceViewAccessibilityTest {
 
     private fun assertVirtualViewEventsDispatched() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val am = ctx.getSystemService(AccessibilityManager::class.java)!!
         shadowOf(am).setEnabled(true)
         shadowOf(am).setTouchExplorationEnabled(true)
 

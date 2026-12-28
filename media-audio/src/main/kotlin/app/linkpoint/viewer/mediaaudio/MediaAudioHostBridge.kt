@@ -14,6 +14,7 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.data.ViewerDataHostBridge
 import kotlinx.coroutines.flow.Flow
@@ -374,6 +375,11 @@ object MediaAudioHostBridge {
     @Volatile
     private var setCarModeMediaBrowserSessionActiveImpl: (Context, Boolean) -> Unit = { _, _ -> }
 
+    @Volatile
+    private var getNotificationPrivacyPolicyImpl: (Context) -> NotificationPrivacyPolicy = {
+        NotificationPrivacyPolicy.UNRESTRICTED
+    }
+
     fun install(
         resourceProvider: MediaAudioResourceProvider,
         wrapLocalizedContext: (Context) -> Context = { ViewerDataHostBridge.wrapLocalizedContext(it) },
@@ -422,6 +428,9 @@ object MediaAudioHostBridge {
         getCommuteBriefingController: (Context) -> CommuteBriefingHostController? = { null },
         isAndroidAutoBrowserPackage: (String?) -> Boolean = isAndroidAutoBrowserPackageImpl,
         setCarModeMediaBrowserSessionActive: (Context, Boolean) -> Unit = { _, _ -> },
+        getNotificationPrivacyPolicy: (Context) -> NotificationPrivacyPolicy = {
+            NotificationPrivacyPolicy.UNRESTRICTED
+        },
     ) {
         resourceProviderImpl = resourceProvider
         wrapLocalizedContextImpl = wrapLocalizedContext
@@ -454,6 +463,7 @@ object MediaAudioHostBridge {
         getCommuteBriefingControllerImpl = getCommuteBriefingController
         isAndroidAutoBrowserPackageImpl = isAndroidAutoBrowserPackage
         setCarModeMediaBrowserSessionActiveImpl = setCarModeMediaBrowserSessionActive
+        getNotificationPrivacyPolicyImpl = getNotificationPrivacyPolicy
         installed = true
     }
 
@@ -724,5 +734,10 @@ object MediaAudioHostBridge {
     ) {
         ensureInitialized()
         setCarModeMediaBrowserSessionActiveImpl(context, active)
+    }
+
+    fun getNotificationPrivacyPolicy(context: Context): NotificationPrivacyPolicy {
+        ensureInitialized()
+        return getNotificationPrivacyPolicyImpl(context)
     }
 }

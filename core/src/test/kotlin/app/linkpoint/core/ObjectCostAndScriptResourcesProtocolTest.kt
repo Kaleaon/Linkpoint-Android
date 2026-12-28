@@ -10,9 +10,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectCostData
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -353,7 +350,7 @@ class ObjectCostAndScriptResourcesProtocolTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -404,7 +401,7 @@ class ObjectCostAndScriptResourcesProtocolTest {
     @Test
     fun missingCapabilitiesReturnUnavailableGracefully() = runBlocking {
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))

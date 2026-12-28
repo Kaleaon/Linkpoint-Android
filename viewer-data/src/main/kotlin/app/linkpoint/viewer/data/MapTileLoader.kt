@@ -17,6 +17,22 @@ data class DecodedMapTile(
 )
 
 /**
+ * Typed outcome for a map tile request distinguishing live decoded bitmaps, expected HTTP 404
+ * ocean/water tiles, and network/CDN/policy/decode failures.
+ */
+sealed interface MapTileLoadResult {
+    data class Loaded(val bitmap: Bitmap) : MapTileLoadResult
+    data object NotFound : MapTileLoadResult
+    data object Unavailable : MapTileLoadResult
+}
+
+private sealed interface MapTileBytesResult {
+    data class Bytes(val data: ByteArray) : MapTileBytesResult
+    data object NotFound : MapTileBytesResult
+    data object Unavailable : MapTileBytesResult
+}
+
+/**
  * Grid-aware world map and minimap tile loader backed by the session's [Http] client
  * (`OkHttpViewerHttp`), a bounded in-memory LRU cache, and an optional persistent [DiskByteCache]
  * managed by `AssetCacheManager`.
@@ -129,15 +145,8 @@ class MapTileLoader(
         }
     }
 
-    /**
-     * Fetch raw map tile bytes for [url], reading from the persistent [DiskByteCache] first and
-     * falling back to [http] (`OkHttpViewerHttp`) with a bounded [maxTileResponseBytes] cap.
-     *
-     * Returns `null` on non-2xx responses (such as 404 water tiles), policy blocks, size-limit
-     * violations, or network failures. Always rethrows [CancellationException].
-     */
-    suspend fun loadTileBytes(url: String): ByteArray? {
-        if (url.isBlank()) return null
+    private suspend fun loadTileBytesResult(url: String): MapTileBytesResult {
+        if (url.isBlank()) return MapTileBytesResult.Unavailable
         val startGen = cacheGeneration.get()
         val diskKey = "$DISK_KEY_PREFIX$url"
         val diskCache = diskCacheProvider()
@@ -146,7 +155,7 @@ class MapTileLoader(
         if (diskCache != null) {
             val cached = withContext(ioDispatcher) { diskCache.get(diskKey) }
             if (cached != null && cached.isNotEmpty() && cached.size <= maxTileResponseBytes) {
-                return cached
+                return MapTileBytesResult.Bytes(cached)
             }
         }
 
@@ -159,11 +168,14 @@ class MapTileLoader(
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            return null
+            return MapTileBytesResult.Unavailable
         }
 
+        if (response.status == HTTP_NOT_FOUND) {
+            return MapTileBytesResult.NotFound
+        }
         if (!response.ok || response.body.isEmpty() || response.body.size > maxTileResponseBytes) {
-            return null
+            return MapTileBytesResult.Unavailable
         }
 
         if (diskCache != null && cacheGeneration.get() == startGen) {
@@ -171,20 +183,33 @@ class MapTileLoader(
                 diskCache.put(diskKey, response.body, expectedDirGeneration = expectedDirGen)
             }
         }
-        return response.body
+        return MapTileBytesResult.Bytes(response.body)
     }
 
     /**
-     * Load and decode a map tile [Bitmap] for [url], serving from the bounded in-memory LRU
-     * cache on hit, or loading bytes (disk -> `OkHttpViewerHttp`) and decoding off the main thread
-     * on miss.
+     * Fetch raw map tile bytes for [url], reading from the persistent [DiskByteCache] first and
+     * falling back to [http] (`OkHttpViewerHttp`) with a bounded [maxTileResponseBytes] cap.
+     *
+     * Returns `null` on non-2xx responses (such as 404 water tiles), policy blocks, size-limit
+     * violations, or network failures. Always rethrows [CancellationException].
      */
-    suspend fun loadBitmap(url: String): Bitmap? {
-        if (url.isBlank()) return null
-        peekMemory(url)?.let { return it }
+    suspend fun loadTileBytes(url: String): ByteArray? = (loadTileBytesResult(url) as? MapTileBytesResult.Bytes)?.data
+
+    /**
+     * Load and decode a map tile for [url], distinguishing [MapTileLoadResult.Loaded],
+     * [MapTileLoadResult.NotFound] (HTTP 404 water tiles), and [MapTileLoadResult.Unavailable]
+     * (network, timeout, non-404 HTTP, policy, or decode failure).
+     */
+    suspend fun loadTile(url: String): MapTileLoadResult {
+        if (url.isBlank()) return MapTileLoadResult.Unavailable
+        peekMemory(url)?.let { return MapTileLoadResult.Loaded(it) }
 
         val startGen = cacheGeneration.get()
-        val bytes = loadTileBytes(url) ?: return null
+        val bytes = when (val result = loadTileBytesResult(url)) {
+            is MapTileBytesResult.Bytes -> result.data
+            MapTileBytesResult.NotFound -> return MapTileLoadResult.NotFound
+            MapTileBytesResult.Unavailable -> return MapTileLoadResult.Unavailable
+        }
         val (decodeMaxDimensionPx, decodePreferRgb565) = synchronized(cacheLock) {
             maxTileDimensionPxLimit to preferRgb565Decode
         }
@@ -200,14 +225,21 @@ class MapTileLoader(
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
-            return null
-        } ?: return null
+            return MapTileLoadResult.Unavailable
+        } ?: return MapTileLoadResult.Unavailable
 
         if (cacheGeneration.get() == startGen) {
             putMemory(url, decoded, expectedGeneration = startGen)
         }
-        return decoded.bitmap
+        return MapTileLoadResult.Loaded(decoded.bitmap)
     }
+
+    /**
+     * Load and decode a map tile [Bitmap] for [url], serving from the bounded in-memory LRU
+     * cache on hit, or loading bytes (disk -> `OkHttpViewerHttp`) and decoding off the main thread
+     * on miss.
+     */
+    suspend fun loadBitmap(url: String): Bitmap? = (loadTile(url) as? MapTileLoadResult.Loaded)?.bitmap
 
     fun putMemory(url: String, tile: DecodedMapTile, expectedGeneration: Long) {
         val safeSize = tile.byteSize.coerceAtLeast(1L)
@@ -240,6 +272,7 @@ class MapTileLoader(
         const val DEFAULT_MAX_TILE_DIMENSION_PX: Int = 512
         const val CONSTRAINED_MAX_TILE_DIMENSION_PX: Int = 256
         private const val DISK_KEY_PREFIX: String = "map_tile:"
+        private const val HTTP_NOT_FOUND: Int = 404
 
         fun computeInSampleSize(width: Int, height: Int, maxDimensionPx: Int): Int {
             if (width <= 0 || height <= 0 || maxDimensionPx <= 0) return 1

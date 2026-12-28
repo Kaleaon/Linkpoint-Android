@@ -4,14 +4,10 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
-import app.linkpoint.viewer.world.WorldRenderer.AvatarSilhouetteOverlay
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SILHOUETTE_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_PBR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
-import app.linkpoint.viewer.world.WorldRenderer.FilamentSpecularBinding
-import app.linkpoint.viewer.world.WorldRenderer.FilamentTransmissionThicknessBinding
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.AvatarRevealSnapshot
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -23,6 +19,7 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import java.util.UUID
@@ -112,6 +109,8 @@ internal class WorldRendererMaterialTextureDelegate(
                 avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
             val allowLitBlend = isLitBlendAllowed()
             val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
+            val resolvedLocalProbeId = sceneSyncDelegate.resolveObjectLocalProbeId(o, hud)
+            val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val budgetSnapshot = currentBudget
             val splitDirty = BooleanArray(1)
@@ -273,9 +272,15 @@ internal class WorldRendererMaterialTextureDelegate(
                         localBomOverride = ownerBomOverride,
                     )
                 }
-                val refractNeedsPacked = transmissionId != null && thicknessId != null && transmissionId != thicknessId
+                val refractTransformsPackable = pbr?.let {
+                    canPackTransmissionThicknessTransforms(it.transmissionTextureTransform, it.thicknessTextureTransform)
+                } == true
+                val refractNeedsPacked = transmissionId != null && thicknessId != null &&
+                    transmissionId != thicknessId && refractTransformsPackable
                 val expectedRefractMask = when {
-                    transmissionId != null && thicknessId != null -> TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+                    transmissionId != null && thicknessId != null && (transmissionId == thicknessId || refractNeedsPacked) ->
+                        TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
+
                     transmissionId != null -> TransmissionThicknessChannelMask.TRANSMISSION
                     thicknessId != null -> TransmissionThicknessChannelMask.THICKNESS
                     else -> TransmissionThicknessChannelMask.NONE
@@ -294,9 +299,34 @@ internal class WorldRendererMaterialTextureDelegate(
                     )
                 }
                 val extPbrReadyForFace = extPlan.hasAnyId && when (pbr?.alphaMode) {
-                    AlphaMode.MASK -> materials.isPrimLitExtMaskReady
-                    AlphaMode.BLEND -> materials.isPrimLitExtBlendReady
-                    else -> materials.isPrimLitExtReady
+                    AlphaMode.MASK -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeMaskReady || materials.isPrimLitExtMaskReady
+                    } else {
+                        materials.isPrimLitExtMaskReady
+                    }
+
+                    AlphaMode.BLEND -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeBlendReady ||
+                            materials.isPrimLitExtProbeBlend2PassReady ||
+                            materials.isPrimLitExtBlendReady ||
+                            materials.isPrimLitExtBlend2PassReady
+                    } else {
+                        materials.isPrimLitExtBlendReady || materials.isPrimLitExtBlend2PassReady
+                    }
+
+                    else -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeReady || materials.isPrimLitExtReady
+                    } else {
+                        materials.isPrimLitExtReady
+                    }
+                }
+                val extProbeUpgradePending = extPlan.hasAnyId && extPlan.anisotropyId == null && when (pbr?.alphaMode) {
+                    AlphaMode.MASK -> materials.isPrimLitExtProbeMaskReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
+
+                    AlphaMode.BLEND -> (materials.isPrimLitExtProbeBlendReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND) ||
+                        (materials.isPrimLitExtProbeBlend2PassReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS)
+
+                    else -> materials.isPrimLitExtProbeReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT
                 }
                 val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
                 val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
@@ -333,8 +363,15 @@ internal class WorldRendererMaterialTextureDelegate(
                         (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
                             Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
                         )
-                val refractTierChanged = !hud && (pbr?.transmissionFactor ?: 0f) > 0f &&
-                    (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
+                val refractTierChanged = shouldRebindForRefractTierChange(
+                    hud = hud,
+                    fullbright = app?.fullbright == true,
+                    isUnlit = pbr?.unlit == true,
+                    allowLit = litMaterialSupported,
+                    transmissionFactor = pbr?.transmissionFactor ?: 0f,
+                    appliedShaderPath = d.appliedShaderPath[i],
+                    allowLitRefraction = isLitRefractionAllowed(),
+                )
                 val bomSkinSssEligible = isNonPbrBomSkinFace(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
@@ -344,27 +381,28 @@ internal class WorldRendererMaterialTextureDelegate(
                     fullbright = app?.fullbright == true,
                     shininess = app?.shininess ?: 0,
                 )
-                val appliedBomSss = d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
-                    d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
-                val bomSkinSssTierChanged = (!bomSkinSssEligible && appliedBomSss) || (
-                    bomSkinSssEligible && (
-                        (d.appliedShaderPath[i] == "prim_lit" && isAvatarSkinSubsurfaceAllowed(masked = false)) ||
-                            (d.appliedShaderPath[i] == "prim_lit_mask" && isAvatarSkinSubsurfaceAllowed(masked = true)) ||
-                            (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !isAvatarSkinSubsurfaceAllowed(masked = false)) ||
-                            (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !isAvatarSkinSubsurfaceAllowed(masked = true))
-                        )
-                    )
+                val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = bomSkinSssEligible,
+                    appliedShaderPath = d.appliedShaderPath[i],
+                    allowOpaqueSubsurface = isAvatarSkinSubsurfaceAllowed(masked = false),
+                    allowMaskedSubsurface = isAvatarSkinSubsurfaceAllowed(masked = true),
+                )
                 val currentCoreLitGeneration = materials.coreLitMaterialGeneration
                 val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
                     appliedCoreLitGeneration = d.appliedCoreLitGeneration[i],
                     currentCoreLitGeneration = currentCoreLitGeneration,
                     appliedShaderPath = d.appliedShaderPath[i],
                 )
-                if (!gateStateChanged &&
-                    !mirrorTierChanged &&
-                    !refractTierChanged &&
-                    !bomSkinSssTierChanged &&
-                    !coreLitMaterialChanged &&
+                if (!hasRefreshFaceShaderTierChange(
+                        gateStateChanged = gateStateChanged,
+                        mirrorTierChanged = mirrorTierChanged,
+                        refractTierChanged = refractTierChanged,
+                        bomSkinSssTierChanged = bomSkinSssTierChanged,
+                        coreLitMaterialChanged = coreLitMaterialChanged,
+                        localProbeBucketChanged = localProbeBucketChanged,
+                        extProbeUpgradePending = extProbeUpgradePending,
+                        blendTierChanged = earlyGuard.blendTierChanged,
+                    ) &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -387,8 +425,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
-                    !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
-                    !earlyGuard.blendTierChanged
+                    !d.appliedPreview[i] && !d.appliedPbrPreview[i]
                 ) {
                     d.appliedLitBlendAllowed[i] = allowLitBlend
                     d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
@@ -811,9 +848,16 @@ internal class WorldRendererMaterialTextureDelegate(
                 )
                 val readyLuminanceBumpId = if (luminanceBumpTex != null) luminanceBumpId else null
                 val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
-                if (!gateStateChanged &&
-                    !mirrorTierChanged &&
-                    !coreLitMaterialChanged &&
+                if (!hasRefreshFaceShaderTierChange(
+                        gateStateChanged = gateStateChanged,
+                        mirrorTierChanged = mirrorTierChanged,
+                        refractTierChanged = refractTierChanged,
+                        bomSkinSssTierChanged = bomSkinSssTierChanged,
+                        coreLitMaterialChanged = coreLitMaterialChanged,
+                        localProbeBucketChanged = localProbeBucketChanged,
+                        extProbeUpgradePending = extProbeUpgradePending,
+                        blendTierChanged = blendTierChanged,
+                    ) &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                     d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -836,8 +880,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
-                    d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
-                    !blendTierChanged
+                    d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview
                 ) {
                     d.appliedLitBlendAllowed[i] = allowLitBlend
                     d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
@@ -1182,6 +1225,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
             }
+            d.appliedLocalProbeId = resolvedLocalProbeId
             if (splitDirty[0]) {
                 syncDrawnSplitRenderables(d, o, hud)
             }
@@ -1392,7 +1436,7 @@ internal class WorldRendererMaterialTextureDelegate(
             if (jelly) {
                 val _ = avatarRevealCoordinator.updateAvatar(
                     avatarLocalId = o.localId,
-                    nowMs = System.currentTimeMillis(),
+                    nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
                     worldPosZ = session.scene.worldTransform(o)?.first?.z ?: o.position.z,
                     avatarScaleZ = o.scale.z,
                     hasPendingBodyTextures = false,
@@ -1402,6 +1446,10 @@ internal class WorldRendererMaterialTextureDelegate(
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
                 )
+                if (staticInstancePool.hasMember(o.localId)) {
+                    destroyAvatarSilhouetteResources(o.localId)
+                    return
+                }
                 val jellyCoreLitChanged = litMaterialSupported &&
                     d.appliedCoreLitGeneration.any { it != currentCoreLitGeneration }
                 val _ = AvatarSilhouetteLifecycle.transitionToJellyDoll(
@@ -1519,7 +1567,7 @@ internal class WorldRendererMaterialTextureDelegate(
             val worldPosZ = session.scene.worldTransform(o)?.first?.z ?: o.position.z
             val revealSnap = avatarRevealCoordinator.updateAvatar(
                 avatarLocalId = o.localId,
-                nowMs = System.currentTimeMillis(),
+                nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
                 worldPosZ = worldPosZ,
                 avatarScaleZ = o.scale.z,
                 hasPendingBodyTextures = anyPendingBodyTex,
@@ -1859,7 +1907,7 @@ internal class WorldRendererMaterialTextureDelegate(
         }
     }
 
-    private fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
+    internal fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
         with(host) {
             destroyAvatarSilhouetteOverlay(avatarLocalId)
             destroyLoadingAvatarSilhouetteMaterial(avatarLocalId)
@@ -1915,8 +1963,17 @@ internal class WorldRendererMaterialTextureDelegate(
 
     private fun destroyDrawnSkinningBuffer(d: Drawn) {
         with(host) {
+            val slice = d.skinningSlice
+            if (slice != null) {
+                d.skinningSlice = null
+                d.skinningBuffer = null
+                d.skinningBufferOffset = 0
+                avatarRenderer.releaseAttachmentSkinningSlice(slice)
+                return
+            }
             d.skinningBuffer?.let { sb ->
                 d.skinningBuffer = null
+                d.skinningBufferOffset = 0
                 engine.destroySkinningBuffer(sb)
             }
         }

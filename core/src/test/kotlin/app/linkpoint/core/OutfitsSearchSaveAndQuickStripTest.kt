@@ -8,10 +8,12 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.computeOutfitLinkDiff
 import app.linkpoint.core.net.EndpointPolicy
@@ -27,7 +29,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -37,6 +38,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -261,6 +263,19 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
 
+                method == "PATCH" && url.startsWith("https://sim.test/ais/category/") -> {
+                    val categoryId = url.substringAfterLast('/')
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "category_id" to categoryId,
+                                "_categories_state" to mapOf(categoryId to 2),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
                 method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = url.substringAfterLast('/')
                     HttpResponse(
@@ -454,7 +469,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesNonLinkItemsAndDeletesOnlyStaleLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val wornRealDress = testItem(
@@ -558,7 +573,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun activeBaseOutfitFolderIdResolvesCofFolderLink(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val folderLink = testItem(
@@ -628,6 +643,8 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 session.fetchInventoryFolders(listOf(cofId))
                 assertNull(session.activeBaseOutfitFolderId())
+                assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertNull(session.outfitsInventorySnapshot.value.activeOutfitTitle)
                 // resolveLinkedFolderId must remain Trash-inclusive for Inventory link inspection.
                 assertEquals(trashedOutfitId, session.inventory.value.resolveLinkedFolderId(directTrashedLink))
                 assertEquals(nestedTrashedOutfitId, session.inventory.value.resolveLinkedFolderId(nestedTrashedLink))
@@ -638,9 +655,104 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun outfitsInventorySnapshotSkipsTrashedBaseOutfitLinkInFavorOfActiveFolder(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+                val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-00000000000f")
+                val trashedLink = testItem(
+                    parentId = cofId,
+                    name = "Trashed Outfit",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = trashedOutfitId,
+                )
+                val activeLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+                val login = testLogin(sim)
+                val customLogin = login.copy(
+                    inventorySkeleton = login.inventorySkeleton + listOf(
+                        InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                        InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1),
+                    ),
+                )
+                val session = ViewerSession(
+                    testHttp(calls, folderItems = mapOf(cofId to listOf(trashedLink, activeLink))),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(customLogin)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(activeOutfitId, session.activeBaseOutfitFolderId())
+                assertEquals(activeOutfitId, session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertEquals("Formal Evening", session.outfitsInventorySnapshot.value.activeOutfitTitle)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitsInventorySnapshotClearsActiveBaseOutfitWhenFolderMovesToTrash(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+                val activeLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+                val login = testLogin(sim)
+                val customLogin = login.copy(
+                    inventorySkeleton = login.inventorySkeleton + listOf(
+                        InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    ),
+                )
+                val session = ViewerSession(
+                    testHttp(calls, folderItems = mapOf(cofId to listOf(activeLink))),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(customLogin)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(activeOutfitId, session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertEquals("Formal Evening", session.outfitsInventorySnapshot.value.activeOutfitTitle)
+
+                val affectedIds = session.moveInventoryFolderInternal(
+                    folderId = activeOutfitId,
+                    newParentId = trashId,
+                    allowTrash = true,
+                    reconcileCofLinks = false,
+                )
+                assertEquals(setOf(activeOutfitId), affectedIds)
+                assertNull(session.activeBaseOutfitFolderId())
+                assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertNull(session.outfitsInventorySnapshot.value.activeOutfitTitle)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun updateCurrentOutfitInPlaceUpdatesDiffWithoutCreatingNewFolder(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -696,7 +808,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePatchesReorderedLayerDescriptionsWithoutPostOrDelete(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -857,7 +969,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceRejectsCofTrashAndLibraryFolders(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val trashId = UUID.fromString("00000000-0000-4000-8000-000000000010")
@@ -900,7 +1012,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesExistingLinksOnNetworkError(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -942,7 +1054,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceAbortsWithoutDeletingLinksWhenCofFetchFails(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val calls = CopyOnWriteArrayList<RecordedCall>()
             val shapeTarget = UUID.randomUUID()
             val attachmentTarget = UUID.randomUUID()
@@ -1049,7 +1161,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesPartialVersionsAndReportsCountsOnPartialBatchFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1163,7 +1275,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksOnUdpOnlyGridWhenRefreshCannotVerify(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1216,7 +1328,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceCompletesOnIdLess2xxAisResponse(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1327,7 +1439,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     fun updateCurrentOutfitInPlaceAbortsBeforeDeletesOnAis400AndPartialInvalidLinkUuids(): Unit = runBlocking {
         // 1) HTTP 400 on AIS link creation -> Failed, zero deletes.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1361,7 +1473,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
         // 2) Partial invalid link UUIDs in AIS 200 response -> Failed, zero deletes.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1400,7 +1512,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun removeAllClothesResultPreservesBodyPartsAndRlvaLocksInSingleBatch(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -1470,9 +1582,181 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun partialRlvaLockedStackedRemovalReindexesSurvivingCofLayerOrderAndReleasesGuard(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val sessionId = UUID.randomUUID()
+            val rlvRootId = UUID.randomUUID()
+            val lockedFolderId = UUID.randomUUID()
+            val shapeId = UUID.randomUUID()
+            val shirtUnlockedId = UUID.randomUUID()
+            val shirtLockedId = UUID.randomUUID()
+            val pantsLockedId = UUID.randomUUID()
+            val shirtUnlockedLinkId = UUID.randomUUID()
+            val shirtLockedLinkId = UUID.randomUUID()
+            val pantsLockedLinkId = UUID.randomUUID()
+
+            val shirtLayer0Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 0))
+            val shirtLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 1))
+            val pantsStaleLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.PANTS, 1))
+
+            val shirtUnlockedItem = testItem(
+                id = shirtUnlockedId,
+                parentId = rootId,
+                name = "Unlocked Base Shirt",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.SHIRT.code,
+            )
+            val shirtLockedItem = testItem(
+                id = shirtLockedId,
+                parentId = lockedFolderId,
+                name = "Locked Over Shirt",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.SHIRT.code,
+            )
+            val pantsLockedItem = testItem(
+                id = pantsLockedId,
+                parentId = lockedFolderId,
+                name = "Locked Pants",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.PANTS.code,
+            )
+            val cofItems = listOf(
+                testItem(
+                    id = shirtUnlockedLinkId,
+                    parentId = cofId,
+                    name = shirtUnlockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = shirtLayer0Desc,
+                    assetId = shirtUnlockedId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                testItem(
+                    id = shirtLockedLinkId,
+                    parentId = cofId,
+                    name = shirtLockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = shirtLayer1Desc,
+                    assetId = shirtLockedId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                testItem(
+                    id = pantsLockedLinkId,
+                    parentId = cofId,
+                    name = pantsLockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = pantsStaleLayer1Desc,
+                    assetId = pantsLockedId,
+                    flags = WearableType.PANTS.code,
+                ),
+            )
+
+            val calls = CopyOnWriteArrayList<RecordedCall>()
+            val session = ViewerSession(
+                testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        rootId to listOf(shirtUnlockedItem),
+                        lockedFolderId to listOf(shirtLockedItem, pantsLockedItem),
+                        cofId to cofItems,
+                    ),
+                ),
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+                invField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as MutableStateFlow<InventoryState>
+                invFlow.value = InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                        cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                        lockedFolderId to InventoryFolder(lockedFolderId, rlvRootId, "Locked", -1, 1),
+                    ),
+                    items = mapOf(
+                        rootId to listOf(shirtUnlockedItem),
+                        lockedFolderId to listOf(shirtLockedItem, pantsLockedItem),
+                        cofId to cofItems,
+                    ),
+                    loaded = setOf(rootId, cofId, rlvRootId, lockedFolderId),
+                )
+
+                val wearablesPacket = buildAgentWearablesUpdate(
+                    agentId = sim.agent,
+                    sessionId = sessionId,
+                    wearables = listOf(
+                        Triple(shapeId, UUID.randomUUID(), WearableType.SHAPE.code),
+                        Triple(shirtUnlockedId, shirtUnlockedItem.assetId!!, WearableType.SHIRT.code),
+                        Triple(shirtLockedId, shirtLockedItem.assetId!!, WearableType.SHIRT.code),
+                        Triple(pantsLockedId, pantsLockedItem.assetId!!, WearableType.PANTS.code),
+                    ),
+                )
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket, true))
+                val _ = session.wornWearables.awaitState(what = "stacked SHIRT and locked PANTS worn") {
+                    it[WearableType.SHIRT]?.map { w -> w.itemId } == listOf(shirtUnlockedId, shirtLockedId) &&
+                        it[WearableType.PANTS]?.map { w -> w.itemId } == listOf(pantsLockedId)
+                }
+
+                session.setRlvaEnabled(true)
+                val rlvaOwner = UUID.randomUUID()
+                val _ = session.rlva.processCommand(rlvaOwner, "RLVa Lock", "@detach:Locked=n")
+                calls.clear()
+
+                val res = session.removeAllClothesResult()
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("locked by RLVa") == true)
+                assertEquals(listOf(shirtLockedId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertEquals(listOf(pantsLockedId), session.wornWearables.value[WearableType.PANTS]?.map { it.itemId })
+
+                val patchReceived = withTimeoutOrNull(5_000) {
+                    while (calls.none { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") } ||
+                        session.pendingLayerOrderMutations.isNotEmpty()
+                    ) {
+                        kotlinx.coroutines.delay(25)
+                    }
+                    true
+                }
+                assertTrue("Expected AIS PATCH for surviving locked shirt link and released guard, calls=$calls", patchReceived == true)
+
+                val delIdx = calls.indexOfFirst { it.method == "DELETE" && it.url.endsWith("/$shirtUnlockedLinkId") }
+                val patchIdx = calls.indexOfFirst { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") }
+                assertTrue("Expected DELETE before PATCH in AIS calls: $calls", delIdx in 0 until patchIdx)
+                val patchBody = Llsd.parseXml(calls[patchIdx].body.orEmpty()) as? Map<*, *>
+                assertEquals(shirtLayer0Desc, patchBody?.get("desc")?.toString())
+                assertTrue(
+                    "Untouched RLVa-locked PANTS slot must not be patched: $calls",
+                    calls.none { it.method == "PATCH" && it.url.endsWith("/$pantsLockedLinkId") },
+                )
+                assertTrue(session.pendingLayerOrderMutations.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun detachAllAttachmentsResultBatches255ObjectDetachFallsBackAndRespectsRlvaAndHuds(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unresolvedAttachTarget = UUID.randomUUID()
@@ -1488,6 +1772,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 session.connect(testLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolders(listOf(cofId))
+                // Record a known body fallback point so this unrezzed COF item is confirmed non-HUD.
+                session.attachmentStateReconciler.tracker.recordFallback(unresolvedAttachTarget, 39) // Neck
 
                 // Populate self avatar + 260 removable body attachments + 1 RLVa-locked chest attachment + 1 HUD.
                 val selfLocalId = 100L
@@ -1570,7 +1856,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceRefreshesTargetFolderAtomicallyWithoutBlankingItems(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1627,7 +1913,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceReturnsSuccessAndPreservesItemsOnRefreshFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1674,7 +1960,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultDetachesReconcilerOnlyNonHudAttachments(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val reconcilerBodyId = UUID.randomUUID()
@@ -1685,22 +1971,140 @@ class OutfitsSearchSaveAndQuickStripTest {
                 session.attachmentStateReconciler.recordAttach(listOf(reconcilerBodyId), attachmentPt = 2) // Skull
                 session.attachmentStateReconciler.recordAttach(listOf(reconcilerUnknownPointId), attachmentPt = 0) // Unknown / pending default
 
+                assertEquals(AttachmentSlotKind.BODY, session.classifyAttachmentSlot(reconcilerBodyId))
+                assertEquals(AttachmentSlotKind.UNKNOWN, session.classifyAttachmentSlot(reconcilerUnknownPointId))
+
                 val res = session.detachAllAttachmentsResult(includeHuds = false)
 
                 assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue(
+                    "Expected detail to note skipped unresolved attachment, got ${ok.detail}",
+                    ok.detail?.contains("1 unresolved attachment skipped") == true,
+                )
 
-                val fallbackPackets = sim.awaitState(what = "2 DetachAttachmentIntoInv packets") {
-                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 2 }
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 1 }
                 }
                 val detachedItemIds = fallbackPackets.map { pkt ->
                     val r = WireReader(pkt.second)
                     assertEquals(sim.agent, r.uuid())
                     r.uuid()
                 }.toSet()
-                assertEquals(setOf(reconcilerBodyId, reconcilerUnknownPointId), detachedItemIds)
+                assertEquals(setOf(reconcilerBodyId), detachedItemIds)
                 assertFalse(reconcilerBodyId in session.wornAttachmentIds.value)
-                assertFalse(reconcilerUnknownPointId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Point-0 unresolved attachment must remain in wornAttachmentIds on body-only detach",
+                    reconcilerUnknownPointId in session.wornAttachmentIds.value,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachmentSlotClassificationCoversBodyHudAndUnknownPoints() {
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(null))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(0))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(-1))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(0x80))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(99))
+        assertEquals(AttachmentSlotKind.BODY, WornAttachmentTracker.classifyPointId(1)) // Chest
+        assertEquals(AttachmentSlotKind.BODY, WornAttachmentTracker.classifyPointId(39)) // Neck
+        assertEquals(AttachmentSlotKind.HUD, WornAttachmentTracker.classifyPointId(AttachmentPoint.HUD_CENTER))
+        assertEquals(AttachmentSlotKind.HUD, WornAttachmentTracker.classifyPointId(AttachmentPoint.HUD_TOP_RIGHT or 0x80))
+
+        val reconciler = AttachmentStateReconciler()
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val bodyId = UUID.randomUUID()
+        val hudId = UUID.randomUUID()
+        val unknownId = UUID.randomUUID()
+        reconciler.recordAttach(listOf(bodyId), attachmentPt = 2)
+        reconciler.recordAttach(listOf(hudId), attachmentPt = AttachmentPoint.HUD_BOTTOM_LEFT)
+        reconciler.recordAttach(listOf(unknownId), attachmentPt = 0)
+
+        assertEquals(AttachmentSlotKind.BODY, reconciler.classifySlot(bodyId, scene, selfId))
+        assertEquals(AttachmentSlotKind.HUD, reconciler.classifySlot(hudId, scene, selfId))
+        assertEquals(AttachmentSlotKind.UNKNOWN, reconciler.classifySlot(unknownId, scene, selfId))
+    }
+
+    @Test
+    fun detachAllAttachmentsResultSkipsUnknownCofItemsOnBodyOnlyAndDetachesAllWhenIncludeHudsTrue(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val unknownCofTargetId = UUID.randomUUID()
+                val unknownCofLink = testItem(
+                    parentId = cofId,
+                    name = "Unrezzed HUD Or Accessory",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = unknownCofTargetId,
+                )
+                val bodyCofTargetId = UUID.randomUUID()
+                val bodyCofLink = testItem(
+                    parentId = cofId,
+                    name = "Known Jacket",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = bodyCofTargetId,
+                )
+                val hudCofTargetId = UUID.randomUUID()
+                val hudCofLink = testItem(
+                    parentId = cofId,
+                    name = "Known HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = hudCofTargetId,
+                )
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(unknownCofLink, bodyCofLink, hudCofLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                // Record unknown item in reconciler at point 0 as well to verify deduped counting across COF + reconciler.
+                session.attachmentStateReconciler.recordAttach(listOf(unknownCofTargetId), attachmentPt = 0)
+                session.attachmentStateReconciler.recordAttach(listOf(hudCofTargetId), attachmentPt = AttachmentPoint.HUD_TOP_RIGHT)
+
+                // 1) Body-only detach with HUD + unknownCofTargetId (present in both COF and reconciler) +
+                // unconfirmed bodyCofTargetId returns NotWorn noting 2 (not 3) unresolved attachments.
+                val noBodyRes = session.detachAllAttachmentsResult(includeHuds = false)
+                assertTrue("Expected NotWorn, got $noBodyRes", noBodyRes is OutfitActionResult.NotWorn)
+                val noBodyDetail = (noBodyRes as OutfitActionResult.NotWorn).detail
+                assertTrue(
+                    "Expected deduplicated count of 2 unresolved attachments in NotWorn detail, got $noBodyDetail",
+                    noBodyDetail?.contains("2 unresolved attachments") == true,
+                )
+                assertTrue("Must not send DetachAttachmentIntoInv for unknown item", sim.packets.none { it.first == Msg.DetachAttachmentIntoInv })
+                assertTrue(unknownCofTargetId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Unknown COF link must remain intact",
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == unknownCofTargetId },
+                )
+
+                // 2) Now confirm bodyCofTargetId as BODY and run includeHuds = true -> detaches BODY, HUD, and UNKNOWN in one batch.
+                session.attachmentStateReconciler.recordAttach(listOf(bodyCofTargetId), attachmentPt = 1) // Chest
+                val allRes = session.detachAllAttachmentsResult(includeHuds = true)
+                assertTrue("Expected Success, got $allRes", allRes is OutfitActionResult.Success)
+                assertEquals(3, (allRes as OutfitActionResult.Success).itemCount)
+
+                val fallbackPackets = sim.awaitState(what = "3 DetachAttachmentIntoInv packets") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 3 }
+                }
+                val detachedIds = fallbackPackets.map { pkt ->
+                    val r = WireReader(pkt.second)
+                    assertEquals(sim.agent, r.uuid())
+                    r.uuid()
+                }.toSet()
+                assertEquals(setOf(unknownCofTargetId, bodyCofTargetId, hudCofTargetId), detachedIds)
+                assertFalse(unknownCofTargetId in session.wornAttachmentIds.value)
+                assertFalse(bodyCofTargetId in session.wornAttachmentIds.value)
+                assertFalse(hudCofTargetId in session.wornAttachmentIds.value)
             } finally {
                 scope.cancel()
             }
@@ -1710,7 +2114,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultBlocksReconcilerOnlyRlvaLockedAttachment(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val lockedChestId = UUID.randomUUID()
@@ -1738,7 +2142,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultReturnsHudSpecificNotWornWhenOnlyHudsAreWorn(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val cofHudTargetId = UUID.randomUUID()
@@ -1798,7 +2202,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultDeduplicatesReconcilerAgainstSceneTempAndWearables(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -1871,7 +2275,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun saveCurrentOutfitResultSkipsBrokenCyclicAndConfirmedMissingCofLinksAndEmitsInfoNotice(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
@@ -1949,7 +2353,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceSkipsBrokenCyclicAndConfirmedMissingCofLinksPreservesNonLinksAndDeletesStaleLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val keptTargetId = UUID.randomUUID()
@@ -2035,7 +2439,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun saveCurrentOutfitResultWithAllBrokenCofLinksSendsNoLinkRequestsAndReturnsCleanSuccess(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
@@ -2261,7 +2665,8 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceBatchesDescriptionUpdatesAndAppliesMergedVersionsOnPartialFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val tatTargets = List(8) { UUID.randomUUID() }
@@ -2410,6 +2815,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 noticeCollector.cancel()
             } finally {
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }
@@ -2755,6 +3161,68 @@ class OutfitsSearchSaveAndQuickStripTest {
                     lockedRes.reason?.contains("HUDs") == true,
                 )
                 assertTrue("Must not send ObjectDetach for locked HUD", sim.packets.none { it.first == Msg.ObjectDetach })
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultReportsUnresolvedAttachmentsInsteadOfNoHudsWorn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val unknownCofTargetId = UUID.randomUUID()
+                val unknownCofLink = testItem(
+                    parentId = cofId,
+                    name = "Unrezzed HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = unknownCofTargetId,
+                )
+                val confirmedHudTargetId = UUID.randomUUID()
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(unknownCofLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                // 1) Only unresolved attachment present -> NotWorn reports unresolved attachment instead of "No HUDs are currently worn."
+                val unresolvedOnlyRes = session.detachAllHudsResult()
+                assertTrue("Expected NotWorn, got $unresolvedOnlyRes", unresolvedOnlyRes is OutfitActionResult.NotWorn)
+                val notWornDetail = (unresolvedOnlyRes as OutfitActionResult.NotWorn).detail
+                assertNotEquals("No HUDs are currently worn.", notWornDetail)
+                assertTrue(
+                    "Expected unresolved verification wording in detail, got $notWornDetail",
+                    notWornDetail?.contains("1 unresolved attachment") == true,
+                )
+                assertTrue("Must not send DetachAttachmentIntoInv for unresolved item", sim.packets.none { it.first == Msg.DetachAttachmentIntoInv })
+
+                // 2) Add a confirmed HUD alongside the unresolved item -> detaches confirmed HUD, skips unresolved item, notes it in detail.
+                session.attachmentStateReconciler.recordAttach(listOf(confirmedHudTargetId), attachmentPt = AttachmentPoint.HUD_CENTER)
+                val mixedRes = session.detachAllHudsResult()
+                assertTrue("Expected Success, got $mixedRes", mixedRes is OutfitActionResult.Success)
+                val ok = mixedRes as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue(
+                    "Expected detail to note skipped unresolved attachment, got ${ok.detail}",
+                    ok.detail?.contains("1 unresolved attachment skipped") == true,
+                )
+
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet for confirmed HUD") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 1 }
+                }
+                val r = WireReader(fallbackPackets.single().second)
+                assertEquals(sim.agent, r.uuid())
+                assertEquals(confirmedHudTargetId, r.uuid())
+                assertFalse(confirmedHudTargetId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Unresolved COF link must remain intact",
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == unknownCofTargetId },
+                )
             } finally {
                 scope.cancel()
                 dispatcher.close()

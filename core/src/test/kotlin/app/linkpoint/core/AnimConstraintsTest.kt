@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.BlendedPose
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -1121,6 +1122,473 @@ class AnimConstraintsTest {
                 assertQuatEquals(wristWorldRotBefore, hotPose.jointRotation("mWristLeft"), "t=$nowSec mWristLeft world rot")
             }
         }
+    }
+
+    @Test
+    fun groundPlaneInvalidBoundariesAreRejectedByBothApplyAndApplyInPlace() {
+        val avatarWorldPos = Vec3(128f, 128f, 25f)
+        val raisedLegRot = mapOf(
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+        )
+        val groundConstraint = constraint(
+            chainLength = 0,
+            type = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_FOOT",
+            targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val apps = listOf(AnimConstraints.ConstraintApplication(groundConstraint, 5f))
+
+        fun buildBaseline(): Triple<AvatarPoseWorkspace, Array<Vec3>, Pair<Array<Vec3>, Array<Quat>>> {
+            val ws = AvatarPoseWorkspace()
+            val _ = AvatarRig.computePoseInto(
+                workspace = ws,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = BlendedPose(rotations = raisedLegRot),
+            )
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.localOffsets[i * 3], ws.localOffsets[i * 3 + 1], ws.localOffsets[i * 3 + 2])
+            }
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.worldPos[i * 3], ws.worldPos[i * 3 + 1], ws.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                Quat(ws.worldRot[i * 4], ws.worldRot[i * 4 + 1], ws.worldRot[i * 4 + 2], ws.worldRot[i * 4 + 3])
+            }
+            return Triple(ws, localOffsets, worldPos to worldRot)
+        }
+
+        val (baseWs, localOffsets, fkBase) = buildBaseline()
+        val (baseWorldPos, baseWorldRot) = fkBase
+        val footIdx = AvatarRig.JOINT_INDEX.getValue("L_FOOT")
+        val baselineFootPos = baseWorldPos[footIdx]
+
+        // Control: a valid ground plane moves L_FOOT identically in apply() and applyInPlace().
+        val validPlane = Vec4(0f, 0f, 1f, -24.4f)
+        val validSolved = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = raisedLegRot,
+            worldPositions = baseWorldPos,
+            worldRotations = baseWorldRot,
+            applications = apps,
+            collisionPlane = validPlane,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = Quat.IDENTITY,
+        ) { _, _ -> baseWorldPos to baseWorldRot }
+        assertTrue("valid ground plane should move L_FOOT in apply()", validSolved.positions.containsKey("L_FOOT"))
+
+        val (validWs, _, _) = buildBaseline()
+        AnimConstraints.applyInPlace(
+            workspace = validWs,
+            pelvisZ = validWs.pose.pelvisZ,
+            applications = apps,
+            collisionPlane = validPlane,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = Quat.IDENTITY,
+        )
+        val validInPlaceFoot = Vec3(validWs.worldPos[footIdx * 3], validWs.worldPos[footIdx * 3 + 1], validWs.worldPos[footIdx * 3 + 2])
+        assertTrue(
+            "valid ground plane should move L_FOOT in applyInPlace()",
+            dist(validInPlaceFoot, baselineFootPos) > 1e-3f,
+        )
+
+        val invalidCases = listOf(
+            "null collisionPlane" to (null to avatarWorldPos),
+            "null avatarWorldPos" to (validPlane to null),
+            "NaN collisionPlane" to (Vec4(Float.NaN, 0f, 1f, -24.4f) to avatarWorldPos),
+            "infinite collisionPlane w" to (Vec4(0f, 0f, 1f, Float.POSITIVE_INFINITY) to avatarWorldPos),
+            "NaN avatarWorldPos" to (validPlane to Vec3(128f, Float.NaN, 25f)),
+            "degenerate normal (nLen < 1e-4f)" to (Vec4(0f, 0f, 5e-5f, -1.22e-3f) to avatarWorldPos),
+            "steep slope (pnz / nLen < 0.2f)" to (Vec4(1f, 0f, 0.19f, -(128f + 0.19f * 24.4f)) to avatarWorldPos),
+            "downward normal" to (Vec4(0f, 0f, -1f, 24.4f) to avatarWorldPos),
+            "distant plane below (> 3.0m)" to (Vec4(0f, 0f, 1f, -21.9f) to avatarWorldPos),
+            "distant plane above (> 3.0m)" to (Vec4(0f, 0f, 1f, -28.1f) to avatarWorldPos),
+        )
+
+        for ((label, pair) in invalidCases) {
+            val (plane, pos) = pair
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = raisedLegRot,
+                worldPositions = baseWorldPos,
+                worldRotations = baseWorldRot,
+                applications = apps,
+                collisionPlane = plane,
+                avatarWorldPos = pos,
+                avatarWorldRot = Quat.IDENTITY,
+            ) { _, _ -> baseWorldPos to baseWorldRot }
+            assertTrue("$label: apply() must reject invalid ground plane", solved.positions.isEmpty())
+
+            val (ws, _, _) = buildBaseline()
+            AnimConstraints.applyInPlace(
+                workspace = ws,
+                pelvisZ = ws.pose.pelvisZ,
+                applications = apps,
+                collisionPlane = plane,
+                avatarWorldPos = pos,
+                avatarWorldRot = Quat.IDENTITY,
+            )
+            val inPlaceFoot = Vec3(ws.worldPos[footIdx * 3], ws.worldPos[footIdx * 3 + 1], ws.worldPos[footIdx * 3 + 2])
+            assertVec3Equals(baselineFootPos, inPlaceFoot, "$label: applyInPlace() must reject invalid ground plane")
+        }
+        assertEquals(baseWs.pose.pelvisZ, validWs.pose.pelvisZ, 1e-6f)
+    }
+
+    @Test
+    fun groundPlaneRotationFallbackMatchesUnrotatedNormalInBothApplyAndApplyInPlace() {
+        val avatarWorldPos = Vec3(128f, 128f, 25f)
+        val groundOrigin = Vec3(avatarWorldPos.x, avatarWorldPos.y, avatarWorldPos.z - 0.6f)
+        val slopeNormal = Vec3(-0.5f, 0f, sqrt(0.75f))
+        val slopedPlane = Vec4(slopeNormal.x, slopeNormal.y, slopeNormal.z, -slopeNormal.dot(groundOrigin))
+        val raisedLegRot = mapOf(
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+        )
+        val groundConstraint = constraint(
+            chainLength = 0,
+            type = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_FOOT",
+            targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val apps = listOf(AnimConstraints.ConstraintApplication(groundConstraint, 5f))
+        val footIdx = AvatarRig.JOINT_INDEX.getValue("L_FOOT")
+
+        fun runBoth(rot: Quat?): Pair<Vec3, Vec3> {
+            val ws = AvatarPoseWorkspace()
+            val _ = AvatarRig.computePoseInto(
+                workspace = ws,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = BlendedPose(rotations = raisedLegRot),
+            )
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.localOffsets[i * 3], ws.localOffsets[i * 3 + 1], ws.localOffsets[i * 3 + 2])
+            }
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.worldPos[i * 3], ws.worldPos[i * 3 + 1], ws.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                Quat(ws.worldRot[i * 4], ws.worldRot[i * 4 + 1], ws.worldRot[i * 4 + 2], ws.worldRot[i * 4 + 3])
+            }
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = raisedLegRot,
+                worldPositions = worldPos,
+                worldRotations = worldRot,
+                applications = apps,
+                collisionPlane = slopedPlane,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot,
+            ) { _, _ -> worldPos to worldRot }
+            val applyDelta = solved.positions.getValue("L_FOOT")
+
+            AnimConstraints.applyInPlace(
+                workspace = ws,
+                pelvisZ = ws.pose.pelvisZ,
+                applications = apps,
+                collisionPlane = slopedPlane,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot,
+            )
+            val inPlacePos = Vec3(ws.worldPos[footIdx * 3], ws.worldPos[footIdx * 3 + 1], ws.worldPos[footIdx * 3 + 2])
+            return applyDelta to inPlacePos
+        }
+
+        val (identityDelta, identityInPlacePos) = runBoth(Quat.IDENTITY)
+        val fallbackCases = listOf(
+            "null avatarWorldRot" to null,
+            "non-finite avatarWorldRot" to Quat(Float.NaN, 0f, 0f, 1f),
+            "near-zero avatarWorldRot (qLen <= 1e-6f)" to Quat(0f, 0f, 0f, 1e-7f),
+        )
+        for ((label, rot) in fallbackCases) {
+            val (delta, inPlacePos) = runBoth(rot)
+            assertVec3Equals(identityDelta, delta, "$label: apply() fallback")
+            assertVec3Equals(identityInPlacePos, inPlacePos, "$label: applyInPlace() fallback")
+        }
+    }
+
+    @Test
+    fun threeSegmentChainShearsMonotonicallyFromRoot() {
+        // 3-segment chain with unequal segment lengths (1.0, 0.5, 1.0 -> total 2.5):
+        // R(0,0,0) -> J2(1.0,0,0) -> J1(1.5,0,0) -> E(2.5,0,0) -> S(2.5,0,0).
+        // With single-segment fractions, fractions[1] = 0.5/2.5 = 0.2 < fractions[2] = 1.0/2.5 = 0.4,
+        // which inverted the shear of J1 relative to J2. Cumulative root-to-joint fractions give
+        // fractions[2] = 0.4 and fractions[1] = 0.6 so Y increases monotonically from root to source.
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J2", "R", Vec3(1.0f, 0f, 0f)),
+            AvatarRig.JointDef("J1", "J2", Vec3(0.5f, 0f, 0f)),
+            AvatarRig.JointDef("E", "J1", Vec3(1.0f, 0f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val app = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 3,
+                sourceVolume = "S",
+                targetVolume = "R",
+                targetOffset = Vec3(2.0f, 1.5f, 0f),
+            ),
+            sampleTimeSec = 5f,
+        )
+        val solved = solve(joints, offsets, emptyMap(), listOf(app))
+        val (finalPos, _) = fk(joints, offsets, solved.rotations, solved.positions)
+
+        assertEquals("Root R must stay fixed", 0f, finalPos[0].y, 1e-5f)
+        assertTrue(
+            "J2 must shear strictly upward from R: J2.y=${finalPos[1].y}",
+            finalPos[1].y > 0.1f,
+        )
+        assertTrue(
+            "J1 must shear strictly further than J2 (monotonic): J2.y=${finalPos[1].y}, J1.y=${finalPos[2].y}",
+            finalPos[2].y > finalPos[1].y + 0.05f,
+        )
+        assertTrue(
+            "Source S must shear strictly further than J1: J1.y=${finalPos[2].y}, S.y=${finalPos[4].y}",
+            finalPos[4].y > finalPos[2].y + 0.05f,
+        )
+        assertTrue(
+            "Source S must reach near the target: dist=${dist(finalPos[4], Vec3(2.0f, 1.5f, 0f))}",
+            dist(finalPos[4], Vec3(2.0f, 1.5f, 0f)) < 0.05f,
+        )
+    }
+
+    @Test
+    fun partialWeightEaseScalesLinearlyWithoutJointKinking() {
+        // 3-segment straight chain along X: R(0) -> J2(1) -> J1(2) -> E(3) -> S(3).
+        // Target is at (2.9, 0.768, 0) on the reach arc (dist = 3.0).
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J2", "R", Vec3(1f, 0f, 0f)),
+            AvatarRig.JointDef("J1", "J2", Vec3(1f, 0f, 0f)),
+            AvatarRig.JointDef("E", "J1", Vec3(1f, 0f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val target = Vec3(2.9f, 0.768f, 0f)
+        val baseConstraint = constraint(
+            chainLength = 3,
+            sourceVolume = "S",
+            targetVolume = "R",
+            targetOffset = target,
+            easeInStart = 0f,
+            easeInStop = 1f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val restSourcePos = Vec3(3f, 0f, 0f)
+        val sourceToTarget = target - restSourcePos
+
+        for (weight in listOf(0.05f, 0.5f)) {
+            val solved = solve(
+                joints,
+                offsets,
+                emptyMap(),
+                listOf(AnimConstraints.ConstraintApplication(baseConstraint, sampleTimeSec = weight)),
+            )
+            val (finalPos, _) = fk(joints, offsets, solved.rotations, solved.positions)
+            val expectedSource = restSourcePos + sourceToTarget * weight
+
+            // Source must track weight linearly (not quadratically as weight^2 from double blending).
+            assertEquals(
+                "weight=$weight source Y should scale linearly",
+                expectedSource.y,
+                finalPos[4].y,
+                0.03f,
+            )
+            assertTrue(
+                "weight=$weight source position should stay close to linear target: dist=${dist(finalPos[4], expectedSource)}",
+                dist(finalPos[4], expectedSource) < 0.05f,
+            )
+            // Intermediate joints must shear monotonically without kinking past the source.
+            assertTrue(
+                "weight=$weight J2.y (${finalPos[1].y}) must be positive and below J1.y (${finalPos[2].y})",
+                finalPos[1].y > 0f && finalPos[1].y < finalPos[2].y,
+            )
+            assertTrue(
+                "weight=$weight J1.y (${finalPos[2].y}) must be strictly below S.y (${finalPos[4].y}) (no kinking)",
+                finalPos[2].y < finalPos[4].y,
+            )
+        }
+    }
+
+    @Test
+    fun partialWeightPreservesEndJointWorldOrientationAndMatchesInPlaceSolverForThreeSegmentChain() {
+        val id = UUID.randomUUID()
+        val anim = testClip(
+            basePriority = 4,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mPelvis",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(0f, 0f, 1f), 0.45f))),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mChest",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.25f))),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mCollarLeft",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(1f, 0f, 1f).normalized(), 0.2f))),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mShoulderLeft",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(0f, 1f, 1f).normalized(), 0.4f))),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mElbowLeft",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(1f, 1f, 0f).normalized(), -0.35f))),
+                    positions = emptyList(),
+                ),
+                KeyframeAnim.JointTrack(
+                    name = "mWristLeft",
+                    priority = 4,
+                    rotations = listOf(KeyframeAnim.RotKey(0f, Quat.fromAxisAngle(Vec3(1f, -0.5f, 0.5f).normalized(), 0.5f))),
+                    positions = emptyList(),
+                ),
+            ),
+            constraints = listOf(
+                constraint(
+                    chainLength = 3,
+                    sourceVolume = "L_HAND",
+                    targetVolume = "CHEST",
+                    targetOffset = Vec3(0.08f, 0.10f, -0.05f),
+                    easeInStart = 0f,
+                    easeInStop = 1f,
+                    easeOutStart = 9f,
+                    easeOutStop = 10f,
+                ),
+            ),
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { if (it == id) anim else null }
+
+        val displacements = mutableListOf<Float>()
+        for (nowSec in listOf(0.05f, 0.5f, 5.0f)) {
+            val legacyPlayer = AnimationPlayer()
+            val flatPlayer = AnimationPlayer()
+            legacyPlayer.syncActive(listOf(id), 0f)
+            flatPlayer.syncActive(listOf(id), 0f)
+
+            val procedural = proceduralRotationsMap(AvatarMotionPose.STAND, nowSec)
+            val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
+
+            val baseWs = AvatarPoseWorkspace()
+            val basePose = AvatarRig.computePoseInto(
+                workspace = baseWs,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                phaseSeconds = nowSec,
+                blendedPose = blended.copy(constraints = emptyList()),
+            )
+            val wristWorldRotBefore = basePose.jointRotation("mWristLeft")
+            val restHandPos = basePose.jointPosition("L_HAND")
+
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(baseWs.localOffsets[i * 3], baseWs.localOffsets[i * 3 + 1], baseWs.localOffsets[i * 3 + 2])
+            }
+            val baseLocalRots = HashMap<String, Quat>(AvatarRig.JOINTS.size)
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(baseWs.worldPos[i * 3], baseWs.worldPos[i * 3 + 1], baseWs.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                baseLocalRots[AvatarRig.JOINTS[i].name] = Quat(
+                    baseWs.localRot[i * 4],
+                    baseWs.localRot[i * 4 + 1],
+                    baseWs.localRot[i * 4 + 2],
+                    baseWs.localRot[i * 4 + 3],
+                )
+                Quat(
+                    baseWs.worldRot[i * 4],
+                    baseWs.worldRot[i * 4 + 1],
+                    baseWs.worldRot[i * 4 + 2],
+                    baseWs.worldRot[i * 4 + 3],
+                )
+            }
+            val pelvisZ = baseWs.pose.pelvisZ
+            fun rigFk(rots: Map<String, Quat>, extras: Map<String, Vec3>): Pair<Array<Vec3>, Array<Quat>> {
+                val pos = Array(AvatarRig.JOINTS.size) { Vec3.ZERO }
+                val rot = Array(AvatarRig.JOINTS.size) { Quat.IDENTITY }
+                for ((i, j) in AvatarRig.JOINTS.withIndex()) {
+                    val lr = rots[j.name] ?: Quat.IDENTITY
+                    val extra = extras[j.name] ?: Vec3.ZERO
+                    val off = localOffsets[i] + extra
+                    val p = AvatarRig.PARENT_INDEX[i]
+                    if (p < 0) {
+                        pos[i] = Vec3(off.x, off.y, pelvisZ + off.z)
+                        rot[i] = lr
+                    } else {
+                        pos[i] = pos[p] + rot[p].rotate(off)
+                        rot[i] = (rot[p] * lr).normalized()
+                    }
+                }
+                return pos to rot
+            }
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = baseLocalRots,
+                worldPositions = worldPos,
+                worldRotations = worldRot,
+                applications = blended.constraints,
+                jointPriorities = blended.jointPriorities,
+                jointWeights = blended.jointWeights,
+                forwardKinematics = ::rigFk,
+            )
+            val (refWorldPos, refWorldRot) = rigFk(solved.rotations, solved.positions)
+
+            val hotWs = AvatarPoseWorkspace()
+            AvatarRig.writeProceduralLocalRotationsInto(hotWs, AvatarMotionPose.STAND, nowSec)
+            val _ = flatPlayer.evaluateInto(nowSec, hotWs, resolve)
+            val hotPose = AvatarRig.computePoseInto(
+                workspace = hotWs,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                phaseSeconds = nowSec,
+                useWorkspaceAnim = true,
+            )
+
+            // apply() and applyInPlace() must match on every joint for 3-segment chains at all weights.
+            for ((i, j) in AvatarRig.JOINTS.withIndex()) {
+                assertVec3Equals(refWorldPos[i], hotPose.jointPosition(j.name), "t=$nowSec parity pos ${j.name}", eps = 1e-4f)
+                assertQuatEquals(refWorldRot[i], hotPose.jointRotation(j.name), "t=$nowSec parity rot ${j.name}", eps = 1e-4f)
+            }
+
+            // End joint (mWristLeft) must preserve its pre-solve world orientation at partial AND full weights.
+            assertQuatEquals(wristWorldRotBefore, hotPose.jointRotation("mWristLeft"), "t=$nowSec mWristLeft world rot")
+
+            displacements += dist(hotPose.jointPosition("L_HAND"), restHandPos)
+        }
+
+        // Displacements at weights 0.05, 0.5, 1.0 must grow monotonically and stay near-linear (not quadratic).
+        assertTrue(
+            "Expected monotonic growth across weights 0.05, 0.5, 1.0: $displacements",
+            displacements[0] > 0f && displacements[0] < displacements[1] && displacements[1] < displacements[2],
+        )
+        val fullDisp = displacements[2]
+        assertTrue(
+            "At weight=0.5, displacement (${displacements[1]}) should be near 0.5*full ($fullDisp), not quadratic 0.25*full",
+            displacements[1] > fullDisp * 0.4f && displacements[1] < fullDisp * 0.6f,
+        )
     }
 
     private fun proceduralRotationsMap(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {

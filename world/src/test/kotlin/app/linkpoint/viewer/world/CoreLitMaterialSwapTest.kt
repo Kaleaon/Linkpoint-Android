@@ -88,7 +88,7 @@ class CoreLitMaterialSwapTest {
                 generation = nextGen
                 primLit = nextLit
                 primLitMask = nextMask
-                terrain = nextTerrain
+                terrain = requireNotNull(nextTerrain)
             },
         )
 
@@ -288,6 +288,7 @@ class CoreLitMaterialSwapTest {
 
         val boundSamplers = mutableMapOf<String, String>()
         val floatParams = mutableMapOf<String, Float>()
+        val float2Params = mutableMapOf<String, FloatArray>()
         val float3Params = mutableMapOf<String, FloatArray>()
         val float4Params = mutableMapOf<String, FloatArray>()
 
@@ -306,6 +307,8 @@ class CoreLitMaterialSwapTest {
             defaultEmissiveArray = "default-emissive",
             isTextureAlive = { true },
             triplanarEnabled = true,
+            triplanarFadeStartMeters = 96f,
+            triplanarFadeEndMeters = 144f,
             causticsStrength = 0.42f,
             causticsTimeSeconds = 12.5f,
             causticsColorR = 0.2f,
@@ -314,6 +317,7 @@ class CoreLitMaterialSwapTest {
             bindComposition = { tex -> boundSamplers["uComposition"] = tex },
             bindArraySampler = { name, tex -> boundSamplers[name] = tex },
             setFloat = { name, v -> floatParams[name] = v },
+            setFloat2 = { name, x, y -> float2Params[name] = floatArrayOf(x, y) },
             setFloat3 = { name, x, y, z -> float3Params[name] = floatArrayOf(x, y, z) },
             setFloat4 = { name, x, y, z, w -> float4Params[name] = floatArrayOf(x, y, z, w) },
         )
@@ -324,10 +328,58 @@ class CoreLitMaterialSwapTest {
         assertEquals("default-mr", boundSamplers["uMrArray"])
         assertEquals("emissive-array", boundSamplers["uEmissiveArray"])
         assertEquals(1f, floatParams["uUseTriplanar"]!!, 1e-6f)
+        assertArrayEquals(floatArrayOf(96f, 144f), float2Params["uTriplanarFadeParams"], 1e-6f)
+        assertEquals(0f to 0f, sanitizeTerrainTriplanarFade(enabled = false, fadeStartMeters = 96f, fadeEndMeters = 144f))
+        assertEquals(
+            DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS to DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+            sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = 0f, fadeEndMeters = 0f),
+        )
+        assertEquals(100f to 101f, sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = 100f, fadeEndMeters = 50f))
+        assertEquals(
+            DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS to DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+            sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = Float.NaN, fadeEndMeters = Float.NaN),
+        )
         assertEquals(256f / TerrainComposition.DETAIL_TILE_METRES, floatParams["uTileScale"]!!, 1e-6f)
         assertEquals(0.42f, floatParams["uUnderwaterCausticsStrength"]!!, 1e-6f)
         assertEquals(12.5f, floatParams["uUnderwaterCausticsTime"]!!, 1e-6f)
         assertArrayEquals(floatArrayOf(0.2f, 0.6f, 0.9f), float3Params["uUnderwaterCausticsColor"], 1e-6f)
+
+        // Verify live sentinel (-1f) replays cleanly for unfrozen getUserTime() caustics.
+        val liveFloatParams = LinkedHashMap<String, Float>()
+        replayTerrainLitUniforms(
+            pbrState = pbrState,
+            supportsSrgb8A8 = true,
+            compositionTexture = "comp-tex",
+            defaultCompositionTexture = "white-tex",
+            detailArray = "detail-array",
+            defaultDetailArray = "default-detail",
+            normalArray = "normal-array",
+            defaultNormalArray = "default-normal",
+            mrArray = null,
+            defaultMrArray = "default-mr",
+            emissiveArray = "emissive-array",
+            defaultEmissiveArray = "default-emissive",
+            isTextureAlive = { true },
+            triplanarEnabled = true,
+            triplanarFadeStartMeters = 96f,
+            triplanarFadeEndMeters = 144f,
+            causticsStrength = 0.65f,
+            causticsTimeSeconds = UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL,
+            causticsColorR = 0.2f,
+            causticsColorG = 0.6f,
+            causticsColorB = 0.9f,
+            bindComposition = {},
+            bindArraySampler = { _, _ -> },
+            setFloat = { name, v -> liveFloatParams[name] = v },
+            setFloat2 = { _, _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { _, _, _, _, _ -> },
+        )
+        assertEquals(
+            UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL,
+            liveFloatParams["uUnderwaterCausticsTime"]!!,
+            1e-6f,
+        )
         assertArrayEquals(floatArrayOf(0.2f, 0.3f, 0.4f), float3Params["uFallback0"], 1e-6f)
         assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f), float3Params["uBaseColorFactor1"], 1e-6f)
         assertArrayEquals(floatArrayOf(0.1f, 0.2f, 0.3f), float3Params["uEmissiveFactor0"], 1e-6f)
@@ -450,5 +502,121 @@ class CoreLitMaterialSwapTest {
                 currentCoreLitGeneration = 1,
             ),
         )
+    }
+
+    @Test
+    fun `STUDIO swap with includeTerrain false swaps only primLit and primLitMask and loads zero terrain bundles`() {
+        val downgradePlan = CoreLitMaterialSwapLogic.planSwap(
+            currentUsesLowTier = false,
+            targetTier = DeviceTier.CONSTRAINED,
+            includeTerrain = false,
+        )
+        assertTrue(downgradePlan != null)
+        assertTrue(downgradePlan!!.nextUsesLowTier)
+        assertEquals(
+            setOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK),
+            downgradePlan.outgoingMaterialNames,
+        )
+        assertEquals(Materials.MATERIAL_PRIM_LIT_LOW, downgradePlan.targetPrimLitName)
+        assertEquals(Materials.MATERIAL_PRIM_LIT_MASK_LOW, downgradePlan.targetPrimLitMaskName)
+        assertNull(downgradePlan.targetTerrainName)
+
+        var usesLowTier = false
+        var generation = 0
+        var nextHandle = 500L
+        var primLit = FakeMaterial(Materials.MATERIAL_PRIM_LIT, nextHandle++, nextHandle++)
+        var primLitMask = FakeMaterial(Materials.MATERIAL_PRIM_LIT_MASK, nextHandle++, nextHandle++)
+        val previousPrimLit = primLit
+        val previousPrimLitMask = primLitMask
+
+        val cancelledWarmups = mutableListOf<Set<String>>()
+        val loadedNames = mutableListOf<String>()
+        val retiredMaterials = mutableListOf<FakeMaterial>()
+        var observedNextTerrain: FakeMaterial? = FakeMaterial("sentinel", 0L, 0L)
+
+        val swappedDown = CoreLitMaterialSwapLogic.swapIfNeeded(
+            currentUsesLowTier = usesLowTier,
+            currentGeneration = generation,
+            targetTier = DeviceTier.CONSTRAINED,
+            currentPrimLit = primLit,
+            currentPrimLitMask = primLitMask,
+            currentTerrain = null,
+            includeTerrain = false,
+            cancelWarmups = { cancelledWarmups += it },
+            loadMaterial = { name ->
+                loadedNames += name
+                FakeMaterial(name, nextHandle++, nextHandle++)
+            },
+            evictLitCaches = {},
+            retireMaterial = { retiredMaterials += it },
+            onSwapped = { nextLow, nextGen, nextLit, nextMask, nextTerrain ->
+                usesLowTier = nextLow
+                generation = nextGen
+                primLit = nextLit
+                primLitMask = nextMask
+                observedNextTerrain = nextTerrain
+            },
+        )
+
+        assertTrue(swappedDown)
+        assertTrue(usesLowTier)
+        assertEquals(1, generation)
+        assertNull(observedNextTerrain)
+        assertEquals(
+            listOf(setOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK)),
+            cancelledWarmups,
+        )
+        assertEquals(
+            listOf(Materials.MATERIAL_PRIM_LIT_LOW, Materials.MATERIAL_PRIM_LIT_MASK_LOW),
+            loadedNames,
+        )
+        assertFalse(Materials.MATERIAL_TERRAIN in loadedNames)
+        assertFalse(Materials.MATERIAL_TERRAIN_LOW in loadedNames)
+        assertEquals(listOf(previousPrimLit, previousPrimLitMask), retiredMaterials)
+
+        // Upgrade back CONSTRAINED -> STANDARD without terrain.
+        cancelledWarmups.clear()
+        loadedNames.clear()
+        retiredMaterials.clear()
+        val lowPrimLit = primLit
+        val lowPrimLitMask = primLitMask
+
+        val swappedUp = CoreLitMaterialSwapLogic.swapIfNeeded(
+            currentUsesLowTier = usesLowTier,
+            currentGeneration = generation,
+            targetTier = DeviceTier.STANDARD,
+            currentPrimLit = primLit,
+            currentPrimLitMask = primLitMask,
+            currentTerrain = null,
+            includeTerrain = false,
+            cancelWarmups = { cancelledWarmups += it },
+            loadMaterial = { name ->
+                loadedNames += name
+                FakeMaterial(name, nextHandle++, nextHandle++)
+            },
+            evictLitCaches = {},
+            retireMaterial = { retiredMaterials += it },
+            onSwapped = { nextLow, nextGen, nextLit, nextMask, nextTerrain ->
+                usesLowTier = nextLow
+                generation = nextGen
+                primLit = nextLit
+                primLitMask = nextMask
+                observedNextTerrain = nextTerrain
+            },
+        )
+
+        assertTrue(swappedUp)
+        assertFalse(usesLowTier)
+        assertEquals(2, generation)
+        assertNull(observedNextTerrain)
+        assertEquals(
+            listOf(setOf(Materials.MATERIAL_PRIM_LIT_LOW, Materials.MATERIAL_PRIM_LIT_MASK_LOW)),
+            cancelledWarmups,
+        )
+        assertEquals(
+            listOf(Materials.MATERIAL_PRIM_LIT, Materials.MATERIAL_PRIM_LIT_MASK),
+            loadedNames,
+        )
+        assertEquals(listOf(lowPrimLit, lowPrimLitMask), retiredMaterials)
     }
 }

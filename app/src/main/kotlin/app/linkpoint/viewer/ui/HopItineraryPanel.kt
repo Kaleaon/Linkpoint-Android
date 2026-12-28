@@ -17,12 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,8 +51,12 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -187,35 +186,54 @@ fun ColumnScope.HopItineraryPanel(
             )
         }
     } else {
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("hop_itinerary_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-        ) {
-            itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
-                val isActive = state.activeItineraryId == itinerary.id
-                HopItineraryCard(
-                    itinerary = itinerary,
-                    index = index,
-                    totalCount = state.itineraries.size,
-                    isActive = isActive,
-                    canTeleport = canTeleport,
-                    onStart = { onStartItinerary(itinerary.id) },
-                    onExit = onExitItinerary,
-                    onShare = { shareTarget = itinerary },
-                    onRename = { renameTarget = itinerary },
-                    onMoveUp = { onMoveItinerary(itinerary.id, -1) },
-                    onMoveDown = { onMoveItinerary(itinerary.id, 1) },
-                    onDuplicate = { onDuplicateItinerary(itinerary.id) },
-                    onDelete = { deleteTarget = itinerary },
-                    onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
-                    onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
-                    onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
-                    onTeleportToStop = { stopId -> onTeleportToStop(itinerary.id, stopId) },
-                )
+        val renderItineraryCard: @Composable (Int, HopItinerary) -> Unit = { index, itinerary ->
+            val isActive = state.activeItineraryId == itinerary.id
+            HopItineraryCard(
+                itinerary = itinerary,
+                index = index,
+                totalCount = state.itineraries.size,
+                isActive = isActive,
+                canTeleport = canTeleport,
+                onStart = { onStartItinerary(itinerary.id) },
+                onExit = onExitItinerary,
+                onShare = { shareTarget = itinerary },
+                onRename = { renameTarget = itinerary },
+                onMoveUp = { onMoveItinerary(itinerary.id, -1) },
+                onMoveDown = { onMoveItinerary(itinerary.id, 1) },
+                onDuplicate = { onDuplicateItinerary(itinerary.id) },
+                onDelete = { deleteTarget = itinerary },
+                onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
+                onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
+                onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
+                onTeleportToStop = { stopId -> onTeleportToStop(itinerary.id, stopId) },
+            )
+        }
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        val bottomPadding = LocalLinkpointDensity.current.cardPadding
+        if (LocalCompactChromeUnifiedScroll.current) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = bottomPadding)
+                    .testTag("hop_itinerary_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                state.itineraries.forEachIndexed { index, itinerary ->
+                    renderItineraryCard(index, itinerary)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("hop_itinerary_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+            ) {
+                itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
+                    renderItineraryCard(index, itinerary)
+                }
             }
         }
     }
@@ -359,7 +377,7 @@ private fun HopItineraryCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = look.borderStroke(
             color = if (isActive) cs.primary else cs.outlineVariant,
             width = if (isActive) 1.5.dp else look.controlBorderWidth,
@@ -410,7 +428,7 @@ private fun HopItineraryCard(
                         .testTag("hop_itinerary_start_${itinerary.id}"),
                 ) {
                     Icon(
-                        imageVector = if (isActive) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isActive) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -432,7 +450,7 @@ private fun HopItineraryCard(
                         .testTag("hop_itinerary_share_${itinerary.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.QrCode2,
+                        imageVector = LinkpointIcons.Action.QrCode,
                         contentDescription = stringResource(R.string.hop_itinerary_share_tour_cd, itinerary.name),
                         tint = cs.primary,
                     )
@@ -466,7 +484,7 @@ private fun HopItineraryCard(
                         if (index > 0) {
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
-                                leadingIcon = { Icon(Icons.Filled.ArrowUpward, contentDescription = null) },
+                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     onMoveUp()
@@ -476,7 +494,7 @@ private fun HopItineraryCard(
                         if (index < totalCount - 1) {
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
-                                leadingIcon = { Icon(Icons.Filled.ArrowDownward, contentDescription = null) },
+                                leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
                                     onMoveDown()
@@ -505,10 +523,16 @@ private fun HopItineraryCard(
             }
 
             if (itinerary.stops.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.hop_itinerary_no_stops_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.World.DestinationGuide,
+                    title = stringResource(R.string.hop_itinerary_no_stops_title),
+                    message = stringResource(R.string.hop_itinerary_no_stops_hint),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hop_itinerary_stops_empty_${itinerary.id}"),
                 )
             } else {
                 itinerary.stops.forEachIndexed { stopIndex, stop ->
@@ -642,7 +666,7 @@ private fun HopItineraryStopRow(
                 if (index > 0) {
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
-                        leadingIcon = { Icon(Icons.Filled.ArrowUpward, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
                             onMoveUp()
@@ -652,7 +676,7 @@ private fun HopItineraryStopRow(
                 if (index < totalStops - 1) {
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
-                        leadingIcon = { Icon(Icons.Filled.ArrowDownward, contentDescription = null) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
                             onMoveDown()
@@ -767,7 +791,7 @@ private fun HopItineraryImportDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("hop_itinerary_import_scan_qr"),
             ) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.QrScan, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.hop_itinerary_import_scan_qr))
             }

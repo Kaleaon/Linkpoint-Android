@@ -8,11 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -32,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -48,7 +52,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 private val groupNoticeTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -71,10 +74,12 @@ internal fun GroupNoticeCard(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
     var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
-    val formattedTime = remember(notice.timestampMs) {
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val formattedTime = remember(notice.timestampMs, activeLocale) {
         Instant.ofEpochMilli(notice.timestampMs)
             .atZone(ZoneId.systemDefault())
-            .format(groupNoticeTimeFmt.withLocale(Locale.getDefault()))
+            .format(groupNoticeTimeFmt.withLocale(activeLocale))
     }
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
@@ -93,17 +98,24 @@ internal fun GroupNoticeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Weight 2 vs the timestamp's capped weight 1 below: an
+                // unweighted timestamp sibling measured first starved
+                // this subject into mid-word wraps at fontScale 2.0x.
                 Text(
                     text = notice.subject.ifBlank { fallbackNoticeTitle },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(2f),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
 
@@ -402,11 +414,30 @@ internal fun GroupNoticeCard(
             }
 
             noticeReminderDraft?.let { draft ->
+                val readyKitSources = rememberReadyKitPickerSources(host)
                 EventReminderPickerDialog(
                     draft = draft,
                     existingReminder = existingNoticeReminder,
                     onSelectLeadTime = { lead ->
-                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                        val reminder = ScheduledEventReminder.fromDraft(
+                            draft = draft,
+                            leadTime = lead,
+                            readyKit = existingNoticeReminder?.readyKit,
+                        )
+                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        val feedback = resolveReminderScheduleFeedback(
+                            usedExactAlarm = usedExact,
+                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                            exactScheduledMessage = reminderScheduledMsg,
+                            approximateScheduledMessage = reminderApproximateMsg,
+                            permissionDeniedMessage = reminderPermDeniedMsg,
+                        )
+                        noticeReminderFeedback = feedback.message
+                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                        noticeReminderDraft = null
+                    },
+                    onSaveReminder = { lead, kit ->
+                        val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                         val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                         val feedback = resolveReminderScheduleFeedback(
                             usedExactAlarm = usedExact,
@@ -426,6 +457,8 @@ internal fun GroupNoticeCard(
                         noticeReminderDraft = null
                     },
                     onDismiss = { noticeReminderDraft = null },
+                    readyKitSources = readyKitSources,
+                    initialReadyKitExpanded = existingNoticeReminder?.hasReadyKit == true,
                 )
             }
         }

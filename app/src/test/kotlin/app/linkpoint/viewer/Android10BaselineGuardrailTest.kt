@@ -3,9 +3,9 @@ package app.linkpoint.viewer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import java.io.File
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 /**
@@ -29,7 +29,7 @@ class Android10BaselineGuardrailTest {
         error("Repository root (settings.gradle.kts + app/build.gradle.kts) not found above user.dir")
     }
 
-    private fun readUtf8(file: File): String = Files.readString(file.toPath(), StandardCharsets.UTF_8)
+    private fun readUtf8(file: File): String = Files.readString(file.toPath(), Charsets.UTF_8)
 
     private fun parseAppMinSdk(root: File): Int {
         val gradleBuild = readUtf8(File(root, "app/build.gradle.kts"))
@@ -44,7 +44,12 @@ class Android10BaselineGuardrailTest {
         val minSdk = parseAppMinSdk(root)
         assertTrue("Expected app minSdk >= 29 (Android 10), got $minSdk", minSdk >= 29)
 
-        val publishWorkflow = readUtf8(File(root, ".github/workflows/publish.yml"))
+        val publishWorkflowFile = File(root, ".github/workflows/publish.yml")
+        Assume.assumeTrue(
+            "Full repository checkout required for .github/workflows/publish.yml verification",
+            !isExplicitSlimExport(root),
+        )
+        val publishWorkflow = readUtf8(publishWorkflowFile)
         val apksignerMatch =
             Regex("""verify\b[^\n]*--min-sdk-version\s+(\d+)\b""").find(publishWorkflow)
         assertNotNull(
