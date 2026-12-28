@@ -30,7 +30,6 @@ import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -330,6 +329,103 @@ data class GlesDrawItem<T>(
     val usesAvatarPlaceholderTint: Boolean = false,
     /** True when this face belongs to a Second Life planar mirror prim (`reflectionProbe.isMirror`). */
     val isMirror: Boolean = false,
+    /** Local-space sort center X coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterX: Float = 0f,
+    /** Local-space sort center Y coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterY: Float = 0f,
+    /** Local-space sort center Z coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterZ: Float = 0f,
+    /** Optional mutable 3-float local posed center shared with the owning rigged object. */
+    val dynamicLocalSortCenter: FloatArray? = null,
+)
+
+/**
+ * Computes squared distance from camera `([camX], [camY], [camZ])` to the active sort center of
+ * a draw item transformed by its column-major 4x4 [modelMatrix].
+ *
+ * Uses [dynamicLocalSortCenter] when provided (size >= 3) and finite, otherwise
+ * `([localSortCenterX], [localSortCenterY], [localSortCenterZ])` when finite. Non-finite local
+ * centers or zero local centers fall back directly to `modelMatrix[12..14]`, and matrices shorter
+ * than 16 floats return `0f`.
+ */
+fun computeGlesDrawItemDistSq(
+    modelMatrix: FloatArray,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    localSortCenterX: Float = 0f,
+    localSortCenterY: Float = 0f,
+    localSortCenterZ: Float = 0f,
+    dynamicLocalSortCenter: FloatArray? = null,
+): Float {
+    if (modelMatrix.size < 16) return 0f
+    val lx: Float
+    val ly: Float
+    val lz: Float
+    if (dynamicLocalSortCenter != null && dynamicLocalSortCenter.size >= 3) {
+        val cx = dynamicLocalSortCenter[0]
+        val cy = dynamicLocalSortCenter[1]
+        val cz = dynamicLocalSortCenter[2]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+            lx = cx
+            ly = cy
+            lz = cz
+        } else {
+            lx = 0f
+            ly = 0f
+            lz = 0f
+        }
+    } else if (localSortCenterX.isFinite() && localSortCenterY.isFinite() && localSortCenterZ.isFinite()) {
+        lx = localSortCenterX
+        ly = localSortCenterY
+        lz = localSortCenterZ
+    } else {
+        lx = 0f
+        ly = 0f
+        lz = 0f
+    }
+    val wx: Float
+    val wy: Float
+    val wz: Float
+    if (lx == 0f && ly == 0f && lz == 0f) {
+        wx = modelMatrix[12]
+        wy = modelMatrix[13]
+        wz = modelMatrix[14]
+    } else {
+        val tx = modelMatrix[0] * lx + modelMatrix[4] * ly + modelMatrix[8] * lz + modelMatrix[12]
+        val ty = modelMatrix[1] * lx + modelMatrix[5] * ly + modelMatrix[9] * lz + modelMatrix[13]
+        val tz = modelMatrix[2] * lx + modelMatrix[6] * ly + modelMatrix[10] * lz + modelMatrix[14]
+        if (tx.isFinite() && ty.isFinite() && tz.isFinite()) {
+            wx = tx
+            wy = ty
+            wz = tz
+        } else {
+            wx = modelMatrix[12]
+            wy = modelMatrix[13]
+            wz = modelMatrix[14]
+        }
+    }
+    val dx = wx - camX
+    val dy = wy - camY
+    val dz = wz - camZ
+    return dx * dx + dy * dy + dz * dz
+}
+
+/** Overload computing squared camera distance from [item]'s active sort center and `modelMatrix`. */
+fun computeGlesDrawItemDistSq(
+    item: GlesDrawItem<*>,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+): Float = computeGlesDrawItemDistSq(
+    modelMatrix = item.modelMatrix,
+    camX = camX,
+    camY = camY,
+    camZ = camZ,
+    localSortCenterX = item.localSortCenterX,
+    localSortCenterY = item.localSortCenterY,
+    localSortCenterZ = item.localSortCenterZ,
+    dynamicLocalSortCenter = item.dynamicLocalSortCenter,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -515,11 +611,48 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = opaqueItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+/**
+ * Populates reusable [out] with transparent draw items eligible for the mirrored planar water
+ * reflection pass while preserving back-to-front draw order:
+ * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items).
+ * - Keeps remaining main-pass rigged/unbounded transparent items conservatively and tests static
+ *   transparent items against [reflectionCuller] when provided.
+ */
+internal fun <T> filterTransparentDrawItemsForReflectionPass(
+    transparentItems: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = transparentItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+private fun <T> filterDrawItemsForReflectionPass(
+    items: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long>,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return items
     out.clear()
-    for (i in opaqueItems.indices) {
-        val item = opaqueItems[i]
+    for (i in items.indices) {
+        val item = items[i]
         if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
@@ -1018,6 +1151,34 @@ object GlesDrawListPlanner {
         }
         flushBand()
         return outBatches
+    }
+
+    /**
+     * Resolves opaque static-instancing batches for a render pass without per-frame heap
+     * allocations:
+     * - Returns [emptyList] when [instancingEnabled] is `false` or [filteredOpaque] is empty.
+     * - Reuses [sourceBatches] directly when [filteredOpaque] is identical (`===`) to
+     *   [sourceOpaque].
+     * - Otherwise replans batches from [filteredOpaque] into the reusable [scratch] workspace.
+     *
+     * Callers sharing [scratch] across sequential passes must not nest opaque draw calls because
+     * [planOpaqueInstanceBatchesInto] resets [scratch] on each invocation.
+     */
+    internal fun <T> resolveOpaqueInstanceBatchesForPass(
+        sourceOpaque: List<GlesDrawItem<T>>,
+        sourceBatches: List<GlesInstanceBatch<T>>,
+        filteredOpaque: List<GlesDrawItem<T>>,
+        scratch: GlesOpaqueBatchScratch<T>,
+        instancingEnabled: Boolean,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        if (!instancingEnabled || filteredOpaque.isEmpty()) return emptyList()
+        if (filteredOpaque === sourceOpaque) return sourceBatches
+        return planOpaqueInstanceBatchesInto(
+            opaqueItems = filteredOpaque,
+            scratch = scratch,
+            maxInstancesPerBatch = maxInstancesPerBatch,
+        )
     }
 
     /**
@@ -1719,597 +1880,6 @@ fun <T> spliceObjectItemsInScratch(
     }
     for (i in newItems.indices) {
         val _ = scratchItems.add(newItems[i])
-    }
-}
-
-/**
- * Retained dirty-invalidated draw-list cache that decouples cheap in-place camera-distance
- * re-sorting from full `GlesDrawItem` reconstruction:
- * - Fine tier ([cameraCellMeters], default 0.5 m): updates `distSq` and re-sorts transparent
- *   faces back-to-front in place without invoking `builder`.
- * - Medium tier ([opaqueResortDistanceMeters], default 4.0 m): updates `distSq` and re-sorts
- *   opaque faces front-to-back (early-Z) in place without invoking `builder`.
- * - Coarse tier ([fullRebuildDistanceMeters], default 8.0 m): triggers a full `builder` rebuild
- *   to refresh distance-based texture LOD and secondary material map bindings.
- */
-class RetainedGlesDrawCache<T>(
-    private val cameraCellMeters: Float = DEFAULT_CAMERA_CELL_METERS,
-    private val opaqueResortDistanceMeters: Float = DEFAULT_OPAQUE_RESORT_METERS,
-    private val fullRebuildDistanceMeters: Float = DEFAULT_FULL_REBUILD_METERS,
-) {
-    private var cachedBuckets: GlesDrawListBuckets<T>? = null
-    private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
-    private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
-    private var cachedOpaqueBatches: MutableList<GlesInstanceBatch<T>>? = null
-    private val referencedTextureIdCounts = HashMap<Int, Int>()
-    private val referencedTextureUuids = HashSet<UUID>()
-    private var lastSceneVersion: Long = -1L
-    private var lastGlowOn: Boolean = true
-    private var lastCamCellX: Int = Int.MIN_VALUE
-    private var lastCamCellY: Int = Int.MIN_VALUE
-    private var lastCamCellZ: Int = Int.MIN_VALUE
-    private var lastOpaqueSortCamX: Float = Float.NaN
-    private var lastOpaqueSortCamY: Float = Float.NaN
-    private var lastOpaqueSortCamZ: Float = Float.NaN
-    private var lastRebuildCamX: Float = Float.NaN
-    private var lastRebuildCamY: Float = Float.NaN
-    private var lastRebuildCamZ: Float = Float.NaN
-    private val invalidationEpoch = AtomicLong(1L)
-
-    @Volatile private var lastBuiltEpoch: Long = 0L
-    private var transparentResortPending: Boolean = false
-
-    var reuseHits: Long = 0L
-        private set
-    var distanceResortHits: Long = 0L
-        private set
-    var transparentResortCount: Long = 0L
-        private set
-    var opaqueResortCount: Long = 0L
-        private set
-    var rebuildCount: Long = 0L
-        private set
-    var objectPatchCount: Long = 0L
-        private set
-
-    internal val isDirty: Boolean
-        get() = invalidationEpoch.get() != lastBuiltEpoch
-
-    internal val isTransparentSortDirty: Boolean
-        get() = transparentResortPending
-
-    internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIdCounts.containsKey(glId)
-
-    internal fun isTextureUuidReferenced(id: UUID): Boolean = referencedTextureUuids.contains(id)
-
-    fun invalidate() {
-        val _ = invalidationEpoch.incrementAndGet()
-    }
-
-    /**
-     * Marks cached transparent draw items as needing an in-place distance update and back-to-front
-     * re-sort on the next [getOrRebuild] call without triggering a full draw-list rebuild.
-     */
-    fun invalidateTransparentSort() {
-        transparentResortPending = true
-    }
-
-    /**
-     * Synchronously rebinds or clears [oldGlId] in cached draw buckets before the GL texture
-     * handle is deleted.
-     *
-     * - If [oldGlId] is not referenced by any cached draw item, this is an O(1) no-op and [dirty]
-     *   remains unchanged.
-     * - If [replacementGlId] is non-zero (preview-mip promotion or media replacement), matching
-     *   diffuse and PBR texture handles and their flip-Y flags are rebound in place to
-     *   [replacementFlipY] without invalidating the cache.
-     * - If [replacementGlId] is `null` or `0` (LRU eviction or media pruning), matching diffuse
-     *   handles fall back to [whiteTextureId], matching PBR map handles reset to `0` with their
-     *   corresponding map flags and flip-Y flags cleared to `false`, and the cache is marked dirty
-     *   so the next frame rebuilds.
-     */
-    fun onBeforeDestroyTexture(
-        oldGlId: Int,
-        replacementGlId: Int?,
-        whiteTextureId: Int,
-        replacementFlipY: Boolean = false,
-        replacementIsSrgb: Boolean = false,
-    ) {
-        if (oldGlId == 0 || !referencedTextureIdCounts.containsKey(oldGlId)) return
-        val replacement = replacementGlId?.takeIf { it != 0 }
-        if (replacement == oldGlId) return
-
-        var matched = false
-        cachedOpaque?.let { opaque ->
-            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
-                matched = true
-                refreshOpaqueBatchesInPlace(opaque)
-            }
-        }
-        cachedTransparent?.let { transparent ->
-            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
-                matched = true
-            }
-        }
-
-        val oldCount = referencedTextureIdCounts.remove(oldGlId) ?: 0
-        if (!matched) return
-
-        if (replacement != null) {
-            incrementTextureRef(replacement, oldCount.coerceAtLeast(1))
-        } else {
-            if (whiteTextureId != 0) {
-                incrementTextureRef(whiteTextureId, oldCount.coerceAtLeast(1))
-            }
-            invalidate()
-        }
-    }
-
-    /**
-     * Incrementally replaces only the draw items belonging to [localId] inside the cached opaque
-     * and transparent buckets without triggering a full-scene rebuild.
-     *
-     * - Returns `false` if the cache is currently empty or dirty (caller relies on [getOrRebuild]).
-     * - When the object's items remain in the same bucket(s) with matching counts and primary sort
-     *   keys, replaces items in place without re-sorting.
-     * - When items change bucket (e.g. opaque -> transparent via `AlphaResolver.resolve`), change
-     *   count (e.g. face hidden or silhouette added/removed), or change primary sort keys, updates
-     *   and re-sorts only the affected bucket(s).
-     * - Maintains [referencedTextureIdCounts] and [referencedTextureUuids] so
-     *   [onBeforeDestroyTexture] eviction safety remains exact.
-     */
-    fun replaceObjectItems(
-        localId: Long,
-        newItems: List<GlesDrawItem<T>>,
-    ): Boolean {
-        if (isDirty || cachedBuckets == null) return false
-        val opaque = cachedOpaque ?: return false
-        val transparent = cachedTransparent ?: return false
-
-        val newOpaque = ArrayList<GlesDrawItem<T>>(newItems.size)
-        val newTransparent = ArrayList<GlesDrawItem<T>>(newItems.size)
-        for (i in newItems.indices) {
-            val item = newItems[i]
-            if (item.isTransparent) {
-                val _ = newTransparent.add(item)
-            } else {
-                val _ = newOpaque.add(item)
-            }
-        }
-
-        // Fast-check existing counts and indices for localId in opaque & transparent buckets.
-        var oldOpaqueCount = 0
-        for (i in opaque.indices) {
-            if (opaque[i].localId == localId) oldOpaqueCount++
-        }
-        var oldTransparentCount = 0
-        for (i in transparent.indices) {
-            if (transparent[i].localId == localId) oldTransparentCount++
-        }
-
-        // Update opaque bucket.
-        if (oldOpaqueCount == newOpaque.size) {
-            if (oldOpaqueCount > 0) {
-                var sortKeyChanged = false
-                var newIdx = 0
-                for (i in opaque.indices) {
-                    val old = opaque[i]
-                    if (old.localId != localId) continue
-                    val replacement = newOpaque[newIdx++]
-                    if (!GlesDrawListPlanner.opaquePrimarySortKeyMatches(old, replacement)) {
-                        sortKeyChanged = true
-                    }
-                    decrementItemTextureRefs(old)
-                    incrementItemTextureRefs(replacement)
-                    opaque[i] = replacement
-                }
-                if (sortKeyChanged) {
-                    GlesDrawListPlanner.sortOpaqueInPlace(opaque)
-                }
-            }
-        } else {
-            if (oldOpaqueCount > 0) {
-                var writeIdx = 0
-                for (readIdx in opaque.indices) {
-                    val item = opaque[readIdx]
-                    if (item.localId == localId) {
-                        decrementItemTextureRefs(item)
-                    } else {
-                        if (writeIdx != readIdx) {
-                            opaque[writeIdx] = item
-                        }
-                        writeIdx++
-                    }
-                }
-                for (trimIdx in opaque.size - 1 downTo writeIdx) {
-                    val _ = opaque.removeAt(trimIdx)
-                }
-            }
-            for (i in newOpaque.indices) {
-                val item = newOpaque[i]
-                incrementItemTextureRefs(item)
-                val _ = opaque.add(item)
-            }
-            if (newOpaque.isNotEmpty() && opaque.size > 1) {
-                GlesDrawListPlanner.sortOpaqueInPlace(opaque)
-            }
-        }
-
-        // Update transparent bucket.
-        if (oldTransparentCount == newTransparent.size) {
-            if (oldTransparentCount > 0) {
-                var distChanged = false
-                var newIdx = 0
-                for (i in transparent.indices) {
-                    val old = transparent[i]
-                    if (old.localId != localId) continue
-                    val replacement = newTransparent[newIdx++]
-                    if (old.distSq != replacement.distSq) {
-                        distChanged = true
-                    }
-                    decrementItemTextureRefs(old)
-                    incrementItemTextureRefs(replacement)
-                    transparent[i] = replacement
-                }
-                if (distChanged && transparent.size > 1) {
-                    GlesDrawListPlanner.sortTransparentInPlace(transparent)
-                }
-            }
-        } else {
-            if (oldTransparentCount > 0) {
-                var writeIdx = 0
-                for (readIdx in transparent.indices) {
-                    val item = transparent[readIdx]
-                    if (item.localId == localId) {
-                        decrementItemTextureRefs(item)
-                    } else {
-                        if (writeIdx != readIdx) {
-                            transparent[writeIdx] = item
-                        }
-                        writeIdx++
-                    }
-                }
-                for (trimIdx in transparent.size - 1 downTo writeIdx) {
-                    val _ = transparent.removeAt(trimIdx)
-                }
-            }
-            for (i in newTransparent.indices) {
-                val item = newTransparent[i]
-                incrementItemTextureRefs(item)
-                val _ = transparent.add(item)
-            }
-            if (newTransparent.isNotEmpty() && transparent.size > 1) {
-                GlesDrawListPlanner.sortTransparentInPlace(transparent)
-            }
-        }
-
-        if (oldOpaqueCount > 0 || newOpaque.isNotEmpty()) {
-            refreshOpaqueBatchesInPlace(opaque)
-        }
-        objectPatchCount++
-        return true
-    }
-
-    /**
-     * Scans currently unbound texture slots in cached draw buckets and binds any that became
-     * resident (e.g. after predictive preload warmup) without invalidating the draw list.
-     *
-     * Returns `true` only when a structural change requires a full rebuild.
-     */
-    fun rebindPendingResidentTextures(
-        whiteTextureId: Int,
-        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
-        onItemBecameTransparent: ((Long) -> Unit)? = null,
-    ): Boolean {
-        if (isDirty || cachedBuckets == null || referencedTextureUuids.isEmpty()) {
-            return false
-        }
-        return applyIncrementalTextureUpdates(
-            uploadedIds = null,
-            whiteTextureId = whiteTextureId,
-            resolveBinding = resolveBinding,
-            onItemBecameTransparent = onItemBecameTransparent,
-        )
-    }
-
-    private fun applyIncrementalTextureUpdates(
-        uploadedIds: Set<UUID>?,
-        whiteTextureId: Int,
-        resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
-        onItemBecameTransparent: ((Long) -> Unit)?,
-    ): Boolean {
-        val opaque = cachedOpaque
-        val transparent = cachedTransparent
-        val recordGlId: (Int) -> Unit = { glId ->
-            if (glId != 0) {
-                incrementTextureRef(glId, 1)
-            }
-        }
-        var requiresFullRebuild = false
-        var opaqueSortKeyChanged = false
-        var opaqueUpdated = false
-        var movedToTransparent = false
-
-        if (transparent != null && transparent.isNotEmpty()) {
-            val res =
-                applyUploadedTexturesToDrawItems(
-                    items = transparent,
-                    uploadedIds = uploadedIds,
-                    whiteTextureId = whiteTextureId,
-                    resolveBinding = resolveBinding,
-                    onGlIdBound = recordGlId,
-                    onItemBecameTransparent = onItemBecameTransparent,
-                )
-            if (res.requiresFullRebuild) requiresFullRebuild = true
-        }
-
-        if (opaque != null && opaque.isNotEmpty()) {
-            val res =
-                applyUploadedTexturesToDrawItems(
-                    items = opaque,
-                    uploadedIds = uploadedIds,
-                    whiteTextureId = whiteTextureId,
-                    resolveBinding = resolveBinding,
-                    onGlIdBound = recordGlId,
-                    onItemBecameTransparent = onItemBecameTransparent,
-                )
-            if (res.requiresFullRebuild) requiresFullRebuild = true
-            if (res.opaqueSortKeyChanged) opaqueSortKeyChanged = true
-            if (res.updatedCount > 0) opaqueUpdated = true
-            if (res.bucketChanged) {
-                if (transparent != null) {
-                    var writeIdx = 0
-                    for (readIdx in opaque.indices) {
-                        val item = opaque[readIdx]
-                        if (item.isTransparent) {
-                            transparent += item
-                            movedToTransparent = true
-                        } else {
-                            if (writeIdx != readIdx) {
-                                opaque[writeIdx] = item
-                            }
-                            writeIdx++
-                        }
-                    }
-                    for (trimIdx in opaque.size - 1 downTo writeIdx) {
-                        val _ = opaque.removeAt(trimIdx)
-                    }
-                } else {
-                    requiresFullRebuild = true
-                }
-            }
-        }
-
-        if (movedToTransparent && transparent != null && transparent.isNotEmpty()) {
-            GlesDrawListPlanner.sortTransparentInPlace(transparent)
-            transparentResortPending = true
-        }
-        if (opaqueSortKeyChanged && opaque != null && opaque.isNotEmpty()) {
-            GlesDrawListPlanner.sortOpaqueInPlace(opaque)
-        }
-        if (opaque != null && (opaqueSortKeyChanged || movedToTransparent || opaqueUpdated)) {
-            refreshOpaqueBatchesInPlace(opaque)
-        }
-        return requiresFullRebuild
-    }
-
-    fun getOrRebuild(
-        sceneVersion: Long,
-        glowOn: Boolean,
-        camX: Float,
-        camY: Float,
-        camZ: Float,
-        hasPendingTextures: Boolean,
-        builder: () -> List<GlesDrawItem<T>>,
-    ): GlesDrawListBuckets<T> {
-        val cellSize =
-            if (cameraCellMeters.isFinite()) cameraCellMeters.coerceAtLeast(0.1f) else DEFAULT_CAMERA_CELL_METERS
-        val cx = kotlin.math.floor((camX / cellSize).toDouble()).toInt()
-        val cy = kotlin.math.floor((camY / cellSize).toDouble()).toInt()
-        val cz = kotlin.math.floor((camZ / cellSize).toDouble()).toInt()
-
-        val coarseThreshold =
-            if (fullRebuildDistanceMeters.isFinite()) {
-                fullRebuildDistanceMeters.coerceAtLeast(0.1f)
-            } else {
-                DEFAULT_FULL_REBUILD_METERS
-            }
-        val coarseThresholdSq = coarseThreshold * coarseThreshold
-        val rebuildDx = camX - lastRebuildCamX
-        val rebuildDy = camY - lastRebuildCamY
-        val rebuildDz = camZ - lastRebuildCamZ
-        val rebuildDistSq = rebuildDx * rebuildDx + rebuildDy * rebuildDy + rebuildDz * rebuildDz
-
-        val existing = cachedBuckets
-        if (!isDirty &&
-            existing != null &&
-            !hasPendingTextures &&
-            sceneVersion == lastSceneVersion &&
-            glowOn == lastGlowOn &&
-            rebuildDistSq < coarseThresholdSq
-        ) {
-            val fineCellChanged = cx != lastCamCellX || cy != lastCamCellY || cz != lastCamCellZ
-            val opaqueThreshold =
-                if (opaqueResortDistanceMeters.isFinite()) {
-                    opaqueResortDistanceMeters.coerceAtLeast(0.1f)
-                } else {
-                    DEFAULT_OPAQUE_RESORT_METERS
-                }
-            val opaqueThresholdSq = opaqueThreshold * opaqueThreshold
-            val opaqueDx = camX - lastOpaqueSortCamX
-            val opaqueDy = camY - lastOpaqueSortCamY
-            val opaqueDz = camZ - lastOpaqueSortCamZ
-            val opaqueDistSq = opaqueDx * opaqueDx + opaqueDy * opaqueDy + opaqueDz * opaqueDz
-            val mediumThresholdReached = !(opaqueDistSq < opaqueThresholdSq)
-
-            var resorted = false
-            val transparent = cachedTransparent
-            if (fineCellChanged || transparentResortPending) {
-                if (transparent != null && transparent.isNotEmpty()) {
-                    updateDistancesInPlace(transparent, camX, camY, camZ)
-                    GlesDrawListPlanner.sortTransparentInPlace(transparent)
-                    transparentResortCount++
-                    resorted = true
-                }
-                lastCamCellX = cx
-                lastCamCellY = cy
-                lastCamCellZ = cz
-                transparentResortPending = false
-            }
-
-            if (mediumThresholdReached) {
-                val opaque = cachedOpaque
-                if (opaque != null && opaque.isNotEmpty()) {
-                    updateDistancesInPlace(opaque, camX, camY, camZ)
-                    GlesDrawListPlanner.sortOpaqueInPlace(opaque)
-                    refreshOpaqueBatchesInPlace(opaque)
-                    opaqueResortCount++
-                    resorted = true
-                }
-                lastOpaqueSortCamX = camX
-                lastOpaqueSortCamY = camY
-                lastOpaqueSortCamZ = camZ
-            }
-
-            if (resorted) {
-                distanceResortHits++
-            } else {
-                reuseHits++
-            }
-            return existing
-        }
-
-        val buildEpoch = invalidationEpoch.get()
-        val items = builder()
-        val planned = GlesDrawListPlanner.planDrawLists(items)
-        cachedBuckets = planned
-        cachedOpaque = planned.opaque as? MutableList<GlesDrawItem<T>>
-        cachedTransparent = planned.transparent as? MutableList<GlesDrawItem<T>>
-        cachedOpaqueBatches = planned.opaqueBatches as? MutableList<GlesInstanceBatch<T>>
-        rebuildReferencedTextureIds(planned)
-        lastSceneVersion = sceneVersion
-        lastGlowOn = glowOn
-        lastCamCellX = cx
-        lastCamCellY = cy
-        lastCamCellZ = cz
-        lastOpaqueSortCamX = camX
-        lastOpaqueSortCamY = camY
-        lastOpaqueSortCamZ = camZ
-        lastRebuildCamX = camX
-        lastRebuildCamY = camY
-        lastRebuildCamZ = camZ
-        lastBuiltEpoch = if (hasPendingTextures) buildEpoch - 1L else buildEpoch
-        transparentResortPending = false
-        rebuildCount++
-        return planned
-    }
-
-    private fun refreshOpaqueBatchesInPlace(opaque: List<GlesDrawItem<T>>) {
-        val batches = cachedOpaqueBatches
-        if (batches != null) {
-            batches.clear()
-            val _ = batches.addAll(GlesDrawListPlanner.planOpaqueInstanceBatches(opaque))
-        }
-    }
-
-    fun clear() {
-        cachedBuckets = null
-        cachedOpaque = null
-        cachedTransparent = null
-        cachedOpaqueBatches = null
-        referencedTextureIdCounts.clear()
-        referencedTextureUuids.clear()
-        lastSceneVersion = -1L
-        lastCamCellX = Int.MIN_VALUE
-        lastCamCellY = Int.MIN_VALUE
-        lastCamCellZ = Int.MIN_VALUE
-        lastOpaqueSortCamX = Float.NaN
-        lastOpaqueSortCamY = Float.NaN
-        lastOpaqueSortCamZ = Float.NaN
-        lastRebuildCamX = Float.NaN
-        lastRebuildCamY = Float.NaN
-        lastRebuildCamZ = Float.NaN
-        invalidate()
-        transparentResortPending = false
-    }
-
-    private fun updateDistancesInPlace(
-        items: MutableList<GlesDrawItem<T>>,
-        camX: Float,
-        camY: Float,
-        camZ: Float,
-    ) {
-        for (i in items.indices) {
-            val item = items[i]
-            val m = item.modelMatrix
-            if (m.size >= 16) {
-                val dx = m[12] - camX
-                val dy = m[13] - camY
-                val dz = m[14] - camZ
-                item.distSq = dx * dx + dy * dy + dz * dz
-            }
-        }
-    }
-
-    private fun rebuildReferencedTextureIds(buckets: GlesDrawListBuckets<T>) {
-        referencedTextureIdCounts.clear()
-        referencedTextureUuids.clear()
-        recordTextureIds(buckets.opaque)
-        recordTextureIds(buckets.transparent)
-    }
-
-    private fun recordTextureIds(items: List<GlesDrawItem<T>>) {
-        for (i in items.indices) {
-            incrementItemTextureRefs(items[i])
-        }
-    }
-
-    private fun incrementItemTextureRefs(item: GlesDrawItem<T>) {
-        if (item.textureGlId != 0) incrementTextureRef(item.textureGlId, 1)
-        if (item.normalTexGlId != 0) incrementTextureRef(item.normalTexGlId, 1)
-        if (item.mrTexGlId != 0) incrementTextureRef(item.mrTexGlId, 1)
-        if (item.emissiveTexGlId != 0) incrementTextureRef(item.emissiveTexGlId, 1)
-        if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
-        if (item.specularTexGlId != 0) incrementTextureRef(item.specularTexGlId, 1)
-        item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
-        item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
-        item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
-        item.emissiveTextureId?.let { val _ = referencedTextureUuids.add(it) }
-        item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
-        item.specularTextureId?.let { val _ = referencedTextureUuids.add(it) }
-    }
-
-    private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
-        if (item.textureGlId != 0) decrementTextureRef(item.textureGlId)
-        if (item.normalTexGlId != 0) decrementTextureRef(item.normalTexGlId)
-        if (item.mrTexGlId != 0) decrementTextureRef(item.mrTexGlId)
-        if (item.emissiveTexGlId != 0) decrementTextureRef(item.emissiveTexGlId)
-        if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
-        if (item.specularTexGlId != 0) decrementTextureRef(item.specularTexGlId)
-    }
-
-    private fun incrementTextureRef(
-        glId: Int,
-        delta: Int,
-    ) {
-        if (glId == 0 || delta <= 0) return
-        referencedTextureIdCounts[glId] = (referencedTextureIdCounts[glId] ?: 0) + delta
-    }
-
-    private fun decrementTextureRef(glId: Int) {
-        if (glId == 0) return
-        val current = referencedTextureIdCounts[glId] ?: return
-        if (current <= 1) {
-            val _ = referencedTextureIdCounts.remove(glId)
-        } else {
-            referencedTextureIdCounts[glId] = current - 1
-        }
-    }
-
-    companion object {
-        const val DEFAULT_CAMERA_CELL_METERS = 0.5f
-        const val DEFAULT_OPAQUE_RESORT_METERS = 4.0f
-        const val DEFAULT_FULL_REBUILD_METERS = 8.0f
     }
 }
 

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -28,23 +26,25 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 
 internal enum class OutfitFolderActionBarLayout {
     /**
-     * Single non-wrapping row for half-width 2-column grid cards: one primary `Wear` control
-     * paired with a 48dp overflow menu containing `Add`, `Remove`, and any extra card actions.
+     * Single non-wrapping row for half-width 2-column grid cards: one primary `Wear` / `Current`
+     * control paired with a 48dp overflow menu containing `Add`, `Remove`, optional `Rename`, and
+     * any extra card actions.
      */
     COMPACT_WITH_OVERFLOW,
 
     /**
-     * Inline action bar displaying `Wear`, `Add`, and `Remove` directly, plus an optional 48dp
-     * overflow menu for secondary card actions (`Refresh Thumbnail`, `Rename`, `Delete`).
+     * Inline action bar displaying `Wear` / `Current`, `Add`, `Remove`, and optional `Rename`
+     * directly, plus an optional 48dp overflow menu for secondary card actions
+     * (`Refresh Thumbnail`, `Delete`).
      */
     INLINE_CHIPS,
 }
@@ -63,8 +63,8 @@ internal data class OutfitFolderOverflowAction(
  * the docked 3D lookbook ([OutfitLookbookSheet]), and Inventory folder outfit controls
  * ([InventoryScreen]).
  *
- * Keeps `Wear`, `Add`, and `Remove` terminology and >= 48dp touch targets consistent across
- * all three surfaces.
+ * Keeps `Wear` / `Current`, `Add`, `Remove`, and optional `Rename` terminology and >= 48dp touch
+ * targets consistent across all three surfaces.
  */
 @Composable
 internal fun OutfitFolderActionBar(
@@ -78,18 +78,24 @@ internal fun OutfitFolderActionBar(
     removeTestTag: String,
     modifier: Modifier = Modifier,
     layout: OutfitFolderActionBarLayout = OutfitFolderActionBarLayout.INLINE_CHIPS,
+    isActiveOutfit: Boolean = false,
     itemCount: Int? = null,
+    onRename: (() -> Unit)? = null,
+    renameTestTag: String? = null,
     wearAccessibilityLabel: String? = null,
     addAccessibilityLabel: String? = null,
     removeAccessibilityLabel: String? = null,
+    renameAccessibilityLabel: String? = null,
     overflowButtonTestTag: String? = null,
     extraOverflowActions: List<OutfitFolderOverflowAction> = emptyList(),
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val wearBaseLabel = stringResource(R.string.world_outfit_lookbook_wear)
+    val currentLabel = stringResource(R.string.world_outfit_lookbook_current)
     val addBaseLabel = stringResource(R.string.world_outfit_lookbook_add)
     val removeLabel = stringResource(R.string.world_outfit_lookbook_remove)
+    val renameLabel = stringResource(R.string.outfits_action_rename)
     val moreLabel = stringResource(R.string.outfits_action_more)
 
     val wearLabel = if (itemCount != null) {
@@ -97,6 +103,9 @@ internal fun OutfitFolderActionBar(
     } else {
         wearBaseLabel
     }
+    val primaryLabel = if (isActiveOutfit) currentLabel else wearLabel
+    val primaryIcon = if (isActiveOutfit) LinkpointIcons.Status.Confirm else LinkpointIcons.Avatar.Outfit
+    val primaryChecked = if (isActiveOutfit) true else null
     val addLabel = if (itemCount != null) {
         stringResource(R.string.outfits_action_add_count, itemCount)
     } else {
@@ -104,11 +113,17 @@ internal fun OutfitFolderActionBar(
     }
 
     val resolvedWearA11y = wearAccessibilityLabel
-        ?: AccessibleControlsDefaults.formatEntityActionLabel(wearLabel, entityName)
+        ?: if (isActiveOutfit) {
+            stringResource(R.string.world_outfit_lookbook_current_cd, entityName)
+        } else {
+            AccessibleControlsDefaults.formatEntityActionLabel(wearLabel, entityName)
+        }
     val resolvedAddA11y = addAccessibilityLabel
         ?: AccessibleControlsDefaults.formatEntityActionLabel(addLabel, entityName)
     val resolvedRemoveA11y = removeAccessibilityLabel
         ?: AccessibleControlsDefaults.formatEntityActionLabel(removeLabel, entityName)
+    val resolvedRenameA11y = renameAccessibilityLabel
+        ?: AccessibleControlsDefaults.formatEntityActionLabel(renameLabel, entityName)
 
     var overflowExpanded by remember { mutableStateOf(false) }
 
@@ -119,10 +134,11 @@ internal fun OutfitFolderActionBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
-                    label = wearLabel,
-                    icon = LinkpointIcons.Avatar.Outfit,
+                ThemedChip(
+                    label = primaryLabel,
+                    icon = primaryIcon,
                     active = true,
+                    checked = primaryChecked,
                     enabled = enabled,
                     accessibilityLabel = resolvedWearA11y,
                     onClick = onWear,
@@ -173,7 +189,7 @@ internal fun OutfitFolderActionBar(
                             text = { Text(removeLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.RemoveCircleOutline,
+                                    imageVector = LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -185,6 +201,30 @@ internal fun OutfitFolderActionBar(
                             },
                             modifier = Modifier.testTag(removeTestTag),
                         )
+                        if (onRename != null) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(renameLabel) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                enabled = enabled,
+                                onClick = {
+                                    overflowExpanded = false
+                                    onRename()
+                                },
+                                modifier = Modifier.then(
+                                    if (renameTestTag != null) {
+                                        Modifier.testTag(renameTestTag)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            )
+                        }
                         if (extraOverflowActions.isNotEmpty()) {
                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                             extraOverflowActions.forEach { action ->
@@ -226,10 +266,11 @@ internal fun OutfitFolderActionBar(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
-                    label = wearLabel,
-                    icon = LinkpointIcons.Avatar.Outfit,
+                ThemedChip(
+                    label = primaryLabel,
+                    icon = primaryIcon,
                     active = true,
+                    checked = primaryChecked,
                     enabled = enabled,
                     accessibilityLabel = resolvedWearA11y,
                     onClick = onWear,
@@ -237,7 +278,7 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(wearTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = addLabel,
                     icon = LinkpointIcons.Layout.Layers,
                     enabled = enabled,
@@ -247,9 +288,9 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(addTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = removeLabel,
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = enabled,
                     accessibilityLabel = resolvedRemoveA11y,
                     onClick = onRemove,
@@ -257,6 +298,24 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(removeTestTag),
                 )
+                if (onRename != null) {
+                    ThemedChip(
+                        label = renameLabel,
+                        icon = LinkpointIcons.Action.Edit,
+                        enabled = enabled,
+                        accessibilityLabel = resolvedRenameA11y,
+                        onClick = onRename,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .then(
+                                if (renameTestTag != null) {
+                                    Modifier.testTag(renameTestTag)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    )
+                }
                 trailingContent?.invoke()
                 if (extraOverflowActions.isNotEmpty()) {
                     Box {

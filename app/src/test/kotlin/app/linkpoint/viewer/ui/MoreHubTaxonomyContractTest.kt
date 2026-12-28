@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -66,6 +67,7 @@ class MoreHubTaxonomyContractTest {
             "CONTROLS" to MoreScreen.CONTROLS,
             "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
+            "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
             "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
             "MY_LAND" to MoreScreen.MY_LAND,
@@ -75,6 +77,22 @@ class MoreHubTaxonomyContractTest {
             "HELP_GRID_STATUS" to MoreScreen.HELP_GRID_STATUS,
             "REPORT_ABUSE" to MoreScreen.REPORT_ABUSE,
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
+        )
+
+        private val TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION: Map<String, NavDestination> = linkedMapOf(
+            "Chat" to NavDestination.CHAT,
+            "Friends" to NavDestination.FRIENDS,
+            "Radar" to NavDestination.RADAR,
+            "Groups" to NavDestination.GROUPS,
+            "Map" to NavDestination.MAP,
+            "3D View" to NavDestination.WORLD,
+            "Inventory" to NavDestination.INVENTORY,
+            "Outfits" to NavDestination.OUTFITS,
+            "Objects" to NavDestination.OBJECTS,
+            "Parcel" to NavDestination.PARCEL,
+            "Transactions" to NavDestination.TRANSACTIONS,
+            "Mute List" to NavDestination.MUTE_LIST,
+            "More" to NavDestination.MORE,
         )
 
         /** Deduplicated from More hub sections because Inventory is pinned in compact bottom tabs. */
@@ -91,12 +109,8 @@ class MoreHubTaxonomyContractTest {
     }
 
     private fun loadEnglishShellStrings(): Map<String, String> {
-        val candidates = listOf(
-            File("src/main/res/values/strings_shell.xml"),
-            File("app/src/main/res/values/strings_shell.xml"),
-        )
-        val xmlFile = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate values/strings_shell.xml from ${File(".").absolutePath}")
+        val xmlFile = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml")
+        check(xmlFile.isFile) { "Could not locate values/strings_shell.xml from ${File(".").absolutePath}" }
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile)
         val nodes = doc.getElementsByTagName("string")
         val map = mutableMapOf<String, String>()
@@ -109,9 +123,41 @@ class MoreHubTaxonomyContractTest {
 
     private fun JsonArray.toStringList(): List<String> = map { it.jsonPrimitive.content }
 
-    private fun validateTaxonomyParity(taxonomyJson: String): List<String> {
+    private fun validateTaxonomyParity(
+        taxonomyJson: String,
+        visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    ): List<String> {
         val violations = mutableListOf<String>()
         val root = Json.parseToJsonElement(taxonomyJson).jsonObject
+
+        val wideRailIds = root.getValue("wideRailIds").jsonArray.toStringList()
+        val mappedWideRail = mutableListOf<NavDestination>()
+        for (id in wideRailIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped wideRailIds entry: '$id'"
+            } else {
+                mappedWideRail += dest
+            }
+        }
+        if (mappedWideRail != NavDestination.ALL_ITEMS) {
+            violations += "wideRailIds parity mismatch: expected $mappedWideRail from taxonomy, actual ${NavDestination.ALL_ITEMS}"
+        }
+
+        val compactTabIds = root.getValue("compactTabIds").jsonArray.toStringList()
+        val mappedCompactTabs = mutableListOf<NavDestination>()
+        for (id in compactTabIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped compactTabIds entry: '$id'"
+            } else {
+                mappedCompactTabs += dest
+            }
+        }
+        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        }
+
         val categories = root.getValue("moreCategories").jsonArray.toStringList()
 
         val mappedSections = mutableListOf<MoreSection>()
@@ -127,6 +173,7 @@ class MoreHubTaxonomyContractTest {
             violations += "MoreSection order mismatch: expected $mappedSections from taxonomy, actual ${MoreSection.entries}"
         }
 
+        val inventoryVisibleInPrimaryNav = NavDestination.INVENTORY in visibleNavDestinations
         val destinations = root.getValue("moreHubDestinations").jsonArray
         val seenAndroidScreens = mutableSetOf<MoreScreen>()
         for (destElem in destinations) {
@@ -158,16 +205,20 @@ class MoreHubTaxonomyContractTest {
             }
 
             seenAndroidScreens += screen
+            val resolvedSection = resolveMoreScreenSection(screen, visibleNavDestinations)
             when {
-                screen in DEDUPLICATED_MORE_SCREENS -> {
+                screen in DEDUPLICATED_MORE_SCREENS && inventoryVisibleInPrimaryNav -> {
                     if (screen.section != null) {
-                        violations += "Deduplicated screen ${screen.name} ('$id') must have section=null"
+                        violations += "Deduplicated screen ${screen.name} ('$id') must have static section=null"
+                    }
+                    if (resolvedSection != null) {
+                        violations += "Deduplicated screen ${screen.name} ('$id') must resolve to null when visible in primary nav"
                     }
                 }
 
                 else -> {
-                    if (screen.section != expectedSection) {
-                        violations += "Destination '$id' (${screen.name}) assigned to ${screen.section}, expected $expectedSection ('$category')"
+                    if (resolvedSection != expectedSection) {
+                        violations += "Destination '$id' (${screen.name}) resolved to $resolvedSection, expected $expectedSection ('$category')"
                     }
                 }
             }
@@ -201,6 +252,36 @@ class MoreHubTaxonomyContractTest {
             "English strings_shell.xml More section titles must match canonical moreCategories in order",
             expectedCategoryTitles,
             actualCategoryTitles,
+        )
+    }
+
+    @Test
+    fun bundledNavigationTaxonomySurfacesInventoryUnderWorldAndAssetsWhenHiddenFromPrimaryNav() {
+        val rawJson = loadBundledTaxonomyJson()
+        val withoutInventory = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.INVENTORY }
+        val violations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = withoutInventory,
+        )
+        assertTrue(
+            "Dynamic overflow taxonomy parity violations found:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+        assertEquals(
+            MoreSection.WORLD_AND_ASSETS,
+            resolveMoreScreenSection(MoreScreen.INVENTORY, withoutInventory),
+        )
+        assertTrue(
+            "MoreScreen.INVENTORY must surface under WORLD_AND_ASSETS when hidden from primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, withoutInventory),
+        )
+        assertEquals(
+            null,
+            resolveMoreScreenSection(MoreScreen.INVENTORY, NavDestination.COMPACT_ITEMS),
+        )
+        assertFalse(
+            "MoreScreen.INVENTORY must remain deduplicated when visible in primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, NavDestination.COMPACT_ITEMS),
         )
     }
 
@@ -267,6 +348,33 @@ class MoreHubTaxonomyContractTest {
         assertTrue(
             "Expected validator to fail when destination category disagrees with MoreScreen.section",
             violations.any { it.contains("Cache") && it.contains("WORLD_AND_ASSETS") },
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenWideRailIdsDriftFromNavDestinationAllItems() {
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val wideRailWithoutGroups = root.getValue("wideRailIds").jsonArray
+            .filterNot { it.jsonPrimitive.content == "Groups" }
+        root["wideRailIds"] = JsonArray(wideRailWithoutGroups)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
+        assertTrue(
+            "Expected validator to fail when wideRailIds omits Groups",
+            violations.any { it.contains("wideRailIds parity mismatch") },
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenCompactTabIdsDriftFromNavDestinationCompactItems() {
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val driftedCompact = root.getValue("compactTabIds").jsonArray.map { elem ->
+            if (elem.jsonPrimitive.content == "Inventory") JsonPrimitive("Radar") else elem
+        }
+        root["compactTabIds"] = JsonArray(driftedCompact)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
+        assertTrue(
+            "Expected validator to fail when compactTabIds drifts from NavDestination.COMPACT_ITEMS",
+            violations.any { it.contains("compactTabIds parity mismatch") },
         )
     }
 }

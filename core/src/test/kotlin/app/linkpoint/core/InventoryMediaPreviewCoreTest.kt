@@ -14,9 +14,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -42,7 +39,7 @@ class InventoryMediaPreviewCoreTest {
                 HttpResponse(200, tone)
             }
         }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val fetcher = SoundFetcher(http, sc, { cap }, retryAfterMs = 60_000L)
             val soundId = UUID.randomUUID()
@@ -71,7 +68,7 @@ class InventoryMediaPreviewCoreTest {
     @Test
     fun soundFetcherFetchFailsCleanlyWithoutCapability() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         try {
             val fetcher = SoundFetcher(http, sc, { null })
             val result = fetcher.fetch(UUID.randomUUID())
@@ -155,7 +152,7 @@ class InventoryMediaPreviewCoreTest {
     fun playSoundInWorldReturnsFalseWhenDisconnectedAndEmitsSoundTriggerWhenConnected() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(http, sc)
             try {
                 val soundId = UUID.randomUUID()

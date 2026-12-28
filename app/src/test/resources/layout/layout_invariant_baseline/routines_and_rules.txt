@@ -1,1 +1,0 @@
-routines_and_rules|foldable_book_600dp_orbital_hud|min_touch_target|tag='routines_rules_new_button'
