@@ -1622,14 +1622,17 @@ fun VoiceControlsSheet(
         ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
 
         if (participants.isEmpty()) {
-            Text(
-                text = if (state == VoiceSessionState.CONNECTED) {
+            // Mirror c1196: empty-speakers notice -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = if (state == VoiceSessionState.CONNECTED) {
                     stringResource(R.string.social_voice_no_speakers_connected)
                 } else {
                     stringResource(R.string.social_voice_no_speakers_idle)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         } else {
             Column(
