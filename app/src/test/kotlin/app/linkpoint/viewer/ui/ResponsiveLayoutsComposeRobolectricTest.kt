@@ -697,6 +697,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = it
                         observedMode = it
                     },
+                    sidePaneVisible = true,
                 ) {
                     Text("Primary More Pane")
                 }
@@ -795,6 +796,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                             paneMode = PersistentSidePaneMode.BOTH,
                             onCyclePaneMode = {},
                             onSelectPaneMode = {},
+                            sidePaneVisible = true,
                         ) {
                             Text("Friends Primary Narrow Short Tabletop")
                         }
@@ -840,6 +842,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         InventoryScreen(host = app.host)
                     }
@@ -903,6 +906,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                             paneMode = it
                             observedMode = it
                         },
+                        sidePaneVisible = true,
                     ) {
                         Text("More Primary")
                     }
@@ -969,6 +973,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                             paneMode = it
                             observedMode = it
                         },
+                        sidePaneVisible = true,
                     ) {
                         Text("More Primary")
                     }
@@ -1031,6 +1036,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = it
                         observedMode = it
                     },
+                    sidePaneVisible = true,
                 ) {
                     Text("Map Primary")
                 }
@@ -1091,6 +1097,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = it
                         observedMode = it
                     },
+                    sidePaneVisible = true,
                 ) {
                     Text("Radar Primary")
                 }
@@ -1168,6 +1175,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                     selectionState = selectionState,
                 ) {
                     Text("Friends Primary")
@@ -1326,6 +1334,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Friends Primary Tabletop")
                     }
@@ -1386,6 +1395,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Friends Primary Book")
                     }
@@ -1435,6 +1445,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     paneMode = paneMode,
                     onCyclePaneMode = { paneMode = paneMode.next() },
                     onSelectPaneMode = { paneMode = it },
+                    sidePaneVisible = true,
                 ) {
                     Text("${currentDestination.name} Primary")
                 }
@@ -1518,6 +1529,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Inventory Primary Tabletop")
                     }
@@ -1748,6 +1760,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("More Primary Tabletop")
                     }
@@ -1801,6 +1814,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Inventory Fallback Tabletop")
                     }
@@ -1865,6 +1879,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Text("Inventory Live Posture Transition")
                     }
@@ -3508,6 +3523,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                                     paneMode = PersistentSidePaneMode.BOTH,
                                     onCyclePaneMode = {},
                                     onSelectPaneMode = {},
+                                    sidePaneVisible = true,
                                 ) {
                                     Text("Inventory Primary")
                                 }
@@ -3630,6 +3646,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                                     paneMode = PersistentSidePaneMode.BOTH,
                                     onCyclePaneMode = {},
                                     onSelectPaneMode = {},
+                                    sidePaneVisible = true,
                                 ) {
                                     Text("Inventory Primary")
                                 }
@@ -3710,6 +3727,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                     selectionState = selectionState,
                 ) {
                     Text("Primary ${currentDestination.name}")
@@ -3767,6 +3785,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                     selectionState = selectionState,
                 ) {
                     Text("Primary ${currentDestination.name}")
@@ -3774,7 +3793,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
 
-        // Chat IM thread selection updates title and shows reply composer
+        // Chat IM thread selection updates title and shows peer context actions without duplicate reply composer
         val peerId = UUID.randomUUID()
         composeRule.runOnUiThread {
             currentDestination = NavDestination.CHAT
@@ -3782,8 +3801,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Aria Resident")
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").assertExists()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertExists()
+        val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
 
         // Object selection updates Objects inspector in place
         val objFullId = UUID.randomUUID()
@@ -4226,6 +4248,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Inventory Primary")
@@ -4348,6 +4371,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                         selectionState = selectionState,
                     ) {
                         Text("Outfits Primary")
@@ -4452,6 +4476,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Objects Primary")
@@ -4546,6 +4571,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Mute Primary")
@@ -4672,8 +4698,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
         val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         val chatInspectorBounds = composeRule.onNodeWithTag("detail_inspector_chat").getUnclippedBoundsInRoot()
-        val replyInputBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
-        val replySendBounds = composeRule.onNodeWithTag("detail_chat_reply_send").getUnclippedBoundsInRoot()
+        val contextCardBounds = composeRule.onNodeWithTag("detail_chat_context_card").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_chat_reply_send").assertDoesNotExist()
 
         assertTrue("Secondary pane must stack below primary", secondaryBounds.top >= primaryBounds.bottom - 2.dp)
         assertTrue("Post-rail secondary width must be >= 608dp", secondaryBounds.width >= 606.dp)
@@ -4682,10 +4709,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             chatInspectorBounds.width >= 550.dp,
         )
         assertTrue(
-            "Chat reply input must have ample room beside Send button, got ${replyInputBounds.width}",
-            replyInputBounds.width >= 400.dp,
+            "Chat context card must span ample room in portrait stacked pane, got ${contextCardBounds.width}",
+            contextCardBounds.width >= 500.dp,
         )
-        assertTrue("Send button must be >= 48dp", replySendBounds.width >= 48.dp && replySendBounds.height >= 48.dp)
         val _ = composeRule
             .onNodeWithTag("non_world_side_pane_toggle")
             .assertHeightIsAtLeast(48.dp)
@@ -4702,15 +4728,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
             secondaryBounds.bottom >= 1022.dp,
         )
 
-        // Simulating soft keyboard open keeps PORTRAIT_STACKED active and reply Row visible inside container
+        // Simulating soft keyboard open keeps PORTRAIT_STACKED active and Chat context inspector visible inside container
         composeRule.runOnUiThread { simulatedKeyboardHeightDp = 360.dp }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsDisplayed()
-        val kbReplyBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("detail_inspector_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertIsDisplayed()
+        val kbInspectorBounds = composeRule.onNodeWithTag("detail_inspector_chat").getUnclippedBoundsInRoot()
         assertTrue(
-            "Reply input must remain above soft keyboard bottom edge",
-            kbReplyBounds.bottom <= (1024f - 360f).dp + 2.dp,
+            "Chat inspector bottom must remain above soft keyboard bottom edge",
+            kbInspectorBounds.bottom <= (1024f - 360f).dp + 2.dp,
         )
 
         // Collapsing via header collapse button hides secondary pane and shows bottom toggle bar
@@ -4807,11 +4833,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Summary chrome is shown before IME opens, and draft text can be entered.
+        // Summary chrome is shown before IME opens, and Chat context card renders without duplicate reply input.
         val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").performClick()
-        composeRule.onNodeWithTag("detail_chat_reply_input").performTextReplacement("Hello portrait tablet")
-        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
 
         // Dispatch a simulated 360dp IME inset.
         val density = hostView.resources.displayMetrics.density
@@ -4823,33 +4848,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Summary chrome hides during IME, secondary pane rebalances >= 62%, and reply input + send stay visible & clickable.
+        // Summary chrome hides during IME and Chat context inspector stays visible above IME.
         composeRule.onNodeWithTag("non_world_detail_summary").assertDoesNotExist()
-        val imePrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val imeSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
-        val totalSplitHeight = imePrimary.height.value + imeSecondary.height.value
-        assertTrue(
-            "Expected secondary pane to rebalance >= 62% under IME, got ${imeSecondary.height.value / totalSplitHeight}",
-            imeSecondary.height.value / totalSplitHeight >= 0.62f,
-        )
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input")
-            .assertIsDisplayed()
-            .assertTextContains("Hello portrait tablet")
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_send")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-        val replyInputBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
-        val replySendBounds = composeRule.onNodeWithTag("detail_chat_reply_send").getUnclippedBoundsInRoot()
-        assertTrue(
-            "Reply input ($replyInputBounds) must sit above 360dp IME bottom edge (540dp)",
-            replyInputBounds.bottom <= 542.dp && replyInputBounds.height >= 40.dp,
-        )
-        assertTrue(
-            "Reply send button ($replySendBounds) must stay >= 48dp and above 360dp IME bottom edge (540dp)",
-            replySendBounds.bottom <= 542.dp && replySendBounds.width >= 48.dp && replySendBounds.height >= 48.dp,
-        )
+        val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
-        // Closing IME restores summary chrome while preserving replyDraft via movableContentOf slot identity.
+        // Closing IME restores summary chrome while preserving Chat context inspector.
         composeRule.runOnUiThread {
             val insets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
@@ -4858,7 +4861,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("non_world_detail_summary").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("detail_chat_reply_input").assertTextContains("Hello portrait tablet")
+        val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
     }
 
     @Test

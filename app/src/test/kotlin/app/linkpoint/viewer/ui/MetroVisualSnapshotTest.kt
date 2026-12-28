@@ -1390,6 +1390,7 @@ class MetroVisualSnapshotTest {
                     paneMode = PersistentSidePaneMode.BOTH,
                     onCyclePaneMode = {},
                     onSelectPaneMode = {},
+                    sidePaneVisible = true,
                 ) {
                     MoreScreen(host = host)
                 }

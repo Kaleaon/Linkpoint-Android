@@ -494,7 +494,7 @@ class LocalizedContextAndStringsTest {
             "LauncherShortcutPublisher.kt",
             "LocalGridService.kt",
             "McpBridgeService.kt",
-            "ViewerService.kt",
+            "ViewerServiceNotificationBuilders.kt",
             "SessionServiceSupport.kt",
             "BackgroundNotificationManager.kt",
             "BackgroundNotificationStrings.kt",

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.net
 
 import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
@@ -20,11 +19,14 @@ import java.net.Socket
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.SocketFactory
+import kotlin.concurrent.thread
 
 /**
  * Verifies that [OkHttpViewerHttp] configures `callTimeout` and `readTimeout` equal to `timeoutMs`,
@@ -48,25 +50,39 @@ class OkHttpViewerHttpDeadlineTest {
         val timeoutMs = 300
         val bytesWritten = AtomicInteger(0)
         val serverReady = CountDownLatch(1)
+        val acceptedSocket = AtomicReference<Socket?>(null)
+        val trickleScheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "test-trickle-writer").apply { isDaemon = true }
+        }
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
+            val acceptThread = thread(isDaemon = true, name = "test-trickle-accept") {
                 try {
                     serverReady.countDown()
-                    listener.accept().use { sock ->
-                        val out = sock.getOutputStream()
-                        out.write("HTTP/1.1 200 OK\r\nContent-Length: 25\r\nConnection: close\r\n\r\n".toByteArray())
-                        out.flush()
-                        // Trickle 1 byte every 80ms (~2000ms total): readTimeout alone would keep
-                        // resetting, while callTimeout terminates the call at timeoutMs.
-                        repeat(25) {
-                            // Cancellable: serverJob.cancel() in finally stops the trickle
-                            // immediately instead of leaving an IO thread asleep.
-                            delay(80L)
-                            out.write('b'.code)
-                            out.flush()
-                            val _ = bytesWritten.incrementAndGet()
-                        }
-                    }
+                    val sock = listener.accept()
+                    acceptedSocket.set(sock)
+                    val out = sock.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\nContent-Length: 25\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.flush()
+                    // Trickle 1 byte every 80ms (~2000ms total): readTimeout alone would keep
+                    // resetting, while callTimeout terminates the call at timeoutMs.
+                    val _ = trickleScheduler.scheduleAtFixedRate(
+                        {
+                            try {
+                                if (bytesWritten.get() >= 25 || sock.isClosed) {
+                                    val _ = trickleScheduler.shutdownNow()
+                                    return@scheduleAtFixedRate
+                                }
+                                out.write('b'.code)
+                                out.flush()
+                                val _ = bytesWritten.incrementAndGet()
+                            } catch (_: Throwable) {
+                                val _ = trickleScheduler.shutdownNow()
+                            }
+                        },
+                        80L,
+                        80L,
+                        TimeUnit.MILLISECONDS,
+                    )
                 } catch (_: Throwable) {
                 }
             }
@@ -102,7 +118,10 @@ class OkHttpViewerHttpDeadlineTest {
                     elapsedMs < 10_000L,
                 )
             } finally {
-                serverJob.cancel()
+                val _ = trickleScheduler.shutdownNow()
+                val _ = runCatching { acceptedSocket.getAndSet(null)?.close() }
+                val _ = runCatching { listener.close() }
+                acceptThread.join(1_000L)
             }
         }
     }

@@ -62,6 +62,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
+    shoppingWishlistController.reset()
     roleplayController.resetSessionState()
 }
 

@@ -1565,7 +1565,10 @@ internal fun MacAquaTrafficLightOrbButton(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
+    val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     val rimColor = resolveMacAquaTrafficLightRimColor(
         outline = cs.outline,
         rimBackground = rimBackground,
@@ -1595,6 +1598,8 @@ internal fun MacAquaTrafficLightOrbButton(
                 shape = look.buttonShape,
                 interactionSource = interactionSource,
             )
+            .hoverable(interactionSource = interactionSource)
+            .themedPointerHoverIcon(enabled = true, icon = PointerIcon.Hand)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1615,6 +1620,14 @@ internal fun MacAquaTrafficLightOrbButton(
                     cornerRadius = 6.dp,
                 )
                 .themedBorder(width = 0.5.dp, color = rimColor, shape = look.statusDotShape)
+                .themedInteractiveStateOverlay(
+                    tokens = stateTokens,
+                    shape = look.statusDotShape,
+                    enabled = true,
+                    hovered = isHovered,
+                    pressed = isPressed,
+                    drawBorder = false,
+                )
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)
@@ -1643,6 +1656,7 @@ internal fun FloaterCaptionButton(
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
     val useSharpBevel = chrome.actionButtonUseBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL
@@ -1684,6 +1698,14 @@ internal fun FloaterCaptionButton(
                 shape = chrome.actionButtonShape,
                 interactionSource = interactionSource,
             )
+            .then(
+                if (enabled) {
+                    Modifier.hoverable(interactionSource = interactionSource, enabled = true)
+                } else {
+                    Modifier
+                },
+            )
+            .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1708,6 +1730,15 @@ internal fun FloaterCaptionButton(
             modifier = Modifier
                 .size(chrome.actionButtonSize)
                 .alpha(buttonAlpha)
+                .themedInteractiveStateOverlay(
+                    tokens = stateTokens,
+                    shape = chrome.actionButtonShape,
+                    enabled = enabled,
+                    hovered = isHovered,
+                    pressed = isPressed,
+                    borderWidth = look.controlBorderWidth,
+                    drawBorder = !useSharpBevel && !useRoundedBevel,
+                )
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)
