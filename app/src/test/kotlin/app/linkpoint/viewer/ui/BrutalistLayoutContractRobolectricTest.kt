@@ -129,12 +129,14 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
@@ -153,6 +155,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -3458,5 +3461,94 @@ class BrutalistLayoutContractRobolectricTest {
         val touchSlice = composeRule.onNodeWithTag("world_radial_slice_touch")
         val _ = touchSlice.assertIsDisplayed().requestFocus().assertIsFocused()
         assertEquals(RectangleShape, observedSliceFocusShape)
+    }
+
+    @Test
+    fun brutalistThemedSubtleContainerTintAndDirectCallersResolveOpaqueFills() {
+        val palette = Palettes.ALL.first()
+        val brutalistStandardTints = mutableMapOf<ContainerTone, Color>()
+        val brutalistHighContrastTints = mutableMapOf<ContainerTone, Color>()
+        val liquidGlassTints = mutableMapOf<ContainerTone, Color>()
+
+        var mode by mutableStateOf(0)
+        composeRule.setContent {
+            when (mode) {
+                0 -> LinkpointTheme(palette = palette, layout = brutalistPack, highContrast = false) {
+                    val cs = MaterialTheme.colorScheme
+                    for (tone in ContainerTone.entries) {
+                        brutalistStandardTints[tone] = cs.themedSubtleContainerTint(tone)
+                    }
+                }
+
+                1 -> LinkpointTheme(palette = palette, layout = brutalistPack, highContrast = true) {
+                    val cs = MaterialTheme.colorScheme
+                    for (tone in ContainerTone.entries) {
+                        brutalistHighContrastTints[tone] = cs.themedSubtleContainerTint(tone)
+                    }
+                }
+
+                else -> LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS, highContrast = false) {
+                    val cs = MaterialTheme.colorScheme
+                    for (tone in ContainerTone.entries) {
+                        liquidGlassTints[tone] = cs.themedSubtleContainerTint(tone)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        mode = 1
+        composeRule.waitForIdle()
+        mode = 2
+        composeRule.waitForIdle()
+
+        for (tone in ContainerTone.entries) {
+            assertEquals(
+                "Brutalist standard themedSubtleContainerTint($tone) must be opaque",
+                1.0f,
+                brutalistStandardTints.getValue(tone).alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "Brutalist high-contrast themedSubtleContainerTint($tone) must be opaque",
+                1.0f,
+                brutalistHighContrastTints.getValue(tone).alpha,
+                0.0001f,
+            )
+            assertTrue(
+                "Liquid Glass themedSubtleContainerTint($tone) must preserve translucency",
+                liquidGlassTints.getValue(tone).alpha < 1.0f,
+            )
+        }
+
+        // Direct callers: inline status banner and notification card surface styles are opaque in Brutalist.
+        val cs = buildLinkpointColorScheme(palette, brutalistPack)
+        val extra = buildLinkpointExtraColors(palette, brutalistPack, cs)
+        val look = LookResolver.resolve(brutalistPack, cs, extra)
+        for (tone in listOf(StatusBadgeTone.ERROR, StatusBadgeTone.PRIMARY)) {
+            val bannerStyle = resolveThemedInlineStatusBannerStyle(tone, look, cs, extra)
+            assertEquals(
+                "Brutalist ThemedInlineStatusBanner($tone) containerColor must be opaque",
+                1.0f,
+                bannerStyle.containerColor.alpha,
+                0.0001f,
+            )
+        }
+        for (severity in NotificationAlertSeverity.entries) {
+            val cardStyle = resolveNotificationCardSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = severity,
+                successColor = extra.ok,
+            )
+            assertEquals(
+                "Brutalist NotificationCardSurfaceStyle($severity) containerColor must be opaque",
+                1.0f,
+                cardStyle.containerColor.alpha,
+                0.0001f,
+            )
+        }
     }
 }

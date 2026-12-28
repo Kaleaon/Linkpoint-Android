@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -280,9 +281,14 @@ private fun BuildStudioLinksetOutlinerRow(
     onRequestDelink: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val rowBg = if (isSelected) {
-        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
+        cs.subtleContainerTint(
+            ContainerTone.PRIMARY,
+            highContrast = LocalHighContrastEnabled.current,
+            opaqueChrome = look.requiresOpaqueChrome(),
+        )
     } else {
         cs.surfaceContainerLow
     }

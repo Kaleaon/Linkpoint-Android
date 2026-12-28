@@ -872,7 +872,11 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
-        val tint = resolvedScheme.subtleContainerTint(tone, highContrast = highContrast)
+        val tint = resolvedScheme.subtleContainerTint(
+            tone,
+            highContrast = highContrast,
+            opaqueChrome = layout.requiresOpaqueChrome(),
+        )
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),
@@ -1393,7 +1397,11 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
-        val tint = resolvedScheme.subtleContainerTint(tone, highContrast = highContrast)
+        val tint = resolvedScheme.subtleContainerTint(
+            tone,
+            highContrast = highContrast,
+            opaqueChrome = layout.requiresOpaqueChrome(),
+        )
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),

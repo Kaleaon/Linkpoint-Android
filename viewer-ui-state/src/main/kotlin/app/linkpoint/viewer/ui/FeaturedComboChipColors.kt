@@ -18,9 +18,14 @@ fun resolveFeaturedComboChipColors(
     colorScheme: ColorScheme,
     selected: Boolean,
     highContrast: Boolean = false,
+    opaqueChrome: Boolean = false,
 ): FeaturedComboChipColors = FeaturedComboChipColors(
     containerColor = if (selected) {
-        colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+        colorScheme.subtleContainerTint(
+            ContainerTone.PRIMARY,
+            highContrast = highContrast,
+            opaqueChrome = opaqueChrome,
+        )
     } else {
         colorScheme.surfaceContainerLow
     },

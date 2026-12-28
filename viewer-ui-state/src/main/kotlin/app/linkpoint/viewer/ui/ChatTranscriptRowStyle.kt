@@ -16,6 +16,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 
@@ -46,14 +47,32 @@ fun resolveChatTranscriptRowVisuals(
     }
     val bubbleBg = when {
         isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleSurface
+
         isKeywordMatch -> resolvedAlertStyle.bubbleSurface
+
         pipBoyTokens != null && isOutgoing && isHistorical -> pipBoyTokens.outgoingHistoricalRowFill
+
         pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
+
         pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
+
         pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
-        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast)
+
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(
+            ContainerTone.PRIMARY,
+            alpha = 0.12f,
+            highContrast = look.highContrast,
+            opaqueChrome = look.requiresOpaqueChrome(),
+        )
+
         isHistorical -> colorScheme.surfaceContainerLow
-        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
+
+        isOutgoing -> colorScheme.subtleContainerTint(
+            ContainerTone.PRIMARY,
+            highContrast = look.highContrast,
+            opaqueChrome = look.requiresOpaqueChrome(),
+        )
+
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(

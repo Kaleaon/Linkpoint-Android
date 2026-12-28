@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 
 internal enum class ChromeSurfaceDecorationKind {
     FROSTED,
@@ -88,7 +89,8 @@ internal fun resolveChromeSurfaceContainerColor(
     highContrast: Boolean = false,
 ): Color {
     val baseTreatment = LookResolver.effectiveSurfaceTreatment(pack, highContrast = false)
-    val promoteOpaque = ((!glassEnabled || highContrast) && (baseTreatment == SurfaceTreatment.FROSTED || baseTreatment == SurfaceTreatment.AQUA_PORCELAIN)) ||
+    val promoteOpaque = pack.requiresOpaqueChrome() ||
+        ((!glassEnabled || highContrast) && (baseTreatment == SurfaceTreatment.FROSTED || baseTreatment == SurfaceTreatment.AQUA_PORCELAIN)) ||
         (highContrast && baseTreatment == SurfaceTreatment.GLOSS)
     return when {
         chromeSurfaceUsesShaderBackdrop(

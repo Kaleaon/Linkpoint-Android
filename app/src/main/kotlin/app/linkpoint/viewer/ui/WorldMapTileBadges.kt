@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -187,9 +188,19 @@ internal fun BoxScope.WorldMapTileBadges(
         )
         val statusAccent = if (isOnline) cs.primary else cs.error
         val statusFill = if (isOnline) {
-            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+            cs.subtleContainerTint(
+                ContainerTone.PRIMARY,
+                alpha = 0.18f,
+                highContrast = look.highContrast,
+                opaqueChrome = look.requiresOpaqueChrome(),
+            )
         } else {
-            cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.22f)
+            cs.subtleContainerTint(
+                ContainerTone.ERROR,
+                alpha = 0.22f,
+                highContrast = look.highContrast,
+                opaqueChrome = look.requiresOpaqueChrome(),
+            )
         }
         val statusPillBorder = resolveWorldMapTileStatusPillBorder(statusAccent = statusAccent, look = look)
 

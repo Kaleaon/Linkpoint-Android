@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
@@ -5933,8 +5935,8 @@ class LookTokenAndControlContractTest {
             assertEquals("brutalist tileSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.tileSurface)
             assertEquals("brutalist sectionSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.sectionSurface)
             assertEquals(
-                "brutalist panelSurface must remain surfaceContainer at 0.97 alpha for ${palette.key}",
-                brutalistCs.surfaceContainer.copy(alpha = 0.97f),
+                "brutalist panelSurface must be opaque surfaceContainer at 1.0 alpha for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
                 brutalistLook.panelSurface,
             )
             val expectedBrutalistDivider = ColorContrast.ensureMinContrast(
@@ -9122,6 +9124,176 @@ class LookTokenAndControlContractTest {
                     resolvedDark.controlTrackOn,
                     expectedTextFloor,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun brutalistOpaqueChromePolicyEnforcesFullOpacityAndWcagContrastAcrossAll64Palettes() {
+        // Shared policy helper identifies only Brutalist chrome/layout packs as opaque-chrome.
+        for (profile in ChromeProfile.entries) {
+            assertEquals(
+                "ChromeProfile.$profile requiresOpaqueChrome",
+                profile == ChromeProfile.BRUTALIST,
+                profile.requiresOpaqueChrome(),
+            )
+        }
+        for (pack in LayoutPacks.ALL) {
+            val expected = pack.navChrome == NavChrome.BRUTALIST
+            assertEquals("${pack.key} LayoutPack.requiresOpaqueChrome", expected, pack.requiresOpaqueChrome())
+            assertEquals("${pack.key} LookResolver.requiresOpaqueChrome", expected, LookResolver.requiresOpaqueChrome(pack))
+        }
+
+        // Non-Brutalist translucent parity sample.
+        val samplePalette = Palettes.ALL.first()
+        for (nonBrutalistPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+            val cs = buildLinkpointColorScheme(samplePalette, nonBrutalistPack)
+            val extra = buildLinkpointExtraColors(samplePalette, nonBrutalistPack, cs)
+            val look = LookResolver.resolve(nonBrutalistPack, cs, extra, highContrast = false)
+            assertTrue(
+                "${nonBrutalistPack.key} standard panelSurface must remain translucent (got ${look.panelSurface.alpha})",
+                look.panelSurface.alpha < 1.0f,
+            )
+        }
+
+        // Exhaustive 64-palette contract in both standard and high-contrast modes.
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.BRUTALIST, cs, extra, highContrast = highContrast)
+                val tag = "${palette.key} hc=$highContrast"
+                val textFloor = ColorContrast.textFloor(highContrast)
+
+                // 1. Panel, overlay, and HUD surface tokens resolve to 1.0f alpha.
+                assertEquals("$tag panelSurface.alpha", 1.0f, look.panelSurface.alpha, 0.0001f)
+                assertEquals("$tag viewportOverlaySurface.alpha", 1.0f, look.viewportOverlaySurface.alpha, 0.0001f)
+                assertEquals("$tag hudOverlaySurfaceAlpha", 1.0f, look.hudOverlaySurfaceAlpha, 0.0001f)
+                assertEquals("$tag hudBannerSurfaceAlpha", 1.0f, look.hudBannerSurfaceAlpha, 0.0001f)
+                assertEquals("$tag hudMacroStripSurfaceAlpha", 1.0f, look.hudMacroStripSurfaceAlpha, 0.0001f)
+
+                // 2. ChromeSurfaceDecorationPolicy promotes non-transparent fallback colors to 1.0f and keeps Transparent intact.
+                val promoted = resolveChromeSurfaceContainerColor(
+                    pack = LayoutPacks.BRUTALIST,
+                    fallbackContainerColor = cs.surfaceContainer.copy(alpha = 0.80f),
+                    highContrast = highContrast,
+                )
+                assertEquals("$tag resolveChromeSurfaceContainerColor promoted alpha", 1.0f, promoted.alpha, 0.0001f)
+                val transparentKept = resolveChromeSurfaceContainerColor(
+                    pack = LayoutPacks.BRUTALIST,
+                    fallbackContainerColor = Color.Transparent,
+                    highContrast = highContrast,
+                )
+                assertEquals("$tag resolveChromeSurfaceContainerColor preserves Transparent", Color.Transparent, transparentKept)
+
+                // 3. Floater chrome actionButtonAlpha is 1.0f across active/inactive and shaded/unshaded states.
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(false, true)) {
+                        val floater = LookResolver.resolveFloaterChrome(
+                            layout = LayoutPacks.BRUTALIST,
+                            colorScheme = cs,
+                            isActive = isActive,
+                            isShaded = isShaded,
+                            highContrast = highContrast,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals(
+                            "$tag floater(active=$isActive, shaded=$isShaded) actionButtonAlpha",
+                            1.0f,
+                            floater.actionButtonAlpha,
+                            0.0001f,
+                        )
+                    }
+                }
+
+                // 4. subtleContainerTint(..., opaqueChrome = true) returns alpha == 1.0f and passes WCAG floors.
+                for (tone in ContainerTone.entries) {
+                    val opaqueTint = cs.subtleContainerTint(
+                        tone = tone,
+                        highContrast = highContrast,
+                        opaqueChrome = true,
+                    )
+                    assertEquals("$tag subtleContainerTint($tone, opaqueChrome=true) alpha", 1.0f, opaqueTint.alpha, 0.0001f)
+                    val foregrounds = when (tone) {
+                        ContainerTone.PRIMARY -> listOf(cs.onSurface, cs.onSurfaceVariant, cs.primary)
+                        ContainerTone.SECONDARY -> listOf(cs.onSurface, cs.onSurfaceVariant, cs.primary, cs.secondary)
+                        ContainerTone.TERTIARY -> listOf(cs.onSurface, cs.onSurfaceVariant, cs.primary, cs.tertiary)
+                        ContainerTone.ERROR -> listOf(cs.onSurface, cs.onSurfaceVariant, cs.primary, cs.error)
+                    }
+                    for (fg in foregrounds) {
+                        assertMinContrast("$tag subtleContainerTint($tone, opaqueChrome=true)", fg, opaqueTint, textFloor)
+                    }
+
+                    val defaultTint = cs.subtleContainerTint(tone = tone, highContrast = highContrast)
+                    assertTrue(
+                        "$tag subtleContainerTint($tone, default) must remain <= MAX_SUBTLE_CONTAINER_TINT_ALPHA",
+                        defaultTint.alpha <= MAX_SUBTLE_CONTAINER_TINT_ALPHA + 0.0001f,
+                    )
+                }
+                val zeroAlphaOpaque = cs.subtleContainerTint(
+                    tone = ContainerTone.PRIMARY,
+                    alpha = 0f,
+                    highContrast = highContrast,
+                    opaqueChrome = true,
+                )
+                assertEquals("$tag subtleContainerTint(alpha=0, opaqueChrome=true) alpha", 1.0f, zeroAlphaOpaque.alpha, 0.0001f)
+
+                // 5. Teleport milestone colors: reached is opaque 1.0f, unreached remains Color.Transparent.
+                for (isFailed in listOf(false, true)) {
+                    val reached = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                        reached = true,
+                        isFailed = isFailed,
+                        surface = cs.surface,
+                        surfaceVariant = cs.surfaceVariant,
+                        onSurface = cs.onSurface,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        primary = cs.primary,
+                        error = cs.error,
+                        outlineVariant = cs.outlineVariant,
+                        opaqueChrome = true,
+                    )
+                    assertEquals("$tag milestone(reached=true, failed=$isFailed) itemBackground.alpha", 1.0f, reached.itemBackground.alpha, 0.0001f)
+
+                    val unreached = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                        reached = false,
+                        isFailed = isFailed,
+                        surface = cs.surface,
+                        surfaceVariant = cs.surfaceVariant,
+                        onSurface = cs.onSurface,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        primary = cs.primary,
+                        error = cs.error,
+                        outlineVariant = cs.outlineVariant,
+                        opaqueChrome = true,
+                    )
+                    assertEquals("$tag milestone(reached=false, failed=$isFailed) preserves Transparent", Color.Transparent, unreached.itemBackground)
+                }
+
+                // 6. Master audio mute colors: muted/unmuted × floating/non-floating all return alpha == 1.0f.
+                for (muted in listOf(false, true)) {
+                    for (tonalFloating in listOf(false, true)) {
+                        val muteColors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                            muted = muted,
+                            surface = cs.surface,
+                            surfaceContainer = cs.surfaceContainerHigh,
+                            primary = cs.primary,
+                            primaryContainer = cs.primaryContainer,
+                            onPrimaryContainer = cs.onPrimaryContainer,
+                            onSurfaceVariant = cs.onSurfaceVariant,
+                            error = cs.error,
+                            outlineVariant = cs.outlineVariant,
+                            tonalFloating = tonalFloating,
+                            overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+                            opaqueChrome = true,
+                        )
+                        assertEquals(
+                            "$tag masterAudioMute(muted=$muted, floating=$tonalFloating) containerColor.alpha",
+                            1.0f,
+                            muteColors.containerColor.alpha,
+                            0.0001f,
+                        )
+                    }
+                }
             }
         }
     }

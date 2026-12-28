@@ -82,6 +82,9 @@ object LookResolver {
     /** Resolves semantic chrome profile descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun chromeProfileFor(layout: LayoutPack): ChromeProfile = resolveChromeProfile(layout)
 
+    /** Returns `true` when [layout] mandates flat, fully opaque chrome surfaces and foregrounds. */
+    fun requiresOpaqueChrome(layout: LayoutPack): Boolean = layout.requiresOpaqueChrome()
+
     /** Resolves semantic retro bevel tokens from [LayoutPack.navChrome]. */
     fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = resolveRetroControlBevel(layout)
 
@@ -1257,10 +1260,11 @@ object LookResolver {
 
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(if (highContrast) 2.dp else 1.dp)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+        val requiresOpaqueChrome = chromeProfile.requiresOpaqueChrome()
         val usesWireframeHud = usesWireframeHudChrome(layout)
         val hudChipActiveBorderWidth = hudChipActiveBorderWidthFor(layout, controlBorderWidth)
         val hudChipInactiveAlpha = when {
-            isBrutalist || highContrast -> 1.0f
+            requiresOpaqueChrome || highContrast -> 1.0f
             look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
             else -> 0.88f
         }
@@ -1272,16 +1276,16 @@ object LookResolver {
         }
         val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud || highContrast) controlBorderWidth else 1.5.dp
-        val hudOverlaySurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudBannerSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+        val hudOverlaySurfaceAlpha = if (requiresOpaqueChrome || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+        val hudBannerSurfaceAlpha = if (requiresOpaqueChrome || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+        val hudMacroStripSurfaceAlpha = if (requiresOpaqueChrome || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBorderSurfaces = listOf(
             cardContrastSurface,
             panelSurface,
             colorScheme.surfaceContainer,
             colorScheme.background,
         )
-        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
+        val hudBannerBorderAlpha = if (requiresOpaqueChrome || isCyberpunkOrWireframeHud || highContrast) {
             1.0f
         } else {
             ColorContrast.resolveInteractiveBorderColor(
@@ -1290,7 +1294,7 @@ object LookResolver {
                 minRatio = chromeFloor,
             ).alpha
         }
-        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
+        val hudOverlayBorderAlpha = if (requiresOpaqueChrome || isCyberpunkOrWireframeHud || highContrast) {
             1.0f
         } else {
             ColorContrast.resolveInteractiveBorderColor(

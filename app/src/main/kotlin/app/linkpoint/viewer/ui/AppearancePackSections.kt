@@ -123,7 +123,12 @@ internal fun FeaturedDesignCombosStrip(
                     activeLayout = layout,
                     comboLayout = comboLayout,
                 )
-                val chipColors = resolveFeaturedComboChipColors(cs, isSelected, highContrast = LocalHighContrastEnabled.current)
+                val chipColors = resolveFeaturedComboChipColors(
+                    cs,
+                    isSelected,
+                    highContrast = LocalHighContrastEnabled.current,
+                    opaqueChrome = LocalLinkpointLook.current.requiresOpaqueChrome(),
+                )
                 val comboSwatches = if (comboPalette.isDynamicPalette()) {
                     listOf(materialYouSwatches[0], materialYouSwatches[2], materialYouSwatches[3])
                 } else {

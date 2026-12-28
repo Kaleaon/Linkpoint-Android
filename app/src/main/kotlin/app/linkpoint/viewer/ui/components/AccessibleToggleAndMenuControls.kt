@@ -70,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 
 /**
  * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute world audio"`,
@@ -102,6 +103,7 @@ fun MasterAudioMuteButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
         overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+        opaqueChrome = look.requiresOpaqueChrome(),
     )
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()

@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 
 @Immutable
@@ -41,9 +42,14 @@ internal fun resolveThemedInlineStatusBannerColors(
     cs: ColorScheme,
     lp: LinkpointColors,
     highContrast: Boolean = false,
+    opaqueChrome: Boolean = false,
 ): ThemedInlineStatusBannerColors = when (tone) {
     StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+        containerColor = cs.subtleContainerTint(
+            ContainerTone.ERROR,
+            highContrast = highContrast,
+            opaqueChrome = opaqueChrome,
+        ),
         borderColor = cs.error,
         contentColor = cs.error,
     )
@@ -61,7 +67,11 @@ internal fun resolveThemedInlineStatusBannerColors(
     )
 
     StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+        containerColor = cs.subtleContainerTint(
+            ContainerTone.PRIMARY,
+            highContrast = highContrast,
+            opaqueChrome = opaqueChrome,
+        ),
         borderColor = cs.primary,
         contentColor = cs.primary,
     )
@@ -94,6 +104,7 @@ internal fun resolveThemedInlineStatusBannerStyle(
         cs = colorScheme,
         lp = linkpointColors,
         highContrast = look.highContrast,
+        opaqueChrome = look.requiresOpaqueChrome(),
     )
     val iconTint = when (tone) {
         StatusBadgeTone.WARNING -> linkpointColors.warn

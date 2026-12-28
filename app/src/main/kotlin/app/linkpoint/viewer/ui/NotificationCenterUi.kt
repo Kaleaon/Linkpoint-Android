@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -356,7 +357,11 @@ fun ScriptCautionModal(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast),
+                containerColor = cs.subtleContainerTint(
+                    ContainerTone.ERROR,
+                    highContrast = look.highContrast,
+                    opaqueChrome = look.requiresOpaqueChrome(),
+                ),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -686,7 +691,12 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
+                containerColor = cs.subtleContainerTint(
+                    ContainerTone.PRIMARY,
+                    alpha = 0.18f,
+                    highContrast = LocalLinkpointLook.current.highContrast,
+                    opaqueChrome = LocalLinkpointLook.current.requiresOpaqueChrome(),
+                ),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1222,7 +1232,12 @@ internal fun NotificationHubSummaryBanner(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
+                            containerColor = cs.subtleContainerTint(
+                                ContainerTone.PRIMARY,
+                                alpha = 0.18f,
+                                highContrast = LocalLinkpointLook.current.highContrast,
+                                opaqueChrome = LocalLinkpointLook.current.requiresOpaqueChrome(),
+                            ),
                             contentColor = cs.primary,
                         ),
                         border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary else cs.outlineVariant),

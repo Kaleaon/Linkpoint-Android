@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -597,6 +598,7 @@ fun TeleportModalSheetContent(
                                 primary = cs.primary,
                                 error = errColor,
                                 outlineVariant = cs.outlineVariant,
+                                opaqueChrome = LocalLinkpointLook.current.requiresOpaqueChrome(),
                             )
                             Row(
                                 modifier = Modifier

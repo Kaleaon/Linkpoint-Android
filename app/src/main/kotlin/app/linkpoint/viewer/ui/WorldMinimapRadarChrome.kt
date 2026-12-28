@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -181,6 +182,7 @@ internal fun resolveMinimapRadarChromeTokens(
             tone = ContainerTone.PRIMARY,
             alpha = 0.10f,
             highContrast = highContrast,
+            opaqueChrome = navChrome.requiresOpaqueChrome(),
         ),
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,

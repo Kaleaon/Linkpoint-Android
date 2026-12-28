@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
@@ -895,6 +896,7 @@ private fun ParcelAudioMuteToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
         muted = muted,
         surface = cs.surface,
@@ -906,6 +908,7 @@ private fun ParcelAudioMuteToggleButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
+        opaqueChrome = look.requiresOpaqueChrome(),
     )
     ParcelAudioToggleButton(
         checked = muted,

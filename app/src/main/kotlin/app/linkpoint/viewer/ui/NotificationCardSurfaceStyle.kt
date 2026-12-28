@@ -9,6 +9,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 
@@ -74,13 +75,22 @@ internal fun resolveNotificationCardSurfaceStyle(
             accentBarColor = ruleAccent,
         )
     }
+    val opaqueChrome = look.requiresOpaqueChrome()
     val cardBg = when {
         (isCautionCard || alertSeverity == NotificationAlertSeverity.CRITICAL) && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast)
+            colorScheme.subtleContainerTint(
+                ContainerTone.ERROR,
+                highContrast = look.highContrast,
+                opaqueChrome = opaqueChrome,
+            )
         }
 
         alertSeverity == NotificationAlertSeverity.WARNING && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.TERTIARY, highContrast = look.highContrast)
+            colorScheme.subtleContainerTint(
+                ContainerTone.TERTIARY,
+                highContrast = look.highContrast,
+                opaqueChrome = opaqueChrome,
+            )
         }
 
         alertSeverity == NotificationAlertSeverity.SUCCESS && isActive -> {
@@ -88,7 +98,11 @@ internal fun resolveNotificationCardSurfaceStyle(
         }
 
         alertSeverity == NotificationAlertSeverity.INFO && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
+            colorScheme.subtleContainerTint(
+                ContainerTone.PRIMARY,
+                highContrast = look.highContrast,
+                opaqueChrome = opaqueChrome,
+            )
         }
 
         !isActive -> colorScheme.surfaceContainerLow

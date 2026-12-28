@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.requiresOpaqueChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -382,7 +383,12 @@ internal fun ContactSheetGridSelectorRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = CircleShape,
                 containerColor = if (isSelected) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    val look = LocalLinkpointLook.current
+                    cs.subtleContainerTint(
+                        ContainerTone.PRIMARY,
+                        highContrast = look.highContrast,
+                        opaqueChrome = look.requiresOpaqueChrome(),
+                    )
                 } else {
                     cs.surfaceContainerHigh
                 },
