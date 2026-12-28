@@ -5739,6 +5739,241 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun planAssetUploadsAndQuoteExcludeOrphanedPbrMaterialTextures() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val orphanBundledTexId = UUID.fromString("cccccccc-0001-4000-8000-000000000001")
+        val orphanLocalTexId = registerTestLocalTexture(session.localTextures, "OrphanLocal", pngBytes)
+        val orphanSpecularTexId = UUID.fromString("cccccccc-0002-4000-8000-000000000002")
+        val orphanMatId = UUID.fromString("cccccccc-0003-4000-8000-000000000003")
+
+        val orphanMat = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to orphanBundledTexId,
+                TextureSlot.NORMAL to orphanLocalTexId,
+            ),
+            specularTextureId = orphanSpecularTexId,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-orphan-pbr", projectName = "Orphan PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PlainPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            pbrMaterials = linkedMapOf(orphanMatId to orphanMat),
+            assets = linkedMapOf(
+                orphanBundledTexId to PfsBundledAsset(orphanBundledTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                orphanSpecularTexId to PfsBundledAsset(orphanSpecularTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertTrue("Orphaned PBR textures should not be queued", plan.textureIds.isEmpty())
+        assertTrue("Orphaned PBR materials should not be queued", plan.materialIds.isEmpty())
+        assertTrue("Orphaned PBR materials should not be resolved", plan.resolvedPbrMaterials.isEmpty())
+        assertTrue(project.referencedUploadableTextureIds().isEmpty())
+        assertTrue(project.referencedUploadableMaterialIds().isEmpty())
+        assertEquals("Project pbrMaterials must not be mutated", setOf(orphanMatId), project.pbrMaterials.keys)
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertTrue(quote.quotesByLocalId.isEmpty())
+        assertTrue(quote.materialQuotesByLocalId.isEmpty())
+        assertEquals(0, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.uploadedTexturesCount)
+        assertEquals(0, completed.uploadedMaterialsCount)
+        assertEquals(setOf(orphanMatId), project.pbrMaterials.keys)
+    }
+
+    @Test
+    fun planAssetUploadsKeepsSharedTexturesWhileExcludingOrphanOnlyPbrTextures() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(session)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val sharedFaceTexId = UUID.fromString("dddddddd-0001-4000-8000-000000000001")
+        val sharedSpotlightTexId = UUID.fromString("dddddddd-0002-4000-8000-000000000002")
+        val sharedLegacyTexId = UUID.fromString("dddddddd-0003-4000-8000-000000000003")
+        val sharedLivePbrTexId = UUID.fromString("dddddddd-0004-4000-8000-000000000004")
+        val orphanOnlyTexId = UUID.fromString("dddddddd-0005-4000-8000-000000000005")
+        val liveMatId = UUID.fromString("dddddddd-0006-4000-8000-000000000006")
+        val orphanMatId = UUID.fromString("dddddddd-0007-4000-8000-000000000007")
+
+        val liveMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to sharedLivePbrTexId),
+        )
+        val orphanMat = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to sharedFaceTexId,
+                TextureSlot.NORMAL to sharedSpotlightTexId,
+                TextureSlot.EMISSIVE to orphanOnlyTexId,
+            ),
+            specularTextureId = sharedLegacyTexId,
+            transmissionTextureId = sharedLivePbrTexId,
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-shared-pbr", projectName = "Shared PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "SharedPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(sharedFaceTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                    lightImage = LightImageParams(texture = sharedSpotlightTexId, fov = 1f, focus = 0f, ambiance = 0f),
+                    materialIds = listOf(liveMatId),
+                    faceLegacyMaterials = linkedMapOf(
+                        0 to LegacyMaterial(normMap = sharedLegacyTexId),
+                    ),
+                ),
+            ),
+            pbrMaterials = linkedMapOf(
+                orphanMatId to orphanMat,
+                liveMatId to liveMat,
+            ),
+            assets = linkedMapOf(
+                sharedFaceTexId to PfsBundledAsset(sharedFaceTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                sharedSpotlightTexId to PfsBundledAsset(sharedSpotlightTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                sharedLegacyTexId to PfsBundledAsset(sharedLegacyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                sharedLivePbrTexId to PfsBundledAsset(sharedLivePbrTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                orphanOnlyTexId to PfsBundledAsset(orphanOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val fullPlan = project.planAssetUploads(includePbrMaterials = true, includeLegacyMaterials = true)
+        assertEquals(
+            listOf(sharedFaceTexId, sharedSpotlightTexId, sharedLegacyTexId, sharedLivePbrTexId),
+            fullPlan.textureIds,
+        )
+        assertEquals(listOf(liveMatId), fullPlan.materialIds)
+        assertEquals(listOf(liveMatId), fullPlan.resolvedPbrMaterials.keys.toList())
+        assertEquals(
+            listOf(sharedFaceTexId, sharedSpotlightTexId, sharedLegacyTexId, sharedLivePbrTexId),
+            project.referencedUploadableTextureIds(includeLegacyMaterials = true, includePbrMaterials = true),
+        )
+
+        val noPbrPlan = project.planAssetUploads(includePbrMaterials = false, includeLegacyMaterials = true)
+        assertEquals(
+            listOf(sharedFaceTexId, sharedSpotlightTexId, sharedLegacyTexId),
+            noPbrPlan.textureIds,
+        )
+        assertTrue(noPbrPlan.materialIds.isEmpty())
+        assertTrue(noPbrPlan.resolvedPbrMaterials.isEmpty())
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(
+            setOf(sharedFaceTexId, sharedSpotlightTexId, sharedLegacyTexId, sharedLivePbrTexId),
+            quote.quotesByLocalId.keys,
+        )
+        assertEquals(setOf(liveMatId), quote.materialQuotesByLocalId.keys)
+        assertEquals(50, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(4, completed.uploadedTexturesCount)
+        assertEquals(1, completed.uploadedMaterialsCount)
+    }
+
+    @Test
+    fun planAssetUploadsResolvesReferencedAssetOnlyAndPrefersProjectPbrMaterialInOrder() {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val assetOnlyTexId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val assetOnlySpecularColorTexId = UUID.fromString("eeeeeeee-0002-4000-8000-000000000002")
+        val pbrPreferredTexId = UUID.fromString("eeeeeeee-0003-4000-8000-000000000003")
+        val shadowedAssetTexId = UUID.fromString("eeeeeeee-0004-4000-8000-000000000004")
+        val unreferencedAssetMatTexId = UUID.fromString("eeeeeeee-0005-4000-8000-000000000005")
+        val assetOnlyMatId = UUID.fromString("eeeeeeee-0006-4000-8000-000000000006")
+        val dualMatId = UUID.fromString("eeeeeeee-0007-4000-8000-000000000007")
+        val unreferencedAssetMatId = UUID.fromString("eeeeeeee-0008-4000-8000-000000000008")
+
+        val assetOnlyMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to assetOnlyTexId),
+            specularColorTextureId = assetOnlySpecularColorTexId,
+        )
+        val pbrPreferredMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to pbrPreferredTexId),
+        )
+        val shadowedAssetMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to shadowedAssetTexId),
+        )
+        val unreferencedAssetMat = GltfMaterial(
+            textures = mapOf(TextureSlot.BASE_COLOR to unreferencedAssetMatTexId),
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-asset-only-pbr", projectName = "Asset-Only PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "FirstPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(assetOnlyMatId, Llsd.NIL_UUID, dualMatId, assetOnlyMatId),
+                ),
+            ),
+            pbrMaterials = linkedMapOf(dualMatId to pbrPreferredMat),
+            assets = linkedMapOf(
+                assetOnlyTexId to PfsBundledAsset(assetOnlyTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlySpecularColorTexId to PfsBundledAsset(assetOnlySpecularColorTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                pbrPreferredTexId to PfsBundledAsset(pbrPreferredTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                shadowedAssetTexId to PfsBundledAsset(shadowedAssetTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                unreferencedAssetMatTexId to PfsBundledAsset(unreferencedAssetMatTexId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                assetOnlyMatId to PfsBundledAsset(
+                    id = assetOnlyMatId,
+                    extension = "gltf",
+                    bytes = assetOnlyMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                dualMatId to PfsBundledAsset(
+                    id = dualMatId,
+                    extension = "gltf",
+                    bytes = shadowedAssetMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                unreferencedAssetMatId to PfsBundledAsset(
+                    id = unreferencedAssetMatId,
+                    extension = "gltf",
+                    bytes = unreferencedAssetMat.toGltfJson().toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val plan = project.planAssetUploads()
+        assertEquals(listOf(assetOnlyMatId, dualMatId), plan.materialIds)
+        assertEquals(listOf(assetOnlyMatId, dualMatId), plan.resolvedPbrMaterials.keys.toList())
+        assertEquals(pbrPreferredMat, plan.resolvedPbrMaterials[dualMatId])
+        assertEquals(
+            listOf(assetOnlyTexId, assetOnlySpecularColorTexId, pbrPreferredTexId),
+            plan.textureIds,
+        )
+    }
+
+    @Test
     fun missingModifyMaterialParamsExcludesPbrQuotesAndUploadsWhileKeepingSharedTextures() = runTest {
         val session = FakeStudioPlanRezSession()
         session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS
