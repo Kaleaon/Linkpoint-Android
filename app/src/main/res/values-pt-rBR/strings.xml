@@ -2793,6 +2793,7 @@
     <string name="service_action_skip_readout">Pular leitura</string>
     <string name="service_action_unmute_readout">Ativar leitura</string>
     <string name="service_channel">Ligação</string>
+    <string name="service_live_updates_channel">Atualizações ao vivo</string>
     <string name="service_title">Linkpoint está conectado.</string>
     <string name="settings_backup_auto_backup_summary">Incluir preferências não secretas do viewer no Backup Automático criptografado do Android e na Transferência de Dispositivo. Desative para manter as configurações locais mantendo a exportação manual.</string>
     <string name="settings_backup_auto_backup_title">Backup automático de configurações do Android</string>

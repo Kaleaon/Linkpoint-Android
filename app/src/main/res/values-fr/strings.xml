@@ -2793,6 +2793,7 @@
     <string name="service_action_skip_readout">Ignorer la lecture</string>
     <string name="service_action_unmute_readout">Rétablir la lecture</string>
     <string name="service_channel">Connexion</string>
+    <string name="service_live_updates_channel">Mises à jour en direct</string>
     <string name="service_title">Linkpoint est connecté</string>
     <string name="settings_backup_auto_backup_summary">Inclure les préférences non secrètes du viewer dans la sauvegarde automatique chiffrée Android et le transfert d\'appareil. Désactivez pour garder les réglages locaux tout en conservant l\'export manuel.</string>
     <string name="settings_backup_auto_backup_title">Sauvegarde automatique Android des paramètres</string>

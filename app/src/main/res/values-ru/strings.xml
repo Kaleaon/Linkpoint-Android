@@ -2908,6 +2908,7 @@
     <string name="service_action_skip_readout">Пропустить чтение</string>
     <string name="service_action_unmute_readout">Включить чтение</string>
     <string name="service_channel">Соединение</string>
+    <string name="service_live_updates_channel">Обновления в реальном времени</string>
     <string name="service_title">Linkpoint подключён</string>
     <string name="settings_backup_auto_backup_summary">Включать несекретные настройки вьювера в зашифрованное авторезервирование Android и перенос на другое устройство. Отключите, чтобы хранить настройки локально, сохраняя ручной экспорт.</string>
     <string name="settings_backup_auto_backup_title">Автоматическое резервирование настроек Android</string>

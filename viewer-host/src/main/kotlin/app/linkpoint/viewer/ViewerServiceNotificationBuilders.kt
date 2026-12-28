@@ -51,6 +51,17 @@ internal fun ensureNotificationChannelImpl(context: Context) {
     )
     nm.createNotificationChannel(
         NotificationChannel(
+            ViewerService.LIVE_UPDATES_CHANNEL,
+            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_LIVE_UPDATES_CHANNEL)),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        },
+    )
+    nm.createNotificationChannel(
+        NotificationChannel(
             ViewerService.MEDIA_CHANNEL,
             localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL)),
             NotificationManager.IMPORTANCE_LOW,
@@ -243,7 +254,12 @@ internal fun createSessionNotificationImpl(
             performanceDeckStatusText = liveSetStatusText,
         )
         val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
-        val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
+        val voiceChannelId = if (liveUpdateSpec.requestPromotedOngoing) {
+            ViewerService.LIVE_UPDATES_CHANNEL
+        } else {
+            VoiceCallNotifications.CHANNEL_ACTIVE_CALL
+        }
+        val builder = NotificationCompat.Builder(localized, voiceChannelId)
             .setContentTitle(state.contentTitle)
             .setContentText(state.contentText)
             .setSmallIcon(android.R.drawable.stat_sys_headset)
@@ -369,7 +385,12 @@ internal fun createSessionNotificationImpl(
             if (companionStatusText != null) "$withDeck • $companionStatusText" else withDeck
         }
     }
-    val builder = NotificationCompat.Builder(localized, ViewerService.CHANNEL)
+    val sessionChannelId = if (liveUpdateSpec.requestPromotedOngoing) {
+        ViewerService.LIVE_UPDATES_CHANNEL
+    } else {
+        ViewerService.CHANNEL
+    }
+    val builder = NotificationCompat.Builder(localized, sessionChannelId)
         .setContentTitle(info.formatTitle(connStrings))
         .setContentText(contentText)
         .setSmallIcon(android.R.drawable.stat_notify_sync)

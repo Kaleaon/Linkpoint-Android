@@ -456,6 +456,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO -> R.string.service_action_unmute_audio
         ViewerHostStringKey.SERVICE_ACTION_UNMUTE_READOUT -> R.string.service_action_unmute_readout
         ViewerHostStringKey.SERVICE_CHANNEL -> R.string.service_channel
+        ViewerHostStringKey.SERVICE_LIVE_UPDATES_CHANNEL -> R.string.service_live_updates_channel
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_EVENT -> R.string.service_live_update_chip_event
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_MINS -> R.string.service_live_update_chip_region_restart_mins
         ViewerHostStringKey.SERVICE_LIVE_UPDATE_CHIP_REGION_RESTART_SOON -> R.string.service_live_update_chip_region_restart_soon
