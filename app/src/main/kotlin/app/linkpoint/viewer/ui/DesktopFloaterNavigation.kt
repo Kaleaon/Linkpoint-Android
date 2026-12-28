@@ -31,6 +31,8 @@ internal fun navigateForDesktopFloater(
 
         "profile" -> host.openOwnProfile()
 
+        "voice" -> host.openVoiceCallUi()
+
         "teleport" -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
         }

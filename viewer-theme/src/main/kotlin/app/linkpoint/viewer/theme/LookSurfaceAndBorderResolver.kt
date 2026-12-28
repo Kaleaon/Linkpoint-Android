@@ -45,6 +45,36 @@ data class ResolvedSurfaceAndBorderTokens(
     val cardTonalElevation: Dp,
 )
 
+/** Canonical 8dp two-corner asymmetric chamfer cut size for [LayoutPacks.CYBERPUNK]. */
+val CYBERPUNK_CHAMFER_CUT_SIZE: Dp = 8.dp
+
+/**
+ * Builds the canonical two-corner asymmetric chamfer shape for [LayoutPacks.CYBERPUNK]
+ * (`topEnd` and `bottomStart` cut at [cutSize], `topStart` and `bottomEnd` sharp `0.dp`).
+ * Uses Compose logical corners so RTL locales mirror automatically.
+ */
+fun cyberpunkChamferShape(cutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE): CutCornerShape = CutCornerShape(
+    topStart = 0.dp,
+    topEnd = cutSize,
+    bottomEnd = 0.dp,
+    bottomStart = cutSize,
+)
+
+/**
+ * Resolves chamfer shape for [CardStyle.CHAMFER] packs: two-corner asymmetric [cyberpunkChamferShape]
+ * for [LayoutPacks.CYBERPUNK] and symmetric four-corner [CutCornerShape] for sibling chamfer packs
+ * such as [LayoutPacks.STARGATE].
+ */
+fun resolveChamferShape(
+    layout: LayoutPack,
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
+    symmetricCutSize: Dp = cyberpunkCutSize,
+): CutCornerShape = if (layout.key == LayoutPacks.CYBERPUNK.key) {
+    cyberpunkChamferShape(cyberpunkCutSize)
+} else {
+    CutCornerShape(symmetricCutSize)
+}
+
 fun applyPaletteOverlayIfEnabled(
     baseTint: Color,
     paletteOverlayEnabled: Boolean,
@@ -79,7 +109,11 @@ fun resolveSurfaceAndBorderTokens(
     val tileShape = when (look.card) {
         CardStyle.FLAT -> RectangleShape
 
-        CardStyle.CHAMFER -> CutCornerShape(5.dp)
+        CardStyle.CHAMFER -> resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
+            symmetricCutSize = 5.dp,
+        )
 
         CardStyle.CAP -> RoundedCornerShape(layout.cornerMedium)
 
@@ -97,7 +131,11 @@ fun resolveSurfaceAndBorderTokens(
     val feedShape = when (look.card) {
         CardStyle.FLAT -> RectangleShape
 
-        CardStyle.CHAMFER -> CutCornerShape(6.dp)
+        CardStyle.CHAMFER -> resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
+            symmetricCutSize = 6.dp,
+        )
 
         CardStyle.CAP -> lcarsTokens.feedCardShape
 
@@ -344,7 +382,7 @@ fun resolveSurfaceAndBorderTokens(
     val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-    val cardShadowElevation = resolveCardShadowElevation(layout)
+    val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
     val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
@@ -807,7 +845,11 @@ fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
         bottomEnd = layout.cornerMedium,
     )
 
-    CardStyle.CHAMFER -> CutCornerShape(layout.cornerMedium.coerceAtLeast(6.dp))
+    CardStyle.CHAMFER -> resolveChamferShape(
+        layout = layout,
+        cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
+        symmetricCutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+    )
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -826,7 +868,11 @@ fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
 
-    CardStyle.CHAMFER -> CutCornerShape(8.dp)
+    CardStyle.CHAMFER -> resolveChamferShape(
+        layout = layout,
+        cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
+        symmetricCutSize = 8.dp,
+    )
 
     CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
@@ -1096,13 +1142,16 @@ fun resolveHeaderColors(
 }
 
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
-fun resolveCardShadowElevation(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
+fun resolveCardShadowElevation(
+    layout: LayoutPack,
+    highContrast: Boolean = false,
+): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
     0.dp
 } else {
     when (layout.look.card) {
         CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
         CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
-        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) 0.dp else 2.dp
+        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp
