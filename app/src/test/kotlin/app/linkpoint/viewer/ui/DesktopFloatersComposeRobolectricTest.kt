@@ -33,11 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-<<<<<<< HEAD
 import androidx.compose.ui.test.MouseButton
-=======
 import androidx.compose.ui.test.ExperimentalTestApi
->>>>>>> origin/main
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -2085,7 +2082,6 @@ class DesktopFloatersComposeRobolectricTest {
         }
     }
 
-<<<<<<< HEAD
     @Test
     fun titlebarIgnoresSecondaryAndTertiaryMouseButtonsWhilePrimaryAndTouchWork() {
         closeAllCanonicalFloaters()
@@ -2338,7 +2334,8 @@ class DesktopFloatersComposeRobolectricTest {
 
         assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
         assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
-=======
+    }
+
     private fun captureNodeBitmap(
         rootView: View,
         tag: String,
@@ -2384,7 +2381,6 @@ class DesktopFloatersComposeRobolectricTest {
         return 0.2126 * AndroidColor.red(pixel) +
             0.7152 * AndroidColor.green(pixel) +
             0.0722 * AndroidColor.blue(pixel)
->>>>>>> origin/main
     }
 
     private fun pointerHoverIconsForTag(tag: String): List<PointerIcon> = composeRule.onNodeWithTag(tag)
