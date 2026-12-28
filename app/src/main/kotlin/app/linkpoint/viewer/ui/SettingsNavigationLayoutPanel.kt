@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -78,8 +80,9 @@ internal fun SettingsNavigationLayoutPanel(
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_nav_layout_panel_title),
-        subtitle = stringResource(
-            R.string.settings_nav_layout_panel_subtitle,
+        subtitle = pluralStringResource(
+            R.plurals.settings_nav_layout_panel_subtitle,
+            visibleCount,
             visibleCount,
             totalCount,
             presetLabel,
@@ -444,10 +447,11 @@ private fun NavigationLayoutDestinationRow(
                 }
             }
 
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = density.compactSpacing,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing, Alignment.End),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onMoveUp,

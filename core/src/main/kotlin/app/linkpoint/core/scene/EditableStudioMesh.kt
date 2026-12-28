@@ -44,8 +44,10 @@ class EditableStudioMesh private constructor(
         require(selected.all { it in positions.indices }) { "Invalid editable mesh vertex ID" }
         if (selected.isEmpty() || delta == Vec3.ZERO) return this
         val updated = positions.mapIndexed { index, position ->
-            if (index in selected) (position + delta).also {
-                require(it.isFinite()) { "Mesh vertex position must be finite" }
+            if (index in selected) {
+                (position + delta).also {
+                    require(it.isFinite()) { "Mesh vertex position must be finite" }
+                }
             } else {
                 position
             }
@@ -55,18 +57,24 @@ class EditableStudioMesh private constructor(
 
     fun translateEdges(edgeIds: Collection<Int>, delta: Vec3): EditableStudioMesh {
         require(edgeIds.all { it in edgeList.indices }) { "Invalid editable mesh edge ID" }
-        return translateVertices(edgeIds.flatMap { id ->
-            val edge = edgeList[id]
-            listOf(edge.first, edge.second)
-        }, delta)
+        return translateVertices(
+            edgeIds.flatMap { id ->
+                val edge = edgeList[id]
+                listOf(edge.first, edge.second)
+            },
+            delta,
+        )
     }
 
     fun translateTriangles(triangleIds: Collection<Int>, delta: Vec3): EditableStudioMesh {
         require(triangleIds.all { it in triangleList.indices }) { "Invalid editable mesh triangle ID" }
-        return translateVertices(triangleIds.flatMap { id ->
-            val triangle = triangleList[id]
-            listOf(triangle.a, triangle.b, triangle.c)
-        }, delta)
+        return translateVertices(
+            triangleIds.flatMap { id ->
+                val triangle = triangleList[id]
+                listOf(triangle.a, triangle.b, triangle.c)
+            },
+            delta,
+        )
     }
 
     /**
@@ -112,21 +120,23 @@ class EditableStudioMesh private constructor(
                 }
             }
         }
-        return PrimMesh(surfaces.mapIndexed { surfaceIndex, surface ->
-            val face = surface.face
-            val normals = face.normals.copyOf()
-            for (i in surface.vertexIds.indices) {
-                val key = NormalKey(surface.vertexIds[i], face.normals.vectorAt(i))
-                if (key in affectedNormals) {
-                    val sum = normalSums[key] ?: Vec3.ZERO
-                    val length = sum.length()
-                    if (length.isFinite() && length > 1e-12f) {
-                        normals.setVector(i, sum * (1f / length))
+        return PrimMesh(
+            surfaces.mapIndexed { surfaceIndex, surface ->
+                val face = surface.face
+                val normals = face.normals.copyOf()
+                for (i in surface.vertexIds.indices) {
+                    val key = NormalKey(surface.vertexIds[i], face.normals.vectorAt(i))
+                    if (key in affectedNormals) {
+                        val sum = normalSums[key] ?: Vec3.ZERO
+                        val length = sum.length()
+                        if (length.isFinite() && length > 1e-12f) {
+                            normals.setVector(i, sum * (1f / length))
+                        }
                     }
                 }
-            }
-            MeshFace(face.faceIndex, editedPositions[surfaceIndex], normals, face.uvs.copyOf(), face.indices.copyOf())
-        })
+                MeshFace(face.faceIndex, editedPositions[surfaceIndex], normals, face.uvs.copyOf(), face.indices.copyOf())
+            },
+        )
     }
 
     companion object {
@@ -134,8 +144,7 @@ class EditableStudioMesh private constructor(
          * Convert the existing SL prim generator to real editable geometry. Coincident corners
          * are welded together even if they occur in different material or UV faces.
          */
-        fun fromPrim(params: PrimParams, detail: Int = 24): EditableStudioMesh =
-            fromMesh(PrimVolume.build(params, detail), weldCoincidentVertices = true)
+        fun fromPrim(params: PrimParams, detail: Int = 24): EditableStudioMesh = fromMesh(PrimVolume.build(params, detail), weldCoincidentVertices = true)
 
         /**
          * Convert an existing unrigged mesh. Welding is optional so disconnected imported shells
@@ -203,7 +212,6 @@ class EditableStudioMesh private constructor(
             this[index * 3 + 2] = p.z
         }
 
-        private fun MeshFace.independentCopy(): MeshFace =
-            MeshFace(faceIndex, positions.copyOf(), normals.copyOf(), uvs.copyOf(), indices.copyOf())
+        private fun MeshFace.independentCopy(): MeshFace = MeshFace(faceIndex, positions.copyOf(), normals.copyOf(), uvs.copyOf(), indices.copyOf())
     }
 }

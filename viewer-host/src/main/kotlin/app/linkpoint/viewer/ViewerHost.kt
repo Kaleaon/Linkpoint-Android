@@ -2668,7 +2668,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearRetainedChat()
-        clearSessionTransientState(userInitiated = false)
+        clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -2705,6 +2705,7 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     val quickPrefsLayoutSettings = MutableStateFlow(prefs.quickPrefsLayoutSettings)
+    val hudToolbarLayoutSettings = MutableStateFlow(prefs.hudToolbarLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -3542,6 +3543,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
+    val maxNonImpostorAvatars = MutableStateFlow(prefs.maxNonImpostorAvatars)
 
     /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
     val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
@@ -6158,6 +6162,8 @@ class ViewerHost(
         releaseResources()
     }
 
+    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+
     init {
         wireSessionAndRegionCollectors()
         wirePresenceAndNotificationCollectors()
@@ -6438,7 +6444,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    clearSessionTransientState(userInitiated = false)
+                    clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6447,18 +6453,17 @@ class ViewerHost(
                 if (clearTransientForRelog) {
                     parcelAudio.resetMeteredAudioOverride()
                 }
+                invalidateSessionPersistenceScope()
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
-                val _ = beginSessionPersistenceScope(
-                    gridKey = activeSessionGridKey,
-                    residentName = activeSessionResidentName,
-                    selfId = nextSelfId,
-                )
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
                 session.connect(result, grid, isAutoReconnect = isAutoReconnect)
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                }
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -6716,14 +6721,12 @@ class ViewerHost(
     /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
     suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
 
-    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
-    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
-
     fun trackGridCacheJob(job: Job) {
         val _ = pendingGridCacheJobs.add(job)
         val _ = job.invokeOnCompletion { val _ = pendingGridCacheJobs.remove(job) }
     }
 
+    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
     suspend fun awaitGridCacheIdle() {
         while (true) {
             val jobs = pendingGridCacheJobs.toList()
@@ -6895,15 +6898,19 @@ class ViewerHost(
     internal fun syncOutfitMetadataAsync(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
+        persistenceScope: SessionPersistenceScope? = null,
     ): Job? {
-        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
         return trackLookbookWriteJob(targetScope) { epoch ->
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
             if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
             outfitTagsByFolder.value = merged
                 .asSequence()
@@ -7487,18 +7494,31 @@ class ViewerHost(
         }
     }
 
-    internal fun clearSessionTransientStateBridge(userInitiated: Boolean) = clearSessionTransientState(userInitiated)
+    internal fun clearSessionTransientStateBridge(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+    )
 
-    private fun clearSessionTransientState(userInitiated: Boolean) {
+    private fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) {
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+        }
+        if (clearTransientUserStores) {
             chatDrafts.clearAll()
             scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
-            pendingInboundTextShare.value = null
+            if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
+                pendingInboundTextShare.value = null
+            }
         }
         quickRoutineRunner.stop("Session ended")
         shutdownLocalHandoffSourceServer()
@@ -8417,12 +8437,15 @@ class ViewerHost(
         val clean = text.trim()
         if (clean.isEmpty()) return
         bugReporter.recordBreadcrumb("share", "Inbound shared text queued for destination sheet")
+        val sessionGridScope = activeChatSessionGridKey()
+            .takeIf { session.state.value == ConnectionState.CONNECTED || canQueueOutboundChat() }
         pendingInboundTextShare.value =
             PendingInboundTextShare(
                 text = clean,
                 subject = subject,
                 sourceAppLabel = sourceAppLabel,
                 directShareTarget = null,
+                gridScope = sessionGridScope,
             )
     }
 
@@ -8448,6 +8471,7 @@ class ViewerHost(
                     subject = subject,
                     sourceAppLabel = sourceAppLabel,
                     directShareTarget = target,
+                    gridScope = activeChatSessionGridKey(),
                 )
         }
     }
@@ -8678,9 +8702,24 @@ class ViewerHost(
     internal fun flushPendingInboundActionsOnConnect() {
         val pendingText = pendingInboundTextShare.value
         val directTarget = pendingText?.directShareTarget
+        val connectedGridScope = activeChatSessionGridKey()
         if (pendingText != null && directTarget != null) {
             pendingInboundTextShare.value = null
-            applyDirectShareText(target = directTarget, text = pendingText.text)
+            val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+            if (shareGridScope != null && connectedGridScope != null && shareGridScope == connectedGridScope) {
+                applyDirectShareText(target = directTarget, text = pendingText.text)
+            } else {
+                bugReporter.recordBreadcrumb(
+                    "share",
+                    "Discarded Direct Share target on connect due to grid mismatch " +
+                        "(queued=${shareGridScope ?: "none"}, connected=${connectedGridScope ?: "none"})",
+                )
+            }
+        } else if (pendingText != null && !pendingText.gridScope.isNullOrBlank()) {
+            val shareGridScope = OutboundChatQueue.normalizeGridKey(pendingText.gridScope)
+            if (shareGridScope != null && connectedGridScope != null && shareGridScope != connectedGridScope) {
+                pendingInboundTextShare.value = null
+            }
         }
         val pendingPass = pendingDisconnectedPassPayload.value
         if (pendingPass != null) {
@@ -10019,6 +10058,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setMaxNonImpostorAvatars(limit: Int) {
+        prefs.maxNonImpostorAvatars = limit
+        maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
 
     fun setAvatarPhysicsDetail(detail: Float) {
@@ -12462,6 +12506,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
         }
+        if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
+            maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
+        }
         if (!prefs.hasPersistedKey("avatar_physics_detail")) {
             avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         }
@@ -12627,6 +12674,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        maxNonImpostorAvatars = maxNonImpostorAvatars.value,
         avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -12654,6 +12702,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
         setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)

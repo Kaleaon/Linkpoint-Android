@@ -297,9 +297,10 @@ internal fun PolishedGlassShell(
                                 if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
                                     ThemedChip(
                                         onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         respectLookChips = true,
                                         modifier = Modifier
+                                            .widthIn(max = 176.dp)
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("more_return_tab_chip"),
                                     )
@@ -380,7 +381,8 @@ internal fun PolishedGlassShell(
                     }
                     LinkpointSnackbarHost(
                         hostState = state.snack,
-                        modifier = bookLeadingPaneOverlayHost(
+                        modifier = Modifier.bookLeadingPaneOverlayHost(
+                            boxScope = this,
                             bookLeadingPaneWidthDp = snackbarBookLeadingPaneWidthDp,
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,
@@ -1788,29 +1790,16 @@ internal fun CompactDockShell(
                         val labelText = localizedTabLabel(dest, useRailLabel = true)
                         val labelColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                         val labelModifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}")
-                        if (isCompressed) {
-                            Text(
-                                text = labelText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = labelColor,
-                                maxLines = 1,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = labelModifier,
-                            )
-                        } else {
-                            Text(
-                                text = labelText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = labelColor,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = labelModifier,
-                            )
-                        }
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = labelColor,
+                            maxLines = if (isCompressed) 1 else 2,
+                            softWrap = true,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = labelModifier,
+                        )
                     }
                 }
             }
@@ -1822,6 +1811,7 @@ internal fun CompactDockShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier
@@ -1829,7 +1819,7 @@ internal fun CompactDockShell(
                         .testTag("shell_compact_topbar"),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
                     ) {
                         ShellHeaderRow(
@@ -1837,10 +1827,11 @@ internal fun CompactDockShell(
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
                                 end = LocalLinkpointDensity.current.microSpacing,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                top = if (collapseHeader) 0.dp else 2.dp,
+                                bottom = if (collapseHeader) 0.dp else 2.dp,
                             ),
                             titleStyle = MaterialTheme.typography.titleSmall,
+                            collapseToSingleLine = collapseHeader,
                         )
                     }
                 }

@@ -1651,7 +1651,8 @@ internal fun ViewerSession.removeTaskInventoryItemImpl(localId: Long, objectId: 
 
 internal fun ViewerSession.queryScriptRunningImpl(objectId: UUID, itemId: UUID) {
     requireConnected()
-    circuit!!.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+    val activeCircuit = circuit ?: return
+    activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
 }
 
 internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean) {

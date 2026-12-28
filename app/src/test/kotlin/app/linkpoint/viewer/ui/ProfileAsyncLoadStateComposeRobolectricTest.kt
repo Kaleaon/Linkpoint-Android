@@ -543,7 +543,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         assertEquals(1, copiedEntries.size)
         assertEquals("secondlife:///app/agent/$testAvatarId/about", copiedEntries[0].second)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("qr_sheet_close_button").performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")

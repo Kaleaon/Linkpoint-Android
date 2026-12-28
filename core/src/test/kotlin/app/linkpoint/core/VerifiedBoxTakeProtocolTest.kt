@@ -57,7 +57,7 @@ class VerifiedBoxTakeProtocolTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(404, ByteArray(0))
         }
-        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             circuit.start()
             session.circuit = circuit
