@@ -819,6 +819,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
+    val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
@@ -832,6 +833,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,
         waterPrimGeometryBytes = waterPrimRenderer.estimatedGeometryBytes,
         parcelOverlayGeometryBytes = parcelOverlayRenderer.estimatedGeometryBytes,
+        physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
