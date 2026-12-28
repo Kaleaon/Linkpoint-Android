@@ -190,6 +190,7 @@ internal fun InventoryAssetPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -379,7 +380,6 @@ internal fun InventoryAssetPickerSheet(
                     )
                 }
             } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
-                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 val renderFolderRow: @Composable (app.linkpoint.core.model.InventoryFolder) -> Unit = { folder ->
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
@@ -470,19 +470,19 @@ internal fun InventoryAssetPickerSheet(
                         }
                     }
                 }
-                if (unifiedScroll) {
+                if (isUnifiedScroll) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_picker_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        visible.folders.forEach { folder ->
+                        for (folder in visible.folders) {
                             key("folder_${folder.id}") {
                                 renderFolderRow(folder)
                             }
                         }
-                        visible.items.forEach { item ->
+                        for (item in visible.items) {
                             key("item_${item.id}") {
                                 renderItemRow(item)
                             }
@@ -499,6 +499,7 @@ internal fun InventoryAssetPickerSheet(
                         items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                             renderFolderRow(folder)
                         }
+
                         items(visible.items, key = { "item_${it.id}" }) { item ->
                             renderItemRow(item)
                         }

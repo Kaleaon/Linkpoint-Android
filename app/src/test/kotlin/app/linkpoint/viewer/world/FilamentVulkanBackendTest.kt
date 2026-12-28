@@ -1098,6 +1098,28 @@ class FilamentVulkanBackendTest {
     }
 
     @Test
+    fun `isFilamentVulkanNativeCrashTrace detects native window surface creation abort`() {
+        val issue4350Tombstone = """
+            SIGABRT
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition
+            in createVkSurfaceKHR:682
+            reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            base.apk!libfilament-jni.so
+        """.trimIndent()
+        assertTrue(RenderBackendProbe.isFilamentVulkanNativeCrashTrace(issue4350Tombstone))
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "reason: vkCreateAndroidSurfaceKHR with error=-1000000001\nbase.apk!libfilament-jni.so",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "reason: vkCreateAndroidSurfaceKHR with error=-1000000001\nlibhwui.so",
+            ),
+        )
+    }
+
+    @Test
     fun `vulkan runtime fallback latch falls back to Filament OpenGL ES in Auto mode and clears on OS update`() {
         val prefs = Prefs(InMemorySharedPreferences())
         val a53Fingerprint = "samsung/a53xnaeea/a53x:16/BP2A.250605.031.A3/A536BXXSPGZK2:user/release-keys"

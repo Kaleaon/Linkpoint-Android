@@ -236,13 +236,13 @@ internal fun PostDisconnectChatSheet(
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val isShellUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val isUnifiedChromeScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isShellUnifiedScroll) Modifier else Modifier.fillMaxHeight()),
+                .then(if (isUnifiedChromeScroll) Modifier else Modifier.fillMaxHeight()),
         ) {
-            val useUnifiedCompactList = isShellUnifiedScroll || shouldUseUnifiedCompactDisconnectList(maxHeight)
+            val useUnifiedCompactList = !isUnifiedChromeScroll && shouldUseUnifiedCompactDisconnectList(maxHeight)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String
@@ -538,7 +538,33 @@ internal fun PostDisconnectChatSheet(
             }
 
             val retainedFriendIds = rememberFriendIds(host)
-            if (useUnifiedCompactList) {
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    headerChrome()
+                    TranscriptList(
+                        messages = displayedMessages,
+                        emptyMessage = emptyMessage,
+                        clipboardLabel = clipboardLabel,
+                        rowTestTagPrefix = rowPrefix,
+                        readOnly = true,
+                        onCopiedMessage = {
+                            copiedConfirmation = true
+                            copiedAnnouncement = copiedText
+                        },
+                        selfId = selfId,
+                        chatFontSize = chatDisplayPrefs.chatFontSize,
+                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                        chatTextColors = chatDisplayPrefs.chatTextColors,
+                        friendIds = retainedFriendIds,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    footerChrome()
+                }
+            } else if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -557,7 +583,7 @@ internal fun PostDisconnectChatSheet(
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     chatTextColors = chatDisplayPrefs.chatTextColors,
                     friendIds = retainedFriendIds,
-                    modifier = if (isShellUnifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Column(

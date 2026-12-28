@@ -366,7 +366,11 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
-        else -> headerFg
+        else -> ColorContrast.ensureMinContrast(
+            fg = headerFg,
+            bg = headerBgRef,
+            minRatio = textFloor,
+        )
     }
 
     val subtitleBgRef = when {
@@ -500,7 +504,11 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
-        else -> BorderStroke(borderWidth, borderColor)
+        else -> resolved.borderStroke(
+            color = borderColor,
+            width = borderWidth,
+            containerColor = opaqueSurfaceRef,
+        )
     }
 
     val rawDragHandleColor = when {
@@ -1292,6 +1300,7 @@ internal fun ThemedDialog(
                         glassEnabled = glassEnabled,
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
+                        frameSurfaceBackground = tokens.surfaceColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1299,16 +1308,6 @@ internal fun ThemedDialog(
                         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
                         var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
                         val bodyScrollState = rememberScrollState()
-                        val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
-                            bodyHorizontalPadding
-                        } else {
-                            dialogPad
-                        }
-                        val resolvedBodyVerticalPad = if (pack.look.head == HeadStyle.SWEEP) {
-                            resolvedLook.lcars.dialogSweepBodyVerticalPadding
-                        } else {
-                            dialogPad
-                        }
                         val measuredHeaderSlot: @Composable () -> Unit = {
                             Column(
                                 modifier = Modifier
@@ -1318,8 +1317,8 @@ internal fun ThemedDialog(
                                 headerContent(style, headerFocusRequester, handleDismiss)
                             }
                         }
-                        val measuredFooterSlot: @Composable () -> Unit = {
-                            if (hasFooter) {
+                        val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
+                            {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1372,8 +1371,37 @@ internal fun ThemedDialog(
                                     }
                                 }
                             }
+                        } else {
+                            null
                         }
-
+                        val bodySlot: @Composable ColumnScope.(Boolean, Boolean) -> Unit = { enableBodyScroll, applyWeight ->
+                            if (content != null) {
+                                val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
+                                    bodyHorizontalPadding
+                                } else {
+                                    dialogPad
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (applyWeight) Modifier.weight(1f, fill = fillMaxHeight) else Modifier)
+                                        .then(if (enableBodyScroll) Modifier.verticalScroll(bodyScrollState) else Modifier)
+                                        .padding(
+                                            horizontal = resolvedBodyHorizontalPad,
+                                            vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                                resolvedLook.lcars.dialogSweepBodyVerticalPadding
+                                            } else {
+                                                dialogPad
+                                            },
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
+                                ) {
+                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                        content()
+                                    }
+                                }
+                            }
+                        }
                         Column(
                             modifier = colModifier.then(
                                 if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
@@ -1384,76 +1412,41 @@ internal fun ThemedDialog(
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight),
                             ) {
-                                val hasBoundedHeight = constraints.hasBoundedHeight
                                 val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                     compactMinBodyHeight = compactMinBodyHeight,
                                     compactBodyHeaderReserve = compactBodyHeaderReserve,
                                 )
                                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                                val hasBoundedHeight = constraints.hasBoundedHeight
                                 val shouldUnpinChrome = compactHeightScrollAdaptive &&
                                     content != null &&
                                     hasBoundedHeight &&
                                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
-
-                                if (shouldUnpinChrome) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                            .verticalScroll(bodyScrollState),
-                                    ) {
-                                        CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                                CompositionLocalProvider(
+                                    LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
+                                ) {
+                                    if (shouldUnpinChrome) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                                .verticalScroll(bodyScrollState),
+                                        ) {
                                             measuredHeaderSlot()
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(
-                                                        horizontal = resolvedBodyHorizontalPad,
-                                                        vertical = resolvedBodyVerticalPad,
-                                                    ),
-                                                verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                                            ) {
-                                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                                    content()
-                                                }
-                                            }
-                                            measuredFooterSlot()
+                                            bodySlot(false, false)
+                                            measuredFooterSlot?.invoke()
                                         }
-                                    }
-                                } else {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
-                                    ) {
-                                        CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides false) {
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
+                                        ) {
                                             measuredHeaderSlot()
-                                            if (content != null) {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .weight(1f, fill = fillMaxHeight)
-                                                        .then(
-                                                            if (scrollableBody && hasBoundedHeight) {
-                                                                Modifier.verticalScroll(bodyScrollState)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .padding(
-                                                            horizontal = resolvedBodyHorizontalPad,
-                                                            vertical = resolvedBodyVerticalPad,
-                                                        ),
-                                                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                                                ) {
-                                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                                        content()
-                                                    }
-                                                }
-                                            }
-                                            measuredFooterSlot()
+                                            bodySlot(scrollableBody && hasBoundedHeight, true)
+                                            measuredFooterSlot?.invoke()
                                         }
                                     }
                                 }

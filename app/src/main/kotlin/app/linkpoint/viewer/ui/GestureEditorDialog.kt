@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1162,6 +1163,7 @@ internal fun GestureEditorDialogContent(
             }
         },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         modifier = Modifier.testTag("gesture_editor_dialog"),
         confirmButton = {
             ThemedButton(
@@ -1319,8 +1321,34 @@ internal fun GestureEditorDialogContent(
                     testTag = "gesture_editor_error",
                 )
             }
+            deletedStepUndo?.let { deleted ->
+                val stepLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(deleted.step))
+                LinkpointInlineStatusBanner(
+                    feedback = AsyncActionFeedback.Success(
+                        stringResource(
+                            R.string.world_gesture_editor_step_removed_banner,
+                            deleted.index + 1,
+                            stepLabel,
+                        ),
+                    ),
+                    onDismiss = {
+                        steps = GestureEditorLogic.restoreStep(steps, deleted)
+                        deletedStepUndo = null
+                    },
+                    dismissLabel = stringResource(R.string.world_gesture_editor_action_undo),
+                    testTag = "gesture_editor_undo_banner",
+                )
+            }
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                },
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isReadOnly) {
@@ -1417,25 +1445,6 @@ internal fun GestureEditorDialogContent(
                             fontWeight = FontWeight.Medium,
                         )
                     }
-                }
-
-                deletedStepUndo?.let { deleted ->
-                    val stepLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(deleted.step))
-                    LinkpointInlineStatusBanner(
-                        feedback = AsyncActionFeedback.Success(
-                            stringResource(
-                                R.string.world_gesture_editor_step_removed_banner,
-                                deleted.index + 1,
-                                stepLabel,
-                            ),
-                        ),
-                        onDismiss = {
-                            steps = GestureEditorLogic.restoreStep(steps, deleted)
-                            deletedStepUndo = null
-                        },
-                        dismissLabel = stringResource(R.string.world_gesture_editor_action_undo),
-                        testTag = "gesture_editor_undo_banner",
-                    )
                 }
 
                 if (!isReadOnly) {

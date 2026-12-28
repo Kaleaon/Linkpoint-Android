@@ -177,17 +177,18 @@ internal fun TranscriptList(
         }
     }
 
+    val isUnifiedCompactScroll = LocalCompactChromeUnifiedScroll.current
     val isEmptyTranscript = messages.isEmpty() && queuedMessages.isEmpty() && lures.isEmpty()
     if (isEmptyTranscript && headerContent == null && footerContent == null) {
         Box(modifier) {
             LinkpointStateBlock(
                 message = emptyMessage,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (isUnifiedCompactScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
             )
         }
         return
     }
-    val renderTranscriptMessage: @Composable (Int, TranscriptMessage) -> Unit = { idx, msg ->
+    val renderMessageItem: @Composable (Int, TranscriptMessage) -> Unit = { idx, msg ->
         val locale = LocalConfiguration.current.locales.get(0)
             ?: LocaleFormatters.defaultLocale()
         val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, locale) {
@@ -540,11 +541,10 @@ internal fun TranscriptList(
             }
         }
     }
-
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val availableHeight = maxHeight
-        val useNonLazyUnifiedScroll = LocalCompactChromeUnifiedScroll.current || !constraints.hasBoundedHeight
-        if (useNonLazyUnifiedScroll) {
+        val useNonLazyCompactColumn = isUnifiedCompactScroll || !constraints.hasBoundedHeight
+        if (useNonLazyCompactColumn) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -561,7 +561,7 @@ internal fun TranscriptList(
                 }
                 messages.forEachIndexed { idx, msg ->
                     key(msg.id) {
-                        renderTranscriptMessage(idx, msg)
+                        renderMessageItem(idx, msg)
                     }
                 }
                 queuedMessages.forEach { queued ->
@@ -605,7 +605,7 @@ internal fun TranscriptList(
                     }
                 }
                 itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                    renderTranscriptMessage(idx, msg)
+                    renderMessageItem(idx, msg)
                 }
                 items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
                     QueuedChatBubble(

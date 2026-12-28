@@ -500,7 +500,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
         } else {
             null
         }
-        return when (
+        return mapStudioPlanRezOutcomeToGatewayResult(
             coordinator.rezOrReconcileProject(
                 project = project,
                 uploadBundledAssets = payload.uploadBundledAssets,
@@ -509,24 +509,33 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
                 conflictResolution = payload.conflictResolution,
                 manifestProvenance = manifestProvenance,
                 approveInPlaceUpdates = payload.allowInPlaceUpdates,
-            )
-        ) {
-            is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed
-
-            is StudioPlanRezOutcome.Blocked ->
-                StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
-
-            is StudioPlanRezOutcome.ConflictDetected ->
-                StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
-
-            is StudioPlanRezOutcome.Interrupted,
-            is StudioPlanRezOutcome.Cancelled,
-            -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
-
-            is StudioPlanRezOutcome.Failed ->
-                StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
-        }
+            ),
+        )
     }
+}
+
+internal fun mapStudioPlanRezOutcomeToGatewayResult(
+    outcome: StudioPlanRezOutcome,
+): StudioBuildSyncGatewayResult = when (outcome) {
+    is StudioPlanRezOutcome.Completed ->
+        if (outcome.hasLinksetWarnings) {
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
+        } else {
+            StudioBuildSyncGatewayResult.Completed
+        }
+
+    is StudioPlanRezOutcome.Blocked ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+
+    is StudioPlanRezOutcome.ConflictDetected ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
+
+    is StudioPlanRezOutcome.Interrupted,
+    is StudioPlanRezOutcome.Cancelled,
+    -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
+
+    is StudioPlanRezOutcome.Failed ->
+        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
 }
 
 internal fun ViewerHost.openAltMonitorSheetImpl(accountScope: String? = null) {

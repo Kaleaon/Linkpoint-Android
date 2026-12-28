@@ -104,7 +104,10 @@ internal fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_edit_${rule.id}"),
@@ -115,7 +118,10 @@ internal fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onDelete,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_delete_${rule.id}"),

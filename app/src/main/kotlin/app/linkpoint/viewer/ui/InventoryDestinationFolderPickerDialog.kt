@@ -62,7 +62,7 @@ internal fun InventoryDestinationFolderPickerDialog(
                 inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
         }
     }
-    val bodyHeaderReserve = 96.dp +
+    val bodyHeaderReserve = 120.dp +
         (if (!errorMessage.isNullOrBlank()) 56.dp else 0.dp) +
         (if (!statusNotice.isNullOrBlank()) 32.dp else 0.dp)
     ThemedDialog(
@@ -78,11 +78,11 @@ internal fun InventoryDestinationFolderPickerDialog(
             ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (unifiedScroll) Modifier else Modifier.heightIn(max = 380.dp)),
+                .then(if (isUnifiedScroll) Modifier else Modifier.heightIn(max = 380.dp)),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!errorMessage.isNullOrBlank()) {
@@ -138,7 +138,7 @@ internal fun InventoryDestinationFolderPickerDialog(
                     key = { it.id },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
+                        .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
                 ) { dest ->
                     val isCurrentParent = currentParentId != null && dest.id == currentParentId
                     SafeListItem(
