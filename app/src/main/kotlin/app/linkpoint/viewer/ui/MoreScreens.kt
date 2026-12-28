@@ -1729,7 +1729,7 @@ internal fun MoreProfileCard(
                 Modifier.artDecoSteppedFrame(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = hubChrome.profileSurfaceColor,
+                    surfaceBackground = hubChrome.profileSurfaceColor.takeIf { it.alpha > 0f } ?: cs.background,
                 )
             }
 

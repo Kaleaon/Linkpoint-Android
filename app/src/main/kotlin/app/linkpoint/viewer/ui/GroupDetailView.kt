@@ -408,6 +408,7 @@ internal fun GroupDetailView(
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val canSetGroup = rememberRlvaCanSetGroup(host)
                 val foldBottomActionsIntoList = shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
@@ -437,12 +438,17 @@ internal fun GroupDetailView(
                         secondaryAction = { actionModifier ->
                             CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                                 ThemedButton(
-                                    onClick = { host.session.activateGroup(if (isActive) null else current.id) },
+                                    enabled = canSetGroup,
+                                    onClick = { val _ = host.session.activateGroup(if (isActive) null else current.id) },
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = actionModifier.testTag("group_activate_tag"),
                                 ) {
                                     Icon(
-                                        if (isActive) LinkpointIcons.Inventory.LabelOff else LinkpointIcons.Avatar.Badge,
+                                        when {
+                                            !canSetGroup -> LinkpointIcons.System.Locked
+                                            isActive -> LinkpointIcons.Inventory.LabelOff
+                                            else -> LinkpointIcons.Avatar.Badge
+                                        },
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -618,7 +624,7 @@ internal fun GroupDetailView(
                     )
 
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("group_detail_list"),
                         contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -630,7 +636,8 @@ internal fun GroupDetailView(
                                 activeRoleTitle = activeRoleTitle,
                                 totalMembersCount = totalMembersCount,
                                 totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
-                                isActive = isActive, canChangeIdentity = canChangeIdentity,
+                                isActive = isActive, canSetGroup = canSetGroup,
+                                canChangeIdentity = canChangeIdentity,
                                 canSendNotices = canSendNotices, canInvite = canInvite,
                                 titleUpdateFailedMsg = titleUpdateFailedMsg,
                                 prefUpdateFailedMsg = prefUpdateFailedMsg,
