@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.net.Uri
 import androidx.annotation.StringRes
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.StudioBackdropMode
 import java.io.File
 
@@ -106,5 +107,118 @@ data class ChromaKeyConfig(
         val DEFAULT = ChromaKeyConfig()
 
         private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
+    }
+}
+
+/**
+ * Explicit allocation bound policy for `PixelCopy` surface and window captures.
+ *
+ * Separates fixed-output bounds (lookbook thumbnails, bug reports, panorama cubemap faces, HUD
+ * loupe, turnaround tiles) from tier-aware viewport bounds (`capture2dBytes`, Build Studio color
+ * sampling, Visual Lens viewport crops) so callers must opt in explicitly to [NativeUnbounded]
+ * rather than silently allocating full-surface bitmaps.
+ */
+sealed interface PixelCopyCapturePolicy {
+    /**
+     * Resolves the maximum long-edge dimension in pixels for a `PixelCopy` surface of
+     * [srcWidth] x [srcHeight]. Returns `0` when the capture should preserve native surface
+     * dimensions without pre-scaling.
+     */
+    fun resolveMaxLongEdgePx(srcWidth: Int, srcHeight: Int): Int
+
+    /**
+     * Explicit opt-in to capture at native surface dimensions without `PixelCopy` pre-scaling.
+     */
+    data object NativeUnbounded : PixelCopyCapturePolicy {
+        override fun resolveMaxLongEdgePx(srcWidth: Int, srcHeight: Int): Int = 0
+    }
+
+    /**
+     * Fixed long-edge ceiling (e.g., lookbook thumbnails at 320px or bug reports at 1280px).
+     */
+    data class FixedMaxLongEdge(val maxLongEdgePx: Int) : PixelCopyCapturePolicy {
+        init {
+            require(maxLongEdgePx > 0) { "maxLongEdgePx must be positive, was $maxLongEdgePx" }
+        }
+
+        override fun resolveMaxLongEdgePx(srcWidth: Int, srcHeight: Int): Int = maxLongEdgePx
+    }
+
+    /**
+     * Crop-safe cubemap face bound for 360 panoramas: computes a `maxLongEdgePx` such that
+     * proportional `PixelCopy` pre-scaling keeps the shorter edge at least [faceSizePx] (never
+     * upscaling above native surface size) before center-cropping to `faceSizePx x faceSizePx`.
+     */
+    data class PanoramaCubemapFace(val faceSizePx: Int) : PixelCopyCapturePolicy {
+        init {
+            require(faceSizePx > 0) { "faceSizePx must be positive, was $faceSizePx" }
+        }
+
+        override fun resolveMaxLongEdgePx(srcWidth: Int, srcHeight: Int): Int = computeCropSafeMaxLongEdgePx(srcWidth, srcHeight, faceSizePx)
+    }
+
+    /**
+     * Tier-aware viewport capture policy: caps `PixelCopy` to
+     * [SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX] (1920px) on [DeviceTier.CONSTRAINED],
+     * active battery saver, or active thermal protection, while preserving full native surface
+     * resolution on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END] under normal conditions.
+     */
+    data class TierAwareViewport(
+        val deviceTier: DeviceTier,
+        val batterySaverEnabled: Boolean = false,
+        val thermalProtectionActive: Boolean = false,
+        val additionalMaxLongEdgePx: Int = 0,
+    ) : PixelCopyCapturePolicy {
+        override fun resolveMaxLongEdgePx(srcWidth: Int, srcHeight: Int): Int {
+            val tierCap = if (
+                deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
+                thermalProtectionActive
+            ) {
+                SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX
+            } else {
+                0
+            }
+            return when {
+                tierCap > 0 && additionalMaxLongEdgePx > 0 -> minOf(tierCap, additionalMaxLongEdgePx)
+                tierCap > 0 -> tierCap
+                additionalMaxLongEdgePx > 0 -> additionalMaxLongEdgePx
+                else -> 0
+            }
+        }
+    }
+
+    companion object {
+        /**
+         * Converts a positive dynamic pixel ceiling into [FixedMaxLongEdge], or
+         * [NativeUnbounded] when [maxLongEdgePx] <= 0.
+         */
+        fun fromMaxLongEdgePx(maxLongEdgePx: Int): PixelCopyCapturePolicy = if (maxLongEdgePx > 0) FixedMaxLongEdge(maxLongEdgePx) else NativeUnbounded
+
+        /**
+         * Computes a crop-safe `maxLongEdgePx` for a surface of [srcWidth] x [srcHeight] so that
+         * [SnapshotCapture.computeBoundedCaptureDimensions] produces a scaled bitmap whose shorter
+         * edge is at least [minShortEdgePx] (or native dimensions when the surface is already
+         * smaller than or equal to [minShortEdgePx]).
+         */
+        fun computeCropSafeMaxLongEdgePx(
+            srcWidth: Int,
+            srcHeight: Int,
+            minShortEdgePx: Int,
+        ): Int {
+            if (srcWidth <= 0 || srcHeight <= 0 || minShortEdgePx <= 0) return 0
+            val shortEdge = minOf(srcWidth, srcHeight)
+            val longEdge = maxOf(srcWidth, srcHeight)
+            if (shortEdge <= minShortEdgePx) return 0
+            var candidate = ((minShortEdgePx.toLong() * longEdge.toLong() + shortEdge.toLong() - 1L) / shortEdge.toLong())
+                .coerceAtMost(longEdge.toLong())
+                .toInt()
+            if (candidate >= longEdge) return 0
+            val (scaledW, scaledH) = SnapshotCapture.computeBoundedCaptureDimensions(srcWidth, srcHeight, candidate)
+            if (minOf(scaledW, scaledH) < minShortEdgePx && candidate < longEdge) {
+                candidate = (candidate + 1).coerceAtMost(longEdge)
+            }
+            return if (candidate >= longEdge) 0 else candidate
+        }
     }
 }

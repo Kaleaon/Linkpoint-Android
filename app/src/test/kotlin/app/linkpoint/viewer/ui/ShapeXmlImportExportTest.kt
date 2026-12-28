@@ -1,17 +1,30 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
@@ -31,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -710,5 +724,156 @@ class ShapeXmlImportExportTest {
         assertNotNull(appliedCategories)
         val appliedParams = BodyShapeEditorLogic.filterImportedParamsByCategories(preview, appliedCategories!!)
         assertEquals(maleOnlyIds, appliedParams.keys)
+    }
+
+    @Test
+    fun composeImportPreviewExposesCategoryCheckboxLabelsHeadingsAndMergedSpokenDiffRows() {
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val headSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEAD_SIZE }
+
+        val current = VisualParams.defaultParams().also { params ->
+            params[heightSpec.paramIndex] = 128.toByte()
+            params[hoverSpec.paramIndex] = 128.toByte() // 0.00 m
+            params[headSpec.paramIndex] = 100.toByte()
+        }
+        val imported = mapOf(
+            heightSpec.id to VisualParams.normalizedToWearableFloat(heightSpec, 0.80f),
+            hoverSpec.id to VisualParams.normalizedToWearableFloat(hoverSpec, 0.75f), // +1.00 m
+            headSpec.id to VisualParams.normalizedToWearableFloat(headSpec, 0.20f),
+        )
+        val preview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "accessible_shape.xml",
+            archetypeName = "Accessible Shape",
+            currentParams = current,
+            importedParams = imported,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ShapeXmlImportPreviewSheet(
+                    preview = preview,
+                    onDismiss = {},
+                    onApply = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Category checkboxes expose Role.Checkbox and localized category contentDescription.
+        val _ = composeRule.onNodeWithTag("shape_import_cat_checkbox_Body")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertContentDescriptionEquals("Include Body")
+        val bodyHeading = composeRule.onNode(isHeading() and hasText("Body (2 changed)"))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(bodyHeading.config.getOrNull(SemanticsProperties.Heading))
+
+        // Slider diff rows merge into a single spoken stop without raw "→" glyph,
+        // covering both percentage sliders and signed meter hover values.
+        val heightDiffNode = composeRule.onNodeWithTag("shape_import_diff_row_${heightSpec.id}")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val heightCd = heightDiffNode.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()
+        assertNotNull("Expected merged contentDescription on percentage diff row", heightCd)
+        assertTrue("Expected slider label in spoken diff: $heightCd", heightCd!!.startsWith("${heightSpec.label}: "))
+        assertTrue("Expected ' to ' spoken transition in percentage diff: $heightCd", heightCd.contains("% to "))
+        assertFalse("Spoken diff must not contain raw arrow glyph: $heightCd", heightCd.contains("→"))
+        val heightMergedText = heightDiffNode.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
+        assertFalse("Merged diff semantics text must not expose raw arrow glyph", heightMergedText.contains("→"))
+
+        val hoverDiffNode = composeRule.onNodeWithTag("shape_import_diff_row_${hoverSpec.id}")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val hoverCd = hoverDiffNode.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull()
+        assertNotNull("Expected merged contentDescription on hover diff row", hoverCd)
+        assertTrue("Expected hover label in spoken diff: $hoverCd", hoverCd!!.startsWith("${hoverSpec.label}: "))
+        assertTrue("Expected signed meter values in spoken hover diff: $hoverCd", hoverCd.contains("m to ") && hoverCd.endsWith("m"))
+        assertFalse("Spoken hover diff must not contain raw arrow glyph: $hoverCd", hoverCd.contains("→"))
+
+        // Scroll to Head category and verify its checkbox label and heading semantics too.
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_card_Head"))
+        val _ = composeRule.onNodeWithTag("shape_import_cat_checkbox_Head")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertContentDescriptionEquals("Include Head")
+        val headHeading = composeRule.onNode(isHeading() and hasText("Head (1 changed)"))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(headHeading.config.getOrNull(SemanticsProperties.Heading))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun composeImportPreviewReflowsHeadersAndDiffRowsWithoutClippingAt320dpAnd2xFontScale() {
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val current = VisualParams.defaultParams().also { params ->
+            params[heightSpec.paramIndex] = 128.toByte()
+            params[hoverSpec.paramIndex] = 128.toByte()
+        }
+        val imported = mapOf(
+            heightSpec.id to VisualParams.normalizedToWearableFloat(heightSpec, 0.85f),
+            hoverSpec.id to VisualParams.normalizedToWearableFloat(hoverSpec, 0.75f),
+        )
+        val preview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "very_long_creator_shape_import_preview_filename.xml",
+            archetypeName = "Compact Shape",
+            currentParams = current,
+            importedParams = imported,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    ShapeXmlImportPreviewSheet(
+                        preview = preview,
+                        onDismiss = {},
+                        onApply = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_card_Body"))
+        val checkboxBounds = composeRule.onNodeWithTag("shape_import_cat_checkbox_Body")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val headingBounds = composeRule.onNode(isHeading() and hasText("Body (2 changed)"))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("shape_import_cat_toggle_Body")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected category checkbox ($checkboxBounds), heading ($headingBounds), and toggle ($toggleBounds) to fit within 320.dp",
+            checkboxBounds.right <= 320.dp + 1.dp &&
+                headingBounds.right <= 320.dp + 1.dp &&
+                toggleBounds.right <= 320.dp + 1.dp,
+        )
+        assertTrue(
+            "Expected category heading to retain positive readable width at 320.dp / 2.0x, got ${headingBounds.width}",
+            headingBounds.width >= 80.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_diff_row_${hoverSpec.id}"))
+        val hoverRowBounds = composeRule.onNodeWithTag("shape_import_diff_row_${hoverSpec.id}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected diff row ($hoverRowBounds) to stay within 320.dp width without horizontal clipping",
+            hoverRowBounds.left >= -1.dp && hoverRowBounds.right <= 320.dp + 1.dp,
+        )
     }
 }
