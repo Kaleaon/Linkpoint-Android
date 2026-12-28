@@ -169,6 +169,16 @@ class ThemedToolPanelStyleTest {
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
+                if (layout.navChrome == NavChrome.ORBITAL_HUD) {
+                    val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
+                    val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
+                    assertTrue(
+                        "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                } else {
+                    assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                }
 
                 val expectedTopStrip = when (layout.navChrome) {
                     NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp

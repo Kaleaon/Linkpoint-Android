@@ -230,13 +230,15 @@ internal fun resolveGlesOffscreenPostProgram(
     depthTexUnsupported: Boolean = false,
     toneMapperActive: Boolean = false,
     adaptiveExposureEv: Float = 0f,
+    visionSphereActive: Boolean = false,
 ): GlesProgram? {
+    val visionSphereDepthActive = visionSphereActive && !depthTexUnsupported
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
     val exposureActive =
         adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
-    val anyPostActive =
-        bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive
-    if (!isEs3 || fboBroken || !anyPostActive || !allowOptionalPost) {
+    val anyOptionalPostActive =
+        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive)
+    if (!isEs3 || fboBroken || !(anyOptionalPostActive || visionSphereDepthActive)) {
         return null
     }
     return lib[GlesShaderProgramId.POST_BLOOM]
