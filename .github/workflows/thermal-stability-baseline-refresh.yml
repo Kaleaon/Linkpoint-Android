@@ -183,7 +183,7 @@ jobs:
 
       - name: Check local ccache (app-instrumentation)
         id: check-ccache
-        if: always() && !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.thermal-stability-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
@@ -194,7 +194,7 @@ jobs:
           fi
 
       - name: Save ccache (app-instrumentation)
-        if: always() && !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.thermal-stability-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
