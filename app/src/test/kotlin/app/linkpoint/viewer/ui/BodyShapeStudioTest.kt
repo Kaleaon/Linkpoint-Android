@@ -137,20 +137,13 @@ class BodyShapeStudioTest {
             File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
+        if (file.name == "ViewerHost.kt") {
+            return loadPackage("viewer-host", "app.linkpoint.viewer")
+        }
+        if (file.name == "WorldScreen.kt") {
+            return loadPackage("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
-            "ViewerHost.kt" -> listOf(
-                file,
-                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            )
-
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
@@ -2033,9 +2026,10 @@ class BodyShapeStudioTest {
             .withSliderNormalized(sleeveSpec, 0.30f)
             .withSliderNormalized(bottomSpec, 0.45f)
 
+        val wornOrder = listOf<UUID?>(shirtLayerB, shirtLayerA)
         var state = BodyShapeEditorState.initial(null)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA, wornOrder)
         val initialBaseline = requireNotNull(state.baselineParams)
         val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
         val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]

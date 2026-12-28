@@ -55,4 +55,7 @@ internal fun ViewerSession.onMeanCollisionAlert(collisions: List<MeanCollisionEn
     _meanCollisions.update { existing ->
         (existing + recorded).takeLast(MAX_MEAN_COLLISIONS)
     }
+    for (event in recorded) {
+        recordCombatCollisionInternal(event)
+    }
 }

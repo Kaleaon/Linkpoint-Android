@@ -16,7 +16,14 @@ class BackupRestoreResetUiContractTest {
         )
         val file = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = if (file.name == "ViewerHost.kt") {
+            file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("ViewerHost") && f.name.endsWith(".kt") }
+                ?.sortedBy { it.name }
+                ?: listOf(file)
+        } else {
+            listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -61,8 +68,7 @@ class BackupRestoreResetUiContractTest {
 
     @Test
     fun viewerHostImplementsReloadPreferencesFromStoreAcrossAllLiveSubsystems() {
-        val hostSrc = resolveAppSource("app/linkpoint/viewer/ViewerHost.kt") +
-            "\n" + resolveAppSource("app/linkpoint/viewer/ViewerHostSettingsBackupController.kt")
+        val hostSrc = resolveAppSource("app/linkpoint/viewer/ViewerHost.kt")
         assertTrue(
             "ViewerHost must define reloadPreferencesFromStore()",
             hostSrc.contains("fun reloadPreferencesFromStore()"),

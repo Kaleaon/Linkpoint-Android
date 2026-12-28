@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.HudPick
@@ -68,15 +69,17 @@ class SharedViewportPickCoordinatorDoubleTapTest {
         scene: SceneStore,
         heightmap: Heightmap,
         pose: CameraPose,
+        cameraRig: CameraRig = CameraRig(),
         hudControls: SharedHudControlCoordinator = buildHudControls(scene),
         isDiagnosticPickMode: () -> Boolean = { false },
+        pickExecutor: Executor = Executor { it.run() },
         onDoubleTap: (Vec3) -> Unit,
     ): Pair<SharedViewportPickCoordinator, SharedRenderResourcePool> {
         val pool = SharedRenderResourcePool()
         val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
         val coordinator = SharedViewportPickCoordinator(
             scene = scene,
-            cameraRig = CameraRig(),
+            cameraRig = cameraRig,
             hudControls = hudControls,
             pickingSupport = support,
             isDestroyed = { false },
@@ -94,7 +97,7 @@ class SharedViewportPickCoordinatorDoubleTapTest {
             buildDiagnosticRayTargets = { _, _ -> emptyList() },
             onWorldPickProvider = { null },
             onDiagnosticPickProvider = { null },
-            pickExecutor = Executor { it.run() },
+            pickExecutor = pickExecutor,
             heightmapProvider = { heightmap },
             onWorldDoubleTapProvider = { onDoubleTap },
         )
@@ -275,6 +278,87 @@ class SharedViewportPickCoordinatorDoubleTapTest {
             assertEquals(null, skyCoordinator.pickTerrainAtScreen(500f, 500f, 1000, 1000))
         } finally {
             skyPool.shutdown()
+        }
+    }
+
+    @Test
+    fun doubleTapIsBlockedInMouselookAndResumesInOrbit() {
+        val scene = SceneStore()
+        val heightmap = Heightmap().apply {
+            put(TerrainPatch(4, 4, FloatArray(256) { 22f }))
+        }
+        val pose = CameraPose(
+            eye = Vec3(70f, 65f, 32f),
+            center = Vec3(70f, 75f, 22f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val hits = ArrayList<Vec3>()
+        val (coordinator, pool) = buildCoordinator(
+            scene = scene,
+            heightmap = heightmap,
+            pose = pose,
+            cameraRig = rig,
+            onDoubleTap = { hits += it },
+        )
+        try {
+            assertFalse(coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertTrue("Double-tap must never invoke callback in Mouselook", hits.isEmpty())
+
+            rig.selectMode(CameraMode.ORBIT)
+            assertTrue(coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(1, hits.size)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun inFlightDoubleTapIsDiscardedWhenEnteringMouselookBeforeCompletion() {
+        val scene = SceneStore()
+        val heightmap = Heightmap().apply {
+            put(TerrainPatch(4, 4, FloatArray(256) { 22f }))
+        }
+        val pose = CameraPose(
+            eye = Vec3(70f, 65f, 32f),
+            center = Vec3(70f, 75f, 22f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val rig = CameraRig().apply { selectMode(CameraMode.ORBIT) }
+        val workerQueue = ArrayList<Runnable>()
+        val mainQueue = ArrayList<() -> Unit>()
+        val hits = ArrayList<Vec3>()
+        val (coordinator, pool) = buildCoordinator(
+            scene = scene,
+            heightmap = heightmap,
+            pose = pose,
+            cameraRig = rig,
+            pickExecutor = Executor { workerQueue += it },
+            onDoubleTap = { hits += it },
+        )
+        try {
+            // 1. Entering Mouselook before worker raycast runs discards the double-tap.
+            assertTrue(
+                coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { mainQueue += it },
+            )
+            assertEquals(1, workerQueue.size)
+            rig.selectMode(CameraMode.MOUSELOOK)
+            workerQueue.removeAt(0).run()
+            assertTrue("No main-thread callback should be posted after entering Mouselook", mainQueue.isEmpty())
+            assertTrue(hits.isEmpty())
+
+            // 2. Entering Mouselook after worker raycast completes but before main-thread dispatch discards it.
+            rig.selectMode(CameraMode.ORBIT)
+            assertTrue(
+                coordinator.dispatchViewportDoubleTap(null, 500f, 500f, 1000, 1000) { mainQueue += it },
+            )
+            workerQueue.removeAt(0).run()
+            assertEquals(1, mainQueue.size)
+            rig.selectMode(CameraMode.MOUSELOOK)
+            mainQueue.removeAt(0).invoke()
+            assertTrue("Queued main-thread callback must be discarded in Mouselook", hits.isEmpty())
+        } finally {
+            pool.shutdown()
         }
     }
 }

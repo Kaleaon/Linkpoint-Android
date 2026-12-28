@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -1153,6 +1152,8 @@ internal fun GroupRosterPanel(
     pendingMuteOverrides: Map<UUID, Pair<Boolean, Boolean>> = emptyMap(),
     moderationError: String? = null,
     onDismissError: (() -> Unit)? = null,
+    moderationStatus: String? = null,
+    onDismissStatus: (() -> Unit)? = null,
     onToggleGroupMute: ((UUID, Boolean, Boolean) -> Unit)? = null,
     canEject: Boolean = false,
     pendingEjectIds: Set<UUID> = emptySet(),
@@ -1277,6 +1278,36 @@ internal fun GroupRosterPanel(
                         }
                     },
                     modifier = Modifier.testTag("group_roster_error_banner"),
+                )
+            }
+
+            // Mirror c1170 / iOS s2101: eject outcome is dynamic —
+            // failure stays on the assertive error banner above,
+            // success lands here as a neutral polite status with
+            // no bottom action and explicit bodySmall (footnote
+            // analog); tag matches the iOS identifier.
+            if (!moderationStatus.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = moderationStatus,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    trailingAction = onDismissStatus?.let { dismiss ->
+                        {
+                            ThemedIconButton(
+                                onClick = dismiss,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("group_roster_status_dismiss"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("group_roster_eject_status_banner"),
                 )
             }
 
@@ -1787,6 +1818,13 @@ internal fun ImComposeResidentSheet(
                 searchQuery = it
                 statusMessage = null
             },
+            accessibilityLabel = stringResource(
+                if (selectedTab == ImComposeTab.SEARCH) {
+                    R.string.chat_im_compose_search_people_label
+                } else {
+                    R.string.chat_im_compose_filter_placeholder
+                },
+            ),
             placeholder = {
                 Text(stringResource(searchPlaceholderRes))
             },
@@ -2364,6 +2402,7 @@ internal fun ConferenceParticipantPickerSheet(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
+                accessibilityLabel = stringResource(R.string.chat_conference_picker_search_placeholder),
                 placeholder = {
                     Text(stringResource(R.string.chat_conference_picker_search_placeholder))
                 },
@@ -2640,44 +2679,3 @@ internal fun QueuedChatBubble(
     }
 }
 
-@Composable
-internal fun PreviousSessionDivider(
-    onOpenFullLog: (() -> Unit)?,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp)
-            .testTag("chat_previous_session_divider"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedHorizontalDivider(
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.chat_previous_session_divider),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        ThemedHorizontalDivider(
-            modifier = Modifier.weight(1f),
-        )
-        if (onOpenFullLog != null) {
-            ThemedButton(
-                onClick = onOpenFullLog,
-                variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-                modifier = Modifier.testTag("chat_history_full_log_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_previous_session_full_log),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                )
-            }
-        }
-    }
-}

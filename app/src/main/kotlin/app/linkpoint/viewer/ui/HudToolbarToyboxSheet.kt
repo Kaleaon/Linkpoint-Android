@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
@@ -54,6 +54,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -188,40 +190,28 @@ internal fun HudToolbarToyboxSheetBody(
         verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
     ) {
         // 1. Segmented three-tab dock selector (Bottom | Left | Right)
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        val dockEntries = remember {
+            HudToolbarDockEdge.entries.map { edge ->
+                SubViewEntry(
+                    id = edge.key,
+                    labelRes = hudToolbarDockLabelRes(edge),
+                )
+            }
+        }
+        ThemedSegmentedSubViewBar(
+            entries = dockEntries,
+            selectedId = selectedEdge.key,
+            onSelect = { key ->
+                HudToolbarDockEdge.entries.firstOrNull { it.key == key }?.let(onSelectEdge)
+            },
+            hideOnLcars = false,
+            scrollable = false,
+            compact = true,
+            testTagProvider = { entry -> "hud_toolbar_dock_tab_${entry.id}" },
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = dockSelectorCd },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(densityTokens.microSpacing)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-            ) {
-                for (edge in HudToolbarDockEdge.entries) {
-                    val selected = edge == selectedEdge
-                    ThemedChip(
-                        selected = selected,
-                        onClick = { onSelectEdge(edge) },
-                        role = Role.Tab,
-                        label = {
-                            Text(
-                                text = stringResource(hudToolbarDockLabelRes(edge)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("hud_toolbar_dock_tab_${edge.key}"),
-                    )
-                }
-            }
-        }
+        )
 
         // 2. Display mode toggle row ("Button Style": Icons & Labels | Icons Only)
         Row(
@@ -282,16 +272,15 @@ internal fun HudToolbarToyboxSheetBody(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(
+                ThemedSectionTitle(
+                    title = stringResource(
                         R.string.hud_toolbar_active_section_header,
                         dockLabel.uppercase(),
                         activeSpecs.size,
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("hud_toolbar_active_heading"),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("hud_toolbar_active_heading"),
                 )
                 if (isFull) {
                     Text(
@@ -340,17 +329,16 @@ internal fun HudToolbarToyboxSheetBody(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.hud_toolbar_available_section_header),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
+            ThemedSectionTitle(
+                title = stringResource(R.string.hud_toolbar_available_section_header),
+                fillMaxWidth = true,
             )
 
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.hud_toolbar_search_placeholder),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.hud_toolbar_search_placeholder),

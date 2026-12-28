@@ -149,6 +149,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, true)
         set(v) = editPrefs { putBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, v) }
 
+    var inventoryEmptyFolderVisibility: String
+        get() = sp.getString(KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY, DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY)
+            ?: DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY
+        set(v) = editPrefs { putString(KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY, v) }
+
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
@@ -595,6 +600,8 @@ class Prefs(
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP = "inventory_sort_system_folders_to_top"
         const val KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME = "inventory_always_sort_folders_by_name"
+        const val KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY = "inventory_empty_folder_visibility"
+        const val DEFAULT_INVENTORY_EMPTY_FOLDER_VISIBILITY = "show_empty_system"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -664,7 +671,7 @@ class Prefs(
         const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
         const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
         const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
-        internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
+        const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
         const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
@@ -1855,6 +1862,28 @@ class Prefs(
             remove(canonicalKey)
             if (legacyKey != canonicalKey) {
                 remove(legacyKey)
+            }
+        }
+    }
+
+    /** Total persisted recent teleport locations across all grids. */
+    fun countAllRecentTeleportLocations(): Int {
+        var total = 0
+        for ((key, value) in sp.all) {
+            if (key.startsWith("recent_teleports_") && value is String) {
+                total += RecentTeleportCodec.decode(value).size
+            }
+        }
+        return total
+    }
+
+    /** Clears persisted recent teleport history across all grids without altering other preferences. */
+    fun clearAllRecentTeleportLocations() {
+        val keysToRemove = sp.all.keys.filter { it.startsWith("recent_teleports_") }
+        if (keysToRemove.isEmpty()) return
+        editPrefs {
+            for (key in keysToRemove) {
+                remove(key)
             }
         }
     }

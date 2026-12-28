@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -101,6 +102,7 @@ internal fun Modifier.resolveThemedChipSemanticsModifier(
     role: Role?,
     checked: Boolean?,
     includeRoleAndToggleState: Boolean,
+    onClickLabel: String? = null,
 ): Modifier {
     val effectiveCd = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
     val resolvedRole = when {
@@ -109,7 +111,14 @@ internal fun Modifier.resolveThemedChipSemanticsModifier(
         else -> role
     }
     val includeToggleState = includeRoleAndToggleState && checked != null
-    if (effectiveCd == null && stateDescription == null && resolvedRole == null && !includeToggleState) {
+    val resolvedOnClickLabel = onClickLabel?.takeIf { it.isNotBlank() }
+    if (
+        effectiveCd == null &&
+        stateDescription == null &&
+        resolvedRole == null &&
+        !includeToggleState &&
+        resolvedOnClickLabel == null
+    ) {
         return this
     }
     return semantics(mergeDescendants = effectiveCd != null || stateDescription != null) {
@@ -118,6 +127,9 @@ internal fun Modifier.resolveThemedChipSemanticsModifier(
         if (resolvedRole != null) this.role = resolvedRole
         if (includeRoleAndToggleState && checked != null) {
             this.toggleableState = ToggleableState(checked)
+        }
+        if (resolvedOnClickLabel != null) {
+            onClick(label = resolvedOnClickLabel, action = null)
         }
     }
 }
@@ -162,6 +174,7 @@ fun ThemedChip(
     interactionSource: MutableInteractionSource? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
+    onClickLabel: String? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
@@ -216,5 +229,6 @@ fun ThemedChip(
         accessibilityLabel = accessibilityLabel,
         trailingContent = trailingContent,
         active = active,
+        onClickLabel = onClickLabel,
     )
 }

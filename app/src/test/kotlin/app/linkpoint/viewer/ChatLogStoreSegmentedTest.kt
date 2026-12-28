@@ -259,7 +259,7 @@ class ChatLogStoreSegmentedTest {
         val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ChatLogHistorySheet")
         val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
         assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
-        val sheetCode = presenceLogs.substring(sheetStart)
+        val sheetCode = presenceLogs.substring(sheetStart).split("\npackage ", limit = 2).first()
         assertTrue("ChatLogHistorySheet must debounce search input", sheetCode.contains("delay(180L)"))
         assertTrue("ChatLogHistorySheet must run ChatLogStore.filter on Dispatchers.Default", sheetCode.contains("withContext(Dispatchers.Default)"))
         assertTrue("ChatLogHistorySheet must stream SAF and share exports via exportChatLogsToStream", sheetCode.contains("host.exportChatLogsToStream("))

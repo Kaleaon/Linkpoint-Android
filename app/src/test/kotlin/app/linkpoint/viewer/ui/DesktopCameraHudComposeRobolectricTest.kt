@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1840,7 +1841,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @Test
     fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
-        var hudScale by mutableStateOf(1.0f)
+        var hudScale by mutableFloatStateOf(1.0f)
         val maxWidthCap = 300.dp
 
         composeRule.setContent {
@@ -2040,6 +2041,77 @@ class DesktopCameraHudComposeRobolectricTest {
 
         assertEquals(1, closeCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun hoistedDesktopCameraHudRendersAndDeliversClicksAboveBottomRightInventoryFloater() {
+        assertTrue(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = true, hud2dEditLayoutMode = false))
+        assertFalse(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = true, hud2dEditLayoutMode = true))
+        assertFalse(shouldHoistDesktopCameraHud(hasOverlayBridge = true, isDesktopFloatersActive = false, hud2dEditLayoutMode = false))
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val prevCamHud = host.desktopCameraHudVisible.value
+        val prevZen = host.layoutState.value.zen
+        host.setDesktopCameraHudVisible(false)
+        val _ = host.layoutPackController.setZen(false)
+        host.floatLayoutPanel("inventory")
+        val engine = FakeWorldRenderEngine().apply { cameraRig.resetToDefault(0f) }
+        val initYaw = engine.cameraRig.yaw
+        val initPitch = engine.cameraRig.pitch
+        var invClicks = 0
+        var modalOpen by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                HoistedDesktopCameraHudTestHarness(
+                    host = host,
+                    engine = engine,
+                    modalOpen = modalOpen,
+                    onDismissModal = { modalOpen = false },
+                    onInventoryBodyClick = { invClicks++ },
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(1)
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val invBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+            assertTrue(hudBounds.right > invBounds.left && hudBounds.bottom > invBounds.top)
+            for (tag in listOf("desktop_camera_hud_orbit_up", "desktop_camera_hud_orbit_left", "desktop_camera_hud_mode_toggle")) {
+                val _ = composeRule.onNodeWithTag(tag).performClick()
+            }
+            composeRule.waitForIdle()
+            assertTrue(abs(engine.cameraRig.pitch - initPitch) > 0.01f)
+            assertTrue(abs(engine.cameraRig.yaw - initYaw) > 0.01f)
+            assertEquals(CameraMode.MOUSELOOK, engine.cameraRig.mode)
+            assertEquals(0, invClicks)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_reset").performClick()
+            composeRule.waitForIdle()
+            assertEquals(CameraMode.ORBIT, engine.cameraRig.mode)
+            composeRule.runOnIdle {
+                val _ = host.layoutPackController.setZen(true)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+            composeRule.runOnIdle {
+                val _ = host.layoutPackController.setZen(false)
+                modalOpen = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+            composeRule.runOnIdle { modalOpen = false }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onAllNodesWithTag("desktop_camera_hud").assertCountEquals(0)
+        } finally {
+            host.closeLayoutPanel("inventory")
+            val _ = host.layoutPackController.setZen(prevZen)
+            host.setDesktopCameraHudVisible(prevCamHud)
+        }
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

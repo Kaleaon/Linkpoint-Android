@@ -73,7 +73,8 @@ internal class WorldRendererSceneSyncDelegate(
         ownerKey: Long = 0L,
         attachmentPoint: Int = 0,
         animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
-    ): Int = signatureImpl(o, meshLod, ownerKey, attachmentPoint, animeshRootLocalId)
+        isJellyDolled: Boolean = false,
+    ): Int = signatureImpl(o, meshLod, ownerKey, attachmentPoint, animeshRootLocalId, isJellyDolled)
 
     fun clearReadyFlexGeometry() = clearReadyFlexGeometryImpl()
 
@@ -223,6 +224,7 @@ internal class WorldRendererSceneSyncDelegate(
         geometryKind: String = "Prim",
         pendingSceneAdditions: EntityBatchBuffer? = null,
         morphTargetBuffer: MorphTargetBuffer? = null,
+        isJellyDolled: Boolean = false,
     ): Drawn? = buildDrawnImpl(
         o,
         sig,
@@ -253,6 +255,7 @@ internal class WorldRendererSceneSyncDelegate(
         geometryKind,
         pendingSceneAdditions,
         morphTargetBuffer,
+        isJellyDolled,
     )
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = resolveObjectLocalProbeIdImpl(o, hud)

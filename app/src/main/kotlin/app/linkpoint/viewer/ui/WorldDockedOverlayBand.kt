@@ -192,9 +192,10 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             enabled = isStandUpButtonEnabled(
                                 isConnected = isConnected,
                                 rlvaCanUnsit = rlvaCanUnsit,
+                                inputEnabled = !anyOverlayOpen,
                             ),
                             onClick = {
-                                if (host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
+                                if (!anyOverlayOpen && host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
                                     performHaptic(HapticEffect.CONFIRM)
                                 }
                             },

@@ -55,8 +55,10 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -68,8 +70,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -870,6 +870,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
         modifier = Modifier.fillMaxWidth(),
         loadingLabel = loadingLabel,
         loadingLayout = LinkpointLoadingLayout.Block,
+        loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
         errorMessage = profileLoadFailedMsg,
         onRetry = { profileLoadAttempt++ },
         testTagPrefix = "profile_about",
@@ -1290,10 +1291,9 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
         }
     }
     when {
-        profileState is AsyncLoadState.Loading && publicGroups.isEmpty() -> LinkpointLoadingState(
+        profileState is AsyncLoadState.Loading && publicGroups.isEmpty() -> SkeletonCardList(
             modifier = Modifier.fillMaxWidth(),
-            layout = LinkpointLoadingLayout.Block,
-            label = loadingLabel,
+            contentDescription = loadingLabel,
         )
 
         publicGroups.isEmpty() -> LinkpointStateBlock(
@@ -2052,9 +2052,9 @@ private fun ProfileLocationDetailPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     if (isLoading) {
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            label = loadingLabel,
+        SkeletonDetail(
+            modifier = Modifier.fillMaxWidth(),
+            contentDescription = loadingLabel,
         )
     }
     detail?.let { d ->
@@ -2140,6 +2140,7 @@ private fun ProfileExtrasDialogState.NotesTabContent(
         modifier = Modifier.fillMaxWidth(),
         loadingLabel = stringResource(R.string.social_profile_extras_loading_notes),
         loadingLayout = LinkpointLoadingLayout.Block,
+        loadingPlaceholder = LinkpointLoadingPlaceholder.Detail,
         errorMessage = notesLoadFailedMsg,
         onRetry = { notesLoadAttempt++ },
         testTagPrefix = "profile_notes",
@@ -2577,35 +2578,3 @@ private fun ProfileAboutHeader(
     }
 }
 
-@Composable
-private fun ProfileExtrasTabBar(
-    selectedTab: ProfileTab,
-    scopedTabs: Set<ProfileTab>? = null,
-    onSelectTab: (ProfileTab) -> Unit,
-) {
-    val options = listOf(
-        Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-        Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
-        Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-        Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
-        Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
-    ).mapNotNull { (candidateTab, icon, tag) ->
-        if (scopedTabs == null || candidateTab in scopedTabs) {
-            ThemedSegmentedOption(
-                value = candidateTab,
-                label = stringResource(candidateTab.labelRes),
-                icon = icon,
-                testTag = tag,
-            )
-        } else {
-            null
-        }
-    }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        compact = true,
-        scrollable = options.size > 3,
-    )
-}

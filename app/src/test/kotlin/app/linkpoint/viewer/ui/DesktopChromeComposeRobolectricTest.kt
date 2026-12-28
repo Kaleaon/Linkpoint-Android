@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1680,6 +1682,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopShellBreakpoint_gatesDesktopWorkspaceShellTo1440dpFlatAndPreservesWideRailBelow1440dp() {
         var viewportWidth by mutableStateOf(720.dp)
         var viewportHeight by mutableStateOf(900.dp)
@@ -1689,23 +1692,23 @@ class DesktopChromeComposeRobolectricTest {
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
             ) {
-                val windowClass = classifyLinkpointWindowClass(
-                    widthDp = viewportWidth.value,
-                    heightDp = viewportHeight.value,
-                    posture = WindowPostureState.FLAT,
-                    desktopFloatersEnabled = true,
-                )
-                val splitMode = resolveSplitCockpitMode(
-                    windowClass = windowClass,
-                    desktopFloatersEnabled = true,
-                )
-                val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
-                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                BoxWithConstraints(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    val desktopEnabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     LinkpointNavChromeShell(
                         navChrome = NavChrome.BOTTOM_DOCK,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(enabled = desktopEnabled, clockText = "14:25"),
                             splitMode = splitMode,
                         ),
@@ -1743,8 +1746,14 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 520.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val compactMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val compactTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, compactMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, compactTaskbarBounds.width.value, 1f)
 
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
@@ -1752,11 +1761,18 @@ class DesktopChromeComposeRobolectricTest {
             viewportHeight = 900.dp
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val fullMenuBarBounds = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullTaskbarBounds = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1440f, fullMenuBarBounds.width.value, 1f)
+        assertEquals(1440f, fullTaskbarBounds.width.value, 1f)
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
         var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
 
@@ -1766,24 +1782,24 @@ class DesktopChromeComposeRobolectricTest {
                 NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
                 else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
             }
-            val windowClass = classifyLinkpointWindowClass(
-                widthDp = 1440f,
-                heightDp = 520f,
-                posture = WindowPostureState.FLAT,
-                desktopFloatersEnabled = true,
-            )
-            val splitMode = resolveSplitCockpitMode(
-                windowClass = windowClass,
-                desktopFloatersEnabled = true,
-            )
-            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
             LinkpointTheme(palette = palette, layout = layout) {
-                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                BoxWithConstraints(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    val windowClass = classifyLinkpointWindowClass(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        posture = WindowPostureState.FLAT,
+                        desktopFloatersEnabled = true,
+                    )
+                    val splitMode = resolveSplitCockpitMode(
+                        windowClass = windowClass,
+                        desktopFloatersEnabled = true,
+                    )
+                    assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
                     LinkpointNavChromeShell(
                         navChrome = activeShell,
                         state = makeDesktopState(
                             isWide = windowClass.useWideRail,
-                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                             desktopChrome = DesktopChromeState(
                                 enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                                 clockText = "14:25",
@@ -1819,6 +1835,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopTaskbar_reservesVisibleFloaterPillsWidthAcross720dpTo1440dpAt1x15x2xFontScales() {
         val openIds = setOf("chat", "inventory", "friends", "radar", "map", "search")
         val floaters = defaultDesktopFloaters().map { floater ->
@@ -1870,6 +1887,12 @@ class DesktopChromeComposeRobolectricTest {
                     val camBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
                     val dockBtnBounds = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
+                    assertEquals(
+                        "Taskbar width must match viewport width $width for ${pack.key} at ${scale}x",
+                        width.value,
+                        taskbarBounds.width.value,
+                        1f,
+                    )
                     assertTrue(
                         "Floater pills strip must never starve for ${pack.key} at $width / ${scale}x (was ${pillsBounds.width})",
                         pillsBounds.width >= 100.dp,
@@ -6861,7 +6884,7 @@ class DesktopChromeComposeRobolectricTest {
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
             Triple(LayoutPacks.PSP_XMB, Palettes.byKey("xmb_wave"), 8.dp),
         )
-        var caseIndex by mutableStateOf(0)
+        var caseIndex by mutableIntStateOf(0)
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = (-1).dp
         var capturedOverlayInsetsBottom = (-1).dp
@@ -7353,8 +7376,8 @@ class DesktopChromeComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopMenuButtonsRow_activationNonceFocusesHeaderAndTogglesRelease_andEscapeReleasesClosedHeaderFocus() {
-        var activationNonce by mutableStateOf(0)
-        var releaseCount by mutableStateOf(0)
+        var activationNonce by mutableIntStateOf(0)
+        var releaseCount by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(

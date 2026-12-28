@@ -11,6 +11,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -391,7 +392,7 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
     @Test
     fun miniMapViewShowsNorthUpStatusAndFallbackNoticeOnlyOnUnavailable() {
         val pngBytes = fakePngBytes()
-        var responseCode by mutableStateOf(503)
+        var responseCode by mutableIntStateOf(503)
         val loader = createTileLoader { _ ->
             if (responseCode == 200) HttpResponse(200, pngBytes) else HttpResponse(responseCode, ByteArray(0))
         }

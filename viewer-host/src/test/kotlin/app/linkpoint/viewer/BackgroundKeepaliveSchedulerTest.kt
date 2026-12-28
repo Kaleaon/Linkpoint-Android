@@ -1905,4 +1905,193 @@ class BackgroundKeepaliveSchedulerTest {
             sc.cancel()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun onAlarmTriggeredAppliesRescheduleFloorOnPastDeadlineAfterWakeTimeoutWithoutBreakingSyncClamp() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        val reconnectState = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 5,
+            delayMs = 20_000L,
+            scheduledDeadlineElapsedMs = 120_000L,
+        )
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            isAgentPausedProvider = { false },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {
+                elapsed.set(123_500L)
+                awaitCancellation()
+            },
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+            workTimeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+            reconnectRescheduleFloorMs = BACKGROUND_RECONNECT_RESCHEDULE_FLOOR_MS,
+        )
+
+        try {
+            scheduler.sync()
+            assertEquals(listOf(120_000L), backend.exactSchedules)
+
+            // Alarm fires at 120_000L; wakeAutoReconnect times out at 123_500L with unchanged
+            // past-deadline Scheduled state -> must apply cooldown floor instead of 0ms spin.
+            elapsed.set(120_000L)
+            val done = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = done.complete(Unit) })
+            runCurrent()
+            advanceTimeBy(BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+            runCurrent()
+
+            assertTrue(done.isCompleted)
+            assertTrue(scheduler.isArmed)
+            val expectedFloored = 123_500L + BACKGROUND_RECONNECT_RESCHEDULE_FLOOR_MS
+            assertEquals(listOf(120_000L, expectedFloored), backend.exactSchedules)
+
+            // Redundant sync() before the cooldown expires must preserve the floored alarm.
+            elapsed.set(124_000L)
+            scheduler.sync()
+            assertEquals(listOf(120_000L, expectedFloored), backend.exactSchedules)
+
+            // Unarmed sync() with a past deadline still clamps to nowMs for prompt initial recovery.
+            scheduler.cancel()
+            elapsed.set(124_500L)
+            scheduler.sync()
+            assertTrue(scheduler.isArmed)
+            assertEquals(listOf(120_000L, expectedFloored, 124_500L), backend.exactSchedules)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun onAlarmTriggeredSchedulesExactFutureDeadlineWithoutAddingFloor() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var reconnectState: AutoReconnectState = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 5,
+            delayMs = 20_000L,
+            scheduledDeadlineElapsedMs = 120_000L,
+        )
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            isAgentPausedProvider = { false },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {
+                // Valid future deadline only 1_000ms ahead (< 5_000ms floor) must not be padded.
+                reconnectState = AutoReconnectState.Scheduled(
+                    attempt = 2,
+                    maxAttempts = 5,
+                    delayMs = 1_000L,
+                    scheduledDeadlineElapsedMs = 121_000L,
+                )
+            },
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+            reconnectRescheduleFloorMs = BACKGROUND_RECONNECT_RESCHEDULE_FLOOR_MS,
+        )
+
+        try {
+            scheduler.sync()
+            assertEquals(listOf(120_000L), backend.exactSchedules)
+
+            elapsed.set(120_000L)
+            val done = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = done.complete(Unit) })
+            runCurrent()
+
+            assertTrue(done.isCompleted)
+            assertEquals(listOf(120_000L, 121_000L), backend.exactSchedules)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun onAlarmTriggeredLetsEarlierPauseTransitionAndKeepaliveWinOverFlooredReconnect() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(100_000L)
+        var paused = false
+        var reconnectState: AutoReconnectState = AutoReconnectState.Scheduled(
+            attempt = 1,
+            maxAttempts = 5,
+            delayMs = 8_000L,
+            scheduledDeadlineElapsedMs = 108_000L,
+        )
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = { ConnectionState.CONNECTED },
+            isAgentPausedProvider = { paused },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = { reconnectState },
+            isInForegroundProvider = { false },
+            withWakeLock = { _, _, block -> block() },
+            onHeartbeat = {},
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = elapsed::get,
+            sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
+            intervalMs = 3_000L,
+            pauseTransitionDelayMs = 10_000L,
+            reconnectRescheduleFloorMs = 5_000L,
+        )
+
+        try {
+            // 1) PAUSE_TRANSITION anchored at 110_000L; earlier reconnect at 108_000L arms first.
+            scheduler.sync()
+            assertEquals(listOf(108_000L), backend.exactSchedules)
+
+            // At 108_000L, reconnect remains unchanged (past deadline -> floored to 113_000L),
+            // so anchored PAUSE_TRANSITION at 110_000L must win.
+            elapsed.set(108_000L)
+            scheduler.onAlarmTriggered()
+            runCurrent()
+            assertEquals(listOf(108_000L, 110_000L), backend.exactSchedules)
+
+            // 2) Once paused, KEEPALIVE interval (3_000ms -> 203_000L) is earlier than floored
+            // past-deadline RECONNECT_BACKOFF (200_000L + 5_000ms -> 205_000L), so KEEPALIVE wins.
+            scheduler.cancel()
+            paused = true
+            elapsed.set(200_000L)
+            reconnectState = AutoReconnectState.Scheduled(
+                attempt = 2,
+                maxAttempts = 5,
+                delayMs = 2_000L,
+                scheduledDeadlineElapsedMs = 199_000L,
+            )
+            scheduler.onAlarmTriggered()
+            runCurrent()
+            assertEquals(listOf(108_000L, 110_000L, 203_000L), backend.exactSchedules)
+        } finally {
+            scheduler.stop()
+            sc.cancel()
+        }
+    }
 }

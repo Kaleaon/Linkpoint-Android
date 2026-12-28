@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -222,6 +223,7 @@ internal fun DesktopFloatersHost(
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
+    desktopCameraHudOverlay: (@Composable BoxScope.() -> Unit)? = null,
     panelContentOverride: (@Composable (String) -> Unit)? = null,
     onDesktopFloaterFocusChanged: ((Boolean) -> Unit)? = null,
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
@@ -615,6 +617,20 @@ internal fun DesktopFloatersHost(
             }
         }
 
+        if (!layoutState.zen && desktopCameraHudOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(remainingSafeAreaInsets)
+                    .padding(shellOverlayInsets)
+                    .consumeWindowInsets(shellOverlayWindowInsets)
+                    .consumeWindowInsets(safeAreaInsets)
+                    .testTag("desktop_camera_hud_overlay"),
+            ) {
+                desktopCameraHudOverlay()
+            }
+        }
+
         if (activeModalTitle != null && onDismissModal != null && modalContent != null) {
             DesktopModalOverlayDialog(
                 title = activeModalTitle,
@@ -865,7 +881,13 @@ private fun DesktopFloaterWorldAndSocialContent(
 
         DesktopFloaterContentTarget.RADAR -> RadarScreen(host)
 
-        DesktopFloaterContentTarget.MAP -> MapScreen(host)
+        DesktopFloaterContentTarget.MAP -> MapScreen(
+            host = host,
+            onOpenMaturitySettings = {
+                host.openSettingsRequested.value = false
+                host.floatLayoutPanel("settings")
+            },
+        )
 
         DesktopFloaterContentTarget.TELEPORT -> TeleportScreen(
             host = host,
@@ -937,7 +959,26 @@ private fun DesktopFloaterSystemAndToolsContent(
                 .fillMaxSize()
                 .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
         ) {
-            MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
+            MoreScreen(
+                host = host,
+                returnDestination = null,
+                onReturnToDestination = {},
+                onSelectNavDestination = { destination ->
+                    openDesktopMoreFallbackDestination(destination = destination, host = host)
+                },
+            )
         }
     }
+}
+
+internal fun openDesktopMoreFallbackDestination(
+    destination: NavDestination,
+    host: ViewerHost,
+) {
+    val floaterId = destination.toDesktopFloaterPanelId() ?: return
+    openDesktopFloaterInWorkspace(
+        floaterId = floaterId,
+        host = host,
+        onPinWorldDestination = {},
+    )
 }
