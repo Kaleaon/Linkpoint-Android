@@ -24,9 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -251,7 +249,7 @@ internal enum class MoreScreen(
         shortTitleRes = R.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
-        section = null,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     OUTFITS(
         labelRes = R.string.more_outfits_label,
@@ -275,7 +273,7 @@ internal enum class MoreScreen(
     PARCEL(
         labelRes = R.string.more_parcel_label,
         subtitleRes = R.string.more_parcel_subtitle,
-        icon = Icons.Filled.Landscape,
+        icon = LinkpointIcons.World.ParcelLandscape,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     MY_LAND(
@@ -421,7 +419,7 @@ internal enum class MoreScreen(
     MCP_AGENT(
         labelRes = R.string.more_mcp_agent_label,
         subtitleRes = R.string.more_mcp_agent_subtitle,
-        icon = Icons.Filled.SmartToy,
+        icon = LinkpointIcons.System.AutomationBot,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     HELP_GRID_STATUS(

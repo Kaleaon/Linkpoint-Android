@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1064,7 +1063,7 @@ fun NotificationCenterDrawer(
                     val fullScreenAction = onOpenFullScreen?.let { openFullScreen ->
                         AdaptiveActionItem(
                             label = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
-                            icon = Icons.Filled.OpenInFull,
+                            icon = LinkpointIcons.Layout.OpenInFull,
                             onClick = openFullScreen,
                             testTag = "notification_drawer_open_full_screen",
                         )

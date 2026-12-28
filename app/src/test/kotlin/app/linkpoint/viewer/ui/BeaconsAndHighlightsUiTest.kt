@@ -46,6 +46,9 @@ class BeaconsAndHighlightsUiTest {
                 }
             }
 
+            val _ = composeRule.onNodeWithTag("quick_prefs_accordion_beacons").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
             val highlightNode = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
             val _ = highlightNode.performScrollTo().performClick()
             composeRule.waitForIdle()
@@ -95,6 +98,7 @@ class BeaconsAndHighlightsUiTest {
             }
             composeRule.waitForIdle()
 
+            composeRule.onNodeWithTag("quick_prefs_accordion_beacons").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_wireframe_mode").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_physics_shapes").assertDoesNotExist()
@@ -106,6 +110,7 @@ class BeaconsAndHighlightsUiTest {
             // When an overlay is active even with Developer Mode off, Clear Overlays stays reachable.
             host.setHighlightTransparent(true)
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_prefs_accordion_beacons").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
             val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
             val _ = clearNode.performScrollTo().performClick()

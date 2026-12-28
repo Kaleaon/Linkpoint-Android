@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.data.NavigationLayoutSettings
@@ -43,7 +40,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
-        icon = Icons.Filled.People,
+        icon = LinkpointIcons.Avatar.People,
         isCompactPrimary = true,
         testTagKey = "people",
     ),
@@ -52,7 +49,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         icon = LinkpointIcons.Nav.Radar,
-        isCompactPrimary = false,
+        isCompactPrimary = true,
         testTagKey = "radar",
     ),
     GROUPS(
@@ -85,7 +82,7 @@ enum class NavDestination(
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -108,7 +105,7 @@ enum class NavDestination(
         label = "Parcel",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
-        icon = Icons.Filled.Landscape,
+        icon = LinkpointIcons.World.ParcelLandscape,
         isCompactPrimary = false,
         testTagKey = "parcel",
     ),
@@ -166,13 +163,15 @@ enum class NavDestination(
      * Projects this destination onto the active [visibleCompactItems] rendered in a compact bar.
      *
      * - Returns `this` when present in [visibleCompactItems].
-     * - Projects [RADAR] to [FRIENDS] when [FRIENDS] is visible.
+     * - Projects [INVENTORY] to [MORE] when [MORE] is visible.
+     * - Projects [RADAR] to [FRIENDS] when [RADAR] is hidden and [FRIENDS] is visible.
      * - Otherwise falls back to [MORE] when visible, or to the first item in [visibleCompactItems].
      */
     fun compactSelection(
         visibleCompactItems: List<NavDestination> = COMPACT_ITEMS,
     ): NavDestination = when {
         this in visibleCompactItems -> this
+        this == INVENTORY && MORE in visibleCompactItems -> MORE
         this == RADAR && FRIENDS in visibleCompactItems -> FRIENDS
         MORE in visibleCompactItems -> MORE
         visibleCompactItems.isNotEmpty() -> visibleCompactItems.first()
@@ -202,8 +201,8 @@ enum class NavDestination(
         /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
         val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
             FRIENDS,
+            RADAR,
             MAP,
-            INVENTORY,
             CHAT,
         )
 
