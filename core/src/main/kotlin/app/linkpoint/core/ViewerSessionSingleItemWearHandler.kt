@@ -941,9 +941,14 @@ internal fun ViewerSession.moveWearableLayerResultImpl(itemId: UUID, delta: Int)
             failureResult = OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
             return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
         }
-        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
-            val detail = "Reordering ${slot.label} layers is restricted by RLVa"
-            noticeToEmit = ViewerNotice.Error(detail, typedReason = SessionNoticeReason.RlvaReorderWearableRestricted(slot))
+        val rlvaDecision = attachmentRlvaGate.canModifyWearable(slot, layers.map { it.itemId })
+        if (rlvaDecision is AttachmentRlvaGate.Decision.Blocked) {
+            val (detail, typedReason) = if (rlvaDecision.typedReason == SessionNoticeReason.RlvaOutfitRestricted) {
+                "Reordering ${slot.label} layers is restricted by RLVa" to SessionNoticeReason.RlvaReorderWearableRestricted(slot)
+            } else {
+                rlvaDecision.reason to rlvaDecision.typedReason
+            }
+            noticeToEmit = ViewerNotice.Error(detail, typedReason = typedReason)
             failureResult = OutfitActionResult.BlockedByRlva(detail)
             return@commitWearableMutation WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
         }
