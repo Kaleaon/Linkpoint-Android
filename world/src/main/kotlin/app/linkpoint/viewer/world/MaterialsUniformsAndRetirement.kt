@@ -798,12 +798,6 @@ internal fun Materials.createUnlitTerrainInstanceImpl(
     applyCachedWorldFog(mi)
 }
 
-internal fun Materials.registerStaticBatchUnlitInstanceImpl(mi: MaterialInstance) {
-    val _ = staticBatchUnlitInstances.add(mi)
-    applyLight(mi, lastLighting)
-    applyCachedWorldFog(mi)
-}
-
 internal fun Materials.applyCachedWorldFog(mi: MaterialInstance) {
     UnlitAndParticleFogBindingLogic.bindCachedWorldFog(
         instance = mi,
@@ -1454,42 +1448,6 @@ internal fun Materials.bindLocalBoxProbeImpl(
         forEachRetired = { action -> forEachRetiredLitPrimInstance(action) },
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
         applyToInstance = { mi -> applyLocalBoxProbeToInstance(mi, boundTex, boundUniforms, delta) },
-    )
-}
-
-internal fun Materials.bindLocalBoxProbeBucketImpl(
-    probeLocalId: Long,
-    probeTexture: Texture?,
-    uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    diffuseSh12: FloatArray? = null,
-) {
-    if (probeLocalId == 0L) return
-    if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
-        val _ = localBoxProbeBuckets.updateProbe(
-            probeLocalId = probeLocalId,
-            texture = null,
-            uniforms = null,
-            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-            applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
-        )
-        return
-    }
-    val validTex = validBindableTexture(probeTexture)
-    val _ = localBoxProbeBuckets.updateProbe(
-        probeLocalId = probeLocalId,
-        texture = validTex,
-        uniforms = uniforms,
-        diffuseSh12 = diffuseSh12,
-        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta ->
-            applyLocalBoxProbeToInstance(
-                mi = mi,
-                probeTexture = tex,
-                uniforms = uni,
-                delta = delta,
-                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
-            )
-        },
     )
 }
 

@@ -781,21 +781,6 @@ class Materials(
         isLit: Boolean,
     ): MaterialInstance = duplicateStaticBatchInstanceImpl(template, isLit)
 
-    /**
-     * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
-     * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
-     */
-    fun registerStaticBatchLitInstance(mi: MaterialInstance, localProbeId: Long = 0L) {
-        val _ = staticBatchLitInstances.add(mi)
-        applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
-    }
-
-    /**
-     * Register a batch-owned unlit [MaterialInstance] duplicated for static hardware instancing so
-     * [relight], [refog], and [reaerialFog] keep it in sync.
-     */
-    fun registerStaticBatchUnlitInstance(mi: MaterialInstance) = registerStaticBatchUnlitInstanceImpl(mi)
-
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
     fun unregisterStaticBatchInstance(mi: MaterialInstance) = unregisterStaticBatchInstanceImpl(mi)
 
@@ -1398,19 +1383,7 @@ class Materials(
     ) = bindLocalBoxProbeImpl(probeTexture, uniforms)
 
     /**
-     * Bind or unbind the oriented box reflection probe cubemap and volume parameters for a single
-     * per-probe instance bucket [probeLocalId]. Updates only active lit [MaterialInstance]s whose
-     * [LitMaterialKey.localProbeId] matches [probeLocalId], avoiding scene-wide O(N) broadcasts.
-     */
-    internal fun bindLocalBoxProbeBucket(
-        probeLocalId: Long,
-        probeTexture: Texture?,
-        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-        diffuseSh12: FloatArray? = null,
-    ) = bindLocalBoxProbeBucketImpl(probeLocalId, probeTexture, uniforms, diffuseSh12)
-
-    /**
-     * Zero-allocation scalar-input variant of [bindLocalBoxProbeBucket] that checks transform,
+     * Zero-allocation scalar-input per-probe bucket binding that checks transform,
      * scale, mip level, intensity, weight, texture identity, and optional 12-float 2-band diffuse
      * SH before building [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
      */
@@ -1817,13 +1790,6 @@ class Materials(
 
         /** Returns whether planar mirror routing (`prim_mirror`) is permitted on [deviceTier] with [hasPrimMirror]. */
         fun shouldUsePlanarMirror(deviceTier: DeviceTier, hasPrimMirror: Boolean): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors && hasPrimMirror
-
-        /** Returns `"prim_mirror"` when planar mirror routing is active, or `"prim_lit"` fallback when disabled/unavailable. */
-        fun resolveMirrorShaderPath(deviceTier: DeviceTier, hasPrimMirror: Boolean): String = if (shouldUsePlanarMirror(deviceTier, hasPrimMirror)) {
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR
-        } else {
-            "prim_lit"
-        }
 
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES
         const val DEFAULT_MAX_LIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES
